@@ -22,6 +22,8 @@ jobs:
       TEXT: ${{ github.event.pull_request.body }}
       GH_TOKEN: ${{ github.token }}
       COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
+      # The address of an AI model: `noreply@` its maker, or that of a bot on GitHub.
+      AI: 'noreply@[^<> ]+|[0-9]+\+[^<> ]+\[bot\]@users\.noreply\.github\.com'
     steps:
       - name: The title is a conventional commit
         run: |
@@ -45,8 +47,8 @@ jobs:
             echo '::error::Name only yourself in the text. Everyone else, AI too, belongs in the commits, see CONTRIBUTING.md'
             exit 1
           fi
-          # An address that starts with `noreply@` belongs to an AI model, and the other one stands in the template.
-          if [ -z "$text" ] || printf '%s\n' "$text" | grep -qE '^<(noreply@|you@users\.noreply\.github\.com>)'; then
+          # The second address stands in the template.
+          if [ -z "$text" ] || printf '%s\n' "$text" | grep -qE "^<($AI|you@users\.noreply\.github\.com)>$"; then
             echo '::error::End the text with "Co-authored-by: Your Name <address>", and name yourself there, see CONTRIBUTING.md'
             exit 1
           fi
@@ -61,7 +63,7 @@ jobs:
           LIST: repos/${{ github.repository }}/contents/CONTRIBUTING.md?ref=${{ github.base_ref }}
         run: |
           models() {
-            grep -oiE 'co-authored-by: [^<>]+ <noreply@[^<> ]+>' | tr '[:upper:]' '[:lower:]' | sort -u
+            grep -oiE "co-authored-by: [^<>]+ <($AI)>" | tr '[:upper:]' '[:lower:]' | sort -u
           }
           known=$(gh api -H 'Accept: application/vnd.github.raw' "$LIST" | models)
           used=$(gh api --paginate "$COMMITS" --jq '.[].commit.message' | models)
