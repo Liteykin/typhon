@@ -91,3 +91,6 @@ git tag v0.2.0 origin/main && git push origin v0.2.0
 ```
 
 Tags stay where they are. If something is wrong with a version, the next one fixes it.
+
+GitHub locks a release once it is published: nobody can change its files or its tag any more. So a mistake in one needs
+a new version.
