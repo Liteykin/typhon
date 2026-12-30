@@ -1,0 +1,23 @@
+error[E0901]: `exec` is not supported yet
+  --> tests/errors/functions/values_of_nothing.py:3:7
+   |
+ 3 | print(exec("x = 1"))
+   |       ^^^^
+   |
+help: all code is compiled before the program starts, so it has to be written in the program
+
+error[E0901]: unpacking arguments of `isinstance` is not supported yet
+  --> tests/errors/functions/values_of_nothing.py:4:21
+   |
+ 4 | print(isinstance(5, *[int]))
+   |                     ^^^^^^
+
+error[E0901]: using `int` as a value here is not supported yet
+  --> tests/errors/functions/values_of_nothing.py:4:23
+   |
+ 4 | print(isinstance(5, *[int]))
+   |                       ^^^
+   |
+help: its place has to say what it takes, for example `Callable[[int], str]`
+
+3 errors in tests/errors/functions/values_of_nothing.py

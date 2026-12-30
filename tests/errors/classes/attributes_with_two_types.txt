@@ -1,0 +1,35 @@
+error[E0202]: `z` already has a type
+   --> tests/errors/classes/attributes_with_two_types.py:11:9
+    |
+ 10 |         self.z: int = 1
+    |              - it is first set or declared here
+ 11 |         self.z: str = "a"
+    |         ^^^^^^ declared again here
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/attributes_with_two_types.py:11:23
+    |
+ 10 |         self.z: int = 1
+    |              - this decides its type
+ 11 |         self.z: str = "a"
+    |                       ^^^ this is a `str`
+
+error[E0202]: `y` already has a type
+   --> tests/errors/classes/attributes_with_two_types.py:19:9
+    |
+  6 |     y: int
+    |     - it is first set or declared here
+...
+ 19 |         self.y: str = "b"
+    |         ^^^^^^ declared again here
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/attributes_with_two_types.py:19:23
+    |
+  6 |     y: int
+    |     - this decides its type
+...
+ 19 |         self.y: str = "b"
+    |                       ^^^ this is a `str`
+
+4 errors in tests/errors/classes/attributes_with_two_types.py

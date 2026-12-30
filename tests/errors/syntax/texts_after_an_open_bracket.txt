@@ -1,0 +1,13 @@
+error[E0101]: this `(` is never closed
+  --> tests/errors/syntax/texts_after_an_open_bracket.py:5:12
+   |
+ 5 |     return (x +
+   |            ^ opened here
+
+error[E0101]: this `[` is never closed
+   --> tests/errors/syntax/texts_after_an_open_bracket.py:22:14
+    |
+ 22 |     return xs[0
+    |              ^ opened here
+
+2 errors in tests/errors/syntax/texts_after_an_open_bracket.py

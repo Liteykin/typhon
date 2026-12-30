@@ -1,0 +1,98 @@
+error[E0201]: expected a `Callable[[str], int]`, found a `Callable[[int], int]`
+   --> tests/errors/functions/arguments_for_several_types.py:41:5
+    |
+ 23 | def with_name[**P, R](function: Callable[Concatenate[str, P], R]) -> Callable[P, R]:
+    |                                 -------------------------------- declared here
+...
+ 41 | def unnamed(size: int) -> int:
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a `Callable[[int], int]`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/functions/arguments_for_several_types.py:45:11
+    |
+ 31 | def add(a: int, b: int = 1) -> int:
+    |            --- declared here
+...
+ 45 | print(add("a"))
+    |           ^^^ this is a `str`
+
+error[E0205]: `add` takes 2 arguments, not 3
+   --> tests/errors/functions/arguments_for_several_types.py:46:17
+    |
+ 31 | def add(a: int, b: int = 1) -> int:
+    |     --- defined here
+...
+ 46 | print(add(1, 2, 3))
+    |                 ^ not expected
+
+error[E0205]: `add` has no parameter named `c`
+   --> tests/errors/functions/arguments_for_several_types.py:47:11
+    |
+ 31 | def add(a: int, b: int = 1) -> int:
+    |     --- defined here
+...
+ 47 | print(add(c=1))
+    |           ^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/functions/arguments_for_several_types.py:48:13
+    |
+ 36 | def named(name: str, size: int) -> str:
+    |                            --- declared here
+...
+ 48 | print(named("a"))
+    |             ^^^ this is a `str`
+
+error[E0205]: this call to `named` is missing `size`
+   --> tests/errors/functions/arguments_for_several_types.py:49:7
+    |
+ 36 | def named(name: str, size: int) -> str:
+    |     ----- defined here
+...
+ 49 | print(named())
+    |       ^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/functions/arguments_for_several_types.py:50:12
+    |
+  7 | def show[*Ts](first: int, *rest: *Ts) -> tuple[*Ts]:
+    |                      --- declared here
+...
+ 50 | print(show("a", 1))
+    |            ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/functions/arguments_for_several_types.py:51:22
+    |
+ 11 | def pair[*Ts](parts: tuple[int, *Ts], last: int) -> tuple[*Ts]:
+    |                                             --- declared here
+...
+ 51 | print(pair((1, "a"), "b"))
+    |                      ^^^ this is a `str`
+
+error[E0201]: `pair` takes `tuple[int, *Ts]` here
+   --> tests/errors/functions/arguments_for_several_types.py:52:12
+    |
+ 11 | def pair[*Ts](parts: tuple[int, *Ts], last: int) -> tuple[*Ts]:
+    |                      --------------- declared here
+...
+ 52 | print(pair(5, 1))
+    |            ^ this is an `int`
+
+error[E0201]: expected a `Box[int, str]`, found a `Box[int, int]`
+   --> tests/errors/functions/arguments_for_several_types.py:56:22
+    |
+ 56 | box: Box[int, str] = Box(1, 2)
+    | ---                  ^^^^^^^^^ this is a `Box[int, int]`
+    | |
+    | declared here
+
+error[E0203]: a tuple with 2 parts has no part 2
+   --> tests/errors/functions/arguments_for_several_types.py:57:18
+    |
+ 57 | print(box.values[2])
+    |                  ^
+    |
+    = note: the first one is number 0
+
+11 errors in tests/errors/functions/arguments_for_several_types.py

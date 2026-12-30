@@ -1,0 +1,13 @@
+error[E0901]: a format with `%` for a tuple of any length is not supported yet
+  --> tests/errors/texts/percent_with_a_tuple_of_any_length.py:5:19
+   |
+ 5 |     return "%s" % row
+   |                   ^^^
+
+error[E0901]: a format with `%` for a tuple of any length is not supported yet
+  --> tests/errors/texts/percent_with_a_tuple_of_any_length.py:8:17
+   |
+ 8 | print("%s %s" % tuple([1, 2]))
+   |                 ^^^^^^^^^^^^^
+
+2 errors in tests/errors/texts/percent_with_a_tuple_of_any_length.py

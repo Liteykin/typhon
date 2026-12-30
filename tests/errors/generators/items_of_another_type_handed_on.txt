@@ -1,0 +1,26 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/generators/items_of_another_type_handed_on.py:11:5
+    |
+ 10 | def numbers() -> Iterator[int]:
+    |                  ------------- the type of the items is declared here
+ 11 |     yield from words()
+    |     ^^^^^^^^^^^^^^^^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/generators/items_of_another_type_handed_on.py:15:5
+    |
+ 14 | def more() -> Iterator[int]:
+    |               ------------- the type of the items is declared here
+ 15 |     yield from ["a"]
+    |     ^^^^^^^^^^^^^^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/generators/items_of_another_type_handed_on.py:16:5
+    |
+ 14 | def more() -> Iterator[int]:
+    |               ------------- the type of the items is declared here
+ 15 |     yield from ["a"]
+ 16 |     yield from (x for x in "ab")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a `str`
+
+3 errors in tests/errors/generators/items_of_another_type_handed_on.py

@@ -1,0 +1,101 @@
+error[E0901]: `__class__` in a function that has a variable `Shape` is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:13:16
+    |
+ 13 |         return __class__
+    |                ^^^^^^^^^
+
+error[E0901]: a name for a type inside of other code is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:17:5
+    |
+ 17 |     Number: TypeAlias = int
+    |     ^^^^^^
+
+error[E0901]: a name for a type inside of other code is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:18:5
+    |
+ 18 |     UserId = NewType("UserId", int)
+    |     ^^^^^^
+
+error[E0901]: a name for a type inside of other code is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:19:10
+    |
+ 19 |     type Other = int
+    |          ^^^^^
+
+error[E0901]: a version that is named `show` too is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:36:5
+    |
+ 36 | def show(value: float) -> str:
+    |     ^^^^
+
+error[E0901]: this decorator is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:29:1
+    |
+ 29 | @property
+    | ^^^^^^^^^
+
+error[E0901]: `@total_ordering` for a class with a base is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:41:7
+    |
+ 41 | class Square(Shape):
+    |       ^^^^^^
+
+error[E0901]: `Json` from a `type` statement as a value is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:48:7
+    |
+ 48 | print(Json)
+    |       ^^^^
+    |
+help: `Json = ...` without `type` can be used as a value too
+
+error[E0901]: a class based on `Count`, which is a name for a type, is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:51:15
+    |
+ 51 | class Counted(Count):
+    |               ^^^^^
+
+error[E0901]: a format that is only known while the program runs is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:56:24
+    |
+ 56 |     return struct.pack(form, 1)
+    |                        ^^^^
+    |
+help: write the format as a text here, or in a variable that is set only once
+
+error[E0901]: an import that replaces a variable or a parameter is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:60:12
+    |
+ 60 |     import math
+    |            ^^^^
+
+error[E0901]: this in the body of a class is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:66:5
+    |
+ 66 |     import os
+    |     ^^^^^^
+
+error[E0901]: a decorator for a method like this is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:77:6
+    |
+ 77 |     @logged
+    |      ^^^^^^
+
+error[E0901]: a class with values that call something, below other such values of the class around it, is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:89:11
+    |
+ 89 |     class Inner:
+    |           ^^^^^
+
+error[E0901]: a name as one side of a `|` is not supported yet
+   --> tests/errors/syntax/later_in_the_parser.py:95:14
+    |
+ 95 |         case str() | other:
+    |              ^^^^^^^^^^^^^
+
+error[E0901]: a warning in an example or in the code for `timeit` is not supported yet
+    --> tests/errors/syntax/later_in_the_parser.py:100:22
+     |
+ 100 | print(timeit.timeit("warnings.warn('late')", setup="import warnings", number=1))
+     |                      ^^^^^^^^
+
+16 errors in tests/errors/syntax/later_in_the_parser.py

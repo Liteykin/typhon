@@ -1,0 +1,40 @@
+error[E0301]: `self.y` might not be set at the end of `__init__`
+   --> tests/errors/classes/attributes_that_never_get_a_value.py:10:9
+    |
+  8 |     y: int
+    |     - this attribute
+  9 |
+ 10 |     def __init__(self) -> None:
+    |         ^^^^^^^^
+    |
+help: every attribute needs a value on every path
+
+error[E0301]: `self.size` might not be set at the end of `__init__`
+   --> tests/errors/classes/attributes_that_never_get_a_value.py:19:9
+    |
+ 15 |     size: int
+    |     ---- this attribute
+...
+ 19 |     def __init__(self) -> None:
+    |         ^^^^^^^^
+    |
+help: every attribute needs a value on every path
+
+error[E0901]: a new field below `Base`, whose objects set `size`, is not supported yet
+   --> tests/errors/classes/attributes_that_never_get_a_value.py:24:12
+    |
+ 24 | class Data(Base):
+    |            ^^^^
+
+error[E0303]: a `Data` has no attribute `size`
+   --> tests/errors/classes/attributes_that_never_get_a_value.py:30:19
+    |
+ 24 | class Data(Base):
+    |       ---- defined here
+...
+ 30 | print(Data("red").size)
+    |                   ^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+4 errors in tests/errors/classes/attributes_that_never_get_a_value.py

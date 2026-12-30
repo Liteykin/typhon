@@ -1,0 +1,10 @@
+error[E0402]: this call always raises `AttributeError`
+   --> tests/errors/classes/attributes_of_a_base_that_never_ran.py:19:7
+    |
+ 15 |     return base.size
+    |            --------- 'Other' object has no attribute 'size'
+...
+ 19 | print(size_of(Other()))
+    |       ^^^^^^^^^^^^^^^^
+
+1 error in tests/errors/classes/attributes_of_a_base_that_never_ran.py

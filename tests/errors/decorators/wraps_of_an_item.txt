@@ -1,0 +1,7 @@
+error[E0901]: `__doc__`, `__module__` or `__qualname__` next to a `wraps` like this is not supported yet
+   --> tests/errors/decorators/wraps_of_an_item.py:10:12
+    |
+ 10 |     @wraps(functions[0])
+    |            ^^^^^^^^^^^^
+
+1 error in tests/errors/decorators/wraps_of_an_item.py

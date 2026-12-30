@@ -1,0 +1,71 @@
+error[E0102]: `yield` only works inside a function
+  --> tests/errors/syntax/yields_in_the_wrong_place.py:6:1
+   |
+ 6 | yield 1
+   | ^^^^^
+
+error[E0102]: `async for` only works inside an `async def`
+  --> tests/errors/syntax/yields_in_the_wrong_place.py:8:13
+   |
+ 8 | values = [x async for x in [1]]
+   |             ^^^^^^^^^
+   |
+help: `asyncio.run(main())` runs an `async def main()` from the outside
+
+error[E0901]: this in the body of a class is not supported yet
+   --> tests/errors/syntax/yields_in_the_wrong_place.py:12:5
+    |
+ 12 |     yield 2
+    |     ^^^^^
+
+error[E0102]: `await` only works inside an `async def`
+   --> tests/errors/syntax/yields_in_the_wrong_place.py:16:5
+    |
+ 16 |     await g()
+    |     ^^^^^
+    |
+help: make the function around it one; whoever calls it needs an `await` then
+    |
+ 15 | async def f() -> None:
+    | ++++++
+
+error[E0102]: `async with` only works inside an `async def`
+   --> tests/errors/syntax/yields_in_the_wrong_place.py:17:5
+    |
+ 17 |     async with a:
+    |     ^^^^^^^^^^
+    |
+help: make the function around it one; whoever calls it needs an `await` then
+    |
+ 15 | async def f() -> None:
+    | ++++++
+
+error[E0901]: a generator expression that has to wait is not supported yet
+   --> tests/errors/syntax/yields_in_the_wrong_place.py:22:15
+    |
+ 22 |     values = (await f() for x in [1])
+    |               ^^^^^^^^^
+    |
+help: `[...]` makes a list, which can wait for its items
+
+error[E0901]: an `__await__` that returns anything but what another one gave is not supported yet
+   --> tests/errors/syntax/yields_in_the_wrong_place.py:27:16
+    |
+ 27 |         return iter([1])
+    |                ^^^^^^^^^
+
+error[E0901]: a `yield` with a value in an `__await__` is not supported yet
+   --> tests/errors/syntax/yields_in_the_wrong_place.py:32:15
+    |
+ 32 |         yield 5
+    |               ^
+
+error[E0102]: `await` only works inside an `async def`
+   --> tests/errors/syntax/yields_in_the_wrong_place.py:35:9
+    |
+ 35 | lambda: await g()
+    |         ^^^^^
+    |
+help: `asyncio.run(main())` runs an `async def main()` from the outside
+
+9 errors in tests/errors/syntax/yields_in_the_wrong_place.py

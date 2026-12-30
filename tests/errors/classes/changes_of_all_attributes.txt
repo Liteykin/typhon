@@ -1,0 +1,9 @@
+error[E0901]: `popitem` like this for the attributes of an object is not supported yet
+   --> tests/errors/classes/changes_of_all_attributes.py:11:1
+    |
+ 11 | point.__dict__.popitem()
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: `setattr`, `getattr` and `delattr` work with every name
+
+1 error in tests/errors/classes/changes_of_all_attributes.py

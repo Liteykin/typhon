@@ -1,0 +1,64 @@
+error[E0206]: `pair` might be `None` here
+  --> tests/errors/tuples/parts_of_what_may_be_nothing.py:5:21
+   |
+ 4 | def show(pair: tuple[int, int] | None, items: list[int] | None, number: int | None) -> None:
+   |          ---- this is a `tuple[int, int] | None`
+ 5 |     first, second = pair
+   |                     ^^^^
+   |
+help: test it first, for example with `if pair is not None:`, or say that it always is there
+   |
+ 5 +     assert pair is not None
+ 6 |     first, second = pair
+
+error[E0206]: `items` might be `None` here
+  --> tests/errors/tuples/parts_of_what_may_be_nothing.py:6:21
+   |
+ 4 | def show(pair: tuple[int, int] | None, items: list[int] | None, number: int | None) -> None:
+   |                                        ----- this is a `list[int] | None`
+ 5 |     first, second = pair
+ 6 |     third, fourth = items
+   |                     ^^^^^
+   |
+help: test it first, for example with `if items is not None:`, or say that it always is there
+   |
+ 6 +     assert items is not None
+ 7 |     third, fourth = items
+
+error[E0206]: `number` might be `None` here
+  --> tests/errors/tuples/parts_of_what_may_be_nothing.py:9:17
+   |
+ 4 | def show(pair: tuple[int, int] | None, items: list[int] | None, number: int | None) -> None:
+   |                                                                 ------ this is an `int | None`
+...
+ 9 |     for item in number:
+   |                 ^^^^^^
+   |
+help: test it first, for example with `if number is not None:`, or say that it always is there
+   |
+ 9 +     assert number is not None
+10 |     for item in number:
+
+error[E0203]: an `int` can't be taken apart
+   --> tests/errors/tuples/parts_of_what_may_be_nothing.py:14:27
+    |
+ 14 |     print({key: value for key, value in items})
+    |                           ^^^^^^^^^^^^^^^^^^^
+
+error[E0203]: a loop can't go over an `int`
+   --> tests/errors/tuples/parts_of_what_may_be_nothing.py:15:20
+    |
+ 15 |     print(*items, *number)
+    |                    ^^^^^^
+    |
+help: to count, use `range(...)`
+
+error[E0206]: `value` might be an `int` here
+   --> tests/errors/tuples/parts_of_what_may_be_nothing.py:19:17
+    |
+ 19 |     for item in value:
+    |                 ^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(value, list):`
+
+6 errors in tests/errors/tuples/parts_of_what_may_be_nothing.py

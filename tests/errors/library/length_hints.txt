@@ -1,0 +1,19 @@
+error[E0901]: `length_hint` for a `list[int] | dict[int, int]` is not supported yet
+  --> tests/errors/library/length_hints.py:7:11
+   |
+ 7 |     print(operator.length_hint(x), operator.length_hint(y), operator.length_hint(z))
+   |           ^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: `length_hint` for a `list[int] | None` is not supported yet
+  --> tests/errors/library/length_hints.py:7:36
+   |
+ 7 |     print(operator.length_hint(x), operator.length_hint(y), operator.length_hint(z))
+   |                                    ^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: `length_hint` for an `Iterator[int]` is not supported yet
+  --> tests/errors/library/length_hints.py:8:11
+   |
+ 8 |     print(operator.length_hint(i for i in x))
+   |           ^^^^^^^^^^^^^^^^^^^^
+
+3 errors in tests/errors/library/length_hints.py

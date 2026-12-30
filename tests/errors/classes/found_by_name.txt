@@ -1,0 +1,9 @@
+error[E0901]: asking an `A | type[B]` for an attribute by its name is not supported yet
+   --> tests/errors/classes/found_by_name.py:20:11
+    |
+ 20 |     print(getattr(value, name))
+    |           ^^^^^^^^^^^^^^^^^^^^
+    |
+help: it works for objects of the classes in the program
+
+1 error in tests/errors/classes/found_by_name.py

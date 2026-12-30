@@ -1,0 +1,7 @@
+error[E0102]: expected `in`, found `of`
+  --> tests/errors/syntax/loops_with_another_word.py:3:7
+   |
+ 3 | for x of [1, 2]:
+   |       ^^
+
+1 error in tests/errors/syntax/loops_with_another_word.py

@@ -1,0 +1,113 @@
+error[E0204]: `tuple` needs the types of its parts
+  --> tests/errors/typing/types_written_in_odd_ways.py:6:24
+   |
+ 6 | def a(x: tuple[()], y: tuple) -> None:
+   |                        ^^^^^
+   |
+help: for example, `tuple[int, float]`, or `tuple[int, ...]` for any number of them
+
+error[E0901]: the type `int, str` is not supported yet
+   --> tests/errors/typing/types_written_in_odd_ways.py:10:15
+    |
+ 10 | def b(x: list[int, str]) -> None:
+    |               ^^^^^^^^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0204]: `Callable` needs the types of its parameters and of what it returns
+   --> tests/errors/typing/types_written_in_odd_ways.py:14:10
+    |
+ 14 | def c(x: Callable[int, str]) -> None:
+    |          ^^^^^^^^^^^^^^^^^^
+    |
+help: for example, `Callable[[int, str], bool]`
+
+error[E0204]: `Callable` needs the types of its parameters and of what it returns
+   --> tests/errors/typing/types_written_in_odd_ways.py:18:10
+    |
+ 18 | def d(x: Callable[[int]]) -> None:
+    |          ^^^^^^^^^^^^^^^
+    |
+help: for example, `Callable[[int, str], bool]`
+
+error[E0204]: `dict` needs two types: one for its keys and one for its values
+   --> tests/errors/typing/types_written_in_odd_ways.py:22:10
+    |
+ 22 | def e(x: dict[str]) -> None:
+    |          ^^^^^^^^^
+    |
+help: for example, `dict[str, int]`
+
+error[E0901]: the type `5` is not supported yet
+   --> tests/errors/typing/types_written_in_odd_ways.py:26:10
+    |
+ 26 | def f(x: 5) -> None:
+    |          ^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0901]: the type `int or str` is not supported yet
+   --> tests/errors/typing/types_written_in_odd_ways.py:30:10
+    |
+ 30 | def g(x: int or str) -> None:
+    |          ^^^^^^^^^^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0901]: the type `[int]` is not supported yet
+   --> tests/errors/typing/types_written_in_odd_ways.py:34:10
+    |
+ 34 | def h(x: [int]) -> None:
+    |          ^^^^^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0204]: `list` needs the type of its items
+   --> tests/errors/typing/types_written_in_odd_ways.py:38:10
+    |
+ 38 | def i(x: list) -> None:
+    |          ^^^^
+    |
+help: for example, `list[int]`
+
+error[E0901]: the type `5` is not supported yet
+   --> tests/errors/typing/types_written_in_odd_ways.py:42:16
+    |
+ 42 | def j(x: int | 5) -> None:
+    |                ^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0901]: the type `nothing.at_all` is not supported yet
+   --> tests/errors/typing/types_written_in_odd_ways.py:46:10
+    |
+ 46 | def k(x: nothing.at_all) -> None:
+    |          ^^^^^^^^^^^^^^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0901]: the type `str[int]` is not supported yet
+   --> tests/errors/typing/types_written_in_odd_ways.py:50:10
+    |
+ 50 | def l(x: str[int]) -> None:
+    |          ^^^^^^^^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0901]: the type `int, str` is not supported yet
+   --> tests/errors/typing/types_written_in_odd_ways.py:58:19
+    |
+ 58 | def n(x: Iterator[int, str]) -> None:
+    |                   ^^^^^^^^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0901]: the type `print` is not supported yet
+   --> tests/errors/typing/types_written_in_odd_ways.py:62:10
+    |
+ 62 | def o(x: print) -> None:
+    |          ^^^^^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+14 errors in tests/errors/typing/types_written_in_odd_ways.py

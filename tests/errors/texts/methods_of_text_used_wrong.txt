@@ -1,0 +1,119 @@
+error[E0205]: `split` takes 0 to 2 arguments, not 3
+  --> tests/errors/texts/methods_of_text_used_wrong.py:4:7
+   |
+ 4 | print(text.split(",", 1, 2))
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0205]: `upper` takes no arguments, not 1
+  --> tests/errors/texts/methods_of_text_used_wrong.py:5:7
+   |
+ 5 | print(text.upper(1))
+   |       ^^^^^^^^^^^^^
+
+error[E0205]: `replace` takes 2 to 3 arguments, not 1
+  --> tests/errors/texts/methods_of_text_used_wrong.py:6:7
+   |
+ 6 | print(text.replace("a"))
+   |       ^^^^^^^^^^^^^^^^^
+
+error[E0205]: `sep` is given twice
+  --> tests/errors/texts/methods_of_text_used_wrong.py:7:27
+   |
+ 7 | print(text.split(sep=",", sep=";"))
+   |                           ^^^
+
+error[E0205]: `sep` is given twice
+  --> tests/errors/texts/methods_of_text_used_wrong.py:8:23
+   |
+ 8 | print(text.split(",", sep=";"))
+   |                       ^^^
+
+error[E0205]: `split` has no argument named `other`
+  --> tests/errors/texts/methods_of_text_used_wrong.py:9:18
+   |
+ 9 | print(text.split(other=","))
+   |                  ^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/texts/methods_of_text_used_wrong.py:10:18
+    |
+ 10 | print(text.zfill("3"))
+    |                  ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/texts/methods_of_text_used_wrong.py:11:22
+    |
+ 11 | print(text.center(5, 1))
+    |                      ^ this is an `int`
+
+error[E0201]: expected a `str | None`, found an `int`
+   --> tests/errors/texts/methods_of_text_used_wrong.py:12:18
+    |
+ 12 | print(text.strip(5))
+    |                  ^ this is an `int`
+
+error[E0201]: `join` puts texts together, and these are of type `int`
+   --> tests/errors/texts/methods_of_text_used_wrong.py:13:16
+    |
+ 13 | print(",".join([1, 2]))
+    |                ^^^^^^
+    |
+help: turn each one into text: `join(str(x) for x in ...)`
+
+error[E0201]: `join` puts texts together, and these are of type `str | None`
+   --> tests/errors/texts/methods_of_text_used_wrong.py:14:16
+    |
+ 14 | print(",".join([None]))
+    |                ^^^^^^
+
+error[E0303]: a `str` has no attribute `nothing`
+   --> tests/errors/texts/methods_of_text_used_wrong.py:15:12
+    |
+ 15 | print(text.nothing())
+    |            ^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/texts/methods_of_text_used_wrong.py:16:11
+    |
+ 16 | print(chr("a"))
+    |           ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `float`
+   --> tests/errors/texts/methods_of_text_used_wrong.py:17:11
+    |
+ 17 | print(hex(1.5))
+    |           ^^^ this is a `float`
+    |
+help: `int(...)` drops the fraction, `round(...)` goes to the nearest whole number
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/texts/methods_of_text_used_wrong.py:18:11
+    |
+ 18 | print(ord(5))
+    |           ^ this is an `int`
+
+error[E0205]: `int` takes 1 argument, not 3
+   --> tests/errors/texts/methods_of_text_used_wrong.py:19:7
+    |
+ 19 | print(int("a", 2, 3))
+    |       ^^^^^^^^^^^^^^
+
+error[E0205]: `str` takes at most 1 argument, not 4
+   --> tests/errors/texts/methods_of_text_used_wrong.py:20:7
+    |
+ 20 | print(str(1, 2, 3, 4))
+    |       ^^^^^^^^^^^^^^^
+
+error[E0205]: `chr` takes 1 argument, not 0
+   --> tests/errors/texts/methods_of_text_used_wrong.py:21:7
+    |
+ 21 | print(chr())
+    |       ^^^^^
+
+error[E0205]: `round` takes 1 argument, not 3
+   --> tests/errors/texts/methods_of_text_used_wrong.py:22:7
+    |
+ 22 | print(round(1, 2, 3))
+    |       ^^^^^^^^^^^^^^
+
+19 errors in tests/errors/texts/methods_of_text_used_wrong.py

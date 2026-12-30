@@ -1,0 +1,13 @@
+error[E0102]: `*` only works between the brackets of a sequence
+  --> tests/errors/matching/stars_outside_of_brackets.py:5:10
+   |
+ 5 |     case *a:
+   |          ^
+
+error[E0102]: `*` only works between the brackets of a sequence
+  --> tests/errors/matching/stars_outside_of_brackets.py:8:16
+   |
+ 8 |     case [1] | *b:
+   |                ^
+
+2 errors in tests/errors/matching/stars_outside_of_brackets.py

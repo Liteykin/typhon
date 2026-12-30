@@ -1,0 +1,9 @@
+error[E0901]: this with an `Any` that can also be a `Table` is not supported yet
+   --> tests/errors/special_methods/operators_of_anything.py:12:11
+    |
+ 12 |     print(value[2])
+    |           ^^^^^^^^
+    |
+help: find out what it is first, for example with `isinstance`
+
+1 error in tests/errors/special_methods/operators_of_anything.py

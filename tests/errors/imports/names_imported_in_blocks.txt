@@ -1,0 +1,12 @@
+error[E0301]: `path` might not be imported at this point
+  --> tests/errors/imports/names_imported_in_blocks.py:4:5
+   |
+ 4 |     path = "a"
+   |     ^^^^ the import makes it a local variable of the whole function
+ 5 |     if name:
+ 6 |         from os import path
+   |                        ---- imported here
+   |
+help: import it at the start of the function or of the file
+
+1 error in tests/errors/imports/names_imported_in_blocks.py

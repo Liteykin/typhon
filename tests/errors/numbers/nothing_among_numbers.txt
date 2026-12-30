@@ -1,0 +1,79 @@
+error[E0203]: this needs a number, not a `str`
+  --> tests/errors/numbers/nothing_among_numbers.py:6:19
+   |
+ 6 |         print(max(other, name))
+   |                   ^^^^^
+
+error[E0206]: `name` might be `None` here
+  --> tests/errors/numbers/nothing_among_numbers.py:6:26
+   |
+ 4 | def best(ages: dict[str, int], name: str | None) -> None:
+   |                                ---- this is a `str | None`
+ 5 |     for other in ages.keys():
+ 6 |         print(max(other, name))
+   |                          ^^^^
+   |
+help: test it first, for example with `if name is not None:`, or say that it always is there
+   |
+ 6 +         assert name is not None
+ 7 |         print(max(other, name))
+
+error[E0206]: `name` might be `None` here
+  --> tests/errors/numbers/nothing_among_numbers.py:7:18
+   |
+ 4 | def best(ages: dict[str, int], name: str | None) -> None:
+   |                                ---- this is a `str | None`
+...
+ 7 |     print(max(1, name), min(None, 5))
+   |                  ^^^^
+   |
+help: test it first, for example with `if name is not None:`, or say that it always is there
+   |
+ 7 +     assert name is not None
+ 8 |     print(max(1, name), min(None, 5))
+
+error[E0203]: this needs a number, not `None`
+  --> tests/errors/numbers/nothing_among_numbers.py:7:29
+   |
+ 7 |     print(max(1, name), min(None, 5))
+   |                             ^^^^
+
+error[E0203]: this needs a number, not a `str`
+  --> tests/errors/numbers/nothing_among_numbers.py:8:15
+   |
+ 8 |     print(abs(name), round(name), sum(name))
+   |               ^^^^
+
+error[E0203]: this needs a number, not a `str`
+  --> tests/errors/numbers/nothing_among_numbers.py:8:28
+   |
+ 8 |     print(abs(name), round(name), sum(name))
+   |                            ^^^^
+
+error[E0201]: `sum` needs numbers, not a `str`
+  --> tests/errors/numbers/nothing_among_numbers.py:8:39
+   |
+ 8 |     print(abs(name), round(name), sum(name))
+   |                                       ^^^^
+   |
+help: `"".join(xs)` joins texts
+
+error[E0203]: this needs a number, not `None`
+  --> tests/errors/numbers/nothing_among_numbers.py:9:15
+   |
+ 9 |     print(abs(None), round(None), sum([None]))
+   |               ^^^^
+
+error[E0203]: this needs a number, not `None`
+  --> tests/errors/numbers/nothing_among_numbers.py:9:28
+   |
+ 9 |     print(abs(None), round(None), sum([None]))
+   |                            ^^^^
+
+error[E0201]: `sum` needs numbers, not a `str | None`
+  --> tests/errors/numbers/nothing_among_numbers.py:9:39
+   |
+ 9 |     print(abs(None), round(None), sum([None]))
+   |                                       ^^^^^^
+
+10 errors in tests/errors/numbers/nothing_among_numbers.py

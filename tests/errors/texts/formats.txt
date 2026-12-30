@@ -1,0 +1,91 @@
+error[E0207]: `z` in a format is not supported yet
+  --> tests/errors/texts/formats.py:5:15
+   |
+ 5 |     print(f"{x:z.2f}", f"{x:.f}", f"{n:5.2d}", f"{n:,c}", f"{n:+c}", f"{n:,x}", f"{n:_b}")
+   |               ^^^^^
+
+error[E0207]: there is no number after the `.` in this format
+  --> tests/errors/texts/formats.py:5:28
+   |
+ 5 |     print(f"{x:z.2f}", f"{x:.f}", f"{n:5.2d}", f"{n:,c}", f"{n:+c}", f"{n:,x}", f"{n:_b}")
+   |                            ^^^
+
+error[E0207]: a number of digits after a `.` doesn't work on an `int`
+  --> tests/errors/texts/formats.py:5:39
+   |
+ 5 |     print(f"{x:z.2f}", f"{x:.f}", f"{n:5.2d}", f"{n:,c}", f"{n:+c}", f"{n:,x}", f"{n:_b}")
+   |                                       ^^^^^
+
+error[E0207]: the format `c` only takes a width
+  --> tests/errors/texts/formats.py:5:52
+   |
+ 5 |     print(f"{x:z.2f}", f"{x:.f}", f"{n:5.2d}", f"{n:,c}", f"{n:+c}", f"{n:,x}", f"{n:_b}")
+   |                                                    ^^^
+
+error[E0207]: the format `c` only takes a width
+  --> tests/errors/texts/formats.py:5:63
+   |
+ 5 |     print(f"{x:z.2f}", f"{x:.f}", f"{n:5.2d}", f"{n:,c}", f"{n:+c}", f"{n:,x}", f"{n:_b}")
+   |                                                               ^^^
+
+error[E0207]: the format `x` takes `_` between digits, not `,`
+  --> tests/errors/texts/formats.py:5:74
+   |
+ 5 |     print(f"{x:z.2f}", f"{x:.f}", f"{n:5.2d}", f"{n:,c}", f"{n:+c}", f"{n:,x}", f"{n:_b}")
+   |                                                                          ^^^
+
+error[E0207]: `=` doesn't work on text
+  --> tests/errors/texts/formats.py:6:72
+   |
+ 6 |     print(f"{s:05}", f"{n:05}", f"{x:05}", f"{x:<05}", f"{n:0=5}", f"{s:=5}", f"{s:+}", f"{s:,}")
+   |                                                                        ^^^
+
+error[E0207]: a sign doesn't work on text
+  --> tests/errors/texts/formats.py:6:83
+   |
+ 6 |     print(f"{s:05}", f"{n:05}", f"{x:05}", f"{x:<05}", f"{n:0=5}", f"{s:=5}", f"{s:+}", f"{s:,}")
+   |                                                                                   ^^
+
+error[E0207]: `,` doesn't work on text
+  --> tests/errors/texts/formats.py:6:93
+   |
+ 6 |     print(f"{s:05}", f"{n:05}", f"{x:05}", f"{x:<05}", f"{n:0=5}", f"{s:=5}", f"{s:+}", f"{s:,}")
+   |                                                                                             ^^
+
+error[E0207]: the format `s` doesn't work on an `int`
+  --> tests/errors/texts/formats.py:7:15
+   |
+ 7 |     print(f"{n:s}", f"{s:d}", f"{x:d}", f"{x:x}", f"{n:q}", f"{n:.}")
+   |               ^^
+
+error[E0207]: the format `d` doesn't work on text
+  --> tests/errors/texts/formats.py:7:25
+   |
+ 7 |     print(f"{n:s}", f"{s:d}", f"{x:d}", f"{x:x}", f"{n:q}", f"{n:.}")
+   |                         ^^
+
+error[E0207]: the format `d` doesn't work on a `float`
+  --> tests/errors/texts/formats.py:7:35
+   |
+ 7 |     print(f"{n:s}", f"{s:d}", f"{x:d}", f"{x:x}", f"{n:q}", f"{n:.}")
+   |                                   ^^
+
+error[E0207]: the format `x` doesn't work on a `float`
+  --> tests/errors/texts/formats.py:7:45
+   |
+ 7 |     print(f"{n:s}", f"{s:d}", f"{x:d}", f"{x:x}", f"{n:q}", f"{n:.}")
+   |                                             ^^
+
+error[E0207]: `q` isn't a valid format
+  --> tests/errors/texts/formats.py:7:55
+   |
+ 7 |     print(f"{n:s}", f"{s:d}", f"{x:d}", f"{x:x}", f"{n:q}", f"{n:.}")
+   |                                                       ^^
+
+error[E0207]: there is no number after the `.` in this format
+  --> tests/errors/texts/formats.py:7:65
+   |
+ 7 |     print(f"{n:s}", f"{s:d}", f"{x:d}", f"{x:x}", f"{n:q}", f"{n:.}")
+   |                                                                 ^^
+
+15 errors in tests/errors/texts/formats.py

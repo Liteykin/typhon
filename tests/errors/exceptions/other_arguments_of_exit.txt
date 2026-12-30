@@ -1,0 +1,35 @@
+error[E0204]: the parameter `kind` needs a type
+  --> tests/errors/exceptions/other_arguments_of_exit.py:8:24
+   |
+ 8 |     def __exit__(self, kind, error, trace) -> None:
+   |                        ^^^^
+   |
+help: nobody has to know more about it
+   |
+ 8 |     def __exit__(self, kind: object, error, trace) -> None:
+   |                            ++++++++
+
+error[E0204]: the parameter `trace` needs a type
+  --> tests/errors/exceptions/other_arguments_of_exit.py:8:37
+   |
+ 8 |     def __exit__(self, kind, error, trace) -> None:
+   |                                     ^^^^^
+   |
+help: nobody has to know more about it
+   |
+ 8 |     def __exit__(self, kind, error, trace: object) -> None:
+   |                                          ++++++++
+
+error[E0901]: this argument of `__exit__` is not supported yet
+   --> tests/errors/exceptions/other_arguments_of_exit.py:14:45
+    |
+ 14 |     door.__exit__(type(wrong), wrong, wrong.__cause__)
+    |                                             ^^^^^^^^^
+
+error[E0901]: a class or a traceback of another exception in `__exit__` is not supported yet
+   --> tests/errors/exceptions/other_arguments_of_exit.py:15:19
+    |
+ 15 |     door.__exit__(type(other), wrong, wrong.__traceback__)
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+4 errors in tests/errors/exceptions/other_arguments_of_exit.py

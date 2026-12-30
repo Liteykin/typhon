@@ -1,0 +1,35 @@
+error[E0303]: the base of `Late` has no method `__dir__`
+   --> tests/errors/special_methods/hooks_for_attributes.py:12:24
+    |
+ 12 |         return super().__dir__()
+    |                        ^^^^^^^
+
+error[E0205]: an `int` can't be called
+   --> tests/errors/special_methods/hooks_for_attributes.py:20:18
+    |
+ 20 | print(late.size, late.size())
+    |                  ^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/special_methods/hooks_for_attributes.py:21:13
+    |
+ 21 | late.size = "a"
+    |             ^^^ this is a `str`
+
+error[E0901]: `__dir__` of an object whose class has none of its own is not supported yet
+   --> tests/errors/special_methods/hooks_for_attributes.py:22:7
+    |
+ 22 | print(object.__dir__(late), Plain().__dir__())
+    |       ^^^^^^^^^^^^^^^^^^^^
+    |
+help: `dir` lists the names in order
+
+error[E0901]: `__dir__` of an object whose class has none of its own is not supported yet
+   --> tests/errors/special_methods/hooks_for_attributes.py:22:29
+    |
+ 22 | print(object.__dir__(late), Plain().__dir__())
+    |                             ^^^^^^^^^^^^^^^^^
+    |
+help: `dir` lists the names in order
+
+5 errors in tests/errors/special_methods/hooks_for_attributes.py

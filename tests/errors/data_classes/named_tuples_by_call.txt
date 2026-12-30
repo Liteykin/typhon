@@ -1,0 +1,63 @@
+error[E0901]: a named tuple whose names are computed is not supported yet
+  --> tests/errors/data_classes/named_tuples_by_call.py:7:21
+   |
+ 7 | A = namedtuple("A", names)
+   |                     ^^^^^
+   |
+help: write them down here, as in `"x y"`
+
+error[E0102]: `class` is a Python keyword, so it can't be used as a name
+  --> tests/errors/data_classes/named_tuples_by_call.py:8:28
+   |
+ 8 | B = namedtuple("B", ["a", "class"])
+   |                            ^^^^^
+
+error[E0102]: `1b` can't be the name of a part
+  --> tests/errors/data_classes/named_tuples_by_call.py:9:21
+   |
+ 9 | C = namedtuple("C", "a 1b")
+   |                     ^^^^^^
+
+error[E0102]: `(value)` is only the value, and `(value,)` is a tuple with it
+   --> tests/errors/data_classes/named_tuples_by_call.py:10:37
+    |
+ 10 | D = namedtuple("D", ["a"], defaults=(1))
+    |                                     ^^^
+
+error[E0901]: defaults that are computed are not supported yet
+   --> tests/errors/data_classes/named_tuples_by_call.py:11:37
+    |
+ 11 | E = namedtuple("E", ["a"], defaults=[1] * len(names))
+    |                                     ^^^^^^^^^
+
+error[E0102]: `namedtuple` takes the name of the class and the names of its parts
+   --> tests/errors/data_classes/named_tuples_by_call.py:12:5
+    |
+ 12 | F = namedtuple()
+    |     ^^^^^^^^^^^^
+
+error[E0901]: this way to write the name of a part is not supported yet
+   --> tests/errors/data_classes/named_tuples_by_call.py:13:22
+    |
+ 13 | G = namedtuple("G", ["a\x62"])
+    |                      ^^^^^^^
+
+error[E0102]: this has 3 defaults for 2 parts
+   --> tests/errors/data_classes/named_tuples_by_call.py:14:5
+    |
+ 14 | H = namedtuple("H", ["a", "b"], defaults=[1, 2, 3])
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: a class inside other code is not supported yet
+   --> tests/errors/data_classes/named_tuples_by_call.py:18:5
+    |
+ 18 |     I = namedtuple("I", ["a"])
+    |     ^
+
+error[E0901]: a `NamedTuple` without names is not supported yet
+   --> tests/errors/data_classes/named_tuples_by_call.py:21:7
+    |
+ 21 | class J(NamedTuple):
+    |       ^
+
+10 errors in tests/errors/data_classes/named_tuples_by_call.py

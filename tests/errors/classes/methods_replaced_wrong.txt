@@ -1,0 +1,106 @@
+error[E0201]: `a` has to accept an `int` here
+   --> tests/errors/classes/methods_replaced_wrong.py:27:19
+    |
+  7 |     def one(self, a: int) -> int:
+    |         --- this replaces the method of `Base`
+...
+ 27 |     def one(self, a: str) -> int:
+    |                   ^ this is a `str`
+
+error[E0205]: `two` needs the parameter `b` too
+   --> tests/errors/classes/methods_replaced_wrong.py:30:9
+    |
+ 10 |     def two(self, a: int, b: int = 1) -> int:
+    |         --- this replaces the method of `Base`
+...
+ 30 |     def two(self, a: int) -> str:
+    |         ^^^
+
+error[E0304]: `three` is another kind of method in `Base`
+   --> tests/errors/classes/methods_replaced_wrong.py:33:9
+    |
+ 14 |     def three() -> int:
+    |         ----- defined there
+...
+ 33 |     def three(self) -> int:
+    |         ^^^^^
+
+error[E0304]: `four` is another kind of method in `Base`
+   --> tests/errors/classes/methods_replaced_wrong.py:36:9
+    |
+ 18 |     def four(self) -> int:
+    |         ---- defined there
+...
+ 36 |     def four(self) -> int:
+    |         ^^^^
+
+error[E0304]: all objects would have the same set in `a`
+   --> tests/errors/classes/methods_replaced_wrong.py:44:19
+    |
+ 44 |     a: set[int] = {1}
+    |                   ^^^
+    |
+help: make a new one for each object, with `field` from `dataclasses`
+    |
+ 44 |     a: set[int] = field(default_factory=lambda: {1})
+    |                   ++++++++++++++++++++++++++++++   +
+
+error[E0304]: all objects would have the same list in `b`
+   --> tests/errors/classes/methods_replaced_wrong.py:45:20
+    |
+ 45 |     b: list[int] = []
+    |                    ^^
+    |
+help: make a new one for each object, with `field` from `dataclasses`
+    |
+ 45 |     b: list[int] = field(default_factory=list)
+    |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0304]: all objects would have the same dictionary in `c`
+   --> tests/errors/classes/methods_replaced_wrong.py:46:25
+    |
+ 46 |     c: dict[str, int] = {}
+    |                         ^^
+    |
+help: make a new one for each object, with `field` from `dataclasses`
+    |
+ 46 |     c: dict[str, int] = field(default_factory=dict)
+    |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0304]: all objects would have the same list in `d`
+   --> tests/errors/classes/methods_replaced_wrong.py:47:20
+    |
+ 47 |     d: list[int] = [1]
+    |                    ^^^
+    |
+help: make a new one for each object, with `field` from `dataclasses`
+    |
+ 47 |     d: list[int] = field(default_factory=lambda: [1])
+    |                    ++++++++++++++++++++++++++++++   +
+
+error[E0304]: `one` is defined twice
+   --> tests/errors/classes/methods_replaced_wrong.py:55:9
+    |
+ 52 |     def one(self) -> int:
+    |         --- first defined here
+...
+ 55 |     def one(self) -> int:
+    |         ^^^ defined again here
+
+error[E0203]: Python would print the address of a `Child`
+   --> tests/errors/classes/methods_replaced_wrong.py:59:7
+    |
+ 59 | print(Child(), Data(), Again())
+    |       ^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: Python would print the address of an `Again`
+   --> tests/errors/classes/methods_replaced_wrong.py:59:24
+    |
+ 59 | print(Child(), Data(), Again())
+    |                        ^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+11 errors in tests/errors/classes/methods_replaced_wrong.py

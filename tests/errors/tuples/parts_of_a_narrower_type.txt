@@ -1,0 +1,10 @@
+error[E0201]: `first` has to be a `float | None`
+  --> tests/errors/tuples/parts_of_a_narrower_type.py:9:15
+   |
+ 4 | def numbers(first: float | None, second: float) -> str:
+   |             ----- declared here
+...
+ 9 | print(numbers(*one))
+   |               ^^^^ this gives an `int`
+
+1 error in tests/errors/tuples/parts_of_a_narrower_type.py

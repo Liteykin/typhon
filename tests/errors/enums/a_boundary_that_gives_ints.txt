@@ -1,0 +1,9 @@
+error[E0901]: this `boundary` is not supported yet
+  --> tests/errors/enums/a_boundary_that_gives_ints.py:6:27
+   |
+ 6 | class Mode(Flag, boundary=FlagBoundary.EJECT):
+   |                           ^^^^^^^^^^^^^^^^^^
+   |
+help: `STRICT`, `CONFORM` and `KEEP` work
+
+1 error in tests/errors/enums/a_boundary_that_gives_ints.py

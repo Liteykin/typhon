@@ -1,0 +1,7 @@
+error[E0203]: `fields` needs a data class or an object of one
+   --> tests/errors/data_classes/fields_imported_oddly.py:18:14
+    |
+ 18 | print(fields(5))
+    |              ^ this is an `int`
+
+1 error in tests/errors/data_classes/fields_imported_oddly.py

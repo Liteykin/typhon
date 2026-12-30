@@ -1,0 +1,145 @@
+error[E0204]: `list` needs the type of its items
+   --> tests/errors/typing/types_of_parameters.py:10:8
+    |
+ 10 |     a: list,
+    |        ^^^^
+    |
+help: for example, `list[int]`
+
+error[E0204]: `dict` needs the types of its keys and values
+   --> tests/errors/typing/types_of_parameters.py:11:8
+    |
+ 11 |     b: dict,
+    |        ^^^^
+    |
+help: for example, `dict[str, int]`
+
+error[E0204]: `set` needs the type of its items
+   --> tests/errors/typing/types_of_parameters.py:12:8
+    |
+ 12 |     c: set,
+    |        ^^^
+    |
+help: for example, `set[int]`
+
+error[E0204]: `tuple` needs the types of its parts
+   --> tests/errors/typing/types_of_parameters.py:13:8
+    |
+ 13 |     d: tuple,
+    |        ^^^^^
+    |
+help: for example, `tuple[int, float]`, or `tuple[int, ...]` for any number of them
+
+error[E0204]: `Callable` needs the types of its parameters and of what it returns
+   --> tests/errors/typing/types_of_parameters.py:14:8
+    |
+ 14 |     e: Callable,
+    |        ^^^^^^^^
+    |
+help: for example, `Callable[[int, str], bool]`
+
+error[E0204]: `Iterable` needs the types of what is in it
+   --> tests/errors/typing/types_of_parameters.py:15:8
+    |
+ 15 |     f: Iterable,
+    |        ^^^^^^^^
+    |
+help: for example, `Iterable[int]`
+
+error[E0204]: `Mapping` needs the types of what is in it
+   --> tests/errors/typing/types_of_parameters.py:16:8
+    |
+ 16 |     g: Mapping,
+    |        ^^^^^^^
+    |
+help: for example, `Mapping[str, int]`
+
+error[E0204]: `Mapping` needs two types: one for its keys and one for its values
+   --> tests/errors/typing/types_of_parameters.py:17:8
+    |
+ 17 |     h: Mapping[str],
+    |        ^^^^^^^^^^^^
+    |
+help: for example, `Mapping[str, int]`
+
+error[E0204]: `MutableMapping` needs two types: one for its keys and one for its values
+   --> tests/errors/typing/types_of_parameters.py:18:8
+    |
+ 18 |     i: MutableMapping[int, int, int],
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: for example, `MutableMapping[str, int]`
+
+error[E0204]: `Sequence` needs the types of what is in it
+   --> tests/errors/typing/types_of_parameters.py:19:8
+    |
+ 19 |     j: Sequence,
+    |        ^^^^^^^^
+    |
+help: for example, `Sequence[int]`
+
+error[E0204]: `Iterator` needs the types of what is in it
+   --> tests/errors/typing/types_of_parameters.py:20:8
+    |
+ 20 |     k: Iterator,
+    |        ^^^^^^^^
+    |
+help: for example, `Iterator[int]`
+
+error[E0204]: `Callable` needs the types of its parameters and of what it returns
+   --> tests/errors/typing/types_of_parameters.py:21:8
+    |
+ 21 |     l: Callable[int],
+    |        ^^^^^^^^^^^^^
+    |
+help: for example, `Callable[[int, str], bool]`
+
+error[E0204]: `Callable` needs the types of its parameters and of what it returns
+   --> tests/errors/typing/types_of_parameters.py:22:8
+    |
+ 22 |     m: Callable[int, int],
+    |        ^^^^^^^^^^^^^^^^^^
+    |
+help: for example, `Callable[[int, str], bool]`
+
+error[E0901]: the type `type[int]` is not supported yet
+   --> tests/errors/typing/types_of_parameters.py:23:8
+    |
+ 23 |     n: type[int] | int,
+    |        ^^^^^^^^^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0204]: `dict` needs two types: one for its keys and one for its values
+   --> tests/errors/typing/types_of_parameters.py:24:8
+    |
+ 24 |     o: dict[str],
+    |        ^^^^^^^^^
+    |
+help: for example, `dict[str, int]`
+
+error[E0901]: the type `5` is not supported yet
+   --> tests/errors/typing/types_of_parameters.py:42:10
+    |
+ 42 | def i(x: 5, z: [int], u: int if True else str) -> None:
+    |          ^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0901]: the type `[int]` is not supported yet
+   --> tests/errors/typing/types_of_parameters.py:42:16
+    |
+ 42 | def i(x: 5, z: [int], u: int if True else str) -> None:
+    |                ^^^^^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0901]: the type `int if True else str` is not supported yet
+   --> tests/errors/typing/types_of_parameters.py:42:26
+    |
+ 42 | def i(x: 5, z: [int], u: int if True else str) -> None:
+    |                          ^^^^^^^^^^^^^^^^^^^^
+    |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+18 errors in tests/errors/typing/types_of_parameters.py

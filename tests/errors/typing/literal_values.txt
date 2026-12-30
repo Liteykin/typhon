@@ -1,0 +1,46 @@
+error[E0201]: expected `"n"`, `"e"`, `"s"`, `"w"` or 6 other values, found `"x"`
+   --> tests/errors/typing/literal_values.py:13:8
+    |
+  8 | def go(way: Way, level: Literal[1, 2], raw: Literal[b"a"]) -> None:
+    |             --- declared here
+...
+ 13 |     go("x", 3, b"b")
+    |        ^^^
+
+error[E0201]: expected `1` or `2`, found `3`
+   --> tests/errors/typing/literal_values.py:13:13
+    |
+  8 | def go(way: Way, level: Literal[1, 2], raw: Literal[b"a"]) -> None:
+    |                         ------------- declared here
+...
+ 13 |     go("x", 3, b"b")
+    |             ^
+
+error[E0201]: expected `b"a"`, found `b"b"`
+   --> tests/errors/typing/literal_values.py:13:16
+    |
+  8 | def go(way: Way, level: Literal[1, 2], raw: Literal[b"a"]) -> None:
+    |                                             ------------- declared here
+...
+ 13 |     go("x", 3, b"b")
+    |                ^^^^
+
+error[E0201]: expected `"n"`, `"e"`, `"s"`, `"w"` or 6 other values, found `"z"`
+   --> tests/errors/typing/literal_values.py:14:25
+    |
+  8 | def go(way: Way, level: Literal[1, 2], raw: Literal[b"a"]) -> None:
+    |             --- declared here
+...
+ 14 |     go("n" if flag else "z", 1 if flag else 5, b"a")
+    |                         ^^^
+
+error[E0201]: expected `1` or `2`, found `5`
+   --> tests/errors/typing/literal_values.py:14:45
+    |
+  8 | def go(way: Way, level: Literal[1, 2], raw: Literal[b"a"]) -> None:
+    |                         ------------- declared here
+...
+ 14 |     go("n" if flag else "z", 1 if flag else 5, b"a")
+    |                                             ^
+
+5 errors in tests/errors/typing/literal_values.py

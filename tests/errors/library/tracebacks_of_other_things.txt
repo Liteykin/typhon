@@ -1,0 +1,9 @@
+error[E0901]: this as the class of an exception is not supported yet
+  --> tests/errors/library/tracebacks_of_other_things.py:9:31
+   |
+ 9 |     traceback.print_exception(max(type(error), type(error)), error, None)
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: `print_exception(error)` shows an exception with everything it has
+
+1 error in tests/errors/library/tracebacks_of_other_things.py

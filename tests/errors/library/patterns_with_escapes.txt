@@ -1,0 +1,25 @@
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+  --> tests/errors/library/patterns_with_escapes.py:5:25
+   |
+ 5 | print(re.findall("\u0061(", "aA"))
+   |                         ^
+
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+  --> tests/errors/library/patterns_with_escapes.py:6:18
+   |
+ 6 | print(re.findall("\101(", "aA"))
+   |                  ^^^^^^^
+
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+  --> tests/errors/library/patterns_with_escapes.py:7:20
+   |
+ 7 | print(re.findall("ä(", "aA"))
+   |                    ^
+
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+  --> tests/errors/library/patterns_with_escapes.py:8:20
+   |
+ 8 | print(re.findall("a\
+   |                    ^
+
+4 errors in tests/errors/library/patterns_with_escapes.py

@@ -1,0 +1,13 @@
+error[E0901]: asking for `Going`, whose names `A` has with other types, is not supported yet
+   --> tests/errors/protocols/asked_while_running.py:22:25
+    |
+ 22 |     print(isinstance(a, Going), isinstance(xs, Taking), isinstance(t, Taking), isinstance(none, Going))
+    |                         ^^^^^
+
+error[E0901]: asking for `Going`, whose names `A` has with other types, is not supported yet
+   --> tests/errors/protocols/asked_while_running.py:22:97
+    |
+ 22 |     print(isinstance(a, Going), isinstance(xs, Taking), isinstance(t, Taking), isinstance(none, Going))
+    |                                                                                                 ^^^^^
+
+2 errors in tests/errors/protocols/asked_while_running.py

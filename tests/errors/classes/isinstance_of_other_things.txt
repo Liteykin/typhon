@@ -1,0 +1,31 @@
+error[E0901]: testing an `A | int` for a class that is only known while running is not supported yet
+   --> tests/errors/classes/isinstance_of_other_things.py:14:12
+    |
+ 14 |     return isinstance(value, kind)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: testing an `object` for a class that is only known while running is not supported yet
+   --> tests/errors/classes/isinstance_of_other_things.py:18:12
+    |
+ 18 |     return isinstance(value, kind)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: `isinstance` with any class, where some classes have type parameters, is not supported yet
+   --> tests/errors/classes/isinstance_of_other_things.py:18:12
+    |
+ 18 |     return isinstance(value, kind)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0205]: `isinstance` needs a value and a class
+   --> tests/errors/classes/isinstance_of_other_things.py:21:44
+    |
+ 21 | print(is_one(A(), A(), A), is_other(5, A), isinstance(5, int, str), isinstance(5))
+    |                                            ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0205]: `isinstance` needs a value and a class
+   --> tests/errors/classes/isinstance_of_other_things.py:21:69
+    |
+ 21 | print(is_one(A(), A(), A), is_other(5, A), isinstance(5, int, str), isinstance(5))
+    |                                                                     ^^^^^^^^^^^^^
+
+5 errors in tests/errors/classes/isinstance_of_other_things.py

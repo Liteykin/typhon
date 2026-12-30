@@ -1,0 +1,23 @@
+error[E0901]: importing `nothing` is not supported yet
+  --> tests/errors/imports/names_that_are_not_there.py:3:22
+   |
+ 3 | from builtins import nothing
+   |                      ^^^^^^^
+
+error[E0305]: there is no module `test`
+  --> tests/errors/imports/names_that_are_not_there.py:6:8
+   |
+ 6 | import test.support
+   |        ^^^^^^^^^^^^
+   |
+help: this needs the file `test.py` or `test/__init__.py` next to the program
+
+error[E0305]: there is no module `_typeshed`
+  --> tests/errors/imports/names_that_are_not_there.py:7:6
+   |
+ 7 | from _typeshed import StrPath
+   |      ^^^^^^^^^
+   |
+help: this needs the file `_typeshed.py` or `_typeshed/__init__.py` next to the program
+
+3 errors in tests/errors/imports/names_that_are_not_there.py

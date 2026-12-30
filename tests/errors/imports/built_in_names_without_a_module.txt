@@ -1,0 +1,15 @@
+error[E0901]: importing `help` is not supported yet
+  --> tests/errors/imports/built_in_names_without_a_module.py:5:22
+   |
+ 5 | from builtins import help
+   |                      ^^^^
+
+error[E0901]: a format that is only known while the program runs is not supported yet
+  --> tests/errors/imports/built_in_names_without_a_module.py:8:19
+   |
+ 8 | print(struct.pack(form, 1, 2))
+   |                   ^^^^
+   |
+help: write the format as a text here, or in a variable that is set only once
+
+2 errors in tests/errors/imports/built_in_names_without_a_module.py

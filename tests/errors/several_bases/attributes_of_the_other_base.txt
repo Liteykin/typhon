@@ -1,0 +1,7 @@
+error[E0402]: this always raises `AttributeError`
+   --> tests/errors/several_bases/attributes_of_the_other_base.py:19:7
+    |
+ 19 | print(Both().two)
+    |       ^^^^^^^^^^ 'Both' object has no attribute 'two'
+
+1 error in tests/errors/several_bases/attributes_of_the_other_base.py

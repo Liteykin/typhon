@@ -1,0 +1,126 @@
+error[E0203]: this needs a number, not a `bytes`
+  --> tests/errors/variables/values_of_other_types.py:5:12
+   |
+ 5 |     print(-a, ~b, a * a, n @ n)
+   |            ^
+   |
+help: read it as text
+   |
+ 5 |     print(-a.decode(), ~b, a * a, n @ n)
+   |             +++++++++
+
+error[E0203]: this needs a number, not a `bytearray`
+  --> tests/errors/variables/values_of_other_types.py:5:16
+   |
+ 5 |     print(-a, ~b, a * a, n @ n)
+   |                ^
+   |
+help: read it as text
+   |
+ 5 |     print(-a, ~b.decode(), a * a, n @ n)
+   |                 +++++++++
+
+error[E0203]: `*` doesn't work on a `bytes` and a `bytes`
+  --> tests/errors/variables/values_of_other_types.py:5:19
+   |
+ 5 |     print(-a, ~b, a * a, n @ n)
+   |                   ^^^^^
+
+error[E0203]: `@` doesn't work on an `int` and an `int`
+  --> tests/errors/variables/values_of_other_types.py:5:26
+   |
+ 5 |     print(-a, ~b, a * a, n @ n)
+   |                          ^^^^^
+   |
+help: `*` multiplies numbers
+
+error[E0203]: a `tuple[int, int]` can't be put in order with a `list[int]`
+  --> tests/errors/variables/values_of_other_types.py:6:16
+   |
+ 6 |     print(pair < items, (1, "a") < (1, 2), [(1, "a")] < [(1, 2)])
+   |                ^
+
+error[E0203]: a `tuple[int, str]` can't be put in order with a `tuple[int, int]`
+  --> tests/errors/variables/values_of_other_types.py:6:34
+   |
+ 6 |     print(pair < items, (1, "a") < (1, 2), [(1, "a")] < [(1, 2)])
+   |                                  ^
+
+error[E0203]: a `list[tuple[int, str]]` can't be put in order with a `list[tuple[int, int]]`
+  --> tests/errors/variables/values_of_other_types.py:6:55
+   |
+ 6 |     print(pair < items, (1, "a") < (1, 2), [(1, "a")] < [(1, 2)])
+   |                                                       ^
+
+error[E0201]: expected a `set[int]`, found a `list[int]`
+  --> tests/errors/variables/values_of_other_types.py:7:25
+   |
+ 7 |     numbers: set[int] = items
+   |     -------             ^^^^^ this is a `list[int]`
+   |     |
+   |     declared here
+
+error[E0201]: expected a `list[int]`, found a `set[int]`
+  --> tests/errors/variables/values_of_other_types.py:8:25
+   |
+ 8 |     others: list[int] = {1}
+   |     ------              ^^^ this is a `set[int]`
+   |     |
+   |     declared here
+
+error[E0201]: expected a `bytes`, found a `str`
+  --> tests/errors/variables/values_of_other_types.py:9:19
+   |
+ 9 |     data: bytes = "ü"
+   |     ----          ^^^ this is a `str`
+   |     |
+   |     declared here
+   |
+help: convert it
+   |
+ 9 |     data: bytes = "ü".encode()
+   |                      +++++++++
+
+error[E0201]: expected a `list[int]`, found a `tuple[int, int]`
+   --> tests/errors/variables/values_of_other_types.py:10:41
+    |
+ 10 |     either: list[int] = items if n else pair
+    |     ------                              ^^^^ this is a `tuple[int, int]`
+    |     |
+    |     declared here
+    |
+help: convert it
+    |
+ 10 |     either: list[int] = items if n else list(pair)
+    |                                         +++++    +
+
+error[E0201]: expected a `str`, found a `bytes`
+   --> tests/errors/variables/values_of_other_types.py:11:17
+    |
+ 11 |     text: str = a + a
+    |     ----        ^^^^^ this is a `bytes`
+    |     |
+    |     declared here
+    |
+help: convert it
+    |
+ 11 |     text: str = (a + a).decode()
+    |                 +     ++++++++++
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/variables/values_of_other_types.py:12:18
+    |
+ 12 |     minus: str = -n
+    |     -----        ^^ this is an `int`
+    |     |
+    |     declared here
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/variables/values_of_other_types.py:13:17
+    |
+ 13 |     more: str = n if n else 5
+    |     ----        ^ this is an `int`
+    |     |
+    |     declared here
+
+14 errors in tests/errors/variables/values_of_other_types.py

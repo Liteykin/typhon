@@ -1,0 +1,59 @@
+error[E0901]: the type of a function is not supported yet
+   --> tests/errors/library/types_and_enumerate.py:10:11
+    |
+ 10 |     print(type(len), type(Box), type(show))
+    |           ^^^^^^^^^
+
+error[E0901]: using `len` as a value here is not supported yet
+   --> tests/errors/library/types_and_enumerate.py:10:16
+    |
+ 10 |     print(type(len), type(Box), type(show))
+    |                ^^^
+    |
+help: its place has to say what it takes, for example `Callable[[int], str]`
+
+error[E0901]: the type of a `type[Box]` is not supported yet
+   --> tests/errors/library/types_and_enumerate.py:10:22
+    |
+ 10 |     print(type(len), type(Box), type(show))
+    |                      ^^^^^^^^^
+
+error[E0901]: the type of a `Callable[[list[int], Box], None]` is not supported yet
+   --> tests/errors/library/types_and_enumerate.py:10:33
+    |
+ 10 |     print(type(len), type(Box), type(show))
+    |                                 ^^^^^^^^^^
+
+error[E0901]: a generator next to a call or a `:=` for `start` is not supported yet
+   --> tests/errors/library/types_and_enumerate.py:11:43
+    |
+ 11 |     print(list(enumerate((x for x in xs), box.size())), list(enumerate((x for x in xs), (y := 5))))
+    |                                           ^^^^^^^^^^
+    |
+help: compute it in a line before
+
+error[E0901]: a generator next to a call or a `:=` for `start` is not supported yet
+   --> tests/errors/library/types_and_enumerate.py:11:90
+    |
+ 11 |     print(list(enumerate((x for x in xs), box.size())), list(enumerate((x for x in xs), (y := 5))))
+    |                                                                                          ^^^^^^
+    |
+help: compute it in a line before
+
+error[E0901]: `getattr` is not supported yet
+   --> tests/errors/library/types_and_enumerate.py:15:7
+    |
+ 15 | get = getattr
+    |       ^^^^^^^
+    |
+help: it only works in a call
+
+error[E0901]: `hasattr` is not supported yet
+   --> tests/errors/library/types_and_enumerate.py:16:7
+    |
+ 16 | has = hasattr
+    |       ^^^^^^^
+    |
+help: it only works in a call
+
+8 errors in tests/errors/library/types_and_enumerate.py

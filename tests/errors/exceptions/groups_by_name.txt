@@ -1,0 +1,9 @@
+error[E0205]: `BaseExceptionGroup.__new__()` takes exactly 2 arguments (0 given)
+  --> tests/errors/exceptions/groups_by_name.py:3:7
+   |
+ 3 | raise ExceptionGroup(message="a", exceptions=[ValueError("b")])
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: only the message and the exceptions, without their names
+
+1 error in tests/errors/exceptions/groups_by_name.py

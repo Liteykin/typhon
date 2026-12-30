@@ -1,0 +1,16 @@
+error[E0901]: `__x` in a class and in its base, each with its own meaning, is not supported yet
+   --> tests/errors/classes/private_twice.py:15:9
+    |
+ 15 |         self.__x = "a"
+    |         ^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/private_twice.py:15:20
+    |
+  6 |         self.__x = 1
+    |              --- this decides its type
+...
+ 15 |         self.__x = "a"
+    |                    ^^^ this is a `str`
+
+2 errors in tests/errors/classes/private_twice.py

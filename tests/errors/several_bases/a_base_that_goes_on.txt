@@ -1,0 +1,9 @@
+error[E0901]: calling `go` like this for objects with different bases is not supported yet
+   --> tests/errors/several_bases/a_base_that_goes_on.py:24:14
+    |
+ 24 |     return B.go(x)
+    |              ^^
+    |
+help: it uses `super()`, which means another class for each of them
+
+1 error in tests/errors/several_bases/a_base_that_goes_on.py

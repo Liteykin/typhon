@@ -1,0 +1,89 @@
+error[E0206]: `value` might be `None` here
+   --> tests/errors/control_flow/loops_inside_of_loops.py:15:45
+    |
+  4 | def deep(value: int | None, words: dict[str, int | None]) -> int:
+    |          ----- this is an `int | None`
+...
+ 15 |                                     value = value + 1 if a + b + c + d + e + f + g + h else None
+    |                                             ^^^^^
+    |
+help: test it first, for example with `if value is not None:`
+
+error[E0206]: `value` might be `None` here
+   --> tests/errors/control_flow/loops_inside_of_loops.py:16:11
+    |
+  4 | def deep(value: int | None, words: dict[str, int | None]) -> int:
+    |          ----- this is an `int | None`
+...
+ 16 |     print(value + 1)
+    |           ^^^^^
+    |
+help: test it first, for example with `if value is not None:`, or say that it always is there
+    |
+ 16 +     assert value is not None
+ 17 |     print(value + 1)
+
+error[E0206]: this might be `None`
+   --> tests/errors/control_flow/loops_inside_of_loops.py:18:15
+    |
+ 18 |         print(words[key] + 1)
+    |               ^^^^^^^^^^
+    |
+help: give it a name, then test that with `is not None`
+
+error[E0206]: `number` might be `None` here
+   --> tests/errors/control_flow/loops_inside_of_loops.py:20:15
+    |
+ 19 |     for number in words.values():
+    |         ------ this is an `int | None`
+ 20 |         print(number + 1)
+    |               ^^^^^^
+    |
+help: test it first, for example with `if number is not None:`, or say that it always is there
+    |
+ 20 +         assert number is not None
+ 21 |         print(number + 1)
+
+error[E0203]: only text can be added to text, not an `int | None`
+   --> tests/errors/control_flow/loops_inside_of_loops.py:22:22
+    |
+ 22 |         print(name + number)
+    |                      ^^^^^^
+    |
+help: turn it into text
+    |
+ 22 |         print(name + str(number))
+    |                      ~~~~~~~~~~~
+
+error[E0901]: `max` of an `int | None` is not supported yet
+   --> tests/errors/control_flow/loops_inside_of_loops.py:25:11
+    |
+ 25 |     print(max(words.values()) + 1, max(1, 2) + 1, min(3, value) + 1, abs(5) + 1, round(1.5) + 1, sum([1]) + 1)
+    |           ^^^^^^^^^^^^^^^^^^^
+
+error[E0302]: `tested` can end without returning an `int`
+   --> tests/errors/control_flow/loops_inside_of_loops.py:30:40
+    |
+ 30 | def tested(value: int | str | None) -> int:
+    |                                        ^^^ promises an `int`
+...
+ 37 |     print(value + 1)
+    |     ---------------- some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+error[E0206]: `value` might be `None` here
+   --> tests/errors/control_flow/loops_inside_of_loops.py:37:11
+    |
+ 30 | def tested(value: int | str | None) -> int:
+    |            ----- this is an `int | str | None`
+...
+ 37 |     print(value + 1)
+    |           ^^^^^
+    |
+help: test it first, for example with `if value is not None:`, or say that it always is there
+    |
+ 37 +     assert value is not None
+ 38 |     print(value + 1)
+
+8 errors in tests/errors/control_flow/loops_inside_of_loops.py

@@ -1,0 +1,13 @@
+error[E0901]: `del` for an attribute of a class is not supported yet
+  --> tests/errors/classes/deleted_from_a_class.py:9:9
+   |
+ 9 |     del kind.x
+   |         ^^^^^^
+
+error[E0901]: `del` for an attribute of a class is not supported yet
+   --> tests/errors/classes/deleted_from_a_class.py:12:5
+    |
+ 12 | del A.x
+    |     ^^^
+
+2 errors in tests/errors/classes/deleted_from_a_class.py

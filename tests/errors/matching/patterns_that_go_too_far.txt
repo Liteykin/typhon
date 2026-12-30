@@ -1,0 +1,19 @@
+error[E0901]: a pattern with so many parts is not supported yet
+   --> tests/errors/matching/patterns_that_go_too_far.py:13:9
+    |
+ 13 |         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, 
+    |         ^
+
+error[E0901]: a pattern with a class that `None` belongs to is not supported yet
+   --> tests/errors/matching/patterns_that_go_too_far.py:31:14
+    |
+ 31 |         case Hashable():
+    |              ^^^^^^^^
+
+error[E0901]: a class inside of something else is not supported yet
+   --> tests/errors/matching/patterns_that_go_too_far.py:37:14
+    |
+ 37 |         case Outer.inner.Kind():
+    |              ^^^^^^^^^^^^^^^^
+
+3 errors in tests/errors/matching/patterns_that_go_too_far.py

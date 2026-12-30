@@ -1,0 +1,165 @@
+error[E0102]: this `else` has no matching `if`
+  --> tests/errors/syntax/words_that_miss_something.py:3:1
+   |
+ 3 | else:
+   | ^^^^ check its indentation
+
+error[E0102]: this line is indented for no reason
+  --> tests/errors/syntax/words_that_miss_something.py:8:1
+   |
+ 8 |     x = 1
+   | ^^^^
+
+error[E0102]: expected `in`, found a number
+  --> tests/errors/syntax/words_that_miss_something.py:9:14
+   |
+ 9 | x = [i for i 5]
+   |              ^
+
+error[E0102]: expected a value, found `]`
+   --> tests/errors/syntax/words_that_miss_something.py:10:21
+    |
+ 10 | x = [i for i in 5 if]
+    |                     ^
+
+error[E0102]: expected `:`, found `print`
+   --> tests/errors/syntax/words_that_miss_something.py:11:10
+    |
+ 11 | def f(x) print(x)
+    |          ^^^^^
+
+error[E0901]: anything but a name after `as` is not supported yet
+   --> tests/errors/syntax/words_that_miss_something.py:12:19
+    |
+ 12 | with open("a") as 5: pass
+    |                   ^
+
+error[E0102]: expected a value, found the end of the line
+   --> tests/errors/syntax/words_that_miss_something.py:14:7
+    |
+ 14 | assert
+    |       ^
+
+error[E0102]: expected a value, found the end of the line
+   --> tests/errors/syntax/words_that_miss_something.py:15:4
+    |
+ 15 | del
+    |    ^
+
+error[E0102]: expected a value, found `yield`
+   --> tests/errors/syntax/words_that_miss_something.py:17:13
+    |
+ 17 | x = lambda: yield
+    |             ^^^^^
+
+error[E0101]: this `(` is never closed
+   --> tests/errors/syntax/words_that_miss_something.py:18:5
+    |
+ 18 | x = (1, 2
+    |     ^ opened here
+
+error[E0101]: this `)` was never opened
+   --> tests/errors/syntax/words_that_miss_something.py:19:6
+    |
+ 19 | y = 5)
+    |      ^
+
+error[E0102]: expected `:`, found `}`
+   --> tests/errors/syntax/words_that_miss_something.py:20:13
+    |
+ 20 | x = {1: 2, 3}
+    |             ^
+
+error[E0102]: expected `:`, found `}`
+   --> tests/errors/syntax/words_that_miss_something.py:21:12
+    |
+ 21 | x = {**1, 2}
+    |            ^
+
+error[E0102]: expected a value, found the end of the line
+   --> tests/errors/syntax/words_that_miss_something.py:22:16
+    |
+ 22 | x = 1 if 2 else
+    |                ^
+
+error[E0102]: expected a value, found the end of the line
+   --> tests/errors/syntax/words_that_miss_something.py:23:8
+    |
+ 23 | x = not
+    |        ^
+
+error[E0102]: expected a value, found the end of the line
+   --> tests/errors/syntax/words_that_miss_something.py:24:6
+    |
+ 24 | x += 
+    |      ^
+
+error[E0102]: expected a value, found the end of the line
+   --> tests/errors/syntax/words_that_miss_something.py:25:4
+    |
+ 25 | x: 
+    |    ^
+
+error[E0102]: expected `)`, found a number
+   --> tests/errors/syntax/words_that_miss_something.py:26:9
+    |
+ 26 | print(1 2)
+    |         ^
+
+error[E0102]: expected a value, found the end of the file
+   --> tests/errors/syntax/words_that_miss_something.py:27:2
+    |
+ 27 | @
+    |  ^
+
+error[E0102]: expected a name, found the end of the line
+   --> tests/errors/syntax/words_that_miss_something.py:31:12
+    |
+ 31 | import a as
+    |            ^
+
+error[E0305]: there is no module `a`
+   --> tests/errors/syntax/words_that_miss_something.py:32:6
+    |
+ 32 | from a import b as
+    |      ^
+    |
+help: this needs the file `a.py` or `a/__init__.py` next to the program
+
+error[E0102]: expected a value, found `:`
+   --> tests/errors/syntax/words_that_miss_something.py:33:9
+    |
+ 33 | for x in: pass
+    |         ^
+
+error[E0102]: expected a value, found `:`
+   --> tests/errors/syntax/words_that_miss_something.py:34:6
+    |
+ 34 | while: pass
+    |      ^
+
+error[E0102]: expected a value, found `:`
+   --> tests/errors/syntax/words_that_miss_something.py:35:3
+    |
+ 35 | if: pass
+    |   ^
+
+error[E0102]: expected the name of an attribute, found the end of the line
+   --> tests/errors/syntax/words_that_miss_something.py:36:7
+    |
+ 36 | x = a.
+    |       ^
+
+error[E0102]: expected the end of the line, found a number
+   --> tests/errors/syntax/words_that_miss_something.py:37:6
+    |
+ 37 | x = a.5
+    |      ^^
+
+error[E0101]: this `[` is never closed
+   --> tests/errors/syntax/words_that_miss_something.py:38:6
+    |
+ 38 | x = a[
+    |      ^ opened here
+
+27 errors in tests/errors/syntax/words_that_miss_something.py

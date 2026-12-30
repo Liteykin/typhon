@@ -1,0 +1,43 @@
+error[E0201]: the function takes an `int` here
+  --> tests/errors/functions/functions_that_get_a_tuple.py:7:18
+   |
+ 7 |     print(change(*pair))
+   |                  ^^^^^ this gives a `str`
+
+error[E0205]: this function takes 2 arguments, not 3
+  --> tests/errors/functions/functions_that_get_a_tuple.py:8:11
+   |
+ 8 |     print(change(*three))
+   |           ^^^^^^^^^^^^^^
+
+error[E0205]: this function takes 2 arguments, not 4
+  --> tests/errors/functions/functions_that_get_a_tuple.py:9:11
+   |
+ 9 |     print(change(1, *three))
+   |           ^^^^^^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/functions/functions_that_get_a_tuple.py:10:21
+    |
+ 10 |     print(change(1, "a"))
+    |                     ^^^ this is a `str`
+
+error[E0205]: this function takes no arguments, not 1
+   --> tests/errors/functions/functions_that_get_a_tuple.py:14:11
+    |
+ 14 |     print(answer(1), one(1, 2), one())
+    |           ^^^^^^^^^
+
+error[E0205]: this function takes 1 argument, not 2
+   --> tests/errors/functions/functions_that_get_a_tuple.py:14:22
+    |
+ 14 |     print(answer(1), one(1, 2), one())
+    |                      ^^^^^^^^^
+
+error[E0205]: this function takes 1 argument, not 0
+   --> tests/errors/functions/functions_that_get_a_tuple.py:14:33
+    |
+ 14 |     print(answer(1), one(1, 2), one())
+    |                                 ^^^^^
+
+7 errors in tests/errors/functions/functions_that_get_a_tuple.py

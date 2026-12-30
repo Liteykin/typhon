@@ -1,0 +1,21 @@
+error[E0205]: an `int` can't be called
+   --> tests/errors/special_methods/hooks_that_set_nothing.py:16:9
+    |
+ 16 |         self.go(1)
+    |         ^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/special_methods/hooks_that_set_nothing.py:26:9
+    |
+ 26 | log.x = "a"
+    |         ^^^ this is a `str`
+
+error[E0901]: `+=` for an attribute that the class doesn't mention is not supported yet
+   --> tests/errors/special_methods/hooks_that_set_nothing.py:27:1
+    |
+ 27 | log.x += 1
+    | ^^^^^
+    |
+help: write `log.x = log.x + ...` instead
+
+3 errors in tests/errors/special_methods/hooks_that_set_nothing.py

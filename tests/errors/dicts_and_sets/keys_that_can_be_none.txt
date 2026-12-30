@@ -1,0 +1,15 @@
+error[E0206]: `key` might be `None` here
+  --> tests/errors/dicts_and_sets/keys_that_can_be_none.py:7:9
+   |
+ 4 | def look(counts: dict[str, int], key: str | None, count: int | None) -> None:
+   |                                  --- this is a `str | None`
+...
+ 7 |     if (key, count) in counts.items():
+   |         ^^^
+   |
+help: test it first, for example with `if key is not None:`, or say that it always is there
+   |
+ 7 +     assert key is not None
+ 8 |     if (key, count) in counts.items():
+
+1 error in tests/errors/dicts_and_sets/keys_that_can_be_none.py

@@ -1,0 +1,43 @@
+error[E0102]: expected `)`, found a string
+  --> tests/errors/syntax/signs_in_the_wrong_place.py:3:8
+   |
+ 3 | show(5 "a")
+   |        ^^^
+
+error[E0102]: expected `]`, found bytes
+  --> tests/errors/syntax/signs_in_the_wrong_place.py:4:11
+   |
+ 4 | data = [1 b"a"]
+   |           ^^^^
+
+error[E0102]: expected the end of the line, found a string
+  --> tests/errors/syntax/signs_in_the_wrong_place.py:5:10
+   |
+ 5 | text = 5 f"a"
+   |          ^^
+
+error[E0102]: `if` is a Python keyword, so it can't be used as a name
+  --> tests/errors/syntax/signs_in_the_wrong_place.py:6:16
+   |
+ 6 | import math as if
+   |                ^^
+
+error[E0102]: expected a name to import, found a number
+  --> tests/errors/syntax/signs_in_the_wrong_place.py:7:18
+   |
+ 7 | from math import 5
+   |                  ^
+
+error[E0102]: expected `in`, found a number
+  --> tests/errors/syntax/signs_in_the_wrong_place.py:8:17
+   |
+ 8 | more = [x for x 5]
+   |                 ^
+
+error[E0102]: expected the end of the line, found a number
+  --> tests/errors/syntax/signs_in_the_wrong_place.py:9:14
+   |
+ 9 | print("end") 5
+   |              ^
+
+7 errors in tests/errors/syntax/signs_in_the_wrong_place.py

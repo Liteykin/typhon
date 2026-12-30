@@ -1,0 +1,31 @@
+error[E0207]: the format wants 2 values, and gets 1
+  --> tests/errors/texts/wrong_formats_with_percent.py:3:17
+   |
+ 3 | print("%s %s" % (1,))
+   |                 ^^^^
+
+error[E0207]: the format wants 1 value, and gets 2
+  --> tests/errors/texts/wrong_formats_with_percent.py:4:18
+   |
+ 4 | print("%s" % (1, 2))
+   |                  ^
+
+error[E0207]: a format with names wants a dictionary
+  --> tests/errors/texts/wrong_formats_with_percent.py:5:17
+   |
+ 5 | print("%(a)s" % (1,))
+   |                 ^^^^
+
+error[E0207]: `%5.2q` isn't a valid format
+  --> tests/errors/texts/wrong_formats_with_percent.py:6:8
+   |
+ 6 | print("%5.2q" % 1)
+   |        ^^^^^
+
+error[E0207]: `%` isn't a valid format
+  --> tests/errors/texts/wrong_formats_with_percent.py:7:8
+   |
+ 7 | print("%" % 1)
+   |        ^
+
+5 errors in tests/errors/texts/wrong_formats_with_percent.py

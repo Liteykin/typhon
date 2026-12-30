@@ -1,0 +1,13 @@
+error[E0901]: changing a `Color` by a name is not supported yet
+   --> tests/errors/enums/changed_by_name.py:11:5
+    |
+ 11 |     setattr(Color.RED, name, 1)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: changing a `Color` by a name is not supported yet
+   --> tests/errors/enums/changed_by_name.py:12:5
+    |
+ 12 |     delattr(Color.RED, name)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+2 errors in tests/errors/enums/changed_by_name.py

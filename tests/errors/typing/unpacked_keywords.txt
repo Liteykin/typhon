@@ -1,0 +1,21 @@
+error[E0901]: `Unpack` for this parameter is not supported yet
+   --> tests/errors/typing/unpacked_keywords.py:10:25
+    |
+ 10 | def show(**size: Unpack[Size]) -> None:
+    |                         ^^^^
+
+error[E0901]: `Unpack` for this parameter is not supported yet
+   --> tests/errors/typing/unpacked_keywords.py:14:23
+    |
+ 14 | def keep(size: Unpack[Size]) -> None:
+    |                       ^^^^
+
+error[E0901]: `Tree` from a `type` statement as a value is not supported yet
+   --> tests/errors/typing/unpacked_keywords.py:19:8
+    |
+ 19 | kind = Tree
+    |        ^^^^
+    |
+help: `Tree = ...` without `type` can be used as a value too
+
+3 errors in tests/errors/typing/unpacked_keywords.py

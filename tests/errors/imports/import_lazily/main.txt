@@ -1,0 +1,23 @@
+error[E0901]: `lazy` for a file of your own is not supported yet
+  --> tests/errors/imports/import_lazily/main.py:3:1
+   |
+ 3 | lazy import tools
+   | ^^^^^
+   |
+help: read it right here
+   |
+ 3 | import tools
+   | 
+
+error[E0901]: `lazy` for a file of your own is not supported yet
+  --> tests/errors/imports/import_lazily/main.py:4:1
+   |
+ 4 | lazy from tools import twice
+   | ^^^^^
+   |
+help: read it right here
+   |
+ 4 | from tools import twice
+   | 
+
+2 errors in tests/errors/imports/import_lazily/main.py

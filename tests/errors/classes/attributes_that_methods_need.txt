@@ -1,0 +1,20 @@
+error[E0301]: `self.size` might not be set here
+  --> tests/errors/classes/attributes_that_methods_need.py:6:15
+   |
+ 6 |         print(self.size)
+   |               ^^^^^^^^^
+   |
+help: give `self.size` a value before this point on every path
+
+error[E0301]: `self.size` might not be set yet when this calls the method
+   --> tests/errors/classes/attributes_that_methods_need.py:20:9
+    |
+ 20 |         self.show()
+    |         ^^^^^^^^^^^
+...
+ 24 |         print(self.size)
+    |               --------- the method reads it
+    |
+help: give `self.size` a value before this point
+
+2 errors in tests/errors/classes/attributes_that_methods_need.py

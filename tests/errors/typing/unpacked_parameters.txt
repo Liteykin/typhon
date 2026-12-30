@@ -1,0 +1,79 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/typing/unpacked_parameters.py:19:36
+    |
+ 15 | def add(a: int, b: str) -> int:
+    |            --- declared here
+...
+ 19 | print(call(add, 1, "a"), call(add, "a", 1), call(add, 1), call(add, 1, b=2), call(5))
+    |                                    ^^^ this is a `str`
+    |
+    = note: `T` is an `int` in this call
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/typing/unpacked_parameters.py:19:41
+    |
+ 15 | def add(a: int, b: str) -> int:
+    |                    --- declared here
+...
+ 19 | print(call(add, 1, "a"), call(add, "a", 1), call(add, 1), call(add, 1, b=2), call(5))
+    |                                         ^ this is an `int`
+    |
+    = note: `T` is an `int` in this call
+
+error[E0205]: this call to `add` is missing `b`
+   --> tests/errors/typing/unpacked_parameters.py:19:45
+    |
+ 15 | def add(a: int, b: str) -> int:
+    |     --- defined here
+...
+ 19 | print(call(add, 1, "a"), call(add, "a", 1), call(add, 1), call(add, 1, b=2), call(5))
+    |                                             ^^^^^^^^^^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/typing/unpacked_parameters.py:19:74
+    |
+ 15 | def add(a: int, b: str) -> int:
+    |                    --- declared here
+...
+ 19 | print(call(add, 1, "a"), call(add, "a", 1), call(add, 1), call(add, 1, b=2), call(5))
+    |                                                                          ^ this is an `int`
+    |
+    = note: `T` is an `int` in this call
+
+error[E0201]: `call` takes `Callable[P, T]` here
+   --> tests/errors/typing/unpacked_parameters.py:19:83
+    |
+  7 | def call[**P, T](f: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+    |                     -------------- declared here
+...
+ 19 | print(call(add, 1, "a"), call(add, "a", 1), call(add, 1), call(add, 1, b=2), call(5))
+    |                                                                                   ^ this is an `int`
+
+error[E0201]: expected a `Callable[[int, str], None]`, found a `Callable[[int, str], int]`
+   --> tests/errors/typing/unpacked_parameters.py:20:7
+    |
+ 11 | def later[**P](f: Callable[Concatenate[int, P], None], *args: P.args, **kwargs: P.kwargs) -> None:
+    |                   ----------------------------------- declared here
+...
+ 20 | later(add, "a")
+    |       ^^^ this is a `Callable[[int, str], int]`
+
+error[E0201]: expected a `Callable[[int, str], None]`, found a `Callable[[int, str], int]`
+   --> tests/errors/typing/unpacked_parameters.py:21:7
+    |
+ 11 | def later[**P](f: Callable[Concatenate[int, P], None], *args: P.args, **kwargs: P.kwargs) -> None:
+    |                   ----------------------------------- declared here
+...
+ 21 | later(add, 1)
+    |       ^^^ this is a `Callable[[int, str], int]`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/typing/unpacked_parameters.py:21:12
+    |
+ 15 | def add(a: int, b: str) -> int:
+    |                    --- declared here
+...
+ 21 | later(add, 1)
+    |            ^ this is an `int`
+
+8 errors in tests/errors/typing/unpacked_parameters.py

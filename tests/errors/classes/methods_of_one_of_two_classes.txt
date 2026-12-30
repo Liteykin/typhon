@@ -1,0 +1,7 @@
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/classes/methods_of_one_of_two_classes.py:24:22
+    |
+ 24 |     print(thing.open(5))
+    |                      ^ this is an `int`
+
+1 error in tests/errors/classes/methods_of_one_of_two_classes.py

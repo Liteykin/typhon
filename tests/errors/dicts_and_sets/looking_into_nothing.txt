@@ -1,0 +1,24 @@
+error[E0206]: `numbers` might be `None` here
+  --> tests/errors/dicts_and_sets/looking_into_nothing.py:5:17
+   |
+ 4 | def has(numbers: list[int] | None, names: dict[str, int] | None) -> bool:
+   |         ------- this is a `list[int] | None`
+ 5 |     return 1 in numbers or "a" in names
+   |                 ^^^^^^^
+   |
+help: test it first, for example with `if numbers is not None:`, or say that it always is there
+   |
+ 5 +     assert numbers is not None
+ 6 |     return 1 in numbers or "a" in names
+
+error[E0206]: `names` might be `None` here
+  --> tests/errors/dicts_and_sets/looking_into_nothing.py:5:35
+   |
+ 4 | def has(numbers: list[int] | None, names: dict[str, int] | None) -> bool:
+   |                                    ----- this is a `dict[str, int] | None`
+ 5 |     return 1 in numbers or "a" in names
+   |                                   ^^^^^
+   |
+help: test it first, for example with `if names is not None:`
+
+2 errors in tests/errors/dicts_and_sets/looking_into_nothing.py
