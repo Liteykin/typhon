@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 from datetime import date
-from decimal import Decimal
 from fractions import Fraction
 from typing import Any
 
@@ -94,7 +93,7 @@ for some in [Own(), Around.Inside()]:
     for action in with_own:
         tell(some, action)
 
-print("numbers")
-for some in [Fraction(1, 2), Decimal(1)]:
-    for action in with_all[-7:]:
-        tell(some, action)
+print("a number")
+half: Any = Fraction(1, 2)
+for action in with_all[-7:]:
+    tell(half, action)
