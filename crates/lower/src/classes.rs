@@ -272,6 +272,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                         known.item_with(dict, key.map(|text| &tree.texts[text as usize][..]))
                     }
                     list @ Ty::List(_) if !checked.is_slice(tree, index) => known.item(list),
+                    Ty::Union(_) => checked.of_a_kind.get(&id).copied(),
                     tuple => {
                         let (parts, at) = (known.parts(tuple)?, tree.literal_int(index)?);
                         parts.get(if at < 0 { at + parts.len() as i64 } else { at } as usize).copied()

@@ -229,8 +229,8 @@ pub struct Checked {
     pub per_class: per_class::PerClass,
     /// Calls of `get` that something needs a value from, as in `max(counts, key=counts.get)`.
     pub wanted: HashSet<ExprId>,
-    /// Where a value has one of the types that belong to a `Literal`, and the type of its place.
-    /// Compiled code makes sure of that.
+    /// Where a test has told the type of a value, for one of the types that belong to a `Literal`
+    /// and for an item of a union, and the type of its place. Compiled code makes sure of that.
     pub of_a_kind: HashMap<ExprId, Ty>,
     /// Whether there is a `next(object, default)`.
     pub has_default: bool,

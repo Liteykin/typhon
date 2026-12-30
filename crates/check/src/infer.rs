@@ -259,7 +259,12 @@ impl Checker<'_, '_> {
                     return ty;
                 }
                 let declared = self.item(object, index);
-                self.narrowed(id, declared)
+                let now = self.narrowed(id, declared);
+                // What one of several tuples has at a place has a type that only exists here.
+                if now != declared && matches!(self.out.known.sure(self.out.types[object.index()]), Ty::Union(_)) {
+                    self.out.of_a_kind.insert(id, declared);
+                }
+                now
             }
             Expr::List(items) => self.list(items),
             Expr::Dict(items) => self.dict(items),

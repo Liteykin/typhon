@@ -200,18 +200,6 @@ impl<'b> Builder<'b, '_, '_> {
         })
     }
 
-    /// What a part of a value is where a test of that part has told its type. Other values of the
-    /// union can have a part there that isn't of this type, and then this code doesn't run.
-    pub fn fit_if_possible(&mut self, value: Val, wanted: Type) -> Val {
-        let have = self.f.ty(value);
-        let sure = self.is_maybe(have).unwrap_or(have);
-        let is_possible = match (self.choices(sure), self.choices(wanted)) {
-            (None, Some(to)) => self.choice_for(sure, to).is_some(),
-            _ => self.could_be(sure, wanted),
-        };
-        if is_possible { self.fit(value, wanted) } else { self.zero(wanted) }
-    }
-
     /// The same value in the form of another type, if one of both is a union.
     pub fn fit_union(&mut self, value: Val, wanted: Type) -> Option<Val> {
         let have = self.f.ty(value);
