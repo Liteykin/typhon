@@ -626,7 +626,10 @@ pub fn about(cx: &mut Context, last: Exception, ends: bool) -> Vec<Told> {
             seen.push(error);
             open.push(found.len());
             let inner = found.len();
-            found[at].inner.push(inner);
+            // Nobody sees what is deeper, but Python looks at it too.
+            if depth < traceback::DEPTH {
+                found[at].inner.push(inner);
+            }
             found.push(Found::new(cx, error, false, false, depth + 1));
         }
     }
@@ -661,12 +664,11 @@ impl Found {
             false => (None, message_of(cx, error)),
         };
         let notes = notes_of(cx, error);
-        let mut group = group.map_or(vec![], |place| error.inner(cx, place));
+        let group = group.map_or(vec![], |place| error.inner(cx, place));
         let mut told = Told { kind, message, notes, places, is_cause, status, inner: vec![] };
         if depth >= traceback::DEPTH && !group.is_empty() {
-            // Nobody sees what is in there.
+            // It is shown as a group, without what is in there.
             told.inner.push(vec![]);
-            group.clear();
         }
         Found { error, ends, depth, told: Some(told), before: None, group, inner: vec![] }
     }

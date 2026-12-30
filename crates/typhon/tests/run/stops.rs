@@ -156,6 +156,21 @@ fn stops_where_python_would_go_further() {
             "this attribute of a value that is an `Any`",
         ),
         (
+            "from typing import Any\n\nclass A:\n    def __init__(self) -> None:\n        self.__doc__ = \"help\"\n\n\
+             def show(value: Any) -> None:\n    try:\n        print(value.__doc__)\n    \
+             except AttributeError as error:\n        print(error)\n\nshow(A())\nshow(\"text\")\n",
+            "this attribute of a value that is an `Any`",
+        ),
+        (
+            "from collections.abc import Callable\nfrom functools import wraps\nfrom typing import Any\n\n\
+             class A:\n    def __init__(self) -> None:\n        self.__wrapped__ = 1\n\n\
+             def twice(f: Callable[[], int]) -> Callable[[], int]:\n    @wraps(f)\n    def inner() -> int:\n        \
+             return 2 * f()\n    return inner\n\n@twice\ndef one() -> int:\n    return 1\n\n\
+             def show(value: Any) -> None:\n    try:\n        print(value.__wrapped__)\n    \
+             except AttributeError as error:\n        print(error)\n\nshow(A())\nshow(one)\n",
+            "`__wrapped__` of a function",
+        ),
+        (
             "class A:\n    def __eq__(self, other: object) -> bool:\n        return True\n\nprint(1)\n\
              xs: list[A | int] = [A()]\nys: list[A | int] = [1]\nprint(xs == ys)\n",
             "an `__eq__` gets something",

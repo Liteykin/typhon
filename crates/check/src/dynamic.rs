@@ -11,7 +11,7 @@ use crate::walk::Checker;
 use crate::{DictMethod, Format, Kind, ListMethod, SetMethod, TextMethod, Ty, Types};
 use typhon_base::{Diagnostic, Source};
 use typhon_syntax::{
-    Arg, BinaryOp, Builtin, CompareOp, Expr, ExprId, Filler, Function, List, Side, StmtKind, Sym, Tree, UnaryOp,
+    Arg, BinaryOp, Builtin, CompareOp, Detail, Expr, ExprId, Filler, Function, List, Side, StmtKind, Sym, Tree, UnaryOp,
 };
 
 /// A value that somebody takes for something else than its type says.
@@ -645,6 +645,13 @@ impl Checker<'_, '_> {
             // What such an object has is only called if nothing else can be meant.
             Need::Member(_, true) if !fitting.is_empty() && !hooked.is_empty() => name = "_unsure_attribute",
             _ => fitting.extend(hooked),
+        }
+        if let Need::Member(member, _) = need
+            && name == "_no_attribute"
+            && self.tree.symbols.name(member) == "__wrapped__"
+            && self.tree.functions.iter().any(|code| code.remarks.renamed[Detail::Name as usize].is_some())
+        {
+            name = "_unsure_wrapped";
         }
         if need == Need::Items && self.is_inside(id) {
             // `only_plain` says no to these where the program asks for it.

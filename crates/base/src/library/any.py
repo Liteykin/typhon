@@ -1341,14 +1341,34 @@ def _no_length(x: Any) -> Never:
 def _no_attribute(x: Any, name: str) -> Never:
     if name[:2] == "__":
         _no_special(x, name)
-    _refuse_known(_name(x), name)
-    raise AttributeError(f"'{_name(x)}' object has no attribute '{name}'")
+    _refuse_known(x, name)
+    # A method asks its function, which is what the message names.
+    kind = "function" if _name(x) == "method" else _name(x)
+    raise AttributeError(f"'{kind}' object has no attribute '{name}'")
 
 # The same if some class with a `__getattr__` could be meant, too.
 def _unsure_attribute(x: Any, name: str) -> Never:
     built_in = ("NoneType", "bool", "int", "float", "complex", "str", "bytes", "bytearray", "list", "tuple", "dict", "set", "frozenset")
     RefuseLater(_name(x) in built_in, "an attribute that `__getattr__` may give for an `Any` is not supported yet")
     _no_attribute(x, name)
+
+# The same for `__wrapped__` in a program with `@wraps`, as nothing tells such a function from the others.
+def _unsure_wrapped(x: Any, name: str) -> Never:
+    is_function = _name(x) in ("function", "method")
+    RefuseLater(not is_function, "`__wrapped__` of a function that is an `Any` is not supported yet")
+    _no_attribute(x, name)
+
+# What every object has.
+_OF_OBJECTS = (
+    "__class__", "__delattr__", "__dir__", "__doc__", "__eq__", "__format__", "__ge__", "__getattribute__",
+    "__getstate__", "__gt__", "__hash__", "__init__", "__init_subclass__", "__le__", "__lt__", "__ne__", "__new__",
+    "__reduce__", "__reduce_ex__", "__repr__", "__setattr__", "__sizeof__", "__str__", "__subclasshook__",
+)
+
+_OF_FUNCTIONS = (
+    "__annotate__", "__annotations__", "__builtins__", "__call__", "__closure__", "__code__", "__defaults__", "__dict__",
+    "__get__", "__globals__", "__kwdefaults__", "__module__", "__name__", "__qualname__", "__type_params__",
+)
 
 _METHODS_OF_BYTES = (
     "capitalize", "center", "count", "decode", "endswith", "expandtabs", "find", "fromhex", "hex", "index", "isalnum",
@@ -1357,9 +1377,9 @@ _METHODS_OF_BYTES = (
     "rsplit", "rstrip", "split", "splitlines", "startswith", "strip", "swapcase", "title", "translate", "upper", "zfill",
 )
 
-# These have such a method in Python, so an `AttributeError` would be wrong.
-def _refuse_known(kind: str, name: str) -> None:
-    match kind:
+# These have such an attribute in Python, so an `AttributeError` would be wrong.
+def _refuse_known(x: Any, name: str) -> None:
+    match _name(x):
         case "type":
             there = True
         case "dict":
@@ -1374,14 +1394,18 @@ def _refuse_known(kind: str, name: str) -> None:
             there = name in ("real", "imag", "conjugate", "hex", "fromhex", "is_integer", "as_integer_ratio")
         case "bytes" | "bytearray":
             there = name in _METHODS_OF_BYTES
-        case "function" | "method" | "builtin_function_or_method":
-            there = name[:2] == "__"
+        case "function":
+            there = name in _OF_FUNCTIONS
+        case "method":
+            there = name in _OF_FUNCTIONS or name in ("__func__", "__self__")
+        case "builtin_function_or_method":
+            there = name in ("__call__", "__module__", "__name__", "__qualname__", "__self__", "__text_signature__")
         case "str" | "tuple" | "NoneType":
             there = False
         case _:
-            # An object of a class in the program knows the module of that.
-            there = name == "__module__"
-    RefuseLater(not there, "this attribute of a value that is an `Any` is not supported yet")
+            # An object knows the module of its class. Those that Python has in C don't, like all in these modules.
+            there = name == "__module__" and type(x).__module__ not in ("builtins", "datetime", "types")
+    RefuseLater(not there and name not in _OF_OBJECTS, "this attribute of a value that is an `Any` is not supported yet")
 
 def _no_special(x: Any, name: str) -> None:
     kind = _name(x)
