@@ -55,22 +55,16 @@ error[E0901]: another base of a flag is not supported yet
  38 | class Whole(int, Flag):
     |                  ^^^^
 
-error[E0901]: `_missing_` in an enum is not supported yet
-   --> tests/errors/enums/flags.py:46:9
-    |
- 46 |     def _missing_(cls, value: object) -> "Missing":
-    |         ^^^^^^^^^
-
 error[E0102]: no base of `Other` takes `limit`
-   --> tests/errors/enums/flags.py:50:19
+   --> tests/errors/enums/flags.py:42:19
     |
- 50 | class Other(Flag, limit=3):
+ 42 | class Other(Flag, limit=3):
     |                   ^^^^^ a base can take it in a method `__init_subclass__`
 
 error[E0901]: a flag with more than 63 bits is not supported yet
-   --> tests/errors/enums/flags.py:56:9
+   --> tests/errors/enums/flags.py:48:9
     |
- 56 |     B = auto()
+ 48 |     B = auto()
     |         ^^^^^^
 
-11 errors in tests/errors/enums/flags.py
+10 errors in tests/errors/enums/flags.py

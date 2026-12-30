@@ -1,0 +1,19 @@
+error[E0303]: a `Status` has no attribute `phrase`
+   --> tests/errors/enums/name_without_a_value.py:13:19
+    |
+  6 | class Status(IntEnum):
+    |       ------ defined here
+...
+ 13 |     return status.phrase
+    |                   ^^^^^^
+
+error[E0303]: `Status` has no member `phrase`
+   --> tests/errors/enums/name_without_a_value.py:16:33
+    |
+  6 | class Status(IntEnum):
+    |       ------ defined here
+...
+ 16 | print(show(Status.LOST), Status.phrase)
+    |                                 ^^^^^^
+
+2 errors in tests/errors/enums/name_without_a_value.py

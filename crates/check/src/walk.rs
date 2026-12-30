@@ -26,7 +26,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use typhon_base::{Diagnostic, Graph, Help, Kept, Set, Source, Span};
 use typhon_syntax::{
-    BinaryOp, Builtin, Expr, ExprId, Function, Item, Like, List, MethodKind, Name, Param, Protocol, Shared, Stmt,
+    BinaryOp, Builtin, Expr, ExprId, Function, Item, Like, List, MethodKind, Name, Param, Protocol, Shared, Side, Stmt,
     StmtId, StmtKind, Sym, Tree, UnaryOp,
 };
 
@@ -166,6 +166,8 @@ pub(crate) struct Checker<'t, 'a> {
     pub asked_for_one: Vec<(ExprId, Ty, u16)>,
     /// Types that are used as keys, and where.
     pub keys: Vec<(ExprId, Ty, Option<u32>)>,
+    /// The same for what is only looked for. It doesn't have to be a key.
+    pub sought: Vec<(ExprId, Ty)>,
     /// Calls whose values must not have everything in them that their types allow, and the
     /// function that each is in.
     pub natives: Vec<(Span, Ty, Native, Option<u32>)>,
@@ -376,6 +378,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             by_name: vec![],
             asked_for_one: vec![],
             keys: vec![],
+            sought: vec![],
             natives: vec![],
             has_own_views: false,
             taken: Default::default(),
@@ -1624,7 +1627,9 @@ impl<'t, 'a> Checker<'t, 'a> {
     pub(crate) fn more_or_value(&mut self, op: BinaryOp, left: Ty, right: ExprId) -> Ty {
         match self.out.types[right.index()] {
             each @ Ty::Each(_) if op == BinaryOp::Add && self.out.known.kind(left) == Some(Kind::List) => each,
-            Ty::Class(_) if left.is_number() || left == Ty::Str => self.plain(right),
+            Ty::Class(_) | Ty::Union(_) if left.is_number() || left == Ty::Str => {
+                self.plain_for(right, &[Sym::binary(op, Side::Right)])
+            }
             _ => self.value(right),
         }
     }

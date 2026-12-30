@@ -189,6 +189,11 @@ pub fn tell(cx: &mut Context, error: Ref) -> Option<Text> {
     ask_for_object(cx, Hook::Tell, found).map(Text::of)
 }
 
+/// Whether the class of an object defines its hash.
+pub fn has_hash(cx: &mut Context, place: Place) -> bool {
+    object_at(cx, place).is_some_and(|found| cx.hook(found.shape(), Hook::Hash).is_some())
+}
+
 /// The hash of an object, if its class defines one.
 pub fn hash(cx: &mut Context, place: Place) -> Option<Result<i64, Failure>> {
     let found = object_at(cx, place)?;
@@ -277,6 +282,12 @@ pub fn plain(cx: &mut Context, place: Place) -> Option<Plain> {
     Some(number)
 }
 
+/// Whether an object can be equal to something that isn't an object, if its class has a say in that.
+fn can_equal_others(cx: &mut Context, place: Place) -> Option<bool> {
+    let found = object_at(cx, place)?;
+    ask(cx, (found.shape(), Hook::Others), [Some(found), None]).map(|answer| answer & 1 != 0)
+}
+
 /// Compares two values of which at least one stands for a number, a text or a tuple. Two objects of
 /// the same class don't need that.
 #[cold]
@@ -298,15 +309,22 @@ pub fn compared_plain(cx: &mut Context, a: Place, b: Place, what: Wanted) -> Opt
         return None;
     }
     // An `__eq__` that takes more than what its object stands for would have to say it.
-    let [x_asks, y_asks] = shapes.map(|shape| shape.is_some_and(|shape| cx.hook(shape, Hook::Others).is_some()));
-    if what == Wanted::Equality && (x_asks && x.is_some() || y_asks && y.is_some()) {
+    let mut asks = [a, b].map(|place| if what == Wanted::Equality { can_equal_others(cx, place) } else { None });
+    if x.is_none() {
+        asks[0] = None;
+    }
+    if y.is_none() {
+        asks[1] = None;
+    }
+    if asks.iter().any(Option::is_some) {
         [x, y].into_iter().flatten().for_each(|plain| plain.drop(cx));
         // Below the same class, one of their methods takes the other object.
         let [first, second] = shapes.map(|shape| Some(cx.hook(shape?, Hook::Equal)?.address));
         if first.is_some() && first == second {
             return None;
         }
-        return Some(match [a, b].iter().all(|place| place.sure(cx).is_some()) {
+        let is_open = asks.contains(&Some(true)) && [a, b].iter().all(|place| place.sure(cx).is_some());
+        return Some(match is_open {
             true => Err(Failure::OtherEqual),
             false => Ok(None),
         });
@@ -367,10 +385,10 @@ pub fn compared(cx: &mut Context, a: Place, b: Place, by_identity: bool, what: W
     }
     let other = if x.is_some() { y } else { None };
     if other.is_none()
-        && cx.hook(first.shape(), Hook::Others).is_some()
+        && let Some(can_be) = can_equal_others(cx, if x.is_some() { a } else { b })
         && (if x.is_some() { b } else { a }).sure(cx).is_some()
     {
-        return Answer::Fails(Failure::OtherEqual);
+        return if can_be { Answer::Fails(Failure::OtherEqual) } else { Answer::Is(None) };
     }
     let is_equal = ask(cx, (shape, Hook::Equal), [Some(first), other]).is_some_and(|answer| answer & 1 != 0);
     if let Some(failure) = cx.failure() {

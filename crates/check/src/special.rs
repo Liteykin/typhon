@@ -349,6 +349,9 @@ impl Checker<'_, '_> {
     /// Whether the objects of a class can be equal to a value of a type that isn't theirs, because
     /// one of the two has an `__eq__` that takes the other.
     fn is_equal_to_others(&self, item: Ty, value: Ty) -> bool {
+        if self.clues.is_none() && self.declines_equality(item, value) {
+            return true;
+        }
         let known = &self.out.known;
         let takes = |object: Ty, other: Ty| {
             let Some((_, function)) = known.special(object, Sym::EQ) else { return false };
@@ -361,7 +364,29 @@ impl Checker<'_, '_> {
 
     /// Looks for something in a list that isn't of the type of its items, but can be equal to one.
     pub(crate) fn finds_other(&mut self, id: ExprId, name: &str, item: Ty, value: Ty) -> bool {
-        self.is_equal_to_others(item, value) && self.becomes_library_call(id, name, Source::FUNCTIONS).is_some()
+        self.finds_nothing(id, item, value)
+            || self.is_equal_to_others(item, value) && self.becomes_library_call(id, name, Source::FUNCTIONS).is_some()
+    }
+
+    /// Reports a value that is never equal to an item, because the `__eq__` of one of them only knows
+    /// its own class. Without that, what the object stands for could be equal.
+    fn finds_nothing(&mut self, id: ExprId, item: Ty, value: Ty) -> bool {
+        let known = &self.out.known;
+        let is_own = |ty: Ty| self.stands_or_acts(ty) && self.has_own(ty, &[Sym::EQ]);
+        let is_plain = |ty: Ty| matches!(self.plain_type(ty), Ty::Int | Ty::Float | Ty::Bool | Ty::Str);
+        if self.clues.is_some()
+            || !(is_own(item) || is_own(value))
+            || !is_plain(item)
+            || !is_plain(value)
+            || known.fits(value, item)
+            || known.fits(item, value)
+            || self.is_equal_to_others(item, value)
+        {
+            return false;
+        }
+        let title = format!("{} is never equal to {}", self.a(value), self.a(item));
+        self.report(Diagnostic::new("E0203", title, self.tree.span(id), ""));
+        true
     }
 
     /// The same for `value in items`.
@@ -378,8 +403,10 @@ impl Checker<'_, '_> {
             _ => known.item(ty).filter(|_| matches!(ty, Ty::List(_)) || known.is_tuple(ty)),
         };
         let value_type = self.out.types[value.index()];
-        item.is_some_and(|item| self.is_equal_to_others(item, value_type))
-            && self.becomes_library_call_with(id, name, Source::FUNCTIONS, &[value, items]).is_some()
+        let Some(item) = item else { return false };
+        self.finds_nothing(value, item, value_type)
+            || self.is_equal_to_others(item, value_type)
+                && self.becomes_library_call_with(id, name, Source::FUNCTIONS, &[value, items]).is_some()
     }
 
     /// Whether the method of a class takes a value. Notes the call if it does.
@@ -535,6 +562,31 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// If a method returns `NotImplemented`, what an object stands for can still be asked.
+    fn note_built_in(&mut self, id: ExprId, special: Special, sides: [Ty; 2]) {
+        let function = self.out.known.classes[special.class as usize].method(special.name);
+        if !function.is_some_and(|function| self.can_decline_some(function)) {
+            return;
+        }
+        for side in sides {
+            let Some(class) = self.out.known.class_number(side) else { continue };
+            let is_plain = matches!(self.plain_type(Ty::Class(class)), Ty::Int | Ty::Float | Ty::Str);
+            let family: Vec<u16> = self.out.known.family(class).filter(|_| is_plain).collect();
+            family.into_iter().for_each(|class| self.note_plain(id, class));
+        }
+    }
+
+    /// Whether the `__eq__` of one side always returns `NotImplemented` for the type of the other
+    /// one, so that the built-in type compares the two.
+    pub(crate) fn declines_equality(&self, l: Ty, r: Ty) -> bool {
+        let known = &self.out.known;
+        let has_own = |ty: Ty| known.special(ty, Sym::EQ).filter(|own| !self.is_from_base(own.1));
+        let ((Some((_, own)), None) | (None, Some((_, own)))) = (has_own(l), has_own(r)) else { return false };
+        (self.stands_or_acts(l) || self.stands_or_acts(r))
+            && !self.out.unsure.contains(&own)
+            && self.can_decline_some(own)
+    }
+
     /// `left op right` for objects.
     pub(crate) fn special_operation(&mut self, id: ExprId, op: BinaryOp, l: Ty, r: Ty) -> Option<Ty> {
         if !matches!(l, Ty::Class(_)) && !matches!(r, Ty::Class(_)) {
@@ -542,6 +594,7 @@ impl Checker<'_, '_> {
         }
         let names = (Sym::binary(op, Side::Left), Sym::binary(op, Side::Right));
         let (special, ty) = self.either(id, (l, r), names)?;
+        self.note_built_in(id, special, [l, r]);
         self.out.specials.insert(Place::Whole(id), special);
         Some(ty)
     }
@@ -595,11 +648,13 @@ impl Checker<'_, '_> {
                 let name = if op == CompareOp::Ne && own { Sym::NE } else { Sym::EQ };
                 is_not = op == CompareOp::Ne && !own;
                 let Some((special, _)) = self.either(right, (l, r), (name, name)) else { return false };
+                self.note_built_in(right, special, [l, r]);
                 special
             }
             _ => {
                 let names = (Sym::comparison(op), Sym::comparison(op.turned()));
                 let Some((special, _)) = self.either(right, (l, r), names) else { return false };
+                self.note_built_in(right, special, [l, r]);
                 special
             }
         };

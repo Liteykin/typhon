@@ -6,6 +6,7 @@
 use crate::contents::{Wanted, compare};
 use crate::digits::write_whole;
 use crate::floats::write_float;
+use crate::hooks::{self, Plain};
 use crate::lists::{self, List};
 use crate::objects::{self, Ref};
 use crate::text::{self, Text, characters};
@@ -28,7 +29,8 @@ struct Writer<'t> {
     how: i64,
     indent: &'t str,
     /// The classes that can be written: for each one a space, the number of its shape, and `t` for
-    /// a named tuple, `b` for a class below a built-in type or `?` for one that isn't supported yet.
+    /// a named tuple, `b` for a class below a built-in type, `e` for an enum with texts or numbers, `o` for one
+    /// whose members have an order of their own, or `?` for one that isn't supported yet.
     classes: &'t str,
 }
 
@@ -132,12 +134,20 @@ impl Writer<'_> {
                 if let Some(first) = self.based(cx, fields) {
                     return self.value(cx, first);
                 }
+                if self.is_member(fields) {
+                    return self.member(cx, place, false);
+                }
                 self.look_at(cx, fields.shape_number())?;
                 Parts::inside(cx, fields)
             }
             Some(Value::Object(object)) => {
-                if let Some(first) = Fields::of(cx, object).and_then(|fields| self.based(cx, fields)) {
-                    return self.value(cx, first);
+                if let Some(fields) = Fields::of(cx, object) {
+                    if let Some(first) = self.based(cx, fields) {
+                        return self.value(cx, first);
+                    }
+                    if self.is_member(fields) {
+                        return self.member(cx, place, false);
+                    }
                 }
                 self.look_at(cx, object.shape_number())?;
                 if !object.open() {
@@ -148,7 +158,7 @@ impl Writer<'_> {
         };
         let is_dict = parts.shape().is_dict();
         self.out.push(if is_dict { b'{' } else { b'[' });
-        Ok(Some(if is_dict && self.how & IN_ORDER != 0 { sorted(cx, parts)? } else { parts }))
+        Ok(Some(if is_dict && self.how & IN_ORDER != 0 { self.sorted(cx, parts)? } else { parts }))
     }
 
     fn plain<'s>(&mut self, text: &[u8]) -> Result<Option<Parts<'s>>, Problem> {
@@ -182,6 +192,60 @@ impl Writer<'_> {
     /// What an object of a class below a built-in type stands for.
     fn based<'p>(&self, cx: &mut Context, fields: Fields<'p>) -> Option<Place<'p>> {
         self.form(fields.shape_number()).filter(|&form| form == b"b").and_then(|_| fields.first(cx))
+    }
+
+    /// The entries of a dictionary in the order of their keys.
+    fn sorted<'p>(&self, cx: &mut Context, mut parts: Parts<'p>) -> Result<Parts<'p>, Problem> {
+        let entries = parts.entries().to_vec();
+        // What the members of enums among the keys stand for.
+        let plain: Vec<Option<Plain>> = entries
+            .iter()
+            .map(|&entry| {
+                let form = match parts.key(entry).value(cx) {
+                    Some(Value::Object(object)) => {
+                        Fields::of(cx, object).and_then(|fields| self.form(fields.shape_number()))
+                    }
+                    Some(Value::Fields(fields)) => self.form(fields.shape_number()),
+                    _ => None,
+                };
+                if form == Some(b"e") { hooks::plain(cx, parts.key(entry)) } else { None }
+            })
+            .collect();
+        let mut is_clear = true;
+        let order = sorting::in_order(entries.len(), &mut |a, b| {
+            let [a, b] = [a, b].map(|index| index as usize);
+            let [a, b] = [a, b].map(|at| plain[at].as_ref().map_or_else(|| parts.key(entries[at]), Plain::place));
+            let order = compare(cx, a, b, Wanted::Less);
+            is_clear &= order.is_ok_and(|order| order.is_some());
+            order == Ok(Some(Ordering::Less))
+        });
+        plain.into_iter().flatten().for_each(|plain| plain.drop(cx));
+        parts.set_entries(order.into_iter().map(|index| entries[index as usize]).collect());
+        match is_clear {
+            true => Ok(parts),
+            false => Err((Failure::NotYet, "sorting keys of several types, or NaN".into())),
+        }
+    }
+
+    fn is_member(&self, fields: Fields) -> bool {
+        matches!(self.form(fields.shape_number()), Some(b"e" | b"o"))
+    }
+
+    /// Writes the text or the number that a member of an enum is.
+    fn member<'s>(&mut self, cx: &mut Context, place: Place, is_key: bool) -> Result<Option<Parts<'s>>, Problem> {
+        let plain = hooks::plain(cx, place).expect("the compiler registers the function for that");
+        if matches!(plain, Plain::Real(number) if !number.is_finite()) && self.how & ANY_FLOAT == 0 {
+            return Err((
+                Failure::NotYet,
+                "a member that is no finite number, with `allow_nan=False`, is not supported yet".into(),
+            ));
+        }
+        let result = match is_key {
+            true => self.key(cx, plain.place()),
+            false => self.value(cx, plain.place()).map(|parts| assert!(parts.is_none(), "it has no parts")),
+        };
+        plain.drop(cx);
+        result.map(|()| None)
     }
 
     /// Fails for objects that have no form in JSON. The compiler has already checked this for all
@@ -220,6 +284,11 @@ impl Writer<'_> {
             && let Some(first) = self.based(cx, fields)
         {
             return self.key(cx, first);
+        }
+        if let Ok(fields) = fields
+            && self.is_member(fields)
+        {
+            return self.member(cx, place, true).map(|_| ());
         }
         let shape = fields.map_or_else(|shape| shape, Fields::shape_number);
         let message = format!("keys must be str, int, float, bool or None, not {}", name_of(cx, shape));
@@ -262,23 +331,6 @@ const SHORT: [(u8, char); 8] = [
     // Only for reading.
     (b'/', '/'),
 ];
-
-/// The entries of a dictionary in the order of their keys.
-fn sorted<'p>(cx: &mut Context, mut parts: Parts<'p>) -> Result<Parts<'p>, Problem> {
-    let entries = parts.entries().to_vec();
-    let mut is_clear = true;
-    let order = sorting::in_order(entries.len(), &mut |a, b| {
-        let [a, b] = [a, b].map(|index| parts.key(entries[index as usize]));
-        let order = compare(cx, a, b, Wanted::Less);
-        is_clear &= order.is_ok_and(|order| order.is_some());
-        order == Ok(Some(Ordering::Less))
-    });
-    parts.set_entries(order.into_iter().map(|index| entries[index as usize]).collect());
-    match is_clear {
-        true => Ok(parts),
-        false => Err((Failure::NotYet, "sorting keys of several types, or NaN".into())),
-    }
-}
 
 /// Python's messages, in the order of `json.py`.
 #[derive(Clone, Copy)]

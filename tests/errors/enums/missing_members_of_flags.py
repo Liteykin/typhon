@@ -1,14 +1,15 @@
-"""`_missing_` of a flag."""
+"""`_missing_` of a flag also gets the numbers that `|` makes."""
 
 from enum import Flag
 
 
-class Bits(Flag):
-    A = 1
+class Perm(Flag):
+    R = 1
+    W = 2
 
     @classmethod
-    def _missing_(cls, value: object) -> "Bits":
-        return cls.A
+    def _missing_(cls, value: str) -> "Perm":
+        return cls[value]
 
 
-print(Bits(8))
+print(Perm("R"), Perm.R | Perm.W)

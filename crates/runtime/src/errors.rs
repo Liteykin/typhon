@@ -9,7 +9,8 @@ use crate::lists::{self, List, Texts};
 use crate::objects::{self, Header, Ref};
 use crate::os;
 use crate::text::{self, Text};
-use crate::{Context, hooks, traceback};
+use crate::values::{Place, Value};
+use crate::{Context, hooks, pretty, traceback};
 use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
 use core::cell::Cell;
 use core::mem::offset_of;
@@ -321,6 +322,41 @@ fn break_chain(cx: &mut Context, last: Exception, error: Exception) {
             slow = Exception::in_part(&slow.start().context).expect("the other look was there before");
         }
         is_slow_next = !is_slow_next;
+    }
+}
+
+/// What is wrong with a key without a hash: Python says so in a new `TypeError`, which has the
+/// text of the one that came from there. Other exceptions stay what they are.
+#[cold]
+pub fn no_key(cx: &mut Context, failure: Failure, as_key: Failure, key: Place) -> Failure {
+    if failure != Failure::Raised {
+        return failure;
+    }
+    let error = cx.raised();
+    let kind = error.0.shape_number();
+    let is_it = matches!(&cx.shapes()[kind].layout, Layout::Class { name, .. } if short(name) == "TypeError");
+    if !is_it || kind_of(cx, as_key).0 != kind {
+        return failure;
+    }
+    let name = match (pretty::name_of(cx, key), key.value(cx)) {
+        (Some(name), _) => String::from(name),
+        (None, Some(Value::Object(object))) => name_in(cx, object.shape_number()),
+        (None, Some(Value::Fields(fields))) => name_in(cx, fields.shape_number()),
+        _ => unreachable!("everything else has a hash"),
+    };
+    // The exception itself can have a say in its text.
+    cx.forget_failure();
+    let said = message_of(cx, error);
+    drop_pending(cx);
+    let what = if as_key == Failure::NotAKey { "a dict key" } else { "a set element" };
+    cx.fail_with(as_key, format!("cannot use '{name}' as {what} ({said})"));
+    as_key
+}
+
+fn name_in(cx: &mut Context, shape: usize) -> String {
+    match &cx.shapes()[shape].layout {
+        Layout::Class { name, .. } => short(name).into(),
+        _ => "tuple".into(),
     }
 }
 

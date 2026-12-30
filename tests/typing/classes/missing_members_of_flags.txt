@@ -1,0 +1,21 @@
+--- a/tests/typing/classes/missing_members_of_flags.py
++++ b/tests/typing/classes/missing_members_of_flags.py
+@@ -50,7 +50,7 @@
+     B = 2
+ 
+     @classmethod
+-    def _missing_(cls, value):
++    def _missing_(cls, value: object) -> N:
+         print("missing", value)
+         return super()._missing_(value)
+ 
+@@ -64,7 +64,7 @@
+     B = 4
+ 
+     @classmethod
+-    def _missing_(cls, value):
++    def _missing_(cls, value: object) -> C:
+         print("missing", value)
+         return super()._missing_(value)
+ 
+

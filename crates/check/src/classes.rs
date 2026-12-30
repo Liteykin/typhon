@@ -615,6 +615,10 @@ impl<'t> Checker<'t, '_> {
                 continue;
             }
             own.push((name, function));
+            self.typed_by_init(function);
+            if code.remarks.is_unhashed {
+                self.out.known.unhashed.insert(function);
+            }
             if name == Sym::DUNDER_INIT {
                 let known = self.class_mut(index);
                 (known.init, known.taken, known.open) = (Some(function), None, vec![]);
@@ -707,6 +711,19 @@ impl<'t> Checker<'t, '_> {
                 Sym::EQ | Sym::NE => !data.eq || is_own(m.0),
                 _ => true,
             });
+        }
+    }
+
+    /// A property for what the `__init__` of an enum sets has the type of that attribute.
+    fn typed_by_init(&mut self, function: u32) {
+        let Some(&(_, class, name)) = self.tree.set_by_init.iter().find(|set| set.0 == function) else { return };
+        let ty =
+            self.out.known.classes[class as usize].fields.iter().find(|field| field.name.sym == name).map(|f| f.ty);
+        let ty = ty.flatten().unwrap_or(Ty::Unknown);
+        let signature = &mut self.out.signatures[function as usize];
+        match signature.params.get_mut(1) {
+            Some(value) => (*value, signature.returns) = (ty, Some(Ty::None)),
+            None => signature.returns = Some(ty),
         }
     }
 

@@ -8,10 +8,12 @@ classes/beside_fields: 0 repaired, 0 left
 classes/classes_and_names: 0 repaired, 0 left
 classes/descriptors: 0 repaired, 0 left
 classes/family: 0 repaired, 0 left
+classes/missing_members_of_flags: 0 repaired, 0 left
 classes/names_and_texts: 0 repaired, 0 left
 classes/nested_classes: 0 repaired, 0 left
 classes/objects_from_new: 0 repaired, 0 left
 classes/old_style: 0 repaired, 0 left
+classes/ordered_enum: 0 repaired, 0 left
 classes/own_class: 0 repaired, 0 left
 classes/own_class_in_one_line: 0 repaired, 0 left
 classes/own_class_or_not: 0 repaired, 0 left

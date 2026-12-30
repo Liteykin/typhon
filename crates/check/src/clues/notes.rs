@@ -581,9 +581,9 @@ impl Checker<'_, '_> {
             Expr::Attribute { object, name } => {
                 let ty = self.out.known.sure(self.out.types[object.index()]);
                 let (Ty::Class(class) | Ty::Type(class)) = ty else { return false };
-                if let (Some((slot, _)), Some(Member::Shared(_))) =
-                    (self.slot_of(place), self.out.known.classes[class as usize].member(name))
-                {
+                let is_elsewhere = self.field_of_init(class, name).is_some()
+                    || matches!(self.out.known.classes[class as usize].member(name), Some(Member::Shared(_)));
+                if let Some((slot, _)) = self.slot_of(place).filter(|_| is_elsewhere) {
                     self.note(slot, found, self.tree.span(place));
                     return false;
                 }
@@ -666,6 +666,9 @@ impl Checker<'_, '_> {
             Expr::Attribute { object, name } => {
                 let ty = self.out.known.sure(self.out.types[object.index()]);
                 let (Ty::Class(class) | Ty::Type(class)) = ty else { return None };
+                if let Some(field) = self.field_of_init(class, name) {
+                    return Some((field.name.at, None));
+                }
                 let class = &self.out.known.classes[class as usize];
                 if let Some(Member::Shared(number)) = class.member(name) {
                     let of_module = self.current.is_some();
@@ -677,6 +680,13 @@ impl Checker<'_, '_> {
             }
             _ => None,
         }
+    }
+
+    /// The attribute behind a property of an enum, if its `__init__` sets that.
+    fn field_of_init(&self, class: u16, name: Sym) -> Option<&crate::types::Field> {
+        let function = self.out.known.classes[class as usize].method(name)?;
+        let &(_, class, name) = self.tree.set_by_init.iter().find(|set| set.0 == function)?;
+        self.out.known.classes[class as usize].fields.iter().find(|field| field.name.sym == name)
     }
 
     pub(super) fn slot_of_name(&self, sym: Sym) -> Option<(Slot, Option<u32>)> {

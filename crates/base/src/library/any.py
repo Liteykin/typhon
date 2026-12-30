@@ -950,6 +950,8 @@ def _any__contains__(item: Any, whole: Any) -> bool:
             return item in whole
         raise TypeError(f"'in <string>' requires string as left operand, not {_name(item)}")
     if isinstance(whole, (dict, set)):
+        if isinstance(item, (list, dict)) and _name(whole) in ("set", "frozenset"):
+            _not_an_element(item)
         return item in whole
     if isinstance(whole, (list, tuple)):
         for each in whole:
@@ -958,8 +960,11 @@ def _any__contains__(item: Any, whole: Any) -> bool:
         return False
     return cast(bool, whole.__contains__(item))
 
-def _no_key(key: Any) -> Never:
+def _not_a_key(key: Any) -> Never:
     raise TypeError(f"cannot use '{_name(key)}' as a dict key (unhashable type: '{_name(key)}')")
+
+def _not_an_element(key: Any) -> Never:
+    raise TypeError(f"cannot use '{_name(key)}' as a set element (unhashable type: '{_name(key)}')")
 
 def _refuse_slice(key: Any) -> None:
     RefuseLater(_name(key) != "slice", "a `slice` as an index of an `Any` is not supported yet")
@@ -1006,7 +1011,7 @@ def _no_bound(x: Any) -> Never:
 def _any__setitem__(whole: Any, key: Any, value: Any) -> None:
     if isinstance(whole, dict):
         if isinstance(key, (list, dict)):
-            _no_key(key)
+            _not_a_key(key)
         whole[_same(key)] = value
     elif isinstance(whole, list):
         if not isinstance(key, int):

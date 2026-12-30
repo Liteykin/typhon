@@ -1,0 +1,45 @@
+error[E0901]: using a member in its own `__init__` for something else than its attributes is not supported yet
+   --> tests/errors/enums/init_not_supported.py:27:18
+    |
+ 27 |         self.x = self.twice(x)
+    |                  ^^^^
+    |
+help: a property can compute the same later, from the attributes
+
+error[E0901]: setting `_value_` in the `__init__` of an enum is not supported yet
+   --> tests/errors/enums/init_not_supported.py:37:9
+    |
+ 37 |         self._value_ = x + 1
+    |         ^^^^^^^^^^^^
+
+error[E0901]: a second name for a member whose `__init__` asks for the name or the value is not supported yet
+   --> tests/errors/enums/init_not_supported.py:42:5
+    |
+ 42 |     B = 1
+    |     ^
+
+error[E0901]: `__init__` in an enum is not supported yet
+   --> tests/errors/enums/init_not_supported.py:51:9
+    |
+ 51 |     def __init__(self, x: int) -> None:
+    |         ^^^^^^^^
+
+error[E0901]: `__init__` in an enum without members is not supported yet
+   --> tests/errors/enums/init_not_supported.py:55:7
+    |
+ 55 | class Open(Enum):
+    |       ^^^^
+
+error[E0901]: an attribute `x` next to something else with this name is not supported yet
+   --> tests/errors/enums/init_not_supported.py:64:14
+    |
+ 64 |         self.x = x
+    |              ^
+
+error[E0901]: asking for the name or the value in an `__init__` with other functions inside is not supported yet
+   --> tests/errors/enums/init_not_supported.py:73:9
+    |
+ 73 |     def __init__(self, x: int) -> None:
+    |         ^^^^^^^^
+
+7 errors in tests/errors/enums/init_not_supported.py

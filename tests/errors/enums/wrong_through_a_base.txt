@@ -6,14 +6,6 @@ error[E0203]: a `Base` doesn't come before or after another one
     |
 help: an `IntEnum` has the order of its values
 
-error[E0901]: writing a `Number` as JSON is not supported yet
-   --> tests/errors/enums/wrong_through_a_base.py:25:29
-    |
- 25 |     print(base < base, json.dumps(number), base + 1)
-    |                             ^^^^^
-    |
-help: its `value` works
-
 error[E0203]: `+` doesn't work on a `Base` and an `int`
    --> tests/errors/enums/wrong_through_a_base.py:25:44
     |
@@ -57,4 +49,4 @@ error[E0303]: a class has no attribute `RED`
  28 |     print(Base("x"), Base.RED)
     |                           ^^^
 
-7 errors in tests/errors/enums/wrong_through_a_base.py
+6 errors in tests/errors/enums/wrong_through_a_base.py

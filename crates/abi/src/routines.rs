@@ -860,6 +860,9 @@ failures! {
     SetResized = Some("RuntimeError"), "Set changed size during iteration";
     /// The message is the key.
     KeyNotFound = Some("KeyError"), "";
+    /// The message has the type of the key, and what its `__hash__` said.
+    NotAKey = Some("TypeError"), "";
+    NotAnElement = Some("TypeError"), "";
     /// These have numbers in their message.
     OutsideDomain = Some("ValueError"), "";
     SliceSize = Some("ValueError"), "attempt to assign sequence to extended slice of another size";

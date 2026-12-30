@@ -20,18 +20,76 @@ impl Checker<'_, '_> {
 
     /// The type that all objects of a union stand for.
     pub(crate) fn common_base(&self, union: Ty) -> Option<Ty> {
+        self.common_plain(union, |ty| self.is_based(ty))
+    }
+
+    /// The type whose method with this name all objects of a union have, if some of them are members
+    /// of an enum. What they have by themselves, like their text, isn't part of that.
+    pub(crate) fn common_value(&self, union: Ty, name: Sym) -> Option<Ty> {
+        let known = &self.out.known;
+        let is_free =
+            |class: u16| known.family(class).all(|class| known.classes[class as usize].member(name).is_none());
+        let is_member = |ty: Ty| matches!(ty, Ty::Class(class) if known.classes[class as usize].is_value());
+        let plain = self.common_plain(union, |ty| is_member(ty) || self.is_based(ty))?;
+        let all = known.choices(union);
+        let is_usual = |ty: Ty| known.class_number(ty).is_none_or(is_free);
+        (!self.tree.symbols.name(name).starts_with("__") && all.into_iter().all(is_usual)).then_some(plain)
+    }
+
+    fn common_plain(&self, union: Ty, is_one: impl Fn(Ty) -> bool) -> Option<Ty> {
         let all = match union {
             Ty::Class(class) if self.out.known.classes[class as usize].kind == ClassKind::Union => {
                 self.out.known.alternatives(union)
             }
             _ => self.out.known.choices(union),
         };
-        if self.out.known.is_any(union) || !all.iter().any(|&ty| matches!(ty, Ty::Class(_)) && self.is_based(ty)) {
+        if self.out.known.is_any(union) || !all.iter().any(|&ty| matches!(ty, Ty::Class(_)) && is_one(ty)) {
             return None;
         }
         let mut plain = all.iter().map(|&ty| self.plain_type(ty));
         let first = plain.next()?;
         plain.all(|ty| ty == first).then_some(first)
+    }
+
+    /// What the values of a union stand for, if all of them are numbers or all are texts, and some
+    /// are members of an enum. None of those may have its own method with one of these names, or any operator if there
+    /// are no names.
+    pub(crate) fn plain_numbers(&mut self, union: Ty, names: &[Sym]) -> Option<Ty> {
+        let all = self.out.known.choices(union);
+        let is_member = |ty: Ty| matches!(ty, Ty::Class(class) if self.tree.classes[class as usize].is_enum());
+        let is_own = |ty: Ty| if names.is_empty() { self.stands_or_acts(ty) } else { self.has_own(ty, names) };
+        if !all.iter().any(|&ty| is_member(ty)) || all.iter().any(|&ty| is_own(ty)) {
+            return None;
+        }
+        let plain: Vec<Ty> = all.iter().map(|&ty| self.plain_type(ty)).collect();
+        let is_text = plain.iter().all(|&ty| ty == Ty::Str);
+        (is_text || plain.iter().all(|ty| ty.is_number())).then(|| self.union_of(&plain))
+    }
+
+    /// Both sides of an operator, if one of them is such a union, and Python asks no method of the
+    /// program with one of these names.
+    pub(crate) fn plain_unions(&mut self, sides: [ExprId; 2], names: [Sym; 2]) -> Option<(Ty, Ty)> {
+        let types = sides.map(|side| self.out.types[side.index()]);
+        if !types.iter().any(|&ty| matches!(ty, Ty::Union(_)) && !self.out.known.is_any(ty)) {
+            return None;
+        }
+        let is_plain = |ty: Ty| ty.is_number() || ty == Ty::Str;
+        let mut is_changed = false;
+        for (ty, name) in types.into_iter().zip(names) {
+            match ty {
+                Ty::Class(_) if !is_plain(self.plain_type(ty)) || self.has_own(ty, &[name]) => return None,
+                Ty::Union(_) if self.out.known.numbers_in(ty).is_none() => {
+                    self.plain_numbers(ty, &[name])?;
+                    is_changed = true;
+                }
+                Ty::Maybe(_) => return None,
+                _ => {}
+            }
+        }
+        is_changed.then(|| {
+            let [left, right] = [0, 1].map(|side| self.plain_for(sides[side], &[names[side]]));
+            (left, right)
+        })
     }
 
     /// Lets each object that a value can be stand for what it is in Python too.
@@ -55,7 +113,26 @@ impl Checker<'_, '_> {
         }
         let Ty::Class(class) = ty else { return false };
         let is_flag = self.tree.classes[class as usize].is_flag;
-        (is_flag || self.out.known.based(class).is_some()) && names.iter().any(|&name| self.any_own(ty, name))
+        if is_flag || self.out.known.based(class).is_some() {
+            return names.iter().any(|&name| self.any_own(ty, name));
+        }
+        self.tree.classes[class as usize].is_enum() && self.has_written(class, |name| names.contains(&name))
+    }
+
+    /// Whether the program has such a method for the members of an enum that are numbers or texts.
+    fn has_written(&self, class: u16, is_it: impl Fn(Sym) -> bool) -> bool {
+        let known = &self.out.known;
+        let is_written = |method: u32| !self.tree.functions[method as usize].remarks.is_hidden;
+        let mut family = known.family(class).filter(|_| known.classes[class as usize].is_value());
+        family.any(|class| known.classes[class as usize].methods.iter().any(|&(name, m)| is_it(name) && is_written(m)))
+    }
+
+    /// Whether an object can have special methods of its own and is what a built-in type has too:
+    /// one of a class below such a type, or a member of an enum with an operator.
+    pub(crate) fn stands_or_acts(&self, ty: Ty) -> bool {
+        let is_enum = |class: u16| self.tree.classes[class as usize].is_enum();
+        let acts = |class: u16| is_enum(class) && self.has_written(class, Sym::is_operator);
+        self.is_based(ty) || matches!(ty, Ty::Class(class) if acts(class))
     }
 
     /// The type of a value that goes where another type is wanted: that of what it stands for, if
@@ -191,7 +268,7 @@ impl Checker<'_, '_> {
         let types = sides.map(|side| self.out.known.sure(self.out.types[side.index()]));
         let known = &self.out.known;
         // The one that Python asks, if its class has something else than the built-in type.
-        let has_own = |side: usize| match self.is_based(types[side]) {
+        let has_own = |side: usize| match self.stands_or_acts(types[side]) {
             true => self.has_own(types[side], &[names[side]]),
             false => known.special(types[side], names[side]).is_some(),
         };
@@ -215,7 +292,7 @@ impl Checker<'_, '_> {
             Some(asked) => side == asked || takes(asked, types[side]),
             None => false,
         });
-        let [left, right] = [0, 1].map(|side| match stays[side] || !self.is_based(types[side]) {
+        let [left, right] = [0, 1].map(|side| match stays[side] || !self.stands_or_acts(types[side]) {
             true => self.out.types[sides[side].index()],
             false => self.plain_or_none(sides[side]),
         });

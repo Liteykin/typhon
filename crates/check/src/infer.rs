@@ -86,12 +86,13 @@ impl Checker<'_, '_> {
                 if let Some(ty) = self.flag_operation(id, op, (l, right, r)) {
                     return ty;
                 }
+                let names = [Side::Left, Side::Right].map(|side| Sym::binary(op, side));
+                let (l, r) = self.plain_unions([left, right], names).unwrap_or((l, r));
                 if let Some(ty) = self.split_operation(id, op, left, right) {
                     return ty;
                 }
-                let (l, r) = match self.is_based(l) || self.is_based(r) {
+                let (l, r) = match self.stands_or_acts(l) || self.stands_or_acts(r) {
                     true => {
-                        let names = [Side::Left, Side::Right].map(|side| Sym::binary(op, side));
                         let sides = self.plain_sides([left, right], names);
                         // Only what became plain is what the class doesn't do itself.
                         for (before, after) in [(l, sides.0), (r, sides.1)] {
@@ -112,7 +113,7 @@ impl Checker<'_, '_> {
                     }
                 };
                 // Its own methods come before those of a tuple.
-                let has_plain = |ty: Ty| self.is_named_tuple(ty) || self.is_based(ty);
+                let has_plain = |ty: Ty| self.is_named_tuple(ty) || self.stands_or_acts(ty);
                 let is_own = has_plain(l) || has_plain(r);
                 if is_own && let Some(ty) = self.special_operation(id, op, l, r) {
                     return ty;
@@ -122,7 +123,7 @@ impl Checker<'_, '_> {
                     _ if is_own && has_own(l) => (l, r),
                     // A complex number takes any number on its other side.
                     _ if self.out.known.is_complex(r) && self.out.known.is_union(l) => (l, r),
-                    _ if self.is_based(l) || self.is_based(r) => {
+                    _ if self.stands_or_acts(l) || self.stands_or_acts(r) => {
                         let sides = [(left, l), (right, r)];
                         let [l, r] = sides.map(|(id, ty)| if self.is_named_tuple(ty) { self.plain(id) } else { ty });
                         (l, r)
@@ -175,6 +176,7 @@ impl Checker<'_, '_> {
                     }
                     CompareOp::Lt | CompareOp::Le | CompareOp::Gt | CompareOp::Ge => {
                         self.value(right);
+                        self.plain_unions([left, right], [Sym::comparison(op), Sym::comparison(op.turned())]);
                         self.split_order(id, op, left, right)
                     }
                     _ => None,
@@ -351,10 +353,9 @@ impl Checker<'_, '_> {
             return self.dict_or_like(id);
         }
         let plain = self.plain_type(ty);
-        if let Ty::Union(_) = ty
-            && plain != ty
-        {
-            return self.all_plain(id, ty, plain);
+        if let Ty::Union(_) = ty {
+            let plain = if plain == ty { self.plain_numbers(ty, names) } else { Some(plain) };
+            return plain.map_or(ty, |plain| self.all_plain(id, ty, plain));
         }
         if let Ty::Class(class) = ty
             && plain != ty
@@ -1470,11 +1471,11 @@ impl Checker<'_, '_> {
         let is_order = matches!(op, CompareOp::Lt | CompareOp::Le | CompareOp::Gt | CompareOp::Ge);
         let is_equality = matches!(op, CompareOp::Eq | CompareOp::Ne);
         let (l, r) = match self.out.known.sure(l) == self.out.known.sure(r) || [l, r].contains(&Ty::None) {
-            _ if is_order && (self.is_based(l) || self.is_based(r)) => {
+            _ if is_order && (self.stands_or_acts(l) || self.stands_or_acts(r)) => {
                 self.plain_sides([left, right], [Sym::comparison(op), Sym::comparison(op.turned())])
             }
             _ if is_order => (self.plain(left), self.plain(right)),
-            _ if is_equality && [l, r].iter().any(|&ty| self.is_based(self.out.known.sure(ty))) => {
+            _ if is_equality && [l, r].iter().any(|&ty| self.stands_or_acts(self.out.known.sure(ty))) => {
                 self.plain_sides([left, right], [Sym::comparison(op); 2])
             }
             _ if is_equality && self.is_attributes(l) => (self.plain(left), self.plain_or_none(right)),
@@ -1488,6 +1489,11 @@ impl Checker<'_, '_> {
         if l == Ty::Unknown || r == Ty::Unknown || self.special_comparison(op, l, (right, r)) {
             return;
         }
+        let is_equality = matches!(op, CompareOp::Eq | CompareOp::Ne);
+        let (l, r) = match is_equality && self.clues.is_none() && self.declines_equality(l, r) {
+            true => (self.plain_or_none(left), self.plain_or_none(right)),
+            false => (l, r),
+        };
         if let CompareOp::Eq | CompareOp::Ne | CompareOp::In | CompareOp::NotIn = op {
             self.ask(right, l, Sym::EQ);
             self.ask(right, r, Sym::EQ);
@@ -1517,7 +1523,8 @@ impl Checker<'_, '_> {
                         self.fit(left, bytes, None);
                         return;
                     }
-                    Ty::Dict(_) | Ty::Set(_) if self.has_any(left) => return self.need(left, Need::Key),
+                    Ty::Dict(_) if self.has_any(left) => return self.need(left, Need::Key),
+                    Ty::Set(_) if self.has_any(left) => return self.need(left, Need::Element),
                     list @ (Ty::List(_) | Ty::Dict(_) | Ty::Set(_) | Ty::Each(_)) => {
                         self.out.known.item(list).unwrap_or(Ty::Unknown)
                     }
@@ -1560,6 +1567,7 @@ impl Checker<'_, '_> {
                 let is_open = all.len() > 1 || self.out.known.anything(l).is_some();
                 let is_open = is_open && !self.out.known.fits(l, item) && !(is_loop && all.contains(&Ty::Float));
                 if is_open && self.can_be_equal(l, item) {
+                    self.sought.push((left, l));
                     return;
                 }
                 if let (Ty::ClassOf(_), Ty::ClassOf(_)) = (l, item) {
@@ -1649,7 +1657,9 @@ impl Checker<'_, '_> {
         let types: Vec<Ty> = all.iter().map(|item| self.out.types[item.index()]).collect();
         let sure = |ty: Ty| self.out.known.sure(ty);
         let is_member = |&ty: &Ty| self.plain_type(sure(ty)) != sure(ty);
-        if types.iter().all(|&other| sure(other) == sure(ty)) || !types.iter().chain([&ty]).any(is_member) {
+        let is_same = types.iter().all(|&other| sure(other) == sure(ty));
+        let mut has_own = types.iter().chain([&ty]).map(|&ty| self.has_own(sure(ty), &[Sym::EQ]));
+        if is_same || !types.iter().chain([&ty]).any(is_member) || has_own.any(|has_own| has_own) {
             return ty;
         }
         let parts: Vec<Ty> = all.iter().map(|&item| self.plain_or_none(item)).collect();

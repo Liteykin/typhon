@@ -479,7 +479,7 @@ fn is_before(cx: &mut Context, a: Place, b: Place) -> Option<bool> {
 }
 
 /// The name of a key's type, if it is a built-in one.
-fn name_of(cx: &mut Context, place: Place) -> Option<&'static str> {
+pub fn name_of(cx: &mut Context, place: Place) -> Option<&'static str> {
     let shape = match place.value(cx) {
         None => return Some("NoneType"),
         Some(Value::Float(_)) => return Some("float"),

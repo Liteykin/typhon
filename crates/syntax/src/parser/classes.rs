@@ -882,7 +882,7 @@ impl<'a> Parser<'a> {
             None => self.meaning(self.ahead.sym),
         };
         self.read_nested(own)?;
-        let id = self.open();
+        let mut id = self.open();
         let at = self.advance().lo;
         let mut name = self.name("a class name")?;
         match self.tree.nested.iter().any(|nested| nested.class.sym == own) {
@@ -918,6 +918,10 @@ impl<'a> Parser<'a> {
         (self.in_protocol, self.total) = (is_protocol, total);
         self.in_header = false;
         self.in_tuple = is_tuple && call.is_some() || base.is_some_and(|base| self.is_tuple_class(base));
+        (self.init, self.unhashed) = (None, false);
+        if like.is_some() && boundary.is_none() {
+            id = self.read_init(name, id)?;
+        }
         (self.class, self.class_name) = (Some(self.tree.classes.len() as u32), Some(name.sym));
         self.last_defined = None;
         let first = self.tree.functions.len() as u32;
@@ -1001,6 +1005,8 @@ impl<'a> Parser<'a> {
         if let Some(data) = &mut data {
             self.data_methods(name, base, data, fields_list)?;
         }
+        let is_changing = data.is_some_and(|data| data.eq && !data.frozen) && !is_tuple;
+        self.end_hash(name, first, base.is_some(), is_changing)?;
         (self.class, self.class_name, self.in_protocol, self.total) = (None, None, false, None);
         self.in_tests = false;
         let is_plain = base.is_none() && like.is_none() && !is_tuple && total.is_none() && !is_protocol;
@@ -1265,6 +1271,9 @@ impl<'a> Parser<'a> {
         if let Some(nested) = self.nested_here() {
             return self.pass_nested(nested);
         }
+        if self.pass_init()? {
+            return Ok(());
+        }
         match self.tok.kind {
             Kind::Def => return self.function(Above::default()),
             Kind::Async if self.ahead.kind == Kind::Def => return self.async_statement(Above::default()),
@@ -1396,6 +1405,9 @@ impl<'a> Parser<'a> {
 
     /// The value of something that all objects of a class share.
     fn shared_value(&mut self, name: Name, ty: Option<ExprId>) -> Result<()> {
+        if self.takes_hash(name, ty)? {
+            return Ok(());
+        }
         if ty.is_none() && self.made_property(name)? {
             return self.end_of_line();
         }

@@ -2,7 +2,7 @@
 //! its value here, so `|` and `&` only work with numbers. Which members are in a value is only
 //! asked when somebody wants its name, or goes over them.
 
-use super::enums::{Enum, Members};
+use super::enums::{Enum, FoundFlags, Members};
 use super::*;
 
 /// What happens to a value with bits that no member has.
@@ -18,12 +18,18 @@ pub(super) enum Boundary {
 
 /// What is known about the values of all members, once the class has been read.
 #[derive(Clone, Copy)]
-struct Bits {
+pub(super) struct Bits {
     /// All bits that a member has, and those that a member has on its own. Without them, some
     /// value has to be computed.
     known: Option<(u64, u64)>,
     boundary: Boundary,
 }
+
+/// The methods that every flag has, apart from its operators.
+pub(super) const METHODS: [Sym; 8] =
+    [Sym::NAME, Sym::VALUE, Sym::REPR, Sym::STR, Sym::BOOL, Sym::LEN, Sym::ITER, Sym::CONTAINS];
+
+pub(super) const OPERATORS: [Sym; 4] = [Sym::OR, Sym::AND, Sym::XOR, Sym::INVERT];
 
 impl Bits {
     /// Whether each bit that a member has also is a member.
@@ -93,7 +99,7 @@ impl<'a> Parser<'a> {
         let number = members.all.len() as u32;
         members.all.push(enums::Member { name, value, written: value, number, known });
         self.show_default(name.sym, value);
-        self.end_of_line()
+        Ok(())
     }
 
     /// A value that has to be computed.
@@ -144,7 +150,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Gives a negative value the bits of all others that it has.
-    fn settle_flags(&mut self, members: &mut Members) -> Result<Bits> {
+    pub(super) fn settle_flags(&mut self, members: &mut Members) -> Result<Bits> {
         let boundary = members.boundary.expect("it is a flag");
         let known: Option<Vec<i64>> = members.all.iter().map(|member| member.known).collect();
         let Some(known) = known else {
@@ -179,7 +185,7 @@ impl<'a> Parser<'a> {
         Ok(Bits { known: Some((all, single)), boundary })
     }
 
-    fn list_expr(&mut self, items: &[ExprId], at: u32) -> ExprId {
+    pub(super) fn list_expr(&mut self, items: &[ExprId], at: u32) -> ExprId {
         let start = self.tree.items.len() as u32;
         self.tree.items.extend_from_slice(items);
         self.add(Expr::List(List { start, len: items.len() as u32 }), at)
@@ -227,14 +233,27 @@ impl<'a> Parser<'a> {
         self.call_with(callee, values, at)
     }
 
+    /// A dictionary for a flag with its own `_missing_`. It starts with the values of all members, or
+    /// with nothing.
+    pub(super) fn flag_table(&mut self, class: Name, members: &Members, is_known: bool) -> ExprId {
+        let (from, at) = (self.tree.exprs.len() as u32, class.at);
+        let values = if is_known { self.flag_values(members, at) } else { self.list_expr(&[], at) };
+        let table = self.flag_call("_flag_table", &[values], at);
+        self.keep_for_all(class, table, from)
+    }
+
     /// The member with a value, once the bits that no member has are looked at.
     fn checked_flag(&mut self, class: Name, members: &Members, bits: Bits, value: ExprId) -> ExprId {
+        let value = self.checked_bits(class, members, bits, value);
+        self.call_with(class.sym, &[value], class.at)
+    }
+
+    fn checked_bits(&mut self, class: Name, members: &Members, bits: Bits, value: ExprId) -> ExprId {
         let at = class.at;
         let mut value = value;
         let all = self.all_flags(members, bits, at);
         if bits.boundary == Boundary::Keep {
-            value = self.flag_call("_flag_kept", &[value, all], at);
-            return self.call_with(class.sym, &[value], at);
+            return self.flag_call("_flag_kept", &[value, all], at);
         }
         let single = match bits.known {
             Some((_, single)) => self.add(Expr::Int(single), at),
@@ -244,8 +263,7 @@ impl<'a> Parser<'a> {
             }
         };
         if bits.boundary == Boundary::Conform {
-            value = self.flag_call("_flag_conform", &[value, all, single], at);
-            return self.call_with(class.sym, &[value], at);
+            return self.flag_call("_flag_conform", &[value, all, single], at);
         }
         let name = self.text(self.tree.name(class).into(), at);
         value = self.flag_call("_flag_strict", &[value, all, single, name], at);
@@ -254,25 +272,31 @@ impl<'a> Parser<'a> {
             let name = self.text(self.tree.name(class).into(), at);
             value = self.flag_call("_flag_whole", &[value, values, name], at);
         }
-        self.call_with(class.sym, &[value], at)
+        value
     }
 
-    /// Adds the methods of a flag that its class doesn't have itself.
-    pub(super) fn flag_methods(&mut self, class: Name, members: &mut Members, index: Name, own: &[Sym]) -> Result<()> {
-        self.library_file(Source::FUNCTIONS)?;
-        self.need_prelude()?;
-        let bits = self.settle_flags(members)?;
+    /// Adds the methods of a flag that its class doesn't have itself. If it has a `_missing_`, that
+    /// has a say in what the operators give, and `missing` is what finds a member then.
+    pub(super) fn flag_methods(
+        &mut self,
+        class: Name,
+        members: &Members,
+        bits: Bits,
+        index: Name,
+        (own, usual): (&[Sym], &[(Sym, Sym)]),
+        missing: Option<(Sym, FoundFlags)>,
+    ) -> Result<()> {
         let at = class.at;
-        let members = &*members;
         let is_number = members.like != Like::Nothing;
-        let mut wanted =
-            vec![Sym::NAME, Sym::VALUE, Sym::REPR, Sym::STR, Sym::BOOL, Sym::LEN, Sym::ITER, Sym::CONTAINS];
-        wanted.extend([Sym::OR, Sym::AND, Sym::XOR, Sym::INVERT]);
+        let mut wanted = METHODS.to_vec();
+        wanted.extend(OPERATORS);
         if is_number {
             wanted.extend([Sym::RIGHT_OR, Sym::RIGHT_AND, Sym::RIGHT_XOR]);
         }
-        for name in wanted.into_iter().filter(|name| !own.contains(name)) {
-            let made = self.start_made(name, at);
+        let wanted = wanted.into_iter().filter(|name| !own.contains(name)).map(|name| (name, name));
+        let wanted: Vec<(Sym, Sym)> = wanted.chain(usual.iter().copied()).collect();
+        for (name, sym) in wanted {
+            let made = self.start_made(sym, at);
             let itself = Name { sym: self.tree.symbols.fresh("self"), at };
             let other = Name { sym: self.tree.symbols.fresh("other"), at };
             let mut params = vec![Param { name: itself, ty: None, default: None, given: Given::ByPlaceOrName }];
@@ -306,6 +330,8 @@ impl<'a> Parser<'a> {
                     let all = this.all_flags(members, bits, at);
                     this.flag_call("_flag_parts", &[value, singles, all], at)
                 });
+            } else if let (Sym::INVERT, Some((find, found))) = (name, missing) {
+                self.invert_once(class, (members, bits), (itself, index), find, found);
             } else {
                 let id = self.open();
                 let value = self.value_of(itself, index);
@@ -338,20 +364,10 @@ impl<'a> Parser<'a> {
                         self.add(Expr::Compare(CompareOp::Eq, both, part), at)
                     }
                     Sym::INVERT => {
-                        let others = self.add(Expr::Unary(UnaryOp::Invert, value), at);
-                        match (bits.boundary, bits.known) {
-                            (Boundary::Strict | Boundary::Conform, Some((_, single))) => {
-                                let single = self.add(Expr::Int(single), at);
-                                let left = self.add(Expr::Binary(BinaryOp::And, others, single), at);
-                                self.call_with(class.sym, &[left], at)
-                            }
-                            (Boundary::Strict | Boundary::Conform, None) => {
-                                let single = self.single_flags(members, bits, at);
-                                let single = self.flag_call("_flag_all", &[single], at);
-                                let left = self.add(Expr::Binary(BinaryOp::And, others, single), at);
-                                self.call_with(class.sym, &[left], at)
-                            }
-                            (Boundary::Keep, _) => self.checked_flag(class, members, bits, others),
+                        let others = self.other_bits(members, bits, value, at);
+                        match bits.boundary {
+                            Boundary::Strict | Boundary::Conform => self.call_with(class.sym, &[others], at),
+                            Boundary::Keep => self.checked_flag(class, members, bits, others),
                         }
                     }
                     _ => {
@@ -367,9 +383,10 @@ impl<'a> Parser<'a> {
                         let both = self.add(Expr::Binary(op, value, right), at);
                         // Two members never have a bit that no member has.
                         let is_safe = !is_number && (bits.boundary != Boundary::Strict || bits.are_all_named());
-                        match is_safe {
-                            true => self.call_with(class.sym, &[both], at),
-                            false => self.checked_flag(class, members, bits, both),
+                        match missing {
+                            Some((find, _)) => self.call_with(find, &[both], at),
+                            None if is_safe => self.call_with(class.sym, &[both], at),
+                            None => self.checked_flag(class, members, bits, both),
                         }
                     }
                 };
@@ -380,6 +397,109 @@ impl<'a> Parser<'a> {
             self.end_made(made, &params, returns, exprs, Some(kind));
         }
         Ok(())
+    }
+
+    /// `~value`, only with bits that are members unless all are kept.
+    fn other_bits(&mut self, members: &Members, bits: Bits, value: ExprId, at: u32) -> ExprId {
+        let others = self.add(Expr::Unary(UnaryOp::Invert, value), at);
+        let single = match (bits.boundary, bits.known) {
+            (Boundary::Keep, _) => return others,
+            (_, Some((_, single))) => self.add(Expr::Int(single), at),
+            (_, None) => {
+                let single = self.single_flags(members, bits, at);
+                self.flag_call("_flag_all", &[single], at)
+            }
+        };
+        self.add(Expr::Binary(BinaryOp::And, others, single), at)
+    }
+
+    /// The body of `__invert__` for a flag with its own `_missing_`. Each member remembers what that
+    /// gave for it.
+    fn invert_once(
+        &mut self,
+        class: Name,
+        (members, bits): (&Members, Bits),
+        (itself, index): (Name, Name),
+        find: Sym,
+        found: FoundFlags,
+    ) {
+        let at = class.at;
+        self.return_known(class, found.inverted, |this| this.value_of(itself, index));
+        // `other = find(~self.index)`, `return Access(_flag_noted(...))`
+        let (id, other) = (self.open(), Name { sym: self.tree.symbols.fresh("other"), at });
+        let value = self.value_of(itself, index);
+        let others = self.other_bits(members, bits, value, at);
+        let value = self.call_with(find, &[others], at);
+        self.close(id, StmtKind::Assign { target: other, value });
+        let id = self.open();
+        let table = self.value_again(found.inverted);
+        let (value, other) = (self.value_of(itself, index), self.value_of(other, index));
+        let result = self.flag_call("_flag_noted", &[table, value, other], at);
+        let object = self.call_with(class.sym, &[result], at);
+        self.close(id, StmtKind::Return(Some(object)));
+    }
+
+    /// `known = _flag_known(table, value)`, and then `if known >= 0: return Access(known)`
+    fn return_known(&mut self, class: Name, table: ExprId, value: impl FnOnce(&mut Self) -> ExprId) {
+        let at = class.at;
+        let (id, known) = (self.open(), Name { sym: self.tree.symbols.fresh("known"), at });
+        let table = self.value_again(table);
+        let value = value(self);
+        let value = self.flag_call("_flag_known", &[table, value], at);
+        self.close(id, StmtKind::Assign { target: known, value });
+        let id = self.open();
+        let left = self.add(Expr::Name(known.sym), at);
+        let zero = self.add(Expr::Int(0), at);
+        let test = self.add(Expr::Compare(CompareOp::Ge, left, zero), at);
+        let inner = self.open();
+        let value = self.add(Expr::Name(known.sym), at);
+        let object = self.call_with(class.sym, &[value], at);
+        self.close(inner, StmtKind::Return(Some(object)));
+        self.close(id, StmtKind::If { test, other: self.next_stmt() });
+    }
+
+    /// What `_missing_` takes: what is written there, or anything.
+    fn taken_by_missing(&mut self, of: &Enum, name: &'static str, at: u32) -> Param {
+        let ty = match of.missing.and_then(|missing| missing.takes) {
+            Some(ty) => self.type_again(ty),
+            None => self.add(Expr::Name(Sym::OBJECT), at),
+        };
+        let name = Name { sym: self.tree.symbols.fresh(name), at };
+        Param { name, ty: Some(ty), default: None, given: Given::ByPlaceOrName }
+    }
+
+    /// The functions that find a member by its value for a flag with its own `_missing_`: the one
+    /// that asks that, and what `super()._missing_` does.
+    fn find_with_missing(&mut self, class: Name, of: &Enum, bits: Bits, found: FoundFlags) -> Result<()> {
+        let at = class.at;
+        let made = self.start_made(found.usual, at);
+        let param = self.taken_by_missing(of, "value", at);
+        let returns = self.add(Expr::Name(class.sym), at);
+        let exprs = self.tree.exprs.len() as u32;
+        // `bits = _flag_number(value, "Access")`
+        let (id, number) = (self.open(), Name { sym: self.tree.symbols.fresh("bits"), at });
+        let value = self.add(Expr::Name(param.name.sym), at);
+        let name = self.text(self.tree.name(class).into(), at);
+        let value = self.flag_call("_flag_number", &[value, name], at);
+        self.close(id, StmtKind::Assign { target: number, value });
+        let id = self.open();
+        let table = self.value_again(found.known);
+        let given = self.add(Expr::Name(number.sym), at);
+        let value = self.add(Expr::Name(number.sym), at);
+        let value = self.checked_bits(class, &of.members, bits, value);
+        let all = self.all_flags(&of.members, bits, at);
+        let value = self.flag_call("_flag_found", &[table, given, value, all], at);
+        let object = self.call_with(class.sym, &[value], at);
+        self.close(id, StmtKind::Return(Some(object)));
+        self.end_made(made, &[param], returns, exprs, None);
+
+        let made = self.start_made(of.find, at);
+        let param = self.taken_by_missing(of, "value", at);
+        let returns = self.add(Expr::Name(class.sym), at);
+        let exprs = self.tree.exprs.len() as u32;
+        self.return_known(class, found.known, |this| this.add(Expr::Name(param.name.sym), at));
+        self.ask_missing(class, of.missing.expect("it has one"), param.name);
+        self.end_lookup(class, true, made, param, returns, exprs)
     }
 
     /// `self.index`
@@ -404,7 +524,7 @@ impl<'a> Parser<'a> {
 
     /// The functions that need the class: all members in a list and one after the other, and the
     /// ones that find a member by its value and by its name.
-    pub(super) fn after_flags(&mut self, class: Name, of: &Enum) {
+    pub(super) fn after_flags(&mut self, class: Name, of: &Enum) -> Result<()> {
         let (at, members) = (class.at, &of.members);
         let known: Option<Vec<u64>> = members.all.iter().map(|member| member.known.map(|value| value as u64)).collect();
         let known = known.map(|values| {
@@ -429,17 +549,21 @@ impl<'a> Parser<'a> {
         self.close(id, StmtKind::Return(Some(all)));
         self.end_made(made, &[], returns, exprs, None);
 
-        let made = self.start_made(of.find, at);
-        let given = Name { sym: self.tree.symbols.fresh("value"), at };
-        let ty = Some(self.add(Expr::Name(Sym::of(Builtin::Int)), at));
-        let param = Param { name: given, ty, default: None, given: Given::ByPlaceOrName };
-        let returns = self.add(Expr::Name(class.sym), at);
-        let exprs = self.tree.exprs.len() as u32;
-        let id = self.open();
-        let value = self.add(Expr::Name(given.sym), at);
-        let object = self.checked_flag(class, members, bits, value);
-        self.close(id, StmtKind::Return(Some(object)));
-        self.end_made(made, &[param], returns, exprs, None);
+        if let Some(found) = of.found {
+            self.find_with_missing(class, of, bits, found)?;
+        } else {
+            let made = self.start_made(of.find, at);
+            let given = Name { sym: self.tree.symbols.fresh("value"), at };
+            let ty = Some(self.add(Expr::Name(Sym::of(Builtin::Int)), at));
+            let param = Param { name: given, ty, default: None, given: Given::ByPlaceOrName };
+            let returns = self.add(Expr::Name(class.sym), at);
+            let exprs = self.tree.exprs.len() as u32;
+            let id = self.open();
+            let value = self.add(Expr::Name(given.sym), at);
+            let object = self.checked_flag(class, members, bits, value);
+            self.close(id, StmtKind::Return(Some(object)));
+            self.end_made(made, &[param], returns, exprs, None);
+        }
 
         // Every object of the class is in it, also a combined one.
         let made = self.start_made(of.has, at);
@@ -452,6 +576,7 @@ impl<'a> Parser<'a> {
         let yes = self.add(Expr::Bool(true), at);
         self.close(id, StmtKind::Return(Some(yes)));
         self.end_made(made, &[param], returns, exprs, None);
+        Ok(())
     }
 
     /// `list[Access]`

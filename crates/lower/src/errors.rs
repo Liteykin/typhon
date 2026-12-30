@@ -141,12 +141,17 @@ impl Program<'_, '_> {
         let known = &self.checked.known;
         let text_of = |class: u16| known.classes[class as usize].method(Sym::STR);
         let is_told = |class: u16| self.checked.made.has(class.into()) && text_of(class) != text_of(Types::EXCEPTION);
+        // The runtime catches what the `__hash__` of a key raises, and says more about it.
+        let hashes = self.checked.asked.iter().filter(|asked| asked.name == Sym::HASH);
+        let hashes = hashes.flat_map(|asked| known.family(asked.class));
+        let mut hashes = hashes.filter_map(|class| known.classes[class as usize].method(Sym::HASH));
         errors.catches = self.reachable.iter().any(|&function| errors.tries[function as usize])
             || self.reachable.iter().any(|&function| self.checked.stops.has(function))
             || tree.prelude.has_exceptions
                 // A loop over an object ends with an exception.
                 && (known.family(Types::EXCEPTION).any(is_told)
                     || self.checked.has_default
+                    || hashes.any(|hash| self.reachable.contains(&hash) && self.objects.raises(hash))
                     || self.checked.iterators.values().any(|i| i.by.is_some_and(|by| !self.is_kept(by))));
         // The variables that an exception leaves behind go away with it.
         errors.catches |= self.ends;

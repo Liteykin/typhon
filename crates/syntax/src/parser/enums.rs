@@ -2,6 +2,7 @@
 //! data class with one attribute, which never needs any memory. Everything else that Python knows
 //! about a member is a function that the parser adds: its name, its value, and how it looks.
 
+use super::enum_init::Init;
 use super::flags::Boundary;
 use super::overloads::Again;
 use super::*;
@@ -42,7 +43,10 @@ pub(super) struct Enum {
     pub has: Sym,
     /// All members by their names, which only exists if the program mentions `__members__`.
     named: Sym,
-    missing: Option<Missing>,
+    pub missing: Option<Missing>,
+    /// What a flag with its own `_missing_` needs for that.
+    pub found: Option<FoundFlags>,
+    init: Option<Init>,
     /// Everything that the parser added to it.
     exprs: (u32, u32),
     /// The first statement of that.
@@ -51,10 +55,21 @@ pub(super) struct Enum {
 
 /// The method that an enum asks about a value without a member.
 #[derive(Clone, Copy)]
-struct Missing {
+pub(super) struct Missing {
     /// The type of what it takes. Without a type, it takes anything.
-    takes: Option<ExprId>,
+    pub takes: Option<ExprId>,
     gives: Found,
+}
+
+/// Python only asks `_missing_` of a flag for a value that it doesn't know yet.
+#[derive(Clone, Copy)]
+pub(super) struct FoundFlags {
+    /// A dictionary with the known values.
+    pub known: ExprId,
+    /// A dictionary with what `~` gave for a value.
+    pub inverted: ExprId,
+    /// What `super()._missing_(value)` calls.
+    pub usual: Sym,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -167,20 +182,72 @@ impl<'a> Parser<'a> {
         result
     }
 
-    /// `super()._missing_(value)` is `None`, unless a base has one too.
-    fn settle_missing(&mut self, exprs: (u32, u32)) {
+    /// `super()._missing_(value)` is `None`, unless a base has one too. For a flag, it calls `usual`.
+    fn settle_missing(&mut self, exprs: (u32, u32), usual: Option<Sym>) {
         for id in exprs.0 as usize..exprs.1 as usize {
             if let Expr::Method { name, args: List { start, len: 2 } } = self.tree.exprs[id]
                 && self.tree.symbols.name(name) == "_missing_"
                 && let [object, value] = [start, start + 1].map(|at| self.tree.args[at as usize].value)
                 && let Expr::Call { callee, args: List { len: 0, .. } } = self.tree[object]
                 && callee == Sym::of(Builtin::Super)
-                && let Expr::Name(_) = self.tree[value]
+                && (usual.is_some() || matches!(self.tree[value], Expr::Name(_)))
             {
-                self.tree.exprs[id] = Expr::NoneValue;
+                self.tree.exprs[id] = match usual {
+                    Some(callee) => Expr::Call { callee, args: List { start: start + 1, len: 1 } },
+                    None => Expr::NoneValue,
+                };
                 self.tree.exprs[object.index()] = Expr::NoneValue;
             }
         }
+    }
+
+    /// Lets `super().__str__()` in the methods of an enum call what it would have without its own
+    /// `__str__`. Returns those methods, and what each of them is called. `above` has the names of
+    /// the methods that come from other bases.
+    fn usual_methods(&mut self, first: u32, above: &[Sym], members: &Members) -> Result<Vec<(Sym, Sym)>> {
+        let is_open = members.all.is_empty();
+        let mut found: Vec<(Sym, Sym)> = vec![];
+        for number in first as usize..self.tree.functions.len() {
+            let function = self.tree.functions[number];
+            let is_method = matches!(function.kind, MethodKind::Object | MethodKind::Property);
+            let Some(own) = self.tree.params(&function).first().filter(|_| is_method) else { continue };
+            let own = own.name.sym;
+            for id in function.exprs.0 as usize..function.exprs.1 as usize {
+                let Expr::Method { name, args } = self.tree.exprs[id] else { continue };
+                let object = self.tree.args[args.start as usize].value;
+                let is_super = matches!(self.tree[object], Expr::Call { callee, args: List { len: 0, .. } } if callee == Sym::of(Builtin::Super));
+                let text = self.tree.symbols.name(name);
+                if !is_super || above.contains(&name) || !(text.starts_with("__") && text.ends_with("__")) {
+                    continue;
+                }
+                let is_known = match members.boundary {
+                    // Python looks at the built-in type first, but only right below it.
+                    _ if [Sym::REPR, Sym::STR].contains(&name) => {
+                        !members.like.is_mixed() || !is_open && !self.has_open_base()
+                    }
+                    Some(_) => flags::METHODS.contains(&name) || flags::OPERATORS.contains(&name),
+                    None if [Sym::LT, Sym::LE, Sym::GT, Sym::GE].contains(&name) => members.like != Like::Nothing,
+                    None => name == Sym::HASH,
+                };
+                if !is_known {
+                    let title = format!("`super().{text}` in an enum is");
+                    return unsupported(&title, self.tree.span(ExprId::new(id)));
+                }
+                let usual = match found.iter().find(|known| known.0 == name) {
+                    // No member has this class itself.
+                    _ if is_open => name,
+                    Some(known) => known.1,
+                    None => {
+                        let usual = self.tree.symbols.fresh("usual");
+                        found.push((name, usual));
+                        usual
+                    }
+                };
+                self.tree.exprs[object.index()] = Expr::Name(own);
+                self.tree.exprs[id] = Expr::Method { name: usual, args };
+            }
+        }
+        Ok(found)
     }
 
     /// `RED = 1`, from the `=` on.
@@ -190,29 +257,45 @@ impl<'a> Parser<'a> {
             return unsupported(&format!("`{text}` in an enum is"), self.tree.name_span(name));
         }
         self.advance();
-        let members = self.members.as_ref().expect("an enum is being read");
-        let is_flag = members.boundary.is_some();
-        let (like, before) = (members.like, members.all.iter().map(|member| member.written).collect::<Vec<_>>());
         let lo = self.tok.lo;
         let from = self.tree.exprs.len() as u32;
         let value = if self.is(Kind::Name) && self.ahead.kind == Kind::OpenParen && self.is_auto(self.tok.sym) {
             self.advance();
             self.advance();
             self.expect(Kind::CloseParen)?;
-            let generated = self.generated(name, lo)?;
-            match like {
-                _ if let Some(value) = generated => value,
-                _ if is_flag => self.next_flag(lo)?,
-                Like::Text { is_plain: true } => self.text(text.to_lowercase().into(), lo),
-                Like::Text { .. } => return unsupported("`auto()` for a `str` is", Span::new(lo, self.last)),
-                _ => self.next_number(&before, lo)?,
-            }
+            self.next_value(name, lo)?
         } else {
             self.expression_list()?
         };
-        if is_flag {
+        self.keep_member(name, value, from)?;
+        self.end_of_line()
+    }
+
+    /// What `auto()` stands for, which starts at `lo`.
+    pub(super) fn next_value(&mut self, name: Name, lo: u32) -> Result<ExprId> {
+        if let Some(value) = self.generated(name, lo)? {
+            return Ok(value);
+        }
+        let members = self.members.as_ref().expect("an enum is being read");
+        let before: Vec<ExprId> = members.all.iter().map(|member| member.written).collect();
+        match members.like {
+            _ if members.boundary.is_some() => self.next_flag(lo),
+            Like::Text { is_plain: true } => {
+                let text = self.tree.name(name).to_lowercase();
+                Ok(self.text(text.into(), lo))
+            }
+            Like::Text { .. } => unsupported("`auto()` for a `str` is", Span::new(lo, self.last)),
+            _ => self.next_number(&before, lo),
+        }
+    }
+
+    /// Adds a member. Its value starts at the expression `from`.
+    pub(super) fn keep_member(&mut self, name: Name, value: ExprId, from: u32) -> Result<()> {
+        let members = self.members.as_ref().expect("an enum is being read");
+        if members.boundary.is_some() {
             return self.flag_member(name, value, from);
         }
+        let (like, before) = (members.like, members.all.iter().map(|member| member.written).collect::<Vec<_>>());
         let value = self.whole_value(value);
         let value = if like == Like::Float { self.as_float(value) } else { value };
         // Python compares the values: `1`, `1.0` and `True` are the same member.
@@ -234,7 +317,7 @@ impl<'a> Parser<'a> {
         let number = same.map_or(next, |same| members.all[same].number);
         members.all.push(Member { name, value, written, number, known: None });
         self.show_default(name.sym, value);
-        self.end_of_line()
+        Ok(())
     }
 
     /// `1 << 3` is a constant like `8`.
@@ -355,11 +438,17 @@ impl<'a> Parser<'a> {
         Ok(self.keep_for_all(name, value, from))
     }
 
-    fn keep_for_all(&mut self, name: Name, value: ExprId, from: u32) -> ExprId {
+    pub(super) fn keep_for_all(&mut self, name: Name, value: ExprId, from: u32) -> ExprId {
         let span = self.tree.span(value);
-        let id = self.open();
-        self.tree.stmt_spans[id.0 as usize].lo = name.at;
         let target = Name { sym: self.tree.symbols.fresh(self.tree.name(name)), at: name.at };
+        self.keep_as(target, value, from);
+        self.add(Expr::Name(target.sym), span.lo)
+    }
+
+    /// Sets a variable that nobody can mention, where the class is.
+    pub(super) fn keep_as(&mut self, target: Name, value: ExprId, from: u32) {
+        let id = self.open();
+        self.tree.stmt_spans[id.0 as usize].lo = target.at;
         self.close(id, StmtKind::Assign { target, value });
         self.tree.shared.push(Shared {
             is_default: false,
@@ -370,7 +459,6 @@ impl<'a> Parser<'a> {
             is_tuple: false,
             from,
         });
-        self.add(Expr::Name(target.sym), span.lo)
     }
 
     /// Another expression that says the same type.
@@ -524,10 +612,9 @@ impl<'a> Parser<'a> {
     ) -> Result<u32> {
         let mut members = self.members.take().expect("an enum is being read");
         self.settle_generated(first);
-        if let Some(field) = fields.first() {
-            let title = format!("`{}` of an enum needs a value", self.tree.name(field.name));
-            return fail(title, self.tree.name_span(field.name), "");
-        }
+        self.declared_by_init(fields);
+        // A name without a value isn't a member, and nothing else makes it an attribute.
+        fields.clear();
         let (from, stmts) = (self.tree.exprs.len() as u32, self.next_stmt());
         let (at, own_name) = (class.at, self.tree.name(class));
         let own = self.tree.functions[first as usize..].iter().map(|function| function.name.sym);
@@ -535,9 +622,9 @@ impl<'a> Parser<'a> {
         // They change what a member is, or are those of the number or the text that it is.
         let can_have = |function: &&Function| match self.tree.name(function.name) {
             "__str__" | "__repr__" => true,
-            "_missing_" => members.boundary.is_none() && function.kind == MethodKind::Class,
+            "_missing_" => function.kind == MethodKind::Class,
             "value" | "name" | "__init__" | "__new__" => false,
-            text => members.like == Like::Nothing || !(text.starts_with("__") && text.ends_with("__")),
+            _ => true,
         };
         if let Some(odd) = self.tree.functions[first as usize..].iter().find(|function| !can_have(function)) {
             let title = format!("`{}` in an enum is", self.tree.name(odd.name));
@@ -551,17 +638,36 @@ impl<'a> Parser<'a> {
         let [list, each, find, by_name, has, named] = functions.map(|text| self.tree.symbols.fresh(text));
         let missing = (first as usize..self.tree.functions.len())
             .find(|&number| self.tree.name(self.tree.functions[number].name) == "_missing_");
+        let usual = members.boundary.is_some().then(|| self.tree.symbols.fresh("usual"));
         let missing = missing.map(|number| {
             let function = self.tree.functions[number];
-            self.settle_missing(function.exprs);
+            self.settle_missing(function.exprs, usual);
             let takes = self.tree.params(&function).get(1).and_then(|param| param.ty);
             Missing { takes, gives: self.given_by_missing(class.sym, function.returns) }
         });
+        let usual_methods = self.usual_methods(first, above, &members)?;
         if members.all.is_empty() {
+            if self.init.take().is_some() {
+                return unsupported("`__init__` in an enum without members is", self.tree.name_span(class));
+            }
             self.end_open(class, first, &members, code, &own)?;
             let (each, exprs) = (list, (from, from));
             let name = class.sym;
-            self.enums.push(Enum { name, members, list, each, find, by_name, has, named, missing: None, exprs, stmts });
+            self.enums.push(Enum {
+                name,
+                members,
+                list,
+                each,
+                find,
+                by_name,
+                has,
+                named,
+                missing: None,
+                found: None,
+                init: None,
+                exprs,
+                stmts,
+            });
             return Ok(0);
         }
         self.note_values(&members, class)?;
@@ -572,17 +678,34 @@ impl<'a> Parser<'a> {
         let index = Name { sym: self.tree.symbols.fresh("index"), at };
         fields.push(Param { name: index, ty: Some(ty), default: None, given: Given::ByPlaceOrName });
 
+        let mut init = self.init.take();
+        if let Some(init) = &mut init {
+            self.properties_of_init(init, &members, index, &own)?;
+        }
         let objects = members.objects();
         let is_flag = members.boundary.is_some();
-        if is_flag {
-            self.flag_methods(class, &mut members, index, &own)?;
-        }
-        for name in [Sym::NAME, Sym::VALUE, Sym::REPR, Sym::STR] {
-            if own.contains(&name) || is_flag {
-                continue;
+        let mut found = None;
+        if let Some(usual) = usual {
+            self.library_file(Source::FUNCTIONS)?;
+            self.need_prelude()?;
+            let bits = self.settle_flags(&mut members)?;
+            if missing.is_some() {
+                let [known, inverted] = [true, false].map(|is_known| self.flag_table(class, &members, is_known));
+                found = Some(FoundFlags { known, inverted, usual });
             }
+            let wanted = (&own[..], &usual_methods[..]);
+            self.flag_methods(class, &members, bits, index, wanted, found.map(|found| (find, found)))?;
+        }
+        let mut wanted = vec![];
+        if !is_flag {
+            let names = [Sym::NAME, Sym::VALUE, Sym::REPR, Sym::STR].into_iter().filter(|name| !own.contains(name));
+            wanted.extend(names.map(|name| (name, name)));
+            wanted.extend(usual_methods.iter().filter(|(name, _)| [Sym::REPR, Sym::STR].contains(name)));
+        }
+        for (name, sym) in wanted {
+            let is_usual = name != sym;
             let is_property = [Sym::NAME, Sym::VALUE].contains(&name);
-            let made = self.start_made(name, at);
+            let made = self.start_made(sym, at);
             let itself = self.tree.symbols.fresh("self");
             let param = Param { name: Name { sym: itself, at }, ty: None, default: None, given: Given::ByPlaceOrName };
             let returns = match name == Sym::VALUE {
@@ -594,6 +717,12 @@ impl<'a> Parser<'a> {
                 let (text, value) = objects[place];
                 let text = this.tree.name(text);
                 match name {
+                    Sym::REPR if is_usual && members.like.is_mixed() => {
+                        let value = this.value_again(value);
+                        this.call_with(Sym::of(Builtin::Repr), &[value], at)
+                    }
+                    // `int` and `float` have no `__str__`, so that of `Enum` is next.
+                    Sym::STR if is_usual && members.like == (Like::Text { is_plain: false }) => this.value_again(value),
                     Sym::REPR => {
                         let start = this.text(format!("<{own_name}.{text}: ").into(), at);
                         let value = this.value_again(value);
@@ -618,19 +747,43 @@ impl<'a> Parser<'a> {
             self.end_made(made, &[param], returns, exprs, Some(kind));
         }
         if members.like != Like::Nothing && !own.contains(&Sym::LT) {
-            self.order_by_value(class);
+            self.order_by_value(class, CompareOp::Lt, Sym::LT);
+        } else if members.like != Like::Nothing && !own.contains(&Sym::GT) {
+            self.order_by_value(class, CompareOp::Gt, Sym::GT);
+        }
+        for (name, sym) in usual_methods.into_iter().filter(|_| !is_flag) {
+            let ops = [CompareOp::Lt, CompareOp::Le, CompareOp::Gt, CompareOp::Ge];
+            match ops.into_iter().find(|&op| Sym::comparison(op) == name) {
+                Some(op) => self.order_by_value(class, op, sym),
+                None if name == Sym::HASH => self.usual_hash(class, sym, members.like),
+                None => {}
+            }
         }
         self.tree.members.extend(members.all.iter().map(|member| (member.name, member.number)));
         let (name, exprs) = (class.sym, (from, from));
-        self.enums.push(Enum { name, members, list, each, find, by_name, has, named, missing, exprs, stmts });
+        self.enums.push(Enum {
+            name,
+            members,
+            list,
+            each,
+            find,
+            by_name,
+            has,
+            named,
+            missing,
+            found,
+            init,
+            exprs,
+            stmts,
+        });
         Ok(objects.len() as u32)
     }
 
     /// The members of an `IntEnum` have the order of their values.
-    pub(super) fn order_by_value(&mut self, class: Name) {
+    pub(super) fn order_by_value(&mut self, class: Name, op: CompareOp, name: Sym) {
         let at = class.at;
         // `return self.value < other.value`
-        let made = self.start_made(Sym::LT, at);
+        let made = self.start_made(name, at);
         let ty = self.add(Expr::Name(class.sym), at);
         let params = ["self", "other"].map(|text| {
             let ty = (text == "other").then_some(ty);
@@ -644,9 +797,26 @@ impl<'a> Parser<'a> {
             let object = self.add(Expr::Name(param.name.sym), at);
             self.add(Expr::Attribute { object, name: Sym::VALUE }, at)
         });
-        let value = self.add(Expr::Compare(CompareOp::Lt, left, right), at);
+        let value = self.add(Expr::Compare(op, left, right), at);
         self.close(id, StmtKind::Return(Some(value)));
         self.end_made(made, &params, returns, exprs, Some(MethodKind::Object));
+    }
+
+    /// The hash of a member is that of its name, or of the number or the text that it is.
+    fn usual_hash(&mut self, class: Name, name: Sym, like: Like) {
+        let at = class.at;
+        let made = self.start_made(name, at);
+        let itself = Name { sym: self.tree.symbols.fresh("self"), at };
+        let param = Param { name: itself, ty: None, default: None, given: Given::ByPlaceOrName };
+        let returns = self.add(Expr::Name(Sym::of(Builtin::Int)), at);
+        let exprs = self.tree.exprs.len() as u32;
+        let id = self.open();
+        let object = self.add(Expr::Name(itself.sym), at);
+        let name = if like == Like::Nothing { Sym::NAME } else { Sym::VALUE };
+        let value = self.add(Expr::Attribute { object, name }, at);
+        let hash = self.call_with(Sym::of(Builtin::Hash), &[value], at);
+        self.close(id, StmtKind::Return(Some(hash)));
+        self.end_made(made, &[param], returns, exprs, Some(MethodKind::Object));
     }
 
     pub(super) fn tuple_expr(&mut self, items: &[ExprId], at: u32) -> ExprId {
@@ -666,11 +836,14 @@ impl<'a> Parser<'a> {
             return self.end_enum(class, of);
         }
         if of.members.boundary.is_some() {
-            self.after_flags(class, &of);
+            self.after_flags(class, &of)?;
             self.named_members(class, &of);
             let names = of.members.all.iter().map(|member| (Test::Name(member.name), member.value));
             self.lookup(class, of.by_name, None, names.collect())?;
             return self.end_enum(class, of);
+        }
+        if let Some(init) = &of.init {
+            self.call_init(class, init, &of.members)?;
         }
 
         // `return [Color(0), Color(1)]`
@@ -828,41 +1001,45 @@ impl<'a> Parser<'a> {
             self.close(id, StmtKind::If { test, other: self.next_stmt() });
         }
         if let Some(missing) = missing {
-            // `found = Color._missing_(value)`, and then `if isinstance(found, Color): return found`
-            let (id, found) = (self.open(), Name { sym: self.tree.symbols.fresh("found"), at });
-            let object = self.add(Expr::Name(class.sym), at);
-            let value = self.add(Expr::Name(given.sym), at);
-            let start = self.tree.args.len() as u32;
-            self.tree.args.extend([object, value].map(|value| Arg { name: None, value }));
-            let name = self.tree.symbols.known("_missing_");
-            let value = self.add(Expr::Method { name, args: List { start, len: 2 } }, at);
-            if missing.gives == Found::Nothing {
-                self.close(id, StmtKind::Expr(value));
-                return self.end_lookup(class, by_value, made, param, returns, exprs);
-            }
-            self.close(id, StmtKind::Assign { target: found, value });
-            let id = self.open();
-            let member = self.add(Expr::Name(found.sym), at);
-            let of_class = self.add(Expr::Name(class.sym), at);
-            let test = self.call_with(Sym::of(Builtin::IsInstance), &[member, of_class], at);
-            let inner = self.open();
-            let member = self.add(Expr::Name(found.sym), at);
-            self.close(inner, StmtKind::Return(Some(member)));
-            self.close(id, StmtKind::If { test, other: self.next_stmt() });
-            if missing.gives == Found::Anything {
-                let id = self.open();
-                let name = self.text(self.tree.name(class).into(), at);
-                let member = self.add(Expr::Name(found.sym), at);
-                let callee = self.of_library(Source::FUNCTIONS, "_no_member");
-                let value = self.call_with(callee, &[name, member], at);
-                self.close(id, StmtKind::Expr(value));
-            }
+            self.ask_missing(class, missing, given);
         }
         self.end_lookup(class, by_value, made, param, returns, exprs)
     }
 
+    /// `found = Color._missing_(value)`, and then `if isinstance(found, Color): return found`
+    pub(super) fn ask_missing(&mut self, class: Name, missing: Missing, given: Name) {
+        let at = class.at;
+        let (id, found) = (self.open(), Name { sym: self.tree.symbols.fresh("found"), at });
+        let object = self.add(Expr::Name(class.sym), at);
+        let value = self.add(Expr::Name(given.sym), at);
+        let start = self.tree.args.len() as u32;
+        self.tree.args.extend([object, value].map(|value| Arg { name: None, value }));
+        let name = self.tree.symbols.known("_missing_");
+        let value = self.add(Expr::Method { name, args: List { start, len: 2 } }, at);
+        if missing.gives == Found::Nothing {
+            return self.close(id, StmtKind::Expr(value));
+        }
+        self.close(id, StmtKind::Assign { target: found, value });
+        let id = self.open();
+        let member = self.add(Expr::Name(found.sym), at);
+        let of_class = self.add(Expr::Name(class.sym), at);
+        let test = self.call_with(Sym::of(Builtin::IsInstance), &[member, of_class], at);
+        let inner = self.open();
+        let member = self.add(Expr::Name(found.sym), at);
+        self.close(inner, StmtKind::Return(Some(member)));
+        self.close(id, StmtKind::If { test, other: self.next_stmt() });
+        if missing.gives == Found::Anything {
+            let id = self.open();
+            let name = self.text(self.tree.name(class).into(), at);
+            let member = self.add(Expr::Name(found.sym), at);
+            let callee = self.of_library(Source::FUNCTIONS, "_no_member");
+            let value = self.call_with(callee, &[name, member], at);
+            self.close(id, StmtKind::Expr(value));
+        }
+    }
+
     /// Nothing was found, which is an exception.
-    fn end_lookup(
+    pub(super) fn end_lookup(
         &mut self,
         class: Name,
         by_value: bool,
@@ -901,14 +1078,14 @@ impl<'a> Parser<'a> {
         &mut self,
         made: Made,
         params: &[Param],
-        returns: ExprId,
+        returns: impl Into<Option<ExprId>>,
         exprs: u32,
         kind: Option<MethodKind>,
     ) {
         self.tree.functions[made.number as usize] = Function {
             name: made.name,
             params: self.keep_params(params),
-            returns: Some(returns),
+            returns: returns.into(),
             file: self.file as u32,
             header: self.tree.name_span(made.name),
             body: (made.stmts, self.next_stmt()),
@@ -925,7 +1102,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Returns one of several values, by the number of the member: `if self.index == 0: ...`
-    fn choose(
+    pub(super) fn choose(
         &mut self,
         (itself, index): (Sym, Name),
         (from, to): (usize, usize),
@@ -958,7 +1135,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `Color(0)`
-    fn member_object(&mut self, class: Sym, number: u64, at: u32) -> ExprId {
+    pub(super) fn member_object(&mut self, class: Sym, number: u64, at: u32) -> ExprId {
         let number = self.add(Expr::Int(number), at);
         self.call_with(class, &[number], at)
     }
@@ -1044,6 +1221,7 @@ impl<'a> Parser<'a> {
             let builtins = [
                 Builtin::All,
                 Builtin::Any,
+                Builtin::Begin,
                 Builtin::Dict,
                 Builtin::Enumerate,
                 Builtin::Iter,
@@ -1196,6 +1374,21 @@ impl<'a> Parser<'a> {
                     tree.exprs[id.index()] = Expr::Call { callee: of.find, args };
                     self.need_prelude()?;
                 }
+                // `Op.ADD(1, 2)`
+                Expr::Method { name, args }
+                    if let object = tree.args[args.start as usize].value
+                        && let Some(of) = find(tree, object)
+                        && let Some(member) = of.member(name)
+                        && let slot = object.index() + 1
+                        && let Expr::Skip(_) = tree.exprs[slot] =>
+                {
+                    tree.exprs[object.index()] = of.number_of(tree, member);
+                    tree.args.push(Arg { name: None, value: object });
+                    let number = List { start: tree.args.len() as u32 - 1, len: 1 };
+                    tree.exprs[slot] = Expr::Call { callee: of.name, args: number };
+                    tree.args[args.start as usize].value = ExprId::new(slot);
+                    tree.exprs[id.index()] = Expr::Apply(args);
+                }
                 Expr::Item { object, index } => {
                     if let Some(of) = find(tree, object) {
                         tree.exprs[object.index()] = Expr::NoneValue;
@@ -1266,6 +1459,7 @@ impl<'a> Parser<'a> {
                         Some(
                             Builtin::All
                             | Builtin::Any
+                            | Builtin::Begin
                             | Builtin::Enumerate
                             | Builtin::Iter
                             | Builtin::Len

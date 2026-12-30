@@ -279,6 +279,9 @@ impl Checker<'_, '_> {
             _ if class.is_some_and(|class| class.method(Sym::EQ).is_some()) => {
                 problem("has `__eq__`, but no `__hash__`")
             }
+            _ if class.is_some_and(|class| class.method(Sym::HASH).is_some_and(|hash| known.unhashed.has(hash))) => {
+                problem("says `__hash__ = None`")
+            }
             _ if class.is_some_and(|class| class.is_data()) => {
                 problem("could change later").help("`@dataclass(frozen=True)` makes sure that it doesn't")
             }
@@ -310,7 +313,8 @@ impl Checker<'_, '_> {
     /// Checks a value that is looked for among keys or items. `None` can be looked for anywhere.
     pub(crate) fn key(&mut self, key: ExprId, wanted: Ty) {
         let mut found = self.value(key);
-        if self.plain_type(found) == self.out.known.sure(wanted) {
+        let is_known = !self.has_own(self.out.known.sure(found), &[Sym::EQ, Sym::HASH]);
+        if is_known && self.plain_type(found) == self.out.known.sure(wanted) {
             found = self.plain(key);
         }
         let known = &self.out.known;
@@ -323,6 +327,7 @@ impl Checker<'_, '_> {
         if !(matches!(found, Ty::Maybe(_)) && sure == wanted || is_family) {
             self.fit(key, wanted, None);
         }
+        self.sought.push((key, found));
     }
 
     /// The same among the keys of a dictionary or the items of a set. For an `Any`, one of
@@ -502,7 +507,8 @@ impl Checker<'_, '_> {
             if !method.takes_items() {
                 match method {
                     SetMethod::Add => _ = self.fit(arg, item, None),
-                    _ => self.key_of_map(arg, item),
+                    _ if self.has_any(arg) => self.need(arg, Need::Element),
+                    _ => self.key(arg, item),
                 }
                 if method == SetMethod::Remove {
                     self.can_lack_key(arg, item);

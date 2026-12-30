@@ -41,15 +41,26 @@ impl<'a> Parser<'a> {
             let what = format!("a {what} with another name than `{}` is", self.tree.symbols.name(property));
             return unsupported(&what, self.tree.name_span(name));
         }
-        let known = if deletes { self.tree.deleter(property) } else { self.tree.setter(property) };
-        if let Some(known) = known {
+        if !deletes {
+            return Ok(self.setter_of(property));
+        }
+        if let Some(known) = self.tree.deleter(property) {
             return Ok(known);
         }
         let own = self.tree.symbols.fresh(self.tree.symbols.name(property));
-        let all = if deletes { &mut self.tree.deleters } else { &mut self.tree.setters };
-        all.push((property, own));
+        self.tree.deleters.push((property, own));
         self.tree.apart.push(own);
         Ok(own)
+    }
+
+    pub(super) fn setter_of(&mut self, property: Sym) -> Sym {
+        if let Some(known) = self.tree.setter(property) {
+            return known;
+        }
+        let own = self.tree.symbols.fresh(self.tree.symbols.name(property));
+        self.tree.setters.push((property, own));
+        self.tree.apart.push(own);
+        own
     }
 
     /// `cached_property` or `functools.cached_property`, right after an `@` or before a `(`.

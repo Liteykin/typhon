@@ -741,6 +741,8 @@ pub struct Remarks {
     pub is_native: bool,
     /// Nobody wrote it, so tracebacks don't show it.
     pub is_hidden: bool,
+    /// It is the `__hash__` of a class whose objects have none.
+    pub is_unhashed: bool,
     /// The name in `operator` of the function that it stands for.
     pub operator: Option<&'static str>,
     /// All that this one of the library does is to say that it isn't supported yet.
@@ -805,6 +807,18 @@ pub enum Like {
     /// `TypedDict`. There are no objects of such a class, only dictionaries. Those of its
     /// attributes that can be left out are [`Given::Never`].
     Dict,
+}
+
+impl Like {
+    /// Whether an enum has a built-in type before `Enum`.
+    pub fn is_mixed(self) -> bool {
+        matches!(self, Like::Int { is_plain: false } | Like::Text { is_plain: false } | Like::Float)
+    }
+
+    /// Whether its members look like their values, as in an `IntEnum`.
+    pub fn is_plain(self) -> bool {
+        matches!(self, Like::Int { is_plain: true } | Like::Text { is_plain: true })
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -988,6 +1002,11 @@ pub struct Tree<'a> {
     pub has_proxies: bool,
     /// `__rmul__ = __mul__` in a class: the class, the new name of the method and its own one.
     pub same_methods: Vec<(u32, Name, Sym)>,
+    /// The methods that get or set what the `__init__` of an enum sets: the function, the class of
+    /// the object that has the attribute, and its name.
+    pub set_by_init: Vec<(u32, u32, Sym)>,
+    /// Calls that Python makes itself, and what a traceback shows for them.
+    pub shown: Vec<(ExprId, Span)>,
     /// The name of each enum, and of the functions that find a member by its value and by its name.
     pub finders: Vec<(Sym, Sym, Sym)>,
     /// The methods that call what a decorator made. The one that the code has is a function with

@@ -285,7 +285,8 @@ impl Checker<'_, '_> {
                 true => self.out.known.is_exception(class) && (is_of_errors(text) || !text.starts_with('_')),
                 false => !is_special(text),
             };
-            if !tree.apart.contains(&sym) && is_shown && is_written(tree.name_span(name), sym) {
+            let is_set = || tree.set_by_init.iter().any(|set| set.0 == function);
+            if !tree.apart.contains(&sym) && is_shown && (is_written(tree.name_span(name), sym) || is_set()) {
                 add(tree.full_name(name), sym, Member::Method(function));
             }
             if tree.classes[class as usize].is_enum() && [Sym::NAME, Sym::VALUE].contains(&sym) {

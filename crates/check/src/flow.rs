@@ -229,7 +229,8 @@ impl Checker<'_, '_> {
     /// Whether a function is only called for an object. Before its class is defined, there is none.
     fn needs_object(&self, function: u32) -> bool {
         let code = &self.tree.functions[function as usize];
-        self.overrides.has(function) || code.class.is_some() && code.kind == MethodKind::Object && !code.is_init()
+        let has_object = matches!(code.kind, MethodKind::Object | MethodKind::Property);
+        self.overrides.has(function) || code.class.is_some() && has_object && !code.is_init()
     }
 
     /// Whether a call only goes to the code in a text, or to that of a generator or coroutine,

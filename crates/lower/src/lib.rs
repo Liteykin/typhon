@@ -31,6 +31,7 @@ mod opened;
 mod per_class;
 mod picked;
 mod pickled;
+mod refused;
 mod shapes;
 mod special;
 mod spread;
@@ -419,7 +420,12 @@ impl<'c, 'a> Program<'c, 'a> {
         for (class, code) in self.tree.classes.iter().enumerate() {
             let form = match code.like {
                 Like::Tuple => 't',
-                Like::Int { .. } | Like::Text { .. } | Like::Float => '?',
+                Like::Int { .. } | Like::Text { .. } | Like::Float => {
+                    match self.checked.known.classes[class].method(Sym::LT) {
+                        Some(method) if self.tree.functions[method as usize].remarks.is_hidden => 'e',
+                        _ => 'o',
+                    }
+                }
                 Like::Nothing if self.checked.known.based(class as u16).is_some() => {
                     match self.checked.has_own_items(self.tree, class as u16) {
                         true => '?',
@@ -507,30 +513,44 @@ impl<'c, 'a> Program<'c, 'a> {
 
     /// Whether the `__eq__` of a class has a test for something that isn't an object, or no test.
     fn asks_about_others(&self, class: u16) -> bool {
+        self.answer_for_others(class).is_some()
+    }
+
+    /// Whether an object of a class can be equal to something that isn't an object, if its `__eq__`
+    /// has a say in that. `None` leaves it to what the object stands for.
+    fn answer_for_others(&self, class: u16) -> Option<bool> {
         let (known, checked) = (&self.checked.known, self.checked);
         let is_other = |ty: &Ty| !matches!(ty, Ty::Class(_));
         let has_plain = known.classes[class as usize].plain().is_some();
-        known.classes[class as usize].method(Sym::EQ).is_some_and(|method| {
+        let method = known.classes[class as usize].method(Sym::EQ)?;
+        let can_be = {
             let takes_other = |&method: &u32| {
                 let takes = checked.signatures[method as usize].params.get(1);
                 takes.is_some_and(|&ty| known.alternatives(ty).iter().any(is_other))
             };
             // A class with a plain value can have one from the library, which only takes that.
-            let is_own = || {
-                let code = &self.tree.functions[method as usize];
-                let is_library =
-                    |of: u32| typhon_base::Source::is_library(self.tree.classes[of as usize].file as usize);
-                !code.remarks.is_hidden && !code.class.is_some_and(is_library)
-            };
             let versions = checked.equalities.get(&method).into_iter().flatten();
             let is_open = checked.unsure.contains(&method);
-            (is_open || [&method].into_iter().chain(versions).any(takes_other)) && (!has_plain || is_own())
-        })
+            is_open || [&method].into_iter().chain(versions).any(takes_other)
+        };
+        match has_plain {
+            true if !self.is_written(method) => None,
+            // Its own class is all that it is equal to.
+            true if !can_be && !checked.declines.contains_key(&method) => Some(false),
+            _ => can_be.then_some(true),
+        }
     }
 
     /// Whether something of this type can be equal to something of another type.
     fn has_equals(&self, ty: Type) -> bool {
         !self.plain_types(ty).is_empty() || self.has_own_equals(ty)
+    }
+
+    /// Whether a method belongs to a class of the program, and somebody wrote it there.
+    fn is_written(&self, method: u32) -> bool {
+        let code = &self.tree.functions[method as usize];
+        let is_library = |of: u32| typhon_base::Source::is_library(self.tree.classes[of as usize].file as usize);
+        !code.remarks.is_hidden && !code.class.is_some_and(is_library)
     }
 
     /// Whether an `__eq__` of the program decides that.

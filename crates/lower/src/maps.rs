@@ -90,7 +90,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         let ty = self.key_type(map);
         if what != PLACE
             && let Some(types) = self.choices(self.f.ty(key))
-            && self.may_lose(types, ty)
+            && (self.may_lose(types, ty) || self.asks_for_hash(self.f.ty(key)))
         {
             let args = [map, self.boxed(key)];
             let routine = if what == FIND { Routine::MapFindOther } else { Routine::MapTakeOther };
@@ -133,6 +133,12 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
             },
         };
         self.routine(KINDS[kind as usize][what], &args, Type::Int)
+    }
+
+    /// Whether one of the types of a union has a method for the hash. Python calls it before it
+    /// looks for a key, even if there are only keys of other types.
+    pub(crate) fn asks_for_hash(&self, ty: Type) -> bool {
+        self.choices(ty).is_some_and(|types| types.iter().any(|&ty| self.program.can_ask(Hook::Hash, ty)))
     }
 
     /// Whether something of one of these types can be equal to a value of another type without
@@ -326,6 +332,29 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         let place = self.with_key(TAKE, map, key);
         self.forget_map(map);
         place
+    }
+
+    /// The same for `map.pop(key)`. Python doesn't ask for the hash of the key if there is nothing in
+    /// the dictionary.
+    fn take_if_any(&mut self, map: Val, key: Val) -> Val {
+        let (of_key, of_map) = (self.f.ty(key), self.key_type(map));
+        if ![of_key, of_map].into_iter().any(|ty| self.program.can_ask(Hook::Hash, ty)) {
+            return self.take(map, key);
+        }
+        let (some, after) = (self.new_block(), self.new_block());
+        let length = self.part(Part::Length, map);
+        let nowhere = self.int(-1);
+        let args = self.list(&[nowhere]);
+        let zero = self.int(0);
+        let is_some = self.compare_ints(Order::Ne, length, zero);
+        self.end(End::Branch(is_some, self.target(some), Target { block: after, args }));
+        self.start(some);
+        let place = self.take(map, key);
+        let args = self.list(&[place]);
+        self.end(End::Jump(Target { block: after, args }));
+        self.start(after);
+        self.forget_map(map);
+        self.param(Type::Int)
     }
 
     /// Calls `body` if there is an entry.
@@ -717,7 +746,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
                 Some(self.take_or(map, args[0], ty, (args.get(1).copied(), lazy)))
             }
             DictMethod::Pop => {
-                let place = self.take(map, args[0]);
+                let place = self.take_if_any(map, args[0]);
                 let holds = self.is_place(place);
                 self.need_key(holds, args[0]);
                 self.take_entry(map, place, true);
@@ -806,7 +835,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
 
     /// `map.pop(key, default)`
     pub fn take_or(&mut self, map: Val, key: Val, ty: Type, default: Missing) -> Val {
-        let place = self.take(map, key);
+        let place = self.take_if_any(map, key);
         self.value_or(place, ty, default, |b| {
             b.take_entry(map, place, true);
             b.take_entry(map, place, false)

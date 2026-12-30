@@ -384,7 +384,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             }
             [None, None] => {}
         }
-        let is_plain = |ty| matches!(ty, Type::Value(_)) && !self.program.can_ask(Hook::Equal, ty);
+        let is_plain = |ty| matches!(ty, Type::Value(_)) && !self.program.can_ask_itself(Hook::Equal, ty);
         let (true, Type::Value(shape)) = (types.into_iter().all(is_plain), types[0]) else {
             let (a, b) = (self.boxed(a), self.boxed(b));
             return self.equal(a, b, true);

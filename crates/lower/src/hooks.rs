@@ -5,6 +5,7 @@ use crate::build::Builder;
 use crate::special::Own;
 use crate::text::Piece;
 use crate::{Constant, Program};
+use typhon_base::Set;
 use typhon_check::{Asked, Special, Ty, Types, Waiting};
 use typhon_ir::layout::FIELDS;
 use typhon_ir::*;
@@ -16,6 +17,8 @@ pub struct Hooked {
     pub function: u32,
     /// The shapes of the objects that have an answer.
     pub shapes: Vec<u16>,
+    /// The same, and the shapes of the classes above them: an object of one can be one of these.
+    near: Set,
     pub class: u16,
     special: Option<Special>,
 }
@@ -49,7 +52,7 @@ impl Program<'_, '_> {
             let shapes: Vec<u16> = self.made(class).filter(|&s| has_answer(&self.class_of_shape(s))).collect();
             if !shapes.is_empty() {
                 let function = self.module() + 1 + found.len() as u32;
-                found.push(Hooked { hook, function, shapes, class, special });
+                found.push(Hooked { hook, function, near: self.near(&shapes), shapes, class, special });
             }
         }
         let known = &self.checked.known;
@@ -65,7 +68,7 @@ impl Program<'_, '_> {
             let (function, shape) = (self.module() + 1 + found.len() as u32, self.shape_of_class(class).0);
             // The last one isn't about any objects.
             let shapes = vec![if hook == Hook::Last { 0 } else { shape }];
-            found.push(Hooked { hook, function, shapes, class, special: None });
+            found.push(Hooked { hook, function, near: self.near(&shapes), shapes, class, special: None });
         }
         found
     }
@@ -98,6 +101,7 @@ impl Program<'_, '_> {
         let unions = layouts.iter().enumerate().filter(|(_, layout)| matches!(layout, Layout::Union(..)));
         let unions: Vec<usize> = unions.map(|(shape, _)| shape).collect();
         let hashed = if all.is_empty() { vec![] } else { self.hashed_inside() };
+        let is_written = |class: u16| checked.known.written.has(class.into());
         if !all.is_empty() && !(unions.is_empty() && hashed.is_empty()) {
             let (reach, _) = crate::shapes::reach(self.checked, layouts);
             // Several classes are there together, below one that stands for all of them.
@@ -110,10 +114,11 @@ impl Program<'_, '_> {
                 hashed.iter().any(|&other| checked.known.root(other) == root)
             };
             let is_needed = |class: u16| unions.iter().any(|&union| is_inside(union, class)) || is_hashed(class);
-            all.retain(|&(class, _)| is_needed(class));
+            all.retain(|&(class, _)| is_needed(class) || is_written(class));
             return all;
         }
-        vec![]
+        all.retain(|&(class, _)| is_written(class));
+        all
     }
 
     /// The classes whose objects can be inside of something that `hash(...)` gets.
@@ -167,6 +172,14 @@ impl Program<'_, '_> {
         self.hooks.iter().any(|hooked| hooked.hook == hook && self.can_reach(hooked, ty))
     }
 
+    /// The same for a class that a type names itself, and not only one above it.
+    pub(crate) fn can_ask_itself(&self, hook: Hook, ty: Type) -> bool {
+        let (Type::Ref(shape) | Type::Value(shape)) = ty else { return false };
+        let inside = &self.shapes.reach[shape.0 as usize];
+        let is_there = |hooked: &Hooked| hooked.shapes.iter().any(|&shape| inside.has(shape.into()));
+        self.hooks.iter().any(|hooked| hooked.hook == hook && is_there(hooked))
+    }
+
     /// Whether a method of the program is asked each time that something needs the hash of a
     /// value. It could print something. A tuple only asks once, and remembers the answer.
     pub(crate) fn is_asked_for_each_hash(&self, ty: Type) -> bool {
@@ -178,7 +191,18 @@ impl Program<'_, '_> {
     pub(crate) fn can_reach(&self, hooked: &Hooked, ty: Type) -> bool {
         let (Type::Ref(shape) | Type::Value(shape)) = ty else { return false };
         let inside = &self.shapes.reach[shape.0 as usize];
-        hooked.shapes.iter().any(|&shape| inside.has(shape.into()))
+        hooked.near.iter().any(|shape| inside.has(shape))
+    }
+
+    fn near(&self, shapes: &[u16]) -> Set {
+        let mut near = Set::default();
+        shapes.iter().for_each(|&shape| near.insert(shape.into()));
+        for (class, code) in self.checked.known.classes.iter().enumerate() {
+            if code.below.iter().any(|&below| shapes.contains(&self.shape_of_class(below).0)) {
+                near.insert(self.shape_of_class(class as u16).0.into());
+            }
+        }
+        near
     }
 
     /// The shapes that the first object can have which a hook gets.
@@ -272,7 +296,10 @@ impl Builder<'_, '_, '_> {
                 let there = |b: &mut Self| b.operate(special, itself, other, [object, object]);
                 self.either(test, there, |b| b.is_like_none(special.name, (itself, object)))
             }
-            (Hook::Others, _) => self.constant(Constant::Bool(true)),
+            (Hook::Others, _) => {
+                let can_be = self.program.answer_for_others(hooked.class) != Some(false);
+                self.constant(Constant::Bool(can_be))
+            }
             (Hook::Del, _) => {
                 self.end_object(hooked.class, itself);
                 self.constant(Constant::Bool(true))

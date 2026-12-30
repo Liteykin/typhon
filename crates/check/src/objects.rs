@@ -1715,6 +1715,7 @@ impl<'t> Checker<'t, '_> {
                     return Ty::Unknown;
                 }
             },
+            Ty::Union(_) if let Some(plain) = self.common_value(ty, name) => self.all_plain(object, ty, plain),
             ty => ty,
         };
         if let Some(ty) = self.split_method(id, name, args) {

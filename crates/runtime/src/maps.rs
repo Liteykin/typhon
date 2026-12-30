@@ -14,7 +14,7 @@ use crate::objects::{self, Ref, Shape, empty, lose, make};
 use crate::text::{self, Text};
 use crate::values::{At, NewPlace, Parts, Place, Value};
 use crate::word::{Whole, Word};
-use crate::{Context, bytes, exports, hooks, word};
+use crate::{Context, bytes, errors, exports, hooks, word};
 use alloc::{string::String, vec, vec::Vec};
 use core::cmp::Ordering;
 use core::mem::{MaybeUninit, offset_of};
@@ -81,6 +81,9 @@ trait Keys {
 
     /// Whether this only works while no key is a large number or contains one.
     const ARE_SMALL: bool = false;
+
+    /// Whether a method of the program can have a say in the hash.
+    const CAN_ASK: bool = false;
 
     /// Whether the bits of the hashes are distributed evenly already. All searches in one table
     /// must agree on this.
@@ -258,6 +261,8 @@ fn in_key<'k>(cx: &mut Context, key: Ref) -> &'k [u8] {
 impl Keys for Any {
     type Own = Any;
 
+    const CAN_ASK: bool = true;
+
     fn hash(cx: &mut Context, shape: &Shape, key: At) -> Result<i64> {
         if shape.key() != Type::Int {
             if are_small(cx, key)
@@ -265,7 +270,7 @@ impl Keys for Any {
             {
                 return Ok(hash);
             }
-            return hash_any(cx, key_at(shape, key));
+            return hash_key(cx, shape, key_at(shape, key));
         }
         if are_small(cx, key) {
             return Ints::hash(cx, shape, key);
@@ -304,11 +309,13 @@ struct Foreign;
 impl Keys for Foreign {
     type Own = Any;
 
+    const CAN_ASK: bool = true;
+
     fn hash(cx: &mut Context, shape: &Shape, key: At) -> Result<i64> {
         // SAFETY: this is such a key.
         let place = unsafe { key.read::<Place>() };
-        if shape.key() != Type::Int || shape.is_exact() {
-            return hash_any(cx, place);
+        if shape.key() != Type::Int || shape.is_exact() || cx.has_hooks() && hooks::has_hash(cx, place) {
+            return hash_key(cx, shape, place);
         }
         // A table of ints without CPython's order has hashes of its own.
         let plain = if cx.has_hooks() { hooks::plain(cx, place) } else { None };
@@ -345,6 +352,13 @@ fn hash_of_equal(cx: &mut Context, shape: &Shape, key: f64) -> i64 {
     let hash = hash_whole(shape, Whole::Large(whole));
     word::drop(cx, whole);
     hash
+}
+
+fn hash_key(cx: &mut Context, shape: &Shape, key: Place) -> Result<i64> {
+    hash_any(cx, key).map_err(|failure| {
+        let as_key = if shape.is_dict() { Failure::NotAKey } else { Failure::NotAnElement };
+        errors::no_key(cx, failure, as_key, key)
+    })
 }
 
 fn hash_any(cx: &mut Context, key: Place) -> Result<i64> {
@@ -975,6 +989,18 @@ fn find<K: Keys>(cx: &mut Context, object: Ref, key: At) -> Result<Option<usize>
     Ok(map.find::<K>(cx, shape, key, hash)?.ok().map(|found| found.place))
 }
 
+/// The same for a key that the program looks for. Python asks for its hash even if there is nothing
+/// in the table.
+fn seek<K: Keys>(cx: &mut Context, object: Ref, key: At) -> Result<Option<usize>> {
+    if K::CAN_ASK && cx.has_hooks() {
+        let (shape, map) = open(cx, object);
+        if map.used == 0 {
+            hash_of::<K>(cx, shape, key)?;
+        }
+    }
+    find::<K>(cx, object, key)
+}
+
 /// Removes the entry with a key, and returns the index where its contents still are.
 fn take<K: Keys>(cx: &mut Context, object: Ref, key: At) -> Result<Option<usize>> {
     let (shape, map) = open(cx, object);
@@ -1069,7 +1095,7 @@ macro_rules! for_key {
 
 macro_rules! for_each_kind {
     ($($find:ident $place:ident $take:ident $keys:ident $at:ident $args:tt $value:expr;)*) => {$(
-        for_key!($find find place_or_none $keys $at $args $value);
+        for_key!($find seek place_or_none $keys $at $args $value);
         for_key!($place place place_there $keys $at $args $value);
         for_key!($take take place_or_none $keys $at $args $value);
     )*};
@@ -1117,7 +1143,7 @@ pub fn take_object(cx: &mut Context, map: Ref, key: Ref) -> i64 {
 /// The same for a key of any other type.
 pub fn find_other(cx: &mut Context, map: Ref, key: Ref) -> i64 {
     let key = Place::object(&key);
-    let found = find::<Foreign>(cx, map, At::plain(&key));
+    let found = seek::<Foreign>(cx, map, At::plain(&key));
     place_or_none(cx, found)
 }
 
