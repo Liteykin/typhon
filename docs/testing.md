@@ -122,11 +122,12 @@ GitHub measures what gets merged, too, on a computer that others use as well. Th
 instructions of a program are nearly the same in every run. A program has changed if it differs by more than its runs
 do: its instructions, its size and the instructions for compiling it by 1 % more, and its memory by 2 % more. Cycles
 only count against those of the Rust program, which runs in turns with Typhon's. GitHub has several processors, so they
-are only compared on the same one, and have to differ by 15 % more.
+are only compared on the same one, and have to differ by 15 % more. Each result is only compared with the one before, so
+many small steps in the same direction are never called a change, but the page shows them.
 
 [A page with the history of every program](https://liteykin.github.io/typhon/) and a table on the branch `metrics` show
-the results. A comment tells the pull request if a program got better or worse. Where Linux may count, this does the
-same:
+the results. A mean there only has the programs that are the same in all commits shown. A comment tells the pull request
+if a program got better or worse. Where Linux may count, this does the same:
 
 ```sh
 sudo sysctl kernel.perf_event_paranoid=2          # lets programs count their own instructions and cycles

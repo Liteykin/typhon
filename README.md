@@ -80,8 +80,9 @@ every index has to exist, and every exception has to be caught.
 </p>
 
 A merge into `main` measures this again. [The same numbers as text](https://github.com/Liteykin/typhon/tree/metrics)
-also say what changed since the time before, and the thin lines show the last 50 times. The instructions are those of the
-realistic programs below, because a shared computer can't tell how long something takes.
+also say what changed since the time before, and the thin lines show the last 50 times. The instructions are the mean of
+the realistic programs below that stayed the same in that time, because a shared computer can't tell how long something
+takes.
 
 Each part of the language has a small program. It counts if Typhon prints exactly what CPython prints, so this measures
 breadth and not every detail. A name of the library counts if a program can import it. Completing the library is what
