@@ -188,8 +188,12 @@ pub struct Checked {
     pub sees_group: Set,
     /// What each group of exceptions was made of, for `_form` in the library.
     pub forms: HashMap<ExprId, i64>,
+    /// For a class and a generic method above it, the version of that which its objects have.
+    pub alike: HashMap<(u16, u32), u32>,
     /// The classes whose `__del__` looks at no attribute, so it can run if `__init__` failed.
     pub ends_early: Set,
+    /// The types whose objects the program asks for their `id`.
+    pub told_apart: Vec<Ty>,
     /// Operators that call a method.
     pub specials: HashMap<Place, Special>,
     /// The functions that can return `NotImplemented`, and the type of what they return or
@@ -271,6 +275,8 @@ pub struct Checked {
     pub plain: HashMap<ExprId, (Plain, Ty)>,
     /// Values that somebody takes for another type than they have.
     pub casts: HashMap<ExprId, Cast>,
+    /// Classes whose objects in an `Any` are taken for the text or the tuple that they are.
+    pub taken_plain: HashSet<u16>,
     /// What a function of the library does, because the types aren't known before.
     pub helpers: HashMap<Place, Helper>,
     /// How a program with `memoryview` treats its views.

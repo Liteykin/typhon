@@ -1,8 +1,8 @@
 //! When files and connections close, and when the `__del__` of an object runs or a weak reference to
-//! it ends. An object usually goes
-//! away after its last use. These have to stay for as long as a variable has them, because others
-//! can see whether they are still there. The same holds for classes of the library that finish
-//! something when nobody needs them any more.
+//! it ends. An object usually goes away after its last use. These have to stay for as long as a
+//! variable has them, because others can see whether they are still there. The same holds for classes
+//! of the library that finish something when nobody needs them any more, and for objects whose `id`
+//! the program asks for: no other object can have the same one in the meantime.
 
 use crate::Program;
 use crate::build::{Builder, UNSET};
@@ -30,7 +30,11 @@ impl Program<'_, '_> {
         };
         // A variable has the shape of the first base, whatever the object really is.
         let shape = |class: u16| self.checked.known.root_shape(class).into();
-        let files: Vec<u32> = (0..self.tree.prelude.classes as u16).filter(is_file).map(shape).collect();
+        let mut files: Vec<u32> = (0..self.tree.prelude.classes as u16).filter(is_file).map(shape).collect();
+        files.extend(self.checked.told_apart.iter().filter_map(|&ty| match self.machine(Some(ty)) {
+            Type::Ref(shape) => Some(u32::from(shape.0)),
+            _ => None,
+        }));
         let mut opened = self.leading_to(&files);
         opened.add_all(&self.ending);
         opened

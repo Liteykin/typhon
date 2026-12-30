@@ -37,6 +37,9 @@ pub struct Context {
     pub(crate) enter: usize,
     /// The address of [`crate::machine::hand_over`].
     pub(crate) hand_over: usize,
+    /// The address of the only object of each shape that has no parts, for code that was compiled
+    /// one function at a time.
+    pub(crate) wholes: usize,
     routines: [usize; ROUTINES],
     /// The program's own limit for the digits of an int as a text, or 0.
     pub(crate) digits: usize,
@@ -96,6 +99,8 @@ pub const FAILED: usize = offset_of!(Context, failed);
 pub const ENTER: usize = offset_of!(Context, enter);
 /// The offset of the function that passes on a large result.
 pub const HAND_OVER: usize = offset_of!(Context, hand_over);
+/// The offset of the address of the objects without parts, 8 bytes for each shape.
+pub const WHOLES: usize = offset_of!(Context, wholes);
 /// The offset of the values that a wide version is called with.
 pub const TAKEN: usize = offset_of!(Context, taken);
 /// The offset of the point where a wide version starts.
@@ -141,6 +146,7 @@ impl Context {
             failed: 0,
             enter: 0,
             hand_over: 0,
+            wholes: 0,
             digits: 0,
             routines: [0; ROUTINES],
             extra: [0; MOST_PARTS],

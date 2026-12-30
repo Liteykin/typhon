@@ -419,6 +419,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             self.note_lack(object, class, index, false);
         }
         self.set_field(object, class, index, value, first);
+        self.forget_arguments(class, index, object, place);
         self.note_order(place, object);
     }
 
@@ -986,7 +987,10 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let (tree, checked) = (self.program.tree, self.program.checked);
         let first = checked.known.classes[class as usize].method(name).expect("the checker found it");
         let returns = self.program.whole.signatures[self.declining(class, name).unwrap_or(first) as usize].returns;
-        let of = |c: u16| checked.known.classes[c as usize].method(name).expect("classes below have it too");
+        let of = |c: u16| {
+            let alike = checked.alike.get(&(c, first)).copied();
+            alike.or(checked.known.classes[c as usize].method(name)).expect("classes below have it too")
+        };
         self.by_class(class, object, of, |b, function| {
             let code = &tree.functions[function as usize];
             if code.remarks.is_abstract {

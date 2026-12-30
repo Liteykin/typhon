@@ -79,18 +79,21 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// The classes with copies whose own code can run: they have objects, or some code that runs
-    /// calls it with the name of the class.
+    /// The classes with copies whose own code can run: they or classes below them have objects, or
+    /// some code that runs calls it with the name of the class.
     pub(crate) fn used_copied(&self) -> Vec<u16> {
-        let is_made = |class: u16| self.out.made.has(class.into());
+        // Where a class has a copy above it, that is its base.
+        let line = |class: u16| std::iter::successors(Some(class), |&at| self.out.known.classes[at as usize].base);
         let mut used: Vec<u16> = vec![];
+        for class in (0..self.tree.classes.len() as u16).filter(|&class| self.out.made.has(class.into())) {
+            used.extend(line(class).take_while(|above| !used.contains(above)).collect::<Vec<_>>());
+        }
         loop {
-            let runs = |around: Option<u16>| around.is_none_or(|class| is_made(class) || used.contains(&class));
+            let runs = |around: Option<u16>| around.is_none_or(|class| used.contains(&class));
             let is_new = |&(around, class): &(Option<u16>, u16)| runs(around) && !used.contains(&class);
             let Some(&(_, class)) = self.by_name.iter().find(|call| is_new(call)) else { break };
             used.push(class);
         }
-        used.extend((0..self.tree.classes.len() as u16).filter(|&class| is_made(class)));
         used
     }
 
@@ -114,6 +117,44 @@ impl Checker<'_, '_> {
     pub(crate) fn runs_by_name(&mut self, class: u16) {
         if self.out.known.copied.has(class.into()) {
             self.by_name.push((self.class_with_copies(), class));
+        }
+    }
+
+    /// Notes the call of a generic method. Each copy of its class has a version of its own, which
+    /// the next look makes for the same types if nobody has asked for it yet.
+    pub(crate) fn note_generic(&mut self, id: ExprId, class: u16, function: u32) {
+        let known = &self.out.known;
+        let first = |of: u16| known.classes[of as usize].copy_of.unwrap_or(of);
+        let own = self.tree.functions[function as usize].class.map(|own| own as u16);
+        let own = own.filter(|&own| known.copied.has(first(own).into()));
+        let Some(own) = own else { return self.note_call(id, function) };
+        let line = |class: u16| std::iter::successors(Some(class), |&at| known.classes[at as usize].base);
+        let owner = |class: u16| line(class).find(|&above| first(above) == first(own));
+        let others = known.family(class).filter_map(|below| Some((below, owner(below)?)));
+        let others: Vec<(u16, u16)> = others.filter(|other| other.1 != own).collect();
+        let mut all = vec![function];
+        for (below, owner) in others {
+            let Some(same) = self.same_in_copy(id, function, own, owner) else { continue };
+            self.out.alike.insert((below, function), same);
+            if !all.contains(&same) {
+                all.push(same);
+            }
+        }
+        all.into_iter().for_each(|function| self.note_use(id, function));
+    }
+
+    /// The version of a generic method of `own` in another copy of that class.
+    fn same_in_copy(&mut self, id: ExprId, function: u32, own: u16, copy: u16) -> Option<u32> {
+        let tree = self.tree;
+        let Item::Function(written) = tree.generics[tree.functions[function as usize].generic? as usize].item else {
+            return None;
+        };
+        let first = |class: u16| tree.classes[class as usize].methods.0;
+        let generic = tree.functions[(written - first(own) + first(copy)) as usize].generic?;
+        let types = self.lessons.instances.types(Item::Function(function))?.to_vec();
+        match self.instance(self.tree.span(id), generic, types)? {
+            Item::Function(same) => Some(same),
+            Item::Class(_) => None,
         }
     }
 

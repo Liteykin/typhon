@@ -375,6 +375,11 @@ pub struct Objects {
 }
 
 impl Objects {
+    /// The number of shapes.
+    pub fn shapes(&self) -> usize {
+        self.shapes.len()
+    }
+
     pub fn new(layouts: Vec<Layout>) -> Objects {
         // The parts of an object or an item, and its size.
         let parts = |layout: &Layout| {

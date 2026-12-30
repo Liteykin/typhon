@@ -1,9 +1,12 @@
 # Later: LocaleTextCalendar LocaleHTMLCalendar different_locale main January February
-# Calendars as numbers, as text and as HTML. The names are the English ones, as in the locale `C`.
+# Calendars as numbers, as text and as HTML.
+from builtins.moments import _DAYS, _MONTHS, _SHORT_DAYS, _SHORT_MONTHS
 from time import struct_time
 from datetime import date
 from enum import IntEnum
 from typing import Iterable, Iterator, Sequence
+
+def TimeText(format: str, seconds: int, is_local: int) -> str: ...
 
 class IllegalMonthError(ValueError, IndexError):
     def __init__(self, month: int) -> None:
@@ -73,31 +76,46 @@ SUNDAY = Day.SUNDAY
 EPOCH = 1970
 mdays: list[int] = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
+# The names of days or months in the language of the program. The one at 0 can be empty.
 class _Names:
-    def __init__(self, names: list[str]) -> None:
-        self._all = names
+    def __init__(self, names: list[str], before: int) -> None:
+        self._names = names
+        self._before = before
+
+    def _all(self) -> list[str]:
+        return [""] * self._before + self._names
 
     def __len__(self) -> int:
-        return len(self._all)
+        return self._before + len(self._names)
 
     def __iter__(self) -> Iterator[str]:
-        yield from self._all
+        yield from self._all()
 
     def __contains__(self, name: str) -> bool:
-        return name in self._all
+        return name in self._all()
 
     def __getitem__(self, place: int) -> str:
-        return self._all[place]
+        return self._names[place - self._before] if place >= self._before else self._all()[place]
 
-_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-_MONTHS = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-           "November", "December"]
-day_name: _Names = _Names(_DAYS)
-day_abbr: _Names = _Names([name[:3] for name in _DAYS])
-month_name: _Names = _Names(_MONTHS)
-month_abbr: _Names = _Names([name[:3] for name in _MONTHS])
-standalone_month_name: _Names = month_name
-standalone_month_abbr: _Names = month_abbr
+# Some languages write the name of a month differently if there is no day before it.
+class _NamesAlone(_Names):
+    def __init__(self, names: list[str], format: str) -> None:
+        super().__init__(names, 1)
+        self._format = format
+
+    def _all(self) -> list[str]:
+        days = [(date(2001, month + 1, 1).toordinal() - 719163) * 86400 for month in range(12)]
+        return ["", *[TimeText(self._format, day, 0) for day in days]]
+
+    def __getitem__(self, place: int) -> str:
+        return self._all()[place]
+
+day_name: _Names = _Names(_DAYS, 0)
+day_abbr: _Names = _Names(_SHORT_DAYS, 0)
+month_name: _Names = _Names(_MONTHS, 1)
+month_abbr: _Names = _Names(_SHORT_MONTHS, 1)
+standalone_month_name: _Names = _NamesAlone(_MONTHS, "%OB")
+standalone_month_abbr: _Names = _NamesAlone(_SHORT_MONTHS, "%Ob")
 
 def isleap(year: int) -> bool:
     return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)

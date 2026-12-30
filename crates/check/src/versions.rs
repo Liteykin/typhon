@@ -251,8 +251,10 @@ impl Checker<'_, '_> {
 
     /// Whether only certain values are possible for a parameter, other than `None`.
     fn wants_literal(&self, param: &Param) -> bool {
-        let Some(Expr::Item { object, .. }) = param.ty.map(|ty| self.tree[ty]) else { return false };
-        matches!(self.tree[object], Expr::Name(Sym::LITERAL)) && !self.is_nothing(param)
+        let Some(ty) = param.ty else { return false };
+        let Expr::Item { object, .. } = self.tree[ty] else { return false };
+        let is_one = matches!(self.tree[object], Expr::Name(Sym::LITERAL)) && !self.is_nothing(param);
+        is_one || self.literal_items(ty).is_some()
     }
 
     /// What a call returns, before anybody knows the types of its arguments. Only values that are
@@ -512,6 +514,9 @@ impl Checker<'_, '_> {
                 _ if let Use::Class(class) = self.out.scope.get(kind) => {
                     let generic = |class: u16| tree.classes[class as usize].generic;
                     let Ty::Class(found) = known.sure(found) else { return false };
+                    if tree.classes[class as usize].protocol != Protocol::No {
+                        return self.lacks_name(found, class).is_none();
+                    }
                     known.above(found).any(|found| generic(found) == generic(class))
                 }
                 _ => !known.is_function(found),
@@ -611,7 +616,10 @@ impl Checker<'_, '_> {
                 _ if params[position].given == Given::Others => {
                     (Some(self.out.types[arg.value.index()]), known.entry(wanted).map(|entry| entry.1))
                 }
-                _ if let Ty::Dict(_) = known.sure(wanted) => (Some(self.out.types[arg.value.index()]), Some(wanted)),
+                _ if let Ty::Dict(_) = known.sure(wanted) => match self.out.types[arg.value.index()] {
+                    Ty::Empty(Kind::Dict) => (Some(wanted), Some(wanted)),
+                    found => (Some(found), Some(wanted)),
+                },
                 _ => match (self.plain_or_own(arg.value, wanted), known.item(known.sure(wanted))) {
                     (found, None) => (Some(found), Some(wanted)),
                     // A text has texts as its items, and never becomes a list.

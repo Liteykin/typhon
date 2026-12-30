@@ -3247,7 +3247,9 @@ impl<'a> Parser<'a> {
     fn add_slot(&mut self, object: ExprId) {
         let span = self.tree.span(object);
         let slot = self.add(Expr::Skip(ExprId::new(object.index() + 2)), span.lo);
-        self.tree.expr_spans[slot.index()] = span;
+        if self.tree.has_proxies {
+            self.tree.expr_spans[slot.index()] = span;
+        }
     }
 
     fn call(&mut self, mut callee: Token) -> Result<ExprId> {

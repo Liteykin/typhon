@@ -145,6 +145,7 @@ const OTHER_NAMES: &[(&str, &str)] = &[
     ("type(", "_text_of_type"),
     ("__class__", "_text_of_type"),
     ("atexit", "_run_exitfuncs"),
+    ("install(", "_installed_text"),
     ("this", "print"),
     ("print,", "_print"),
     ("keys", "_dict_keys _keys_of"),

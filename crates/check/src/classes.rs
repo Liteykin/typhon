@@ -740,7 +740,11 @@ impl<'t> Checker<'t, '_> {
             let same = own.iter().filter(|method| tree.symbols.look_same(method.0, name));
             let same: Vec<u32> = same.map(|method| method.1).collect();
             let Some(&first) = same.first() else { continue };
-            let new = same.into_iter().find(|&new| self.cant_replace(old, new).is_none()).unwrap_or(first);
+            let fitting = same.into_iter().find(|&new| self.cant_replace(old, new).is_none());
+            if fitting.is_none() && self.only_calls_itself(old) {
+                continue;
+            }
+            let new = fitting.unwrap_or(first);
             self.class_mut(index).methods[at].1 = new;
             // Nobody calls the `__init__` of a class without knowing which one it is.
             let is_init = tree.symbols.look_same(name, Sym::DUNDER_INIT);
@@ -748,6 +752,22 @@ impl<'t> Checker<'t, '_> {
                 self.check_override(old, new);
             }
         }
+    }
+
+    /// Whether a version of a method does nothing but call the method of the object with other
+    /// arguments. Then it also reaches the one that a class below has in its place.
+    fn only_calls_itself(&self, version: u32) -> bool {
+        let (tree, code) = (self.tree, self.code_of(version));
+        let [Stmt { kind: StmtKind::Expr(value) | StmtKind::Return(Some(value)), .. }] =
+            tree.stmts[code.body.0.0 as usize..code.body.1.0 as usize]
+        else {
+            return false;
+        };
+        let Expr::Method { name, args } = tree[value] else { return false };
+        let own = tree.params(code).first().map(|param| param.name.sym);
+        matches!(tree[tree.args[args.range()][0].value], Expr::Name(object) if Some(object) == own)
+            && code.kind == MethodKind::Object
+            && tree.symbols.look_same(name, code.name.sym)
     }
 
     /// A setter takes one value and has none itself. A deleter takes none.
@@ -989,6 +1009,7 @@ impl<'t> Checker<'t, '_> {
             self.link(before, after);
             return true;
         }
+        self.learn_returned(old, new);
         let Some(problem) = self.cant_replace(old, new) else { return true };
         let others = tree.functions.iter().zip(0..).filter(|(code, _)| code.remarks.is_overload);
         let mut others = others.filter(|(code, _)| code.class == after.class && code.inner.is_none());
@@ -1696,7 +1717,7 @@ impl<'t> Checker<'t, '_> {
                         Ok(found) => function = found,
                         Err(ty) => return ty,
                     }
-                    self.note_call(id, function);
+                    self.note_generic(id, class, function);
                 } else {
                     self.note_calls(id, class, name, function);
                     let known = &self.out.known.classes[class as usize];

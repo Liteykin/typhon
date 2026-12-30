@@ -87,6 +87,9 @@ def _show_from(warning: Warning, file: str) -> None:
     _show(warning, None, file, -1, "", file)
 
 # Warns about the call of a function of the library, whose place the compiler gives it.
+def _warned_here(warning: Warning, place: str) -> None:
+    _show(warning, None, place, 0, "", "")
+
 def _deprecated_here(text: str, place: str) -> None:
     _show(DeprecationWarning(text), None, place, 0, "", "")
 

@@ -258,6 +258,13 @@ impl Checker<'_, '_> {
         functions.iter().position(is_it).map(|function| function as u32)
     }
 
+    /// The function that a program gets under a name of its own if it calls `install` of `gettext`.
+    pub(crate) fn installed(&self, name: Sym) -> Option<u32> {
+        let is_it = |function: &Function| self.tree.name(function.name) == "_installed_text";
+        let functions = &self.tree.functions[..self.tree.prelude.functions as usize];
+        (self.tree.symbols.name(name) == "_").then(|| functions.iter().position(is_it)).flatten().map(|it| it as u32)
+    }
+
     pub(crate) fn becomes_call_of(&mut self, id: ExprId, function: u32, args: Option<&[ExprId]>) -> Ty {
         self.lessons.is_new = true;
         if self.lessons.is_early {

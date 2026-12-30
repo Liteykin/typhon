@@ -101,6 +101,17 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// The same for what a method returns if the one that it stands for gives an `object`.
+    pub(crate) fn learn_returned(&mut self, old: u32, new: u32) {
+        let returns = |function: u32| self.out.signatures.get(function as usize).and_then(|s| s.returns);
+        if let (Some(wanted), Some(found)) = (returns(old), returns(new))
+            && let Some(name) = self.out.known.anything(wanted)
+            && !self.out.known.fits(found, wanted)
+        {
+            self.learn_anything(name, found);
+        }
+    }
+
     /// The same for the classes that `isinstance` asks for. Without that, code for a type that
     /// never gets there would have nothing to work with.
     pub(crate) fn learn_tested(&mut self, ty: Ty, classes: ExprId) {
@@ -223,6 +234,13 @@ impl Checker<'_, '_> {
         }
         let found = self.out.types[id.index()];
         self.note_functions(found, wanted);
+        for class in self.out.stand_ins(found, wanted) {
+            if self.own_instead(class).is_none() {
+                self.note_use(id, self.out.known.plain_method(class));
+                self.out.taken_plain.insert(class);
+                self.handed.push(class);
+            }
+        }
         self.out.casts.insert(id, Cast { found, other: None });
         self.out.types[id.index()] = wanted;
     }

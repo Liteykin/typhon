@@ -40,6 +40,12 @@ error = ExpatError
 def ErrorString(code: int, /) -> str | None:
     return _error_text(code) or None
 
+def _expat_error(reader: _Reader, code: int, text: str = "") -> ExpatError:
+    line, column, _ = reader._where()
+    problem = ExpatError(text or f"{_error_text(code)}: line {line}, column {column}")
+    problem.code, problem.lineno, problem.offset = code, line, column
+    return problem
+
 @final
 class XMLParserType(_Reader):
     __module__ = "pyexpat"
@@ -222,39 +228,20 @@ class XMLParserType(_Reader):
             raise self._failed(41, "'max_factor' must be at least 1.0")
         return factor
 
-    def _failed(self, code: int, text: str) -> ExpatError:
-        line, column, _ = self._where()
-        problem = ExpatError(text or f"{_error_text(code)}: line {line}, column {column}")
-        problem.code, problem.lineno, problem.offset = code, line, column
-        return problem
+    def _failed(self, code: int, text: str = "") -> ExpatError:
+        return _expat_error(self, code, text)
 
     def Parse(self, data: str | bytes | bytearray, isfinal: bool = False, /) -> int:
         if self._is_reading:
             raise RuntimeError("cannot call Parse() from within a handler")
-        if self._error in (35, 36):
-            self._error = 36
-            raise self._failed(36, "")
-        RefuseLater(self._error == 0, "reading more XML after an error")
         self._is_reading = self._is_started = True
         try:
-            if isinstance(data, str):
-                self._feed_text(data, isfinal)
-            else:
-                self._feed_bytes(bytes(data), isfinal)
+            self._take(data, isfinal)
         except _Broken as broken:
-            raise self._failed(broken.code, "") from None
-        except Exception:
-            # Somebody's function has failed, or the encoding isn't known.
-            self._error = 35
-            if not self._sources:
-                self._event = self._now.at
-            self._event_end = 0
-            raise
+            raise self._failed(broken.code) from None
         finally:
             self._is_reading = False
         self._flush()
-        if isfinal:
-            self._error = 36
         return 1
 
     def ParseFile(self, file: BufferedIOBase, /) -> int:

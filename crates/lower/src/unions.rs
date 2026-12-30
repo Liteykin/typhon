@@ -352,10 +352,17 @@ impl<'b> Builder<'b, '_, '_> {
     /// Takes an `Any` for something else. What the library does with everything that doesn't fit
     /// is an exception, or a value that does.
     pub fn cast_any(&mut self, value: Val, cast: &Cast, wanted: Ty) -> Val {
-        let Some((function, about)) = cast.other else {
-            return self.cast_value(value, cast.found, wanted, Failure::OtherAny);
-        };
         let ty = self.program.machine(Some(wanted));
+        let mut stand_ins = self.program.checked.stand_ins(cast.found, wanted);
+        let Some((function, about)) = cast.other else {
+            stand_ins.retain(|class| self.program.checked.taken_plain.contains(class));
+            let other = |b: &mut Self| b.cast_value(value, cast.found, wanted, Failure::OtherAny);
+            return if stand_ins.is_empty() {
+                other(self)
+            } else {
+                self.stand_in(value, cast.found, &stand_ins, ty, &other)
+            };
+        };
         let Some(holds) = self.has_type(value, cast.found, wanted) else { return self.fit(value, ty) };
         let other = |b: &mut Self| {
             let mut args = vec![value];
@@ -369,7 +376,6 @@ impl<'b> Builder<'b, '_, '_> {
                 None => b.zero(ty),
             }
         };
-        let stand_ins = self.program.checked.stand_ins(cast.found, wanted);
         self.either(holds, |b| b.fit(value, ty), |b| b.stand_in(value, cast.found, &stand_ins, ty, &other))
     }
 

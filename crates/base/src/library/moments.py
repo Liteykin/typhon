@@ -5,6 +5,8 @@ def RefuseLater(allowed: bool, text: str) -> None: ...
 def TimeOf(clock: int) -> int: ...
 def TimeOffset(seconds: int) -> int: ...
 def TimeText(format: str, seconds: int, is_local: int) -> str: ...
+def LocaleText(what: int, number: int, name: str) -> str: ...
+def SysPlatform() -> str: ...
 
 # The days before a month in a year that isn't longer.
 _BEFORE: tuple[int, ...] = (0, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
@@ -95,9 +97,43 @@ def _zones() -> tuple[str, str, int, int]:
     names = TimeText("%Z", start, 1), TimeText("%Z", start + half, 1)
     return (names[0], names[1], first, second) if first >= second else (names[1], names[0], second, first)
 
-_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
-           "november", "december")
-_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+# The names in the language of the program, and the formats that it has for `%c` and the like.
+_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+_SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+           "November", "December"]
+_SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+_HALVES = ["AM", "PM"]
+_FORMATS = {"c": "%a %b %e %H:%M:%S %Y", "x": "%m/%d/%y", "X": "%H:%M:%S", "r": "%I:%M:%S %p"}
+
+# The same in small letters, as `strptime` compares them.
+_NAMES = {
+    "%A": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
+    "%a": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+    "%B": ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+           "november", "december"],
+    "%b": ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"],
+    "%p": ["am", "pm"],
+}
+
+# Takes all of them from the language that the system has for times now.
+def _learn_names() -> None:
+    # The numbers of the first items: days, months, and four formats.
+    places = (7, 14, 21, 33, 1, 2, 3, 4)
+    if SysPlatform() == "linux":
+        places = (0x20007, 0x20000, 0x2001A, 0x2000E, 0x20028, 0x20029, 0x2002A, 0x2002B)
+    days, short_days, months, short_months, *formats = places
+    _DAYS[:] = [LocaleText(2, days + (day + 1) % 7, "") for day in range(7)]
+    _SHORT_DAYS[:] = [LocaleText(2, short_days + (day + 1) % 7, "") for day in range(7)]
+    _MONTHS[:] = [LocaleText(2, months + month, "") for month in range(12)]
+    _SHORT_MONTHS[:] = [LocaleText(2, short_months + month, "") for month in range(12)]
+    _HALVES[:] = [TimeText("%p", 43200 * half, 0) for half in range(2)]
+    for letter, place in zip("cxXr", formats):
+        _FORMATS[letter] = LocaleText(2, place, "")
+    if not _FORMATS["r"] or not TimeText("%r", 0, 0):
+        _FORMATS["r"] = "%I:%M:%S %p" if SysPlatform() == "linux" else ""
+    for step, names in zip(("%A", "%a", "%B", "%b", "%p"), (_DAYS, _SHORT_DAYS, _MONTHS, _SHORT_MONTHS, _HALVES)):
+        _NAMES[step] = [name.lower() for name in names]
 
 # For each directive the fewest and most digits, and the lowest and highest number.
 _NUMBERS = {"%d": (1, 2, 1, 31), "%f": (1, 6, 0, 999_999), "%H": (1, 2, 0, 23), "%I": (1, 2, 1, 12),
@@ -106,8 +142,8 @@ _NUMBERS = {"%d": (1, 2, 1, 31), "%f": (1, 6, 0, 999_999), "%H": (1, 2, 0, 23), 
             "%V": (1, 2, 1, 53), "%y": (2, 2, 0, 99), "%Y": (4, 4, 0, 9999)}
 
 # What stands for several others, or for the same as another one.
-_LONGER = {"D": "%m/%d/%y", "F": "%Y-%m-%d", "T": "%H:%M:%S", "R": "%H:%M", "r": "%I:%M:%S %p", "X": "%H:%M:%S",
-           "x": "%m/%d/%y", "c": "%a %b %d %H:%M:%S %Y", "k": "%H", "l": "%I", "e": "%d", "P": "%p", "t": "%n"}
+_LONGER = {"D": "%m/%d/%y", "F": "%Y-%m-%d", "T": "%H:%M:%S", "R": "%H:%M", "k": "%H", "l": "%I", "e": "%d", "P": "%p",
+           "t": "%n"}
 
 # The parts of a format: directives, single letters, and one space for any number of them.
 def _steps(format: str) -> list[str]:
@@ -132,7 +168,9 @@ def _steps(format: str) -> list[str]:
             RefuseLater(not what.startswith("O"), "`%O` in `strptime` is not supported yet")
             if not what.strip():
                 raise ValueError(f"stray % in format '{format}'")
-            if what in _LONGER:
+            if what in _FORMATS:
+                steps += _steps(_FORMATS[what].replace("%_", "%").replace("%-", "%"))
+            elif what in _LONGER:
                 steps += _steps(_LONGER[what])
             elif "%" + what in _NUMBERS or what in ("a", "A", "b", "B", "p", "z", ":z", "Z", "n", "%"):
                 RefuseLater(what == "n" or what == "%" or "%" + what not in steps, "the same directive twice in `strptime` is not supported yet")
@@ -164,16 +202,10 @@ def _ends(step: str, text: str, at: int) -> list[int]:
             return list(range(end, at - (step == "%n"), -1))
         case "%z" | "%:z":
             return _ends_of_offset(text, at, step == "%:z")
-        case "%A":
-            names = list(_DAYS)
-        case "%a":
-            names = [name[:3] for name in _DAYS]
-        case "%B":
-            names = list(_MONTHS)
-        case "%b":
-            names = [name[:3] for name in _MONTHS]
-        case "%p":
-            names = ["am", "pm"]
+        case "%A" | "%a" | "%B" | "%b" | "%p":
+            names = _NAMES[step]
+            ends = [at + len(name) for name in names if name and text[at:at + len(name)].lower() == name]
+            return sorted(ends, reverse=True) if any(names) else [at]
         case "%Z":
             names = sorted(["utc", "gmt", *[zone.lower() for zone in _zones()[:2]]], key=len, reverse=True)
         case "'":
@@ -261,11 +293,11 @@ def _found_in(text: str, format: str) -> _Found:
             case "%H":
                 hour = value
             case "%I":
-                hour = value % 12 + (12 if found.get("%p", "").lower() == "pm" else 0)
+                hour = value % 12 + (12 if found.get("%p", "").lower() == (_NAMES["%p"][1] or "pm") else 0)
             case "%B" | "%b":
-                month = [name[:len(shown)] for name in _MONTHS].index(shown.lower()) + 1
+                month = _NAMES[step].index(shown.lower()) + 1
             case "%A" | "%a":
-                weekday = [name[:len(shown)] for name in _DAYS].index(shown.lower())
+                weekday = _NAMES[step].index(shown.lower())
             case "%u":
                 weekday = value - 1
             case "%w":

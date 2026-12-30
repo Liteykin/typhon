@@ -96,8 +96,6 @@ pub enum Data {
     Bytes(u32),
     /// One of [`Function::tables`](typhon_ir::Function::tables).
     Table(u32),
-    /// The object of a shape without any parts.
-    Whole(u16),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

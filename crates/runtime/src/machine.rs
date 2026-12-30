@@ -18,7 +18,7 @@ use core::ffi::c_int;
 use core::ops::Range;
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicPtr, Ordering};
-use typhon_abi::{Failure, Hook};
+use typhon_abi::{Failure, Hook, Shape, layout};
 
 const STACK: usize = 64 << 20;
 /// The size of the memory below the stack that must not be touched. No single function skips it.
@@ -36,6 +36,8 @@ pub struct Machine {
     memory: Mapping,
     /// The number of module variables.
     globals: usize,
+    /// The only object of each shape that has no parts, see [`WHOLES`](crate::WHOLES).
+    wholes: Vec<u64>,
 }
 
 /// Where a program had to stop.
@@ -98,8 +100,11 @@ impl Machine {
     pub fn new(globals: usize, layouts: &[u8]) -> Machine {
         let memory = Mapping::new(GUARD + STACK + GLOBALS + 8 * globals);
         memory.protect(GUARD, PROT_NONE);
-        let mut machine = Machine { memory, globals };
+        let mut machine = Machine { memory, globals, wholes: vec![] };
         machine.context().prepare(layouts);
+        let shapes = machine.context().objects.as_ref().map_or(0, |objects| objects.shapes());
+        machine.wholes = (0..shapes as u16).map(|shape| layout::whole(Shape(shape))).collect();
+        machine.context().wholes = machine.wholes.as_ptr().expose_provenance();
         machine.context().fill_in_routines();
         machine.context().enter = enter_wide as unsafe extern "C" fn(&mut Context) -> usize as usize;
         machine.context().hand_over = hand_over as unsafe extern "C" fn(&mut Context, i64) -> i64 as usize;
