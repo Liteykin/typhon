@@ -58,10 +58,11 @@ macOS 26 runs all of them, and macOS 27 two thirds.
 
 ## Numbers
 
-After every change of `main`, `.github/workflows/metrics.yml` measures how much of Python works and how good the code is.
-It puts the pictures in the README, the last 50 results and a table of them on the branch `metrics`, which has no
-history. A pull request that changes code shows in the summary of its run what it does to these numbers. The same on
-your computer, after `cargo build`:
+A merge into `main` is measured afterwards by `.github/workflows/metrics.yml`: how much of Python works, how good the
+code is, and [how fast Typhon is](#speed). If merges follow each other quickly, only the newest one waits for its turn.
+The results are on the branch `metrics`, which has no history: the pictures of the README, tables, and the last results
+as JSON. The summary of each run says what has changed since the one before. The same on your computer, after
+`cargo build`:
 
 ```sh
 python3 tests/support/metrics.py target/metrics   # measures, and draws the pictures
@@ -116,3 +117,19 @@ what got better and worse since the last version of Typhon, and only measures wh
 your computer, because numbers of different computers have nothing to do with each other.
 
 The last command writes [the page about speed](performance.md). The computer should have nothing else to do then.
+
+GitHub measures what gets merged, too, on a computer that others use as well. The time says nothing there, but the
+instructions of a program are nearly the same in every run. A program has changed if it differs by more than its runs
+do: its instructions, its size and the instructions for compiling it by 1 % more, and its memory by 2 % more. Cycles
+only count against those of the Rust program, which runs in turns with Typhon's. GitHub has several processors, so they
+are only compared on the same one, and have to differ by 15 % more. Each result is only compared with the one before, so
+many small steps in the same direction are never called a change, but the page shows them.
+
+[A page with the history of every program](https://liteykin.github.io/typhon/) and a table on the branch `metrics` show
+the results. A mean there only has the programs that are the same in all commits shown. A comment tells the pull request
+if a program got better or worse. Where Linux may count, this does the same:
+
+```sh
+sudo sysctl kernel.perf_event_paranoid=2          # lets programs count their own instructions and cycles
+python3 tests/speed.py --live target/metrics      # adds this commit to the history in the folder
+```

@@ -17,12 +17,15 @@ in `tests/speed/strict`. The one in Rust stays the same.
 these files or folders.
 `--write PAGE.md` writes a page about everything, for which the computer should have nothing else
 to do.
+`--live FOLDER` also works where others use the computer, as after each change of `main` on GitHub. It
+adds the commit to the history in this folder, and writes pages with it that say what has changed.
 """
 
 import argparse
 import sys
 from pathlib import Path
 
+from bench import live
 from bench.measure import CASES, HISTORY, KINDS, OUT, ROOT, Case, History, project, result_of
 from bench.page import FOLDERS, SHOWN, write
 from bench.report import compare, projects
@@ -37,6 +40,7 @@ def main() -> None:
     ours.add_argument("--strict", action="store_const", dest="ours", const="strict")
     parser.add_argument("--projects", nargs="*", type=Path, metavar="PATH")
     parser.add_argument("--write", type=Path, metavar="PAGE.md")
+    parser.add_argument("--live", type=Path, metavar="FOLDER")
     parser.add_argument("--again", action="store_true", help="measure also what is known")
     parser.add_argument("--top", type=int, default=20, help="how many of the largest gaps to list")
     parser.add_argument("--fail", action="store_true", help="end with 1 if something got worse")
@@ -54,6 +58,9 @@ def main() -> None:
     if unknown := set(args.names) - {case.name for case in every}:
         sys.exit(f"there is no {', '.join(sorted(unknown))} in {CASES}")
     cases = [case for case in every if not args.names or case.name in args.names]
+    if args.live:
+        print(live.write(args.live, live.entry_of(cases), cases))
+        return
     kinds = [*SHOWN, "check"] if args.write else ["checked" if args.checked else "rust", args.ours]
     found = {}
     for number, case in enumerate(cases, 1):
