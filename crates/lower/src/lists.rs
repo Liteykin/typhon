@@ -11,6 +11,10 @@ use typhon_syntax::{Arg, BinaryOp, Builtin, CompareOp, Expr, ExprId, Gives, Name
 /// what this round leaves. Only sources with places know the number.
 type Round<'t, 'c, 'a> = &'t mut (dyn FnMut(&mut Builder<'_, 'c, 'a>, Val, Option<Val>, &[Val]) -> Vec<Val> + 't);
 
+/// How many values CPython finds before it makes a list, a set or a dictionary of them. In a longer
+/// display each one goes to its place right away, which shows in when keys are hashed.
+pub const AT_ONCE: usize = 30;
+
 /// What a loop goes over.
 #[derive(Clone)]
 pub enum Source {
@@ -332,6 +336,18 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                 return self.with_all_items(list);
             }
             _ => {}
+        }
+        if items.len() > AT_ONCE && !items.iter().all(|&item| self.is_constant(item)) {
+            // If a value fails, only the list has to go away, and not each value before it.
+            let length = self.int(items.len() as i64);
+            let list = self.new_list(ty, length);
+            self.clean(list);
+            for (index, &item) in items.iter().enumerate() {
+                let value = self.argument(item);
+                let place = self.int(index as i64);
+                self.fill(list, place, value);
+            }
+            return self.with_all_items(list);
         }
         let values: Vec<Val> = items.iter().map(|&i| self.argument(i)).collect();
         self.list_of(ty, &values)
@@ -963,7 +979,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         let Type::Ref(shape) = self.f.ty(list) else { return change(self) };
         let is_bytes = matches!(self.program.layouts().get(shape.0 as usize), Some(Layout::List(Type::Byte)));
         // Without a call that can be reached, nobody ever makes a view.
-        let resized = resized.filter(|f| is_bytes && self.program.reachable().contains(f));
+        let resized = resized.filter(|f| is_bytes && self.program.can_run(*f));
         let Some(resized) = resized else { return change(self) };
         let before = self.length(list);
         let result = change(self);

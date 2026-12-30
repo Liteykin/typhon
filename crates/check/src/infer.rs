@@ -551,7 +551,7 @@ impl Checker<'_, '_> {
             }
             (Ty::Each(_), Expr::Call { callee: name, .. } | Expr::Method { name, .. }) => {
                 let is_manager = |function: u32| self.tree.functions[function as usize].remarks.is_manager;
-                if self.generator_calls.iter().any(|&(call, function)| call == id && is_manager(function)) {
+                if self.generator_calls.within(id.index()..id.index() + 1).any(|call| is_manager(call.1)) {
                     // All of these are reported at the end.
                     return Ty::Unknown;
                 }
@@ -1289,7 +1289,7 @@ impl Checker<'_, '_> {
         if self.tree.only_there.contains(&name.sym) {
             return self.report(Diagnostic::unsupported(&format!("`{text}` at this place is"), span));
         }
-        if self.caught.iter().any(|&sym| self.tree.symbols.name(sym) == text) {
+        if self.caught.iter().any(|sym| self.tree.symbols.name(Sym(sym)) == text) {
             let title = format!("`{text}` only exists inside of its `except`");
             let problem = Diagnostic::new("E0303", title, span, "Python forgets it at the end of that block");
             return self.report(problem.help("keep what you need in another variable"));

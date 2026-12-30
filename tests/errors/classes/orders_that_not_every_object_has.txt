@@ -1,0 +1,84 @@
+error[E0203]: a `Plain` doesn't come before or after another one
+   --> tests/errors/classes/orders_that_not_every_object_has.py:19:25
+    |
+ 19 | print([one.x for one in sorted(items)])
+    |                         ^^^^^^^^^^^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: a `Plain` doesn't come before or after another one
+   --> tests/errors/classes/orders_that_not_every_object_has.py:20:7
+    |
+ 20 | print(max(items).x, min(Plain(1), Plain(2)).x)
+    |       ^^^^^^^^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: a `Plain` doesn't come before or after another one
+   --> tests/errors/classes/orders_that_not_every_object_has.py:20:25
+    |
+ 20 | print(max(items).x, min(Plain(1), Plain(2)).x)
+    |                         ^^^^^^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: a `Plain` doesn't come before or after another one
+   --> tests/errors/classes/orders_that_not_every_object_has.py:21:1
+    |
+ 21 | items.sort()
+    | ^^^^^^^^^^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: a `Plain` doesn't come before or after another one
+   --> tests/errors/classes/orders_that_not_every_object_has.py:22:7
+    |
+ 22 | print(Plain(1) < Plain(2), Ordered(1) < Plain(2))
+    |       ^^^^^^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: a `Plain` doesn't come before or after another one
+   --> tests/errors/classes/orders_that_not_every_object_has.py:24:1
+    |
+ 24 | pairs.sort()
+    | ^^^^^^^^^^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: a `Plain` doesn't come before or after another one
+   --> tests/errors/classes/orders_that_not_every_object_has.py:25:7
+    |
+ 25 | print(sorted({"a": Plain(1)}.items()))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: the keys are all different, so they are enough
+    |
+ 25 | print(sorted({"a": Plain(1)}.items(), key=lambda item: item[0]))
+    |                                     ++++++++++++++++++++++++++
+
+error[E0203]: Python would print the address of a `Plain`
+   --> tests/errors/classes/orders_that_not_every_object_has.py:25:7
+    |
+ 25 | print(sorted({"a": Plain(1)}.items()))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: Python would print the address of an `Other`
+   --> tests/errors/classes/orders_that_not_every_object_has.py:25:7
+    |
+ 25 | print(sorted({"a": Plain(1)}.items()))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: Python would print the address of an `Ordered`
+   --> tests/errors/classes/orders_that_not_every_object_has.py:25:7
+    |
+ 25 | print(sorted({"a": Plain(1)}.items()))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+10 errors in tests/errors/classes/orders_that_not_every_object_has.py

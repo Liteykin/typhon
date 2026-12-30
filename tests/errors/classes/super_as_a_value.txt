@@ -1,0 +1,23 @@
+error[E0901]: using `super()` as a value is not supported yet
+   --> tests/errors/classes/super_as_a_value.py:11:17
+    |
+ 11 |         above = super()
+    |                 ^^^^^^^
+
+error[E0901]: `issubclass` is not supported yet
+   --> tests/errors/classes/super_as_a_value.py:15:8
+    |
+ 15 | test = issubclass
+    |        ^^^^^^^^^^
+    |
+help: it only works in a call with two classes
+
+error[E0901]: using `isinstance` as a value here is not supported yet
+   --> tests/errors/classes/super_as_a_value.py:16:9
+    |
+ 16 | other = isinstance
+    |         ^^^^^^^^^^
+    |
+help: its place has to say what it takes, for example `Callable[[int], str]`
+
+3 errors in tests/errors/classes/super_as_a_value.py

@@ -1,0 +1,37 @@
+error[E0901]: defining `__copy__` is not supported yet
+   --> tests/errors/special_methods/only_some_classes.py:16:9
+    |
+ 16 |     def __copy__(self) -> Base:
+    |         ^^^^^^^^
+
+error[E0901]: defining `__deepcopy__` is not supported yet
+   --> tests/errors/special_methods/only_some_classes.py:19:9
+    |
+ 19 |     def __deepcopy__(self, memo: dict[int, object]) -> Base:
+    |         ^^^^^^^^^^^^
+
+error[E0203]: a `Base` doesn't come before or after another one
+   --> tests/errors/special_methods/only_some_classes.py:24:11
+    |
+ 24 |     print(sorted(items))
+    |           ^^^^^^^^^^^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: a `Base` doesn't come before or after another one
+   --> tests/errors/special_methods/only_some_classes.py:25:11
+    |
+ 25 |     print(one < one, other < other)
+    |           ^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: an `Ordered | Copied` doesn't come before or after another one
+   --> tests/errors/special_methods/only_some_classes.py:25:22
+    |
+ 25 |     print(one < one, other < other)
+    |                      ^^^^^
+    |
+help: give the class a `__lt__`
+
+5 errors in tests/errors/special_methods/only_some_classes.py

@@ -1,0 +1,24 @@
+error[E0205]: `kind` takes no arguments, not 1
+   --> tests/errors/classes/classes_known_while_running.py:27:17
+    |
+ 22 |     def __init__(self) -> None:
+    |         -------- defined here
+...
+ 27 |     return kind(5)
+    |                 ^ not expected
+    |
+help: `kind` can be `Hammer` here
+
+error[E0901]: `replace` for a class that others are based on is not supported yet
+   --> tests/errors/classes/classes_known_while_running.py:34:7
+    |
+ 34 | print(replace(pick(False), price=9), type(Item).__name__)
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: the type of a `type[Item]` is not supported yet
+   --> tests/errors/classes/classes_known_while_running.py:34:38
+    |
+ 34 | print(replace(pick(False), price=9), type(Item).__name__)
+    |                                      ^^^^^^^^^^^^^^^^^^^
+
+3 errors in tests/errors/classes/classes_known_while_running.py

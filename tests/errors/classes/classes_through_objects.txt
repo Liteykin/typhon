@@ -1,0 +1,17 @@
+error[E0901]: reaching a class through an object is not supported yet
+   --> tests/errors/classes/classes_through_objects.py:19:10
+    |
+ 19 | rented().Door()
+    |          ^^^^
+    |
+help: `Room.Door` is the same class
+
+error[E0901]: reaching a class through an object is not supported yet
+   --> tests/errors/classes/classes_through_objects.py:20:33
+    |
+ 20 | print(Room.Door().width, Room().Door().width, make(Room).size)
+    |                                 ^^^^
+    |
+help: `Room.Door` is the same class
+
+2 errors in tests/errors/classes/classes_through_objects.py

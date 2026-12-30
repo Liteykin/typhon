@@ -1,0 +1,37 @@
+error[E0304]: `Room` is defined twice
+  --> tests/errors/classes/names_that_stand_for_two_things.py:8:7
+   |
+ 4 | class Room:
+   |       ---- first defined here
+...
+ 8 | class Room:
+   |       ^^^^ defined again here
+
+error[E0304]: `Door` is both a class and a function
+   --> tests/errors/classes/names_that_stand_for_two_things.py:15:7
+    |
+ 12 | def Door() -> None: ...
+    |     ---- a function here
+...
+ 15 | class Door: ...
+    |       ^^^^ a class here
+
+error[E0304]: `Wall` is both a class and a variable
+   --> tests/errors/classes/names_that_stand_for_two_things.py:21:7
+    |
+ 18 | Wall = 5
+    | ---- a variable here
+...
+ 21 | class Wall: ...
+    |       ^^^^ a class here
+
+error[E0304]: `Roof` is both a class and a function
+   --> tests/errors/classes/names_that_stand_for_two_things.py:24:7
+    |
+ 24 | class Roof: ...
+    |       ^^^^ a class here
+...
+ 27 | def Roof() -> None: ...
+    |     ---- a function here
+
+4 errors in tests/errors/classes/names_that_stand_for_two_things.py

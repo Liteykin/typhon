@@ -353,11 +353,11 @@ impl Checker<'_, '_> {
             return self.report(Diagnostic::new("E0201", title, self.tree.span(value), label));
         }
         let whole = self.tree.span(value);
-        let holds = |&&(id, function): &&(ExprId, u32)| {
+        let holds = |(id, function): (ExprId, u32)| {
             let is_object = !matches!(self.out.types[id.index()], Ty::Each(_));
-            !is_object && self.tree.is_part(id, value) && has_last(self.tree, &self.tree.functions[function as usize])
+            !is_object && has_last(self.tree, &self.tree.functions[function as usize])
         };
-        if self.generator_calls.iter().any(|call| holds(&call)) {
+        if self.generator_calls.within(self.tree.parts_of(value)).any(holds) {
             if let Some(kept) = self.kept_value(value, found) {
                 // An object can stop inside of its `try`.
                 self.out.types[value.index()] = kept;

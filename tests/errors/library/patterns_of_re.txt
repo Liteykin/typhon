@@ -1,0 +1,73 @@
+error[E0208]: `re` can't read this pattern: min repeat greater than max repeat
+  --> tests/errors/library/patterns_of_re.py:5:15
+   |
+ 5 | re.compile("a{2,1}")
+   |               ^
+
+error[E0208]: `re` can't read this pattern: the repetition number is too large
+  --> tests/errors/library/patterns_of_re.py:6:12
+   |
+ 6 | re.compile("a{99999999999}")
+   |            ^^^^^^^^^^^^^^^^
+
+error[E0208]: `re` can't read this pattern: redefinition of group name 'a' as group 2; was group 1
+  --> tests/errors/library/patterns_of_re.py:7:25
+   |
+ 7 | re.compile("(?P<a>x)(?P<a>y)")
+   |                         ^
+
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+  --> tests/errors/library/patterns_of_re.py:8:18
+   |
+ 8 | re.compile(r"\x41(")
+   |                  ^
+
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+  --> tests/errors/library/patterns_of_re.py:9:35
+   |
+ 9 | re.compile("\x41\u0042\U00000043\t(")
+   |                                   ^
+
+error[E0208]: `re` can't read this pattern: look-behind requires fixed-width pattern
+   --> tests/errors/library/patterns_of_re.py:10:12
+    |
+ 10 | re.compile("(?<=a+)b")
+    |            ^^^^^^^^^^
+
+error[E0208]: `re` can't read this pattern: unknown extension ?z
+   --> tests/errors/library/patterns_of_re.py:11:20
+    |
+ 11 | re.compile("(?i:a)(?z)")
+    |                    ^
+
+error[E0208]: `re` can't read this pattern: bad character range b-a
+   --> tests/errors/library/patterns_of_re.py:12:14
+    |
+ 12 | re.compile("[b-a]", re.I | re.M | re.S | re.X | re.A)
+    |              ^
+
+error[E0208]: `re` can't read this pattern: multiple repeat
+   --> tests/errors/library/patterns_of_re.py:13:15
+    |
+ 13 | re.compile("a**", re.DOTALL | re.ASCII | re.VERBOSE)
+    |               ^
+
+error[E0208]: `re` can't read this pattern: nothing to repeat
+   --> tests/errors/library/patterns_of_re.py:14:13
+    |
+ 14 | re.compile("*", re.NOFLAG)
+    |             ^
+
+error[E0208]: `re` can't read this pattern: nothing to repeat
+   --> tests/errors/library/patterns_of_re.py:15:13
+    |
+ 15 | re.compile("+", flags=re.UNICODE)
+    |             ^
+
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+   --> tests/errors/library/patterns_of_re.py:16:13
+    |
+ 16 | re.compile("(", 2)
+    |             ^
+
+12 errors in tests/errors/library/patterns_of_re.py

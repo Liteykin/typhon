@@ -1,0 +1,13 @@
+error[E0901]: `__size__` in an enum is not supported yet
+  --> tests/errors/enums/members_of_every_mistake.py:7:5
+   |
+ 7 |     __size__ = 5
+   |     ^^^^^^^^
+
+error[E0901]: `auto()` for a `str` is not supported yet
+   --> tests/errors/enums/members_of_every_mistake.py:13:9
+    |
+ 13 |     B = auto()
+    |         ^^^^^^
+
+2 errors in tests/errors/enums/members_of_every_mistake.py

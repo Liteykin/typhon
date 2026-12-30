@@ -1,0 +1,7 @@
+error[E0901]: an example in a program that sets `sys.stdout` is not supported yet
+   --> tests/errors/library/examples_with_another_output.py:10:9
+    |
+ 10 |     >>> print("hello")
+    |         ^^^^^
+
+1 error in tests/errors/library/examples_with_another_output.py

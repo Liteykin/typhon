@@ -1,0 +1,94 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/unions/wider_attributes.py:14:18
+    |
+  8 |         self.items = [1]
+    |              ----- this decides its type
+...
+ 14 |     box.items = ["a"]
+    |                  ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/unions/wider_attributes.py:15:20
+    |
+ 15 |     box.items[0] = "a"
+    |                    ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/unions/wider_attributes.py:16:22
+    |
+ 16 |     box.items.append("a")
+    |                      ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/unions/wider_attributes.py:17:16
+    |
+  9 |         self.name: str = "a"
+    |              ---- this decides its type
+...
+ 17 |     box.name = 5
+    |                ^ this is an `int`
+
+error[E0201]: expected a `Box | None`, found an `int`
+   --> tests/errors/unions/wider_attributes.py:18:17
+    |
+ 10 |         self.other: Box | None = None
+    |              ----- this decides its type
+...
+ 18 |     box.other = 5
+    |                 ^ this is an `int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/unions/wider_attributes.py:19:16
+    |
+  5 |     size = 1
+    |     ---- this decides its type
+...
+ 19 |     box.size = "a"
+    |                ^^^ this is a `str`
+
+error[E0901]: reading the default of an attribute from its class is not supported yet
+   --> tests/errors/unions/wider_attributes.py:20:5
+    |
+ 20 |     Box.size = "a"
+    |     ^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/unions/wider_attributes.py:21:18
+    |
+ 21 |     table["a"] = "b"
+    |                  ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/unions/wider_attributes.py:22:18
+    |
+ 22 |     rows[0][0] = "a"
+    |                  ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found `None`
+   --> tests/errors/unions/wider_attributes.py:23:16
+    |
+ 23 |     rows[0] = [None]
+    |                ^^^^ this is `None`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/unions/wider_attributes.py:24:18
+    |
+ 24 |     rows.append(["a"])
+    |                  ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/unions/wider_attributes.py:25:31
+    |
+  9 |         self.name: str = "a"
+    |              ---- this decides its type
+...
+ 25 |     (box.name, table["b"]) = (1, "a")
+    |                               ^ this is an `int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/unions/wider_attributes.py:25:34
+    |
+ 25 |     (box.name, table["b"]) = (1, "a")
+    |                                  ^^^ this is a `str`
+
+13 errors in tests/errors/unions/wider_attributes.py

@@ -1,0 +1,33 @@
+error[E0302]: `number` can end without returning an `int`
+   --> tests/errors/control_flow/cases_that_are_left_out.py:15:29
+    |
+ 15 | def number(color: Color) -> int:
+    |                             ^^^ promises an `int`
+ 16 |     match color:
+ 17 |         case Color.RED:
+    |         --------------- `Color.GREEN`, `Color.BLUE` or 3 other members gets past this
+    |
+help: return something for it
+
+error[E0302]: `either` can end without returning an `int`
+   --> tests/errors/control_flow/cases_that_are_left_out.py:21:29
+    |
+ 21 | def either(color: Color) -> int:
+    |                             ^^^ promises an `int`
+ 22 |     match color:
+ 23 |         case Color.RED | Color.GREEN:
+    |         ----------------------------- some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+error[E0302]: `size` can end without returning an `int`
+   --> tests/errors/control_flow/cases_that_are_left_out.py:27:31
+    |
+ 27 | def size(value: int | str) -> int:
+    |                               ^^^ promises an `int`
+ 28 |     if isinstance(value, int):
+    |     -------------------------- `str` gets past this
+    |
+help: return something for it
+
+3 errors in tests/errors/control_flow/cases_that_are_left_out.py

@@ -1,0 +1,73 @@
+error[E0901]: a name for a type inside of other code is not supported yet
+   --> tests/errors/typing/names_of_types_in_places.py:13:10
+    |
+ 13 |     type Inner = int
+    |          ^^^^^
+
+error[E0901]: this in the body of a class is not supported yet
+   --> tests/errors/typing/names_of_types_in_places.py:18:5
+    |
+ 18 |     type Inside = int
+    |     ^^^^
+
+error[E0901]: `UserId`, which is a new type, as a value is not supported yet
+   --> tests/errors/typing/names_of_types_in_places.py:21:7
+    |
+ 21 | print(UserId)
+    |       ^^^^^^
+
+error[E0102]: `UserId` takes one value
+   --> tests/errors/typing/names_of_types_in_places.py:22:7
+    |
+ 22 | print(UserId(1, 2))
+    |       ^^^^^^^^^^^^
+
+error[E0901]: `Tree` from a `type` statement as a value is not supported yet
+   --> tests/errors/typing/names_of_types_in_places.py:23:7
+    |
+ 23 | print(Tree)
+    |       ^^^^
+    |
+help: `Tree = ...` without `type` can be used as a value too
+
+error[E0901]: `Tree` from a `type` statement as a value is not supported yet
+   --> tests/errors/typing/names_of_types_in_places.py:24:7
+    |
+ 24 | print(Tree(5))
+    |       ^^^^
+    |
+help: `Tree = ...` without `type` can be used as a value too
+
+error[E0204]: `Pair` needs the types of its `A` and `B`
+   --> tests/errors/typing/names_of_types_in_places.py:27:10
+    |
+ 27 | def g(a: Pair) -> None:
+    |          ^^^^
+    |
+help: for example, `Pair[int, int]`
+
+error[E0204]: `One` needs the type of its `A`
+   --> tests/errors/typing/names_of_types_in_places.py:31:10
+    |
+ 31 | def h(a: One) -> None:
+    |          ^^^
+    |
+help: for example, `One[int]`
+
+error[E0204]: `Pair` has 2 types, not 1
+   --> tests/errors/typing/names_of_types_in_places.py:35:10
+    |
+ 35 | def i(a: Pair[int]) -> None:
+    |          ^^^^^^^^^
+    |
+help: for example, `Pair[int, int]`
+
+error[E0204]: `One` has 1 type, not 2
+   --> tests/errors/typing/names_of_types_in_places.py:39:10
+    |
+ 39 | def j(a: One[int, str]) -> None:
+    |          ^^^^^^^^^^^^^
+    |
+help: for example, `One[int]`
+
+10 errors in tests/errors/typing/names_of_types_in_places.py

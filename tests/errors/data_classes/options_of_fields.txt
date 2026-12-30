@@ -1,0 +1,13 @@
+error[E0901]: the option `shown` of `field` is not supported yet
+   --> tests/errors/data_classes/options_of_fields.py:10:31
+    |
+ 10 |     x: int = field(default=1, shown=True)
+    |                               ^^^^^
+
+error[E0901]: the option `repr` of `field` is not supported yet
+   --> tests/errors/data_classes/options_of_fields.py:15:31
+    |
+ 15 |     y: int = field(default=1, repr=is_shown)
+    |                               ^^^^
+
+2 errors in tests/errors/data_classes/options_of_fields.py

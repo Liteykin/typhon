@@ -1,0 +1,30 @@
+error[E0206]: `tree` might be `None` here
+   --> tests/errors/generators/generators_of_several_classes.py:23:19
+    |
+ 22 | def show(tree: Tree | None, either: Tree | list[int]) -> None:
+    |          ---- this is a `Tree | None`
+ 23 |     for number in tree.each():
+    |                   ^^^^
+    |
+help: test it first, for example with `if tree is not None:`, or say that it always is there
+    |
+ 23 +     assert tree is not None
+ 24 |     for number in tree.each():
+
+error[E0303]: `either` can be a `list[int]`, which has no `each`
+   --> tests/errors/generators/generators_of_several_classes.py:25:26
+    |
+ 25 |     for number in either.each():
+    |                          ^^^^
+    |
+help: find out what it is first, for example with `if isinstance(either, Tree):`
+
+error[E0203]: a loop can't go over a `Tree`
+   --> tests/errors/generators/generators_of_several_classes.py:27:75
+    |
+ 27 |     print(list(tree.each())[0], sum(tree.each()), next(tree.each()), iter(tree))
+    |                                                                           ^^^^
+    |
+help: its class needs the method `__iter__`
+
+3 errors in tests/errors/generators/generators_of_several_classes.py

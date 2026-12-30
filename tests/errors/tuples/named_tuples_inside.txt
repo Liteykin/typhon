@@ -1,0 +1,49 @@
+error[E0901]: a class inside other code is not supported yet
+  --> tests/errors/tuples/named_tuples_inside.py:6:5
+   |
+ 6 |     A = namedtuple("A", "a b")
+   |     ^
+
+error[E0901]: defaults that aren't written down here are not supported yet
+  --> tests/errors/tuples/named_tuples_inside.py:9:37
+   |
+ 9 | B = namedtuple("B", "a b", defaults=size)
+   |                                     ^^^^
+
+error[E0901]: defaults that are computed are not supported yet
+   --> tests/errors/tuples/named_tuples_inside.py:10:37
+    |
+ 10 | C = namedtuple("C", "a b", defaults=(1, 2) * size)
+    |                                     ^^^^^^^^^^^^^
+
+error[E0901]: this way to write the name of a part is not supported yet
+   --> tests/errors/tuples/named_tuples_inside.py:12:27
+    |
+ 12 | E = namedtuple("E", ("a", "b" "c"))
+    |                           ^^^
+
+error[E0102]: `` can't be the name of a part
+   --> tests/errors/tuples/named_tuples_inside.py:13:27
+    |
+ 13 | F = namedtuple("F", ["a", ""])
+    |                           ^^
+
+error[E0901]: this argument of `namedtuple` is not supported yet
+   --> tests/errors/tuples/named_tuples_inside.py:14:49
+    |
+ 14 | G = namedtuple("G", field_names=["a"], typename="G", defaults=None)
+    |                                                 ^^^
+
+error[E0102]: `namedtuple` takes the name of the class and the names of its parts
+   --> tests/errors/tuples/named_tuples_inside.py:15:5
+    |
+ 15 | H = namedtuple("H")
+    |     ^^^^^^^^^^^^^^^
+
+error[E0901]: this argument of `namedtuple` is not supported yet
+   --> tests/errors/tuples/named_tuples_inside.py:16:32
+    |
+ 16 | I = namedtuple("I", "a", other=1)
+    |                                ^
+
+8 errors in tests/errors/tuples/named_tuples_inside.py

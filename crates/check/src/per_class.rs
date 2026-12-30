@@ -51,10 +51,10 @@ impl Checker<'_, '_> {
     /// Tells the attributes that code sets on objects from those that it sets on classes.
     pub(crate) fn find_set_attributes(&mut self) {
         let tree = self.tree;
-        let written: Vec<_> = self.lessons.written.numbers().map(|f| tree.functions[f as usize].exprs).collect();
+        let written: HashSet<u32> = self.lessons.written.numbers().collect();
         for (place, object, name) in sets(tree) {
             // What the library sets says nothing about the classes of the program.
-            let is_written = || written.iter().any(|exprs| (exprs.0..exprs.1).contains(&(place.index() as u32)));
+            let is_written = || self.functions_around(place).any(|function| written.contains(&function));
             let is_library = Source::is_library(self.source.file_of(tree.span(place).lo)) && !is_written();
             match self.is_class(place, object) {
                 true => self.set_in_classes.insert(name),
@@ -81,12 +81,13 @@ impl Checker<'_, '_> {
 
     fn method_with(&self, place: ExprId, own: Sym, is_right: impl Fn(MethodKind) -> bool) -> Option<u16> {
         let tree = self.tree;
-        let methods = tree.functions.iter().filter(|code| code.class.is_some() && is_right(code.kind));
-        let mut around = methods.filter(|code| (code.exprs.0..code.exprs.1).contains(&(place.index() as u32)));
-        around
-            .find(|code| tree.params(code).first().is_some_and(|param| param.name.sym == own))?
-            .class
-            .map(|c| c as u16)
+        let gets_it = |&function: &u32| {
+            let code = &tree.functions[function as usize];
+            let first = tree.params(code).first();
+            code.class.is_some() && is_right(code.kind) && first.is_some_and(|param| param.name.sym == own)
+        };
+        let method = self.functions_around(place).filter(gets_it).min()?;
+        tree.functions[method as usize].class.map(|class| class as u16)
     }
 
     /// An attribute that a class only declares belongs to the classes if nothing but classes set it.

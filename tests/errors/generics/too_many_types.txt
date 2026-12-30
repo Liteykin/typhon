@@ -1,0 +1,19 @@
+error[E0204]: `set` can't have 2 types
+  --> tests/errors/generics/too_many_types.py:3:11
+   |
+ 3 | print(set[int, str]())
+   |           ^^^^^^^^
+
+error[E0204]: `list` can't have 2 types
+  --> tests/errors/generics/too_many_types.py:4:12
+   |
+ 4 | print(list[int, str]())
+   |            ^^^^^^^^
+
+error[E0204]: `dict` can't have 1 types
+  --> tests/errors/generics/too_many_types.py:5:12
+   |
+ 5 | print(dict[int]())
+   |            ^^^
+
+3 errors in tests/errors/generics/too_many_types.py

@@ -4,6 +4,8 @@ use crate::attributes::NO_PLACE;
 use crate::build::{Builder, What};
 use crate::calls::Callee;
 use crate::{Constant, Program};
+use std::collections::HashMap;
+use typhon_base::Set;
 use typhon_check::{Member, Ty, Types};
 use typhon_ir::layout::{self, FIELDS};
 use typhon_ir::*;
@@ -584,7 +586,9 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             _ => {}
         }
         for (_, known) in self.selves.iter().filter(|(value, _)| *value == object) {
-            shapes.retain(|shape| known.contains(shape));
+            let mut among = Set::default();
+            known.iter().for_each(|&shape| among.insert(shape.into()));
+            shapes.retain(|&shape| among.has(shape.into()));
         }
         // An object that is used as a function is still what it was before.
         if let (Op::Group(same), Type::Ref(_)) = (self.f.op(object), self.f.ty(object)) {
@@ -636,34 +640,36 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         of: &impl Fn(u16) -> u32,
         mut each: impl FnMut(&mut Self, u32) -> Option<Val>,
     ) -> Option<Val> {
-        let mut answers: Vec<u32> = vec![];
+        // Each answer has the shapes that lead to it.
+        let mut answers: Vec<(u32, Vec<u16>)> = vec![];
+        let mut known = HashMap::new();
         let mut stretches: Vec<Stretch> = vec![];
         for &shape in shapes {
             let answer = of(self.program.class_of_shape(shape));
-            let index = answers.iter().position(|&a| a == answer).unwrap_or_else(|| {
-                answers.push(answer);
+            let index = *known.entry(answer).or_insert_with(|| {
+                answers.push((answer, vec![]));
                 answers.len() - 1
             });
+            answers[index].1.push(shape);
             match stretches.last_mut() {
                 Some(last) if last.2 == index => last.1 = shape,
                 _ => stretches.push((shape, shape, index)),
             }
         }
-        if let [answer] = answers[..] {
+        if let [(answer, _)] = answers[..] {
             return each(self, answer);
         }
-        let shape = self.shape(object);
+        let (shape, count) = (self.shape(object), answers.len());
         let blocks: Vec<Block> = answers.iter().map(|_| self.new_block()).collect();
         self.search(shape, &stretches, &blocks);
         let mut ends = vec![];
         // Each class gets the same share of the room for code in place of calls.
         let (before, all) = (self.scope.room, self.room());
-        for (index, (&answer, &block)) in answers.iter().zip(&blocks).enumerate() {
+        for (index, ((answer, here), &block)) in answers.into_iter().zip(&blocks).enumerate() {
             let size = self.f.ops.len();
-            self.scope.room = Some(size + all.saturating_sub(size) / (answers.len() - index));
+            self.scope.room = Some(size + all.saturating_sub(size) / (count - index));
             self.start(block);
-            let here = shapes.iter().copied().filter(|&s| of(self.program.class_of_shape(s)) == answer);
-            self.selves.push((object, here.collect()));
+            self.selves.push((object, here));
             let value = each(self, answer);
             self.selves.pop();
             match self.reachable {

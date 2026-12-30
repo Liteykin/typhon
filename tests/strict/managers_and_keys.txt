@@ -1,0 +1,84 @@
+error[E0403]: this could end the program with `OSError` or `ValueError`
+   --> tests/strict/managers_and_keys.py:31:14
+    |
+ 31 |         with open(name) as file:
+    |              ^^^^^^^^^^ the file might not be there, or not be allowed to be opened
+ 32 |             print(len(file.read()))
+    |                       ----------- the same goes for this
+...
+ 57 | show("nowhere" + sys.argv[0], 3)
+    | -------------------------------- nothing catches it up to here
+    |
+help: catch both with `except (OSError, ValueError):`
+
+error[E0403]: this could end the program with `OverflowError`
+   --> tests/strict/managers_and_keys.py:37:11
+    |
+ 37 |     print("a\tb".expandtabs(tabs))
+    |           ^^^^^^^^^^^^^^^^^^^^^^^ Python int too large to convert to C int
+...
+ 57 | show("nowhere" + sys.argv[0], 3)
+    | -------------------------------- nothing catches it up to here
+    |
+help: catch it with `except OverflowError:`
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/managers_and_keys.py:41:12
+    |
+ 41 |     return a + b
+    |            ^^^^^ `a` can be any number and `b` can be any number
+    |
+help: with these limits, everything in this function is proven
+    |
+ 41 +     assert -1_000_000_000_000_000_000 <= a <= 1_000_000_000_000_000_000 and -1_000_000_000_000_000_000 <= b <= 1_000_000_000_000_000_000
+ 42 |     return a + b
+
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/managers_and_keys.py:54:19
+    |
+ 54 |     print(number, int(sys.argv[0][:0]))
+    |                   ^^^^^^^^^^^^^^^^^^^^ this text might not be a whole number
+    |
+help: catch it with `except ValueError:`
+
+error[E0401]: this could be outside of the list
+   --> tests/strict/managers_and_keys.py:54:23
+    |
+ 54 |     print(number, int(sys.argv[0][:0]))
+    |                       ^^^^^^^^^^^ `0` could be outside of `sys.argv`
+    |
+help: test the length just before this, for example with `assert len(sys.argv) > 0`
+
+error[E0403]: this could end the program with `KeyError`
+   --> tests/strict/managers_and_keys.py:60:7
+    |
+ 60 | print(prices[("a", len(sys.argv))])
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `("a", len(sys.argv))` might not be in `prices`
+    |
+help: test it just before this with `if ("a", len(sys.argv)) in prices:`, or use `prices.get(("a", len(sys.argv)))`; or catch it with `except KeyError:`
+
+error[E0403]: this could end the program with `KeyError`
+   --> tests/strict/managers_and_keys.py:62:7
+    |
+ 62 | print(weights[("a", len(sys.argv) / 2)])
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `("a", len(sys.argv) / 2)` might not be in `weights`
+    |
+help: test it just before this with `if ("a", len(sys.argv) / 2) in weights:`, or use `weights.get(("a", len(sys.argv) / 2))`; or catch it with `except KeyError:`
+
+error[E0401]: this could need more than one division, if a side is larger than 2**53
+   --> tests/strict/managers_and_keys.py:62:21
+    |
+ 62 | print(weights[("a", len(sys.argv) / 2)])
+    |                     ^^^^^^^^^^^^^^^^^ `len(sys.argv)` is at least 1, without an upper limit
+    |
+help: limit the numbers just before this, with `assert` or `if`
+
+error[E0401]: this could need more than one division, if a side is larger than 2**53
+   --> tests/strict/managers_and_keys.py:63:13
+    |
+ 63 | key = ("a", len(sys.argv) / 2)
+    |             ^^^^^^^^^^^^^^^^^ `len(sys.argv)` is at least 1, without an upper limit
+    |
+help: limit the numbers just before this, with `assert` or `if`
+
+9 errors in tests/strict/managers_and_keys.py

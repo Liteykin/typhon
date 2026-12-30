@@ -1,0 +1,131 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:11:21
+    |
+  7 |     first: int
+    |            --- declared here
+...
+ 11 |         return Pair(self.second, self.first)
+    |                     ^^^^^^^^^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:11:34
+    |
+  8 |     second: str = "a"
+    |             --- declared here
+...
+ 11 |         return Pair(self.second, self.first)
+    |                                  ^^^^^^^^^^ this is an `int`
+
+error[E0303]: a `More` has no attribute `third`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:16:34
+    |
+ 14 | class More(Pair):
+    |       ---- defined here
+ 15 |     def total(self) -> int:
+ 16 |         return self.first + self.third
+    |                                  ^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0205]: `b` needs a default, because `a` has one
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:21:5
+    |
+ 20 |     a: int = 1
+    |     - this one can be left out
+ 21 |     b: int
+    |     ^
+
+error[E0203]: `Pair` is frozen, so nobody can set `first`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:25:1
+    |
+  6 | class Pair(NamedTuple):
+    |       ---- defined here
+...
+ 25 | pair.first = 5
+    | ^^^^^^^^^^
+
+error[E0303]: a `Pair` has no attribute `third`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:26:12
+    |
+  6 | class Pair(NamedTuple):
+    |       ---- defined here
+...
+ 26 | print(pair.third, pair[2], pair[0].upper(), pair == (1, "a"), pair < 5)
+    |            ^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: a tuple with 2 parts has no part 2
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:26:24
+    |
+ 26 | print(pair.third, pair[2], pair[0].upper(), pair == (1, "a"), pair < 5)
+    |                        ^
+    |
+    = note: the first one is number 0
+
+error[E0303]: an `int` has no attribute `upper`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:26:36
+    |
+ 26 | print(pair.third, pair[2], pair[0].upper(), pair == (1, "a"), pair < 5)
+    |                                    ^^^^^
+
+error[E0203]: a `tuple[int, str]` can't be put in order with an `int`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:26:68
+    |
+ 26 | print(pair.third, pair[2], pair[0].upper(), pair == (1, "a"), pair < 5)
+    |                                                                    ^
+
+error[E0201]: this has 2 parts, but 3 names wait for them
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:27:24
+    |
+ 27 | first, second, third = pair
+    | -----                  ^^^^ this is a `tuple[int, str]`
+    | |
+    | the first name
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:28:15
+    |
+  8 |     second: str = "a"
+    |             --- declared here
+...
+ 28 | print(Pair(1, 2), Pair(), Pair(1, "b", 3), Pair(second="a"), pair._replace(other=1))
+    |               ^ this is an `int`
+
+error[E0205]: this call to `Pair` is missing `first`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:28:19
+    |
+  6 | class Pair(NamedTuple):
+    |       ---- defined here
+...
+ 28 | print(Pair(1, 2), Pair(), Pair(1, "b", 3), Pair(second="a"), pair._replace(other=1))
+    |                   ^^^^^^
+
+error[E0205]: `Pair` takes 2 arguments, not 3
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:28:40
+    |
+  6 | class Pair(NamedTuple):
+    |       ---- defined here
+...
+ 28 | print(Pair(1, 2), Pair(), Pair(1, "b", 3), Pair(second="a"), pair._replace(other=1))
+    |                                        ^ not expected
+
+error[E0205]: this call to `Pair` is missing `first`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:28:44
+    |
+  6 | class Pair(NamedTuple):
+    |       ---- defined here
+...
+ 28 | print(Pair(1, 2), Pair(), Pair(1, "b", 3), Pair(second="a"), pair._replace(other=1))
+    |                                            ^^^^^^^^^^^^^^^^
+
+error[E0205]: `Pair` has no parameter named `other`
+   --> tests/errors/data_classes/parts_that_do_not_fit.py:28:76
+    |
+  6 | class Pair(NamedTuple):
+    |       ---- defined here
+...
+ 28 | print(Pair(1, 2), Pair(), Pair(1, "b", 3), Pair(second="a"), pair._replace(other=1))
+    |                                                                            ^^^^^
+
+15 errors in tests/errors/data_classes/parts_that_do_not_fit.py

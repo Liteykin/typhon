@@ -1,0 +1,189 @@
+error[E0203]: a `list[int]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:13:8
+    |
+ 13 | print({[1]: 2}, {{1}}, {(1, [2])}, {f: 1}, {Odd()}, {frozenset([1]): 1}, {(f,): 1})
+    |        ^^^ it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: a `set[int]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:13:18
+    |
+ 13 | print({[1]: 2}, {{1}}, {(1, [2])}, {f: 1}, {Odd()}, {frozenset([1]): 1}, {(f,): 1})
+    |                  ^^^ it could change later
+
+error[E0203]: a `tuple[int, list[int]]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:13:25
+    |
+ 13 | print({[1]: 2}, {{1}}, {(1, [2])}, {f: 1}, {Odd()}, {frozenset([1]): 1}, {(f,): 1})
+    |                         ^^^^^^^^ the `list[int]` in it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: Python would print the address of a `Callable[[], None]`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:13:36
+    |
+ 13 | print({[1]: 2}, {{1}}, {(1, [2])}, {f: 1}, {Odd()}, {frozenset([1]): 1}, {(f,): 1})
+    |                                    ^^^^^^ different in every run
+    |
+help: print what they return, or their names
+
+error[E0203]: Python would print the address of an `Odd`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:13:44
+    |
+ 13 | print({[1]: 2}, {{1}}, {(1, [2])}, {f: 1}, {Odd()}, {frozenset([1]): 1}, {(f,): 1})
+    |                                            ^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: an `Odd` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:13:45
+    |
+ 13 | print({[1]: 2}, {{1}}, {(1, [2])}, {f: 1}, {Odd()}, {frozenset([1]): 1}, {(f,): 1})
+    |                                             ^^^^^ it has `__eq__`, but no `__hash__`
+
+error[E0203]: Python would print the address of a `Callable[[], None]`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:13:74
+    |
+ 13 | print({[1]: 2}, {{1}}, {(1, [2])}, {f: 1}, {Odd()}, {frozenset([1]): 1}, {(f,): 1})
+    |                                                                          ^^^^^^^^^ different in every run
+    |
+help: print what they return, or their names
+
+error[E0203]: a `list[int]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:14:13
+    |
+ 14 | found: dict[list[int], int] = {}
+    |             ^^^^^^^^^ it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: a `dict[str, int]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:15:11
+    |
+ 15 | seen: set[dict[str, int]] = set()
+    |           ^^^^^^^^^^^^^^ it could change later
+
+error[E0203]: an `int | list[int]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:16:14
+    |
+ 16 | either: dict[int | list[int], int] = {}
+    |              ^^^^^^^^^^^^^^^ the `list[int]` in it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0201]: both sides must have the same type
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:17:16
+    |
+ 17 | print({1: 2} | {"a": 1}, {1} | {"a"}, {1: 2} + {3: 4}, {1} + {2}, {1} < [2], {1} & [1])
+    |       ------   ^^^^^^^^ this is a `dict[str, int]`
+    |       |
+    |       this is a `dict[int, int]`
+
+error[E0201]: both sides must have the same type
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:17:32
+    |
+ 17 | print({1: 2} | {"a": 1}, {1} | {"a"}, {1: 2} + {3: 4}, {1} + {2}, {1} < [2], {1} & [1])
+    |                          ---   ^^^^^ this is a `set[str]`
+    |                          |
+    |                          this is a `set[int]`
+
+error[E0203]: `+` doesn't work on a `dict[int, int]` and a `dict[int, int]`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:17:39
+    |
+ 17 | print({1: 2} | {"a": 1}, {1} | {"a"}, {1: 2} + {3: 4}, {1} + {2}, {1} < [2], {1} & [1])
+    |                                       ^^^^^^^^^^^^^^^
+
+error[E0203]: `+` doesn't work on a `set[int]` and a `set[int]`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:17:56
+    |
+ 17 | print({1: 2} | {"a": 1}, {1} | {"a"}, {1: 2} + {3: 4}, {1} + {2}, {1} < [2], {1} & [1])
+    |                                                        ^^^^^^^^^
+
+error[E0203]: a `set[int]` can't be put in order with a `list[int]`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:17:71
+    |
+ 17 | print({1: 2} | {"a": 1}, {1} | {"a"}, {1: 2} + {3: 4}, {1} + {2}, {1} < [2], {1} & [1])
+    |                                                                       ^
+
+error[E0203]: `&` doesn't work on a `set[int]` and a `list[int]`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:17:78
+    |
+ 17 | print({1: 2} | {"a": 1}, {1} | {"a"}, {1: 2} + {3: 4}, {1} + {2}, {1} < [2], {1} & [1])
+    |                                                                              ^^^^^^^^^
+
+error[E0203]: a `list[int]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:18:12
+    |
+ 18 | print(hash([1]), hash({1}), hash(Odd()))
+    |            ^^^ it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: a `set[int]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:18:23
+    |
+ 18 | print(hash([1]), hash({1}), hash(Odd()))
+    |                       ^^^ it could change later
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:20:7
+    |
+ 20 | names[1] = 5
+    |       ^ this is an `int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:21:14
+    |
+ 21 | names["b"] = "c"
+    |              ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:22:13
+    |
+ 22 | print(names[1], names.get(1), names.pop(1), 1 in names, names.setdefault("a", "b"))
+    |             ^ this is an `int`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:22:27
+    |
+ 22 | print(names[1], names.get(1), names.pop(1), 1 in names, names.setdefault("a", "b"))
+    |                           ^ this is an `int`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:22:41
+    |
+ 22 | print(names[1], names.get(1), names.pop(1), 1 in names, names.setdefault("a", "b"))
+    |                                         ^ this is an `int`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:22:45
+    |
+ 22 | print(names[1], names.get(1), names.pop(1), 1 in names, names.setdefault("a", "b"))
+    |                                             ^ this is an `int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:22:79
+    |
+ 22 | print(names[1], names.get(1), names.pop(1), 1 in names, names.setdefault("a", "b"))
+    |                                                                               ^^^ this is a `str`
+
+error[E0201]: this gives a `dict[int, int]`, and the dictionary is a `dict[str, int]`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:23:14
+    |
+ 23 | names.update([(1, 2)])
+    |              ^^^^^^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:24:15
+    |
+ 24 | names.update({1: 2})
+    |               ^ this is an `int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/dicts_and_sets/keys_that_can_change.py:25:16
+    |
+ 25 | names.update(b="c")
+    |                ^^^ this is a `str`
+
+28 errors in tests/errors/dicts_and_sets/keys_that_can_change.py

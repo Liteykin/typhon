@@ -40,6 +40,17 @@ impl<T: Fn(u8) -> bool> Marks<'_, T> {
         true
     }
 
+    /// Keep the first block for iteration. A short text only needs to be scanned once.
+    pub fn count_and_keep(&mut self) -> usize
+    where
+        T: Clone,
+    {
+        if self.next == 0 {
+            self.advance();
+        }
+        self.clone().count()
+    }
+
     /// The number of marks that are left.
     pub fn count(mut self) -> usize {
         let mut count = self.left.count_ones();
@@ -81,15 +92,33 @@ fn bits(block: [u8; BLOCK]) -> u64 {
     }
 }
 
+/// The lowest bits of 64 bytes that are 0 or 1, using baseline SSE2 on x86-64.
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+fn bits(block: [u8; BLOCK]) -> u64 {
+    use core::arch::x86_64::*;
+    // SAFETY: SSE2 is always present on x86_64, and `block` is 64 bytes.
+    unsafe {
+        let ptr = block.as_ptr().cast::<__m128i>();
+        let zero = _mm_setzero_si128();
+        let lane = |index: usize| {
+            // Each byte is 0 or 1; subtracting from 0 turns 1 into 0xFF (MSB 1) and 0 into 0x00.
+            let mask = _mm_sub_epi8(zero, _mm_loadu_si128(ptr.add(index)));
+            u64::from(_mm_movemask_epi8(mask) as u32)
+        };
+        lane(0) | (lane(1) << 16) | (lane(2) << 32) | (lane(3) << 48)
+    }
+}
+
 /// The same for all other processors.
-#[cfg(not(target_arch = "aarch64"))]
+#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
 #[inline(always)]
 fn bits(block: [u8; BLOCK]) -> u64 {
     bits_of_words(block)
 }
 
 /// The multiplication moves the bits of 8 bytes next to each other.
-#[cfg(any(test, not(target_arch = "aarch64")))]
+#[cfg(any(test, not(any(target_arch = "aarch64", target_arch = "x86_64"))))]
 fn bits_of_words(block: [u8; BLOCK]) -> u64 {
     let word = |at: usize| u64::from_le_bytes(core::array::from_fn(|i| block[at + i]));
     (0..8).fold(0, |all, index| all | (word(8 * index).wrapping_mul(0x0102_0408_1020_4080) >> 56) << (8 * index))
@@ -106,8 +135,8 @@ mod tests {
             for step in [1, 2, 3, 7, 8, 63, 64, 65, 500] {
                 let bytes: Vec<u8> = (0..size).map(|at| if at % step == step - 1 { b',' } else { b'\0' }).collect();
                 let wanted: Vec<usize> = (0..size).filter(|at| at % step == step - 1).collect();
-                let found = marks(&bytes, |byte| byte == b',');
-                assert_eq!(found.clone().count(), wanted.len(), "{size} bytes, every {step}");
+                let mut found = marks(&bytes, |byte| byte == b',');
+                assert_eq!(found.count_and_keep(), wanted.len(), "{size} bytes, every {step}");
                 assert_eq!(found.collect::<Vec<_>>(), wanted, "{size} bytes, every {step}");
                 let others = marks(&bytes, |byte| byte == 0);
                 assert_eq!(others.count(), size - wanted.len(), "what is after the end doesn't count");

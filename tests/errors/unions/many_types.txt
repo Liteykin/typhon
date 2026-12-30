@@ -1,0 +1,29 @@
+error[E0206]: `x` might be an `A`, a `B`, a `C`, a `D`, a `str`, a `bytes` or a `list[int]` here
+   --> tests/errors/unions/many_types.py:21:12
+    |
+ 21 |     return x
+    |            ^
+    |
+help: find out what it is first, for example with `if isinstance(x, int):`
+
+error[E0206]: `x` might be `None` here
+   --> tests/errors/unions/many_types.py:27:5
+    |
+ 24 | def g(x: A | B | C | D | int | str | bytes | list[int] | None) -> None:
+    |       - this is an `A | B | C | D | int | str | bytes | list[int] | None`
+...
+ 27 |     x.go()
+    |     ^
+    |
+help: test it first, for example with `if x is not None:`, or say that it always is there
+    |
+ 27 +     assert x is not None
+ 28 |     x.go()
+
+error[E0203]: `+` doesn't work on an `A | B | C | D | str | bytes | list[int]` and an `int`
+   --> tests/errors/unions/many_types.py:28:5
+    |
+ 28 |     x + 1
+    |     ^^^^^
+
+3 errors in tests/errors/unions/many_types.py

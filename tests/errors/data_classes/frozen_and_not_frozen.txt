@@ -1,0 +1,13 @@
+error[E0304]: `Open` is not frozen, but its base is frozen
+   --> tests/errors/data_classes/frozen_and_not_frozen.py:12:12
+    |
+ 12 | class Open(Fixed):
+    |            ^^^^^
+
+error[E0304]: `Closed` is frozen, but its base is not
+   --> tests/errors/data_classes/frozen_and_not_frozen.py:22:14
+    |
+ 22 | class Closed(Free):
+    |              ^^^^
+
+2 errors in tests/errors/data_classes/frozen_and_not_frozen.py

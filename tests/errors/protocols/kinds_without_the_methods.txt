@@ -1,0 +1,94 @@
+error[E0201]: expected a `list[int] | str | tuple[int, int] | dict[int, int] | set[int]`, found an `int`
+   --> tests/errors/protocols/kinds_without_the_methods.py:44:7
+    |
+ 23 | def count(value: Counted) -> None:
+    |                  ------- declared here
+...
+ 44 | count(5)
+    |       ^ this is an `int`
+
+error[E0201]: expected a `Places`, found an `int`
+   --> tests/errors/protocols/kinds_without_the_methods.py:45:8
+    |
+ 12 |     def __setitem__(self, place: int, value: int) -> None: ...
+    |         ----------- an `int` has no `__setitem__`
+...
+ 27 | def change(value: Places) -> None:
+    |                   ------ declared here
+...
+ 45 | change(5)
+    |        ^ this is an `int`
+
+error[E0201]: expected a `Places`, found a `str`
+   --> tests/errors/protocols/kinds_without_the_methods.py:46:8
+    |
+ 12 |     def __setitem__(self, place: int, value: int) -> None: ...
+    |         ----------- a `str` has no `__setitem__`
+...
+ 27 | def change(value: Places) -> None:
+    |                   ------ declared here
+...
+ 46 | change("a")
+    |        ^^^ this is a `str`
+
+error[E0201]: expected a `Places`, found a `set[int]`
+   --> tests/errors/protocols/kinds_without_the_methods.py:47:8
+    |
+ 12 |     def __setitem__(self, place: int, value: int) -> None: ...
+    |         ----------- a `set[int]` has no `__setitem__`
+...
+ 27 | def change(value: Places) -> None:
+    |                   ------ declared here
+...
+ 47 | change({1})
+    |        ^^^ this is a `set[int]`
+
+error[E0201]: expected an `Adding`, found an `int`
+   --> tests/errors/protocols/kinds_without_the_methods.py:48:5
+    |
+ 16 |     def add(self, value: int) -> None: ...
+    |         --- an `int` has no `add`
+...
+ 31 | def add(value: Adding) -> None:
+    |                ------ declared here
+...
+ 48 | add(5)
+    |     ^ this is an `int`
+
+error[E0201]: expected an `Adding`, found a `list[int]`
+   --> tests/errors/protocols/kinds_without_the_methods.py:49:5
+    |
+ 16 |     def add(self, value: int) -> None: ...
+    |         --- a `list[int]` has no `add`
+...
+ 31 | def add(value: Adding) -> None:
+    |                ------ declared here
+...
+ 49 | add([1])
+    |     ^^^ this is a `list[int]`
+
+error[E0201]: expected a `Finding`, found an `int`
+   --> tests/errors/protocols/kinds_without_the_methods.py:50:6
+    |
+ 20 |     def index(self, value: int) -> int: ...
+    |         ----- an `int` has no `index`
+...
+ 35 | def find(value: Finding) -> None:
+    |                 ------- declared here
+...
+ 50 | find(5)
+    |      ^ this is an `int`
+
+error[E0201]: expected a `Finding`, found a `set[int]`
+   --> tests/errors/protocols/kinds_without_the_methods.py:51:6
+    |
+ 20 |     def index(self, value: int) -> int: ...
+    |         ----- a `set[int]` has no `index`
+...
+ 35 | def find(value: Finding) -> None:
+    |                 ------- declared here
+...
+ 51 | find({1})
+    |      ^^^ this is a `set[int]`
+
+8 errors in tests/errors/protocols/kinds_without_the_methods.py

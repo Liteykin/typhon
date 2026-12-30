@@ -1,0 +1,16 @@
+error[E0205]: `y` needs a default, because `x` has one
+   --> tests/errors/data_classes/fields_below_other_classes.py:13:5
+    |
+  8 |     x: int = 1
+    |     - this one can be left out
+...
+ 13 |     y: int
+    |     ^
+
+error[E0901]: a new field below `Named`, whose objects set `name`, is not supported yet
+   --> tests/errors/data_classes/fields_below_other_classes.py:24:16
+    |
+ 24 | class Numbered(Named):
+    |                ^^^^^
+
+2 errors in tests/errors/data_classes/fields_below_other_classes.py

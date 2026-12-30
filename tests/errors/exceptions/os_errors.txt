@@ -1,0 +1,15 @@
+error[E0901]: an `OSError` with these arguments is not supported yet
+  --> tests/errors/exceptions/os_errors.py:9:11
+   |
+ 9 |     raise FileNotFoundError(2, 5)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: a number, a text and a path work
+
+error[E0901]: making an error based on `UnicodeDecodeError` is not supported yet
+   --> tests/errors/exceptions/os_errors.py:12:7
+    |
+ 12 | raise OwnError("utf-8", b"a", 0, 1, "no")
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+2 errors in tests/errors/exceptions/os_errors.py

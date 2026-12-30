@@ -1,0 +1,33 @@
+error[E0302]: `with_guards` can end without returning an `int`
+   --> tests/errors/matching/members_that_are_left_out.py:11:34
+    |
+ 11 | def with_guards(color: Color) -> int:
+    |                                  ^^^ promises an `int`
+ 12 |     match color:
+ 13 |         case Color.RED if color.value > 5:
+    |         ---------------------------------- some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+error[E0302]: `with_if` can end without returning an `int`
+   --> tests/errors/matching/members_that_are_left_out.py:19:30
+    |
+ 19 | def with_if(color: Color) -> int:
+    |                              ^^^ promises an `int`
+ 20 |     if color is Color.RED:
+    |     ---------------------- `Color.BLUE` gets past this
+    |
+help: return something for it
+
+error[E0302]: `with_match` can end without returning an `int`
+   --> tests/errors/matching/members_that_are_left_out.py:24:33
+    |
+ 24 | def with_match(color: Color) -> int:
+    |                                 ^^^ promises an `int`
+ 25 |     match color:
+ 26 |         case Color.RED:
+    |         --------------- `Color.BLUE` gets past this
+    |
+help: return something for it
+
+3 errors in tests/errors/matching/members_that_are_left_out.py

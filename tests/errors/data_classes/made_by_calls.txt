@@ -1,0 +1,61 @@
+error[E0901]: a data class whose fields are computed is not supported yet
+   --> tests/errors/data_classes/made_by_calls.py:17:25
+    |
+ 17 | A = make_dataclass("A", names)
+    |                         ^^^^^
+
+error[E0102]: this can't be the name of a field
+   --> tests/errors/data_classes/made_by_calls.py:18:26
+    |
+ 18 | B = make_dataclass("B", ["a b"])
+    |                          ^^^^^
+
+error[E0102]: `class` can't be the name of a field
+   --> tests/errors/data_classes/made_by_calls.py:19:26
+    |
+ 19 | C = make_dataclass("C", ["class", "1a"])
+    |                          ^^^^^^^
+
+error[E0901]: these bases for `make_dataclass` are not supported yet
+   --> tests/errors/data_classes/made_by_calls.py:21:39
+    |
+ 21 | E = make_dataclass("E", ["a"], bases=(Base, Other))
+    |                                       ^^^^^
+
+error[E0901]: a class inside other code is not supported yet
+   --> tests/errors/data_classes/made_by_calls.py:26:5
+    |
+ 26 |     G = make_dataclass("G", ["a"])
+    |     ^
+
+error[E0901]: an `InitVar` without its type is not supported yet
+   --> tests/errors/data_classes/made_by_calls.py:31:12
+    |
+ 31 |     first: InitVar
+    |            ^^^^^^^
+
+error[E0205]: `fields` takes one argument, without a name
+   --> tests/errors/data_classes/made_by_calls.py:46:7
+    |
+ 46 | print(fields())
+    |       ^^^^^^^^
+
+error[E0205]: `fields` takes one argument, without a name
+   --> tests/errors/data_classes/made_by_calls.py:47:7
+    |
+ 47 | print(fields(Point, 1))
+    |       ^^^^^^^^^^^^^^^^
+
+error[E0901]: `*` in a call of `is_dataclass` is not supported yet
+   --> tests/errors/data_classes/made_by_calls.py:48:20
+    |
+ 48 | print(is_dataclass(*[Point]))
+    |                    ^^^^^^^^
+
+error[E0205]: `fields` takes one argument, without a name
+   --> tests/errors/data_classes/made_by_calls.py:49:7
+    |
+ 49 | print(fields(class_or_instance=Point))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+10 errors in tests/errors/data_classes/made_by_calls.py

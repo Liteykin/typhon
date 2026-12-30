@@ -1,0 +1,44 @@
+error[E0201]: `x` can still be `2`, `3`, `4` or 3 others here
+   --> tests/errors/unions/many_things_that_are_left.py:20:18
+    |
+ 20 |     assert_never(x)
+    |                  ^ nothing should be left of it
+    |
+help: deal with it before this
+
+error[E0201]: `day` can still be `Day.TUESDAY`, `Day.WEDNESDAY`, `Day.THURSDAY` or 3 others here
+   --> tests/errors/unions/many_things_that_are_left.py:27:18
+    |
+ 27 |     assert_never(day)
+    |                  ^^^ nothing should be left of it
+    |
+help: deal with it before this
+
+error[E0201]: `x` can still be `str`, `list[int]`, `dict[str, int]` or 2 others here
+   --> tests/errors/unions/many_things_that_are_left.py:33:18
+    |
+ 33 |     assert_never(x)
+    |                  ^ nothing should be left of it
+    |
+help: deal with it before this
+
+error[E0302]: `is_free` can end without returning a `bool`
+   --> tests/errors/unions/many_things_that_are_left.py:36:26
+    |
+ 36 | def is_free(day: Day) -> bool:
+    |                          ^^^^ promises a `bool`
+ 37 |     match day:
+ 38 |         case Day.SATURDAY:
+    |         ------------------ `Day.MONDAY`, `Day.TUESDAY` or 4 other members gets past this
+    |
+help: return something for it
+
+error[E0201]: `x` can still be `int` or `None` here
+   --> tests/errors/unions/many_things_that_are_left.py:45:18
+    |
+ 45 |     assert_never(x)
+    |                  ^ nothing should be left of it
+    |
+help: deal with it before this
+
+5 errors in tests/errors/unions/many_things_that_are_left.py

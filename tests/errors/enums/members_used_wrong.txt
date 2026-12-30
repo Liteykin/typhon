@@ -1,0 +1,9 @@
+error[E0901]: `__members__` as a value is not supported yet
+   --> tests/errors/enums/members_used_wrong.py:23:7
+    |
+ 23 | print(Read.__members__.pop("A"))
+    |       ^^^^^^^^^^^^^^^^
+    |
+help: `dict(...)` around it makes a copy, which can be one
+
+1 error in tests/errors/enums/members_used_wrong.py

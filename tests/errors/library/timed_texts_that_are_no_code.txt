@@ -1,0 +1,7 @@
+error[E0102]: expected a value, found the end of the line
+  --> tests/errors/library/timed_texts_that_are_no_code.py:5:29
+   |
+ 5 | print(timeit.timeit("y = 1 +", number=1))
+   |                             ^
+
+1 error in tests/errors/library/timed_texts_that_are_no_code.py

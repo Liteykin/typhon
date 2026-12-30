@@ -1,0 +1,32 @@
+error[E0201]: `count` takes an `int`, not a `str`
+   --> tests/errors/functions/dictionaries_with_other_values.py:16:13
+    |
+  6 | def show(name: str, count: int = 1) -> None:
+    |                     ----- declared here
+...
+ 16 | show("a", **words)
+    |             ^^^^^ this is a `dict[str, str]`
+    |
+    = note: a dictionary can have a value for `count` too
+
+error[E0901]: unpacking a `dict[str, list[int]]` for `total` is not supported yet
+   --> tests/errors/functions/dictionaries_with_other_values.py:18:38
+    |
+ 18 | print(total([1], **numbers), total(**{"xs": [1]}))
+    |                                      ^^^^^^^^^^^
+    |
+help: write `name=value` for each
+
+error[E0205]: `sum` takes 1 argument, not 3
+   --> tests/errors/functions/dictionaries_with_other_values.py:19:7
+    |
+ 19 | print(sum([1], 5, start=6), sorted([1], None, key=None))
+    |       ^^^^^^^^^^^^^^^^^^^^
+
+error[E0205]: `sorted` takes 1 argument, not 2
+   --> tests/errors/functions/dictionaries_with_other_values.py:19:29
+    |
+ 19 | print(sum([1], 5, start=6), sorted([1], None, key=None))
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+4 errors in tests/errors/functions/dictionaries_with_other_values.py

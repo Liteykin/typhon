@@ -4,24 +4,24 @@ use super::*;
 
 #[test]
 fn errors_explain_themselves() {
-    for file in files("tests/errors") {
-        let ours = run_typhon("check", &file);
-        matches_file(&file, &ours.err);
+    each(files("tests/errors"), |file| {
+        let ours = run_typhon("check", file);
+        matches_file(file, &ours.err);
         assert_eq!(ours.code, Some(2), "{}", file.display());
-    }
+    });
 }
 
 #[test]
 fn strict_mode_wants_proof() {
     // The programs that `tests/speed.py --strict` measures must be proven, too.
-    for file in ["tests/strict", "tests/speed/strict"].into_iter().flat_map(files) {
-        let found = run(typhon().args(["check", "--strict"]).arg(&file));
+    each(["tests/strict", "tests/speed/strict"].into_iter().flat_map(files).collect(), |file| {
+        let found = run(typhon().args(["check", "--strict"]).arg(file));
         let is_accepted = found.code == Some(0);
         assert!(is_accepted || found.code == Some(2), "{}: {}", file.display(), found.err);
         if !is_accepted || Path::new(ROOT).join(file.with_extension("txt")).exists() {
-            matches_file(&file, &found.err);
+            matches_file(file, &found.err);
         }
-    }
+    });
 }
 
 /// `:name` for each function outside of classes, and for the code outside of functions.

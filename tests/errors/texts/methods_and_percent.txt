@@ -1,0 +1,7 @@
+error[E0207]: the format wants 2 values, and gets 1
+   --> tests/errors/texts/methods_and_percent.py:16:64
+    |
+ 16 |     print("%d" % x, "%d %d" % parts, "%d %s" % pair, "%d %s" % (1,), "%d" % (1, 2), "%d" % "a")
+    |                                                                ^^^^
+
+1 error in tests/errors/texts/methods_and_percent.py

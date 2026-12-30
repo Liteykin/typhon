@@ -1,0 +1,41 @@
+error[E0901]: a `_generate_next_value_` that does more than changing the name or the count is not supported yet
+  --> tests/errors/enums/generated_by_other_code.py:7:9
+   |
+ 7 |     def _generate_next_value_(name: str, start: int, count: int, last_values: list[str]) -> None:
+   |         ^^^^^^^^^^^^^^^^^^^^^
+   |
+help: write the values of the members instead of `auto()`
+
+error[E0901]: a `_generate_next_value_` that does more than changing the name or the count is not supported yet
+   --> tests/errors/enums/generated_by_other_code.py:15:9
+    |
+ 15 |     def _generate_next_value_(name: str, start: int, count: int, last_values: list[str]) -> str:
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+help: write the values of the members instead of `auto()`
+
+error[E0901]: a `_generate_next_value_` that does more than changing the name or the count is not supported yet
+   --> tests/errors/enums/generated_by_other_code.py:23:9
+    |
+ 23 |     def _generate_next_value_(name: str, start: int, count: int, last_values: list[str]) -> str:
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+help: write the values of the members instead of `auto()`
+
+error[E0901]: a `_generate_next_value_` that does more than changing the name or the count is not supported yet
+   --> tests/errors/enums/generated_by_other_code.py:31:9
+    |
+ 31 |     def _generate_next_value_(name: str, start: int, count: int, last_values: list[int]) -> int:
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+help: write the values of the members instead of `auto()`
+
+error[E0901]: a `_generate_next_value_` that does more than changing the name or the count is not supported yet
+   --> tests/errors/enums/generated_by_other_code.py:39:9
+    |
+ 39 |     def _generate_next_value_(name: str, start: int, count: int, last_values: list[float]) -> float:
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+help: write the values of the members instead of `auto()`
+
+5 errors in tests/errors/enums/generated_by_other_code.py

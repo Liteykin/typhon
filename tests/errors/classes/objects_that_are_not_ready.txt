@@ -1,0 +1,62 @@
+error[E0901]: a new field below `Base`, whose objects set `size`, is not supported yet
+   --> tests/errors/classes/objects_that_are_not_ready.py:12:13
+    |
+ 12 | class Named(Base):
+    |             ^^^^
+
+error[E0205]: `__init__` takes no arguments, not 1
+   --> tests/errors/classes/objects_that_are_not_ready.py:18:26
+    |
+ 18 |         super().__init__(5)
+    |                 -------- ^ not expected
+    |                 |
+    |                 defined here
+
+error[E0301]: `x` never gets a value
+   --> tests/errors/classes/objects_that_are_not_ready.py:22:5
+    |
+ 22 |     x: int
+    |     ^ this only declares its type
+    |
+help: set it in `__init__`, or write `@dataclass` above the class
+
+error[E0303]: a `Slots` has no attribute `z`
+   --> tests/errors/classes/objects_that_are_not_ready.py:35:23
+    |
+ 21 | class Slots:
+    |       ----- defined here
+...
+ 35 |         case Slots(1, 2):
+    |                       ^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/classes/objects_that_are_not_ready.py:39:15
+    |
+ 13 |     name: str
+    |           --- declared here
+...
+ 39 | named = Named(5)
+    |               ^ this is an `int`
+
+error[E0303]: a `Named` has no attribute `size`
+   --> tests/errors/classes/objects_that_are_not_ready.py:40:25
+    |
+ 12 | class Named(Base):
+    |       ----- defined here
+...
+ 40 | print(named.name, named.size)
+    |                         ^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0901]: a `Text` that isn't made of a single `str` is not supported yet
+   --> tests/errors/classes/objects_that_are_not_ready.py:41:7
+    |
+ 41 | print(Text("a", 1))
+    |       ^^^^^^^^^^^^
+    |
+help: the type below it gets the same arguments as `__init__`
+
+7 errors in tests/errors/classes/objects_that_are_not_ready.py

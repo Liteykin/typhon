@@ -12,6 +12,7 @@ CPython 3.15 decides what is right: nearly every test runs there, too, and has t
 | `strict/` | What strict mode accepts, and what it refuses |
 | `typing/`, `fixing/` | The changes of `typhon check --fix` are those in the `.txt` file |
 | `answers/` | `typhon why` says what is in the `.txt` file |
+| `growth/` | Checking a program with 800 such parts needs four times the instructions of one with 200, and not sixteen times. Only computers that count instructions can test that |
 | `speed/`, `bench/` | The same programs in Python and in Rust: realistic ones in `large/`, single things in `small/`. And the scripts that measure them |
 | `fuzz/`, `tools/` | Scripts that write random programs, and other helpers |
 
@@ -32,6 +33,7 @@ These variables change what a run of the suite does:
 | `TYPHON_PYTHON` | The CPython to compare with |
 | `ONLY="tests/typing tests/programs/lists"` | Only the test programs in these folders |
 | `PART=2/3` | The second of three parts, for computers that share the work |
+| `COUNTS=1` | The test of `growth/` fails where nothing counts instructions. Otherwise it only says so |
 
 Some builds of CPython have only the slow `decimal`, which words its errors in other ways. GitHub's for Linux are among
 them. With such a build, `library/decimals.py` isn't compared.

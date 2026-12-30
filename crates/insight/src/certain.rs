@@ -20,6 +20,9 @@ use typhon_syntax::Tree;
 /// A place in the source, followed by the calls that lead there, from the inside out.
 type Trace = Vec<Span>;
 
+/// What all copies of a test have in common.
+type Copied = (Trace, Failure, Option<Order>);
+
 /// Something that can fail, and whether it always does.
 struct Test {
     at: Val,
@@ -55,16 +58,17 @@ pub fn certain(source: &Source, program: &Program, keeps: bool) -> Vec<Diagnosti
         Diagnostic::new("E0402", "this always raises `RecursionError`", span, why)
     });
     let mut problems: Vec<Diagnostic> = endless.collect();
-    if !looks.iter().any(|look| look.0) {
+    let (suspects, others): (Vec<_>, Vec<_>) = written.iter().zip(&looks).partition(|(_, look)| look.0);
+    if suspects.is_empty() {
         return problems;
     }
     let mut locals = Locals::new(&tree.symbols);
     let guards = Guards::new(source, program);
     // The number of copies of each place, and how many of them fail.
-    let mut copies: HashMap<(Trace, Failure, Option<Order>), (u32, u32)> = HashMap::new();
+    let mut copies: HashMap<Copied, (u32, u32)> = HashMap::new();
     let mut found = vec![];
-    for function in written {
-        let (ir, tests) = tests(program, &mut locals, function, false);
+    for (&function, _) in suspects {
+        let (ir, tests) = tests(program, &mut locals, function, keeps);
         for test in tests {
             let place = ir.places[test.at.0 as usize];
             let trace = trace(source, &ir, place);
@@ -80,6 +84,20 @@ pub fn certain(source: &Source, program: &Program, keeps: bool) -> Vec<Diagnosti
                 found.push((trace, (test.failure, test.order), why));
             }
         }
+    }
+    if !found.is_empty() {
+        // The other functions only matter for what fails somewhere, and few programs get here.
+        let all_of = |(trace, (failure, order), _): &(Trace, (Failure, Option<Order>), _)| {
+            (1..=trace.len()).map(|inner| (trace[..inner].to_vec(), *failure, *order)).collect::<Vec<Copied>>()
+        };
+        let wanted: HashSet<Copied> = found.iter().flat_map(all_of).collect();
+        let others: Vec<u32> = others.into_iter().map(|(&function, _)| function).collect();
+        let more = typhon_native::for_each(program, &others, |locals, function| {
+            let (ir, tests) = tests(program, locals, function, false);
+            let copy = |test: &Test| (trace(source, &ir, ir.places[test.at.0 as usize]), test.failure, test.order);
+            tests.iter().map(copy).filter(|copy| wanted.contains(copy)).collect::<Vec<_>>()
+        });
+        more.into_iter().flatten().for_each(|copy| copies.entry(copy).or_default().0 += 1);
     }
     let is_certain = |trace: &[Span], (failure, order): (Failure, Option<Order>)| {
         copies.get(&(trace.to_vec(), failure, order)).is_some_and(|&(all, failing)| all == failing)

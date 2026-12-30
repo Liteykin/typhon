@@ -1,0 +1,35 @@
+error[E0303]: `math` isn't defined
+   --> tests/errors/imports/imports_that_ended.py:10:7
+    |
+ 10 | print(math.pi, dumps(number), math.floor(1.5), Ordered())
+    |       ^^^^
+
+error[E0303]: `dumps` isn't defined
+   --> tests/errors/imports/imports_that_ended.py:10:16
+    |
+ 10 | print(math.pi, dumps(number), math.floor(1.5), Ordered())
+    |                ^^^^^
+    |
+help: did you mean `dumps`?
+    |
+ 10 | print(math.pi, dumps(number), math.floor(1.5), Ordered())
+    |                ~~~~~
+
+error[E0303]: `math` isn't defined
+   --> tests/errors/imports/imports_that_ended.py:10:31
+    |
+ 10 | print(math.pi, dumps(number), math.floor(1.5), Ordered())
+    |                               ^^^^
+
+error[E0303]: `Ordered` isn't defined
+   --> tests/errors/imports/imports_that_ended.py:10:48
+    |
+ 10 | print(math.pi, dumps(number), math.floor(1.5), Ordered())
+    |                                                ^^^^^^^
+    |
+help: did you mean `_Ordered`?
+    |
+ 10 | print(math.pi, dumps(number), math.floor(1.5), _Ordered())
+    |                                                ~~~~~~~~
+
+4 errors in tests/errors/imports/imports_that_ended.py

@@ -1,7 +1,7 @@
 //! Lists that never leave the function that makes them.
 //!
 //! A loop over a tuple needs its parts in a row, so the function makes a list for it. If the
-//! function only ever looks at that list, nobody can tell where it is. So its items are in the frame
+//! function only reads it or appends a bounded number of items, the items can stay in the frame
 //! of the function, and there is no object. LLVM knows this memory well: it does short loops over it
 //! all at once, and keeps the items in registers.
 //!
@@ -11,17 +11,45 @@
 use crate::function::Translator;
 use crate::module::RUNTIME;
 use std::fmt::Write;
-use typhon_ir::{Function, Layout, Op, Part, Routine, Type, Val, layout};
+use typhon_ir::{Binary, Function, Layout, Op, Part, Routine, Type, Val, layout};
 
 /// How much memory one of them can take, and all of a function together.
 const MOST_BYTES: usize = 512;
 const MOST_IN_ALL: usize = 2048;
 
+#[derive(Clone, Copy)]
 pub struct Here {
     pub list: Val,
     shape: u16,
-    count: usize,
-    bytes: usize,
+    initial: usize,
+    capacity: usize,
+    item_size: usize,
+}
+
+impl Here {
+    fn grows(self) -> bool {
+        self.initial < self.capacity
+    }
+
+    fn bytes(self) -> usize {
+        self.capacity * self.item_size
+    }
+
+    /// A loop can only append once per list if it also makes the list on each iteration.
+    fn append(&mut self, f: &Function, v: Val, length: Val) -> bool {
+        let (here, made) = (f.home(v), f.home(self.list));
+        if f.loops.iter().any(|l| (l.header..l.end).contains(&here) && !(l.header..l.end).contains(&made)) {
+            return false;
+        }
+        let Op::Binary(Binary::Add | Binary::CheckedAdd, base, one) = f.op(length) else { return false };
+        if f.op(one) != Op::Int(1)
+            || !(f.op(base) == Op::Part(Part::Length, self.list) || f.op(base) == Op::Int(self.initial as i64))
+        {
+            return false;
+        }
+        self.capacity += 1;
+        true
+    }
 }
 
 /// How much memory an item takes in a list, if there is no object in it.
@@ -40,14 +68,19 @@ pub fn here(f: &Function, live: &[bool], layouts: &[Layout]) -> Vec<Here> {
     let mut found: Vec<Here> = vec![];
     for v in f.all_blocks().flat_map(|block| f.body(block)).filter(|v| live[v.0 as usize]) {
         if let Op::Runtime(Routine::ListNew, args) = f.op(v)
-            && let Op::Int(count @ 1..) = f.op(f.list(args)[1])
+            && let Op::Int(count @ 0..) = f.op(f.list(args)[1])
             && count <= MOST_BYTES as i64
             && let (Type::Ref(shape), Some(size)) = (f.ty(v), size_of_item(f.ty(v), layouts))
         {
-            found.push(Here { list: v, shape: shape.0, count: count as usize, bytes: count as usize * size });
+            found.push(Here {
+                list: v,
+                shape: shape.0,
+                initial: count as usize,
+                capacity: count as usize,
+                item_size: size,
+            });
         }
     }
-    found.retain(|here| (1..=MOST_BYTES).contains(&here.bytes));
     if found.is_empty() {
         return found;
     }
@@ -63,6 +96,10 @@ pub fn here(f: &Function, live: &[bool], layouts: &[Layout]) -> Vec<Here> {
                     whose[v.0 as usize] = Some(list);
                     continue;
                 }
+                Op::SetLength(list, length) if is_list(list) => {
+                    found.iter_mut().find(|h| h.list == list).is_some_and(|h| h.append(f, v, length))
+                }
+                Op::Runtime(Routine::ListGrow, _) => true,
                 Op::Part(..) | Op::Failed(_) | Op::Runtime(Routine::Drop, _) | Op::At(..) => true,
                 Op::Put(_, _, a, _) => whose[a.0 as usize].is_none(),
                 _ => false,
@@ -79,8 +116,9 @@ pub fn here(f: &Function, live: &[bool], layouts: &[Layout]) -> Vec<Here> {
     }
     let mut all = 0;
     found.retain(|here| {
-        let stays = !leaves.contains(&here.list) && all + here.bytes <= MOST_IN_ALL;
-        all += if stays { here.bytes } else { 0 };
+        let bytes = here.bytes();
+        let stays = (1..=MOST_BYTES).contains(&bytes) && !leaves.contains(&here.list) && all + bytes <= MOST_IN_ALL;
+        all += if stays { bytes } else { 0 };
         stays
     });
     found
@@ -90,7 +128,10 @@ impl Translator<'_, '_> {
     /// The memory for these lists, at the start of the function.
     pub fn write_here(&self, text: &mut String) {
         for here in &self.here {
-            let _ = writeln!(text, "  %here{} = alloca [{} x i8], align 16", here.list.0, here.bytes);
+            let _ = writeln!(text, "  %here{} = alloca [{} x i8], align 16", here.list.0, here.bytes());
+            if here.grows() {
+                let _ = writeln!(text, "  %herelen{} = alloca i64, align 8", here.list.0);
+            }
         }
     }
 
@@ -102,14 +143,31 @@ impl Translator<'_, '_> {
     pub fn do_here(&mut self, v: Val) -> bool {
         let list = match self.f.op(v) {
             Op::Runtime(Routine::ListNew, _) => v,
-            Op::Part(_, list) | Op::Failed(list) => list,
-            Op::Runtime(Routine::Drop, args) => self.f.list(args)[0],
+            Op::Part(_, list) | Op::SetLength(list, _) => list,
+            Op::Failed(of) => match self.f.op(of) {
+                Op::Runtime(Routine::ListGrow, args) => self.f.list(args)[0],
+                _ => of,
+            },
+            Op::Runtime(Routine::Drop | Routine::ListGrow, args) => self.f.list(args)[0],
             _ => return false,
         };
-        let Some(here) = self.find_here(list) else { return false };
+        let Some(&here) = self.find_here(list) else { return false };
         let value = match self.f.op(v) {
+            Op::Runtime(Routine::ListNew, _) if here.grows() => {
+                self.line(format_args!("store i64 {}, ptr %herelen{}", here.initial, list.0));
+                return true;
+            }
+            Op::SetLength(_, length) => {
+                let length = self.get(length);
+                self.line(format_args!("store i64 {length}, ptr %herelen{}", list.0));
+                return true;
+            }
             Op::Part(Part::Items, _) => format!("%here{}", list.0),
-            Op::Part(..) => here.count.to_string(),
+            Op::Part(Part::Length, _) if here.grows() => {
+                self.line(format_args!("%v{} = load i64, ptr %herelen{}", v.0, list.0));
+                return true;
+            }
+            Op::Part(..) => here.capacity.to_string(),
             Op::Failed(_) => String::from("false"),
             _ => return true,
         };
@@ -133,7 +191,14 @@ impl Translator<'_, '_> {
             }
             let name = self.new_label("real");
             let here = self.find_here(list).expect("it is one of them");
-            let (number, shape, count, bytes) = (list.0, here.shape, here.count, here.bytes);
+            let (number, shape) = (list.0, here.shape);
+            let (count, bytes) = if here.grows() {
+                let _ = writeln!(code, "  %{name}len = load i64, ptr %herelen{number}");
+                let _ = writeln!(code, "  %{name}size = mul i64 %{name}len, {}", here.item_size);
+                (format!("%{name}len"), format!("%{name}size"))
+            } else {
+                (here.initial.to_string(), here.bytes().to_string())
+            };
             let at = layout::PARTS[Part::Items as usize];
             let _ = writeln!(
                 code,

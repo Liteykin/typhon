@@ -1,14 +1,14 @@
 //! Loops that only add up the items of lists.
 //!
 //! LLVM adds up several items at once, but not if each sum has to be tested. So this code does it
-//! itself. It keeps 16 sums, all of them moved up by 2**62. While such a sum is between 0 and
+//! itself. It keeps pairs of sums, each moved up by 2**62. While such a sum is between 0 and
 //! 2**63, adding any int either leaves it there, or sets its highest bit even if the result wraps
 //! around. So to know that all of them were exact, it is enough to collect their highest bits,
 //! which takes a single operation for each addition. A test of an item, like `assert 0 <= x <=
 //! 1000`, adds its own bits to them if it fails.
 //!
 //! If anything went wrong, the loop starts again from the beginning, one item at a time and with
-//! all of its tests. It also adds up the last items, which are fewer than 16.
+//! all of its tests. It also adds up any items left over after the last group of pairs.
 
 use crate::function::Translator;
 use typhon_ir::{Binary, Block, Counter, End, Function, List, Loop, Op, Order, Part, Slot, Type, Unary, Val};
@@ -34,8 +34,8 @@ pub struct Sum {
 }
 
 /// The number of pairs of sums. Several are needed to keep a processor busy that takes some time
-/// for each addition.
-const PAIRS: usize = 8;
+/// for each addition, while staying within the target's vector registers.
+const PAIRS: usize = if cfg!(target_arch = "x86_64") { 4 } else { 8 };
 const ROOM: u64 = 1 << 62;
 const MOST_TERMS: usize = 3;
 const MOST_TESTS: usize = 4;

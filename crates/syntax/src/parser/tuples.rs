@@ -297,8 +297,13 @@ impl<'a> Parser<'a> {
 
     /// Whether the program has this name somewhere.
     pub(super) fn mentions(&self, name: &str) -> bool {
-        let files = (0..self.source.files().len()).filter(|&file| !Source::is_library(file));
-        files.into_iter().any(|file| self.source.text_of(file).contains(name))
+        if let Some(&known) = self.mentioned.borrow().get(name) {
+            return known;
+        }
+        let mut files = (0..self.source.files().len()).filter(|&file| !Source::is_library(file));
+        let is_there = files.any(|file| self.source.text_of(file).contains(name));
+        self.mentioned.borrow_mut().insert(name.into(), is_there);
+        is_there
     }
 
     /// Notes what the next line in the body of a class is.

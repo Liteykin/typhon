@@ -1,0 +1,104 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/values/slices_and_operators.py:15:21
+    |
+  7 |     x: int
+    |     - declared here
+...
+ 15 |     print(p | {"x": "a"})
+    |                     ^^^ this is a `str`
+
+error[E0203]: a slice needs whole numbers, not a `str`
+   --> tests/errors/values/slices_and_operators.py:16:14
+    |
+ 16 |     print(xs["a":2], "abc"[1.5:])
+    |              ^^^
+
+error[E0203]: a slice needs whole numbers, not a `float`
+   --> tests/errors/values/slices_and_operators.py:16:28
+    |
+ 16 |     print(xs["a":2], "abc"[1.5:])
+    |                            ^^^
+
+error[E0203]: `-` doesn't work on an `A` and an `A`
+   --> tests/errors/values/slices_and_operators.py:17:11
+    |
+ 17 |     print(a - a, a << 1, not a, -a, ~x, xs - xs)
+    |           ^^^^^
+
+error[E0203]: `<<` doesn't work on an `A` and an `int`
+   --> tests/errors/values/slices_and_operators.py:17:18
+    |
+ 17 |     print(a - a, a << 1, not a, -a, ~x, xs - xs)
+    |                  ^^^^^^
+
+error[E0203]: this needs a number, not an `A`
+   --> tests/errors/values/slices_and_operators.py:17:34
+    |
+ 17 |     print(a - a, a << 1, not a, -a, ~x, xs - xs)
+    |                                  ^
+
+error[E0206]: `x` might be a `str` here
+   --> tests/errors/values/slices_and_operators.py:17:38
+    |
+ 17 |     print(a - a, a << 1, not a, -a, ~x, xs - xs)
+    |                                      ^
+    |
+help: find out what it is first, for example with `if isinstance(x, float):`
+
+error[E0203]: `-` doesn't work on a `list[int]` and a `list[int]`
+   --> tests/errors/values/slices_and_operators.py:17:41
+    |
+ 17 |     print(a - a, a << 1, not a, -a, ~x, xs - xs)
+    |                                         ^^^^^^^
+
+error[E0203]: `in` looks into a list, not into an `A`
+   --> tests/errors/values/slices_and_operators.py:18:16
+    |
+ 18 |     print(a in a, 1 in 5, "a" in xs, None in {1: 2})
+    |                ^
+
+error[E0203]: `in` looks into a list, not into an `int`
+   --> tests/errors/values/slices_and_operators.py:18:24
+    |
+ 18 |     print(a in a, 1 in 5, "a" in xs, None in {1: 2})
+    |                        ^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/values/slices_and_operators.py:18:27
+    |
+ 18 |     print(a in a, 1 in 5, "a" in xs, None in {1: 2})
+    |                           ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found `None`
+   --> tests/errors/values/slices_and_operators.py:18:38
+    |
+ 18 |     print(a in a, 1 in 5, "a" in xs, None in {1: 2})
+    |                                      ^^^^ this is `None`
+
+error[E0203]: an `A` doesn't come before or after another one
+   --> tests/errors/values/slices_and_operators.py:19:11
+    |
+ 19 |     print(a < a, xs < 5, a == 5)
+    |           ^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: a `list[int]` can't be put in order with an `int`
+   --> tests/errors/values/slices_and_operators.py:19:21
+    |
+ 19 |     print(a < a, xs < 5, a == 5)
+    |                     ^
+
+error[E0203]: an `A` is never equal to an `int`
+   --> tests/errors/values/slices_and_operators.py:19:28
+    |
+ 19 |     print(a < a, xs < 5, a == 5)
+    |                            ^^
+
+error[E0203]: `@` doesn't work on a `list[int]` and a `list[int]`
+   --> tests/errors/values/slices_and_operators.py:20:11
+    |
+ 20 |     print(xs @ xs, x**x)
+    |           ^^^^^^^
+
+16 errors in tests/errors/values/slices_and_operators.py

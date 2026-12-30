@@ -34,6 +34,8 @@ impl Program<'_, '_> {
         let depth = self.whole.globals.len() as u32;
         self.limits = Some(Limits { depth, limit: depth + 1, counts });
         self.whole.globals.extend([Type::Int; 2]);
+        let first = self.globals.len() as u32;
+        self.whole.first.extend([first, first + 1]);
         self.globals.extend([Type::Int; 2]);
     }
 

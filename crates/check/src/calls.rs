@@ -275,7 +275,7 @@ impl Checker<'_, '_> {
             self.flow.hidden.push((id, Some(callee)));
         }
         if Types::is_each(self.out.signatures[callee as usize].returns) {
-            self.generator_calls.push((id, callee));
+            self.generator_calls.add(id, callee);
         }
         let Some(function) = self.current else {
             if self.flow.reachable {

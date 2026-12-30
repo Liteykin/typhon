@@ -1,0 +1,19 @@
+error[E0102]: `a` is given twice
+  --> tests/errors/dicts_and_sets/names_given_to_dict.py:4:17
+   |
+ 4 | print(dict(a=1, a=2))
+   |                 ^
+
+error[E0901]: `**` next to other arguments of `dict` is not supported yet
+  --> tests/errors/dicts_and_sets/names_given_to_dict.py:5:19
+   |
+ 5 | print(dict(b=2, **more))
+   |                   ^^^^
+
+error[E0901]: `**` next to other arguments of `dict` is not supported yet
+  --> tests/errors/dicts_and_sets/names_given_to_dict.py:6:14
+   |
+ 6 | print(dict(**more, b=2))
+   |              ^^^^
+
+3 errors in tests/errors/dicts_and_sets/names_given_to_dict.py

@@ -1,56 +1,67 @@
 error[E0303]: `found` only exists inside of its `except`
-   --> tests/errors/exceptions/names_from_outside.py:18:11
+   --> tests/errors/exceptions/names_from_outside.py:22:11
     |
- 16 |     except ValueError as found:
+ 20 |     except ValueError as found:
     |                          -----
- 17 |         print(found)
- 18 |     print(found)
+ 21 |         print(found)
+ 22 |     print(found)
     |           ^^^^^ the `except` makes it a local variable of the whole function
     |
 help: give the exception another name
 
 error[E0303]: `found` only exists inside of its `except`
-   --> tests/errors/exceptions/names_from_outside.py:22:11
+   --> tests/errors/exceptions/names_from_outside.py:26:11
     |
- 22 |     print(found)
+ 26 |     print(found)
     |           ^^^^^ the `except` makes it a local variable of the whole function
 ...
- 25 |     except ValueError as found:
+ 29 |     except ValueError as found:
     |                          -----
     |
 help: give the exception another name
 
 error[E0303]: `number` only exists inside of its `except`
-   --> tests/errors/exceptions/names_from_outside.py:34:11
+   --> tests/errors/exceptions/names_from_outside.py:38:11
     |
- 32 |     except ValueError as number:
+ 36 |     except ValueError as number:
     |                          ------
- 33 |         print(number)
- 34 |     print(number())
+ 37 |         print(number)
+ 38 |     print(number())
     |           ^^^^^^ the `except` makes it a local variable of the whole function
     |
 help: give the exception another name
 
 error[E0303]: `len` only exists inside of its `except`
-   --> tests/errors/exceptions/names_from_outside.py:42:11
+   --> tests/errors/exceptions/names_from_outside.py:46:11
     |
- 40 |     except ValueError as len:
+ 44 |     except ValueError as len:
     |                          ---
- 41 |         print(len)
- 42 |     print(len("one"))
+ 45 |         print(len)
+ 46 |     print(len("one"))
     |           ^^^ the `except` makes it a local variable of the whole function
     |
 help: give the exception another name
 
 error[E0901]: an exception with the name of a function, `number`, is not supported yet
-   --> tests/errors/exceptions/names_from_outside.py:57:22
+   --> tests/errors/exceptions/names_from_outside.py:61:22
     |
   9 | def number() -> int:
     |     ------ the function
 ...
- 57 | except ValueError as number:
+ 61 | except ValueError as number:
     |                      ^^^^^^
     |
 help: give one of them another name, because the function would be gone after the `except`
 
-5 errors in tests/errors/exceptions/names_from_outside.py
+error[E0901]: an exception with the name of a function, `_`, is not supported yet
+   --> tests/errors/exceptions/names_from_outside.py:65:22
+    |
+ 13 | def _() -> int:
+    |     - the function
+...
+ 65 | except ValueError as _:
+    |                      ^
+    |
+help: give one of them another name, because the function would be gone after the `except`
+
+6 errors in tests/errors/exceptions/names_from_outside.py

@@ -8,7 +8,7 @@ use crate::lessons::Lesson;
 use crate::narrow::Guarded;
 use crate::walk::Checker;
 use crate::{Field, Ty, Types, Use, Variable};
-use typhon_base::{Diagnostic, Graph, Span, listed};
+use typhon_base::{Diagnostic, Graph, Set, Span, listed};
 use typhon_syntax::{
     Arg, Builtin, ClassKind, Detail, Expr, ExprId, Given, Item, LeftOut, List, Name, Param, Side, StmtId, StmtKind, Sym,
 };
@@ -254,6 +254,7 @@ impl Types {
             Ty::Function(other) => (1, other, flow.1),
             _ => (2, 0, flow.1),
         });
+        let mut known = vec![Set::default(); self.takers.len()];
         loop {
             let mut is_done = true;
             for &(from, to) in &flows {
@@ -264,7 +265,8 @@ impl Types {
                     _ => vec![],
                 };
                 for class in more {
-                    if !self.takers[to as usize].contains(&class) {
+                    if !known[to as usize].has(class.into()) {
+                        known[to as usize].insert(class.into());
                         self.takers[to as usize].push(class);
                         is_done = false;
                     }
@@ -523,7 +525,7 @@ impl<'t> Checker<'t, '_> {
         let (declared, first) = (variable.ty, variable.first);
         if let Some(cell) = cell {
             self.out.made.insert(cell);
-            if !self.flow.has(number) || self.caught.contains(&name.sym) {
+            if !self.flow.has(number) || self.caught.has(name.sym.0) {
                 self.out.late.insert(cell);
             }
             return Some(Ty::Class(cell as u16));

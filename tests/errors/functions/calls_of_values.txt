@@ -1,0 +1,52 @@
+error[E0205]: nobody knows here if the function has a parameter named `b`
+   --> tests/errors/functions/calls_of_values.py:12:10
+    |
+ 12 |     f(1, b="a")
+    |          ^
+    |
+help: a `Callable[...]` only takes its arguments by their place
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/functions/calls_of_values.py:13:7
+    |
+ 13 |     f("a", 1)
+    |       ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/functions/calls_of_values.py:13:12
+    |
+ 13 |     f("a", 1)
+    |            ^ this is an `int`
+
+error[E0901]: unpacking a `list[str]` into this call is not supported yet
+   --> tests/errors/functions/calls_of_values.py:14:7
+    |
+ 14 |     f(*xs)
+    |       ^^^
+    |
+help: only a tuple certainly has the right number of items
+
+error[E0206]: `g` might be `None` here
+   --> tests/errors/functions/calls_of_values.py:15:5
+    |
+ 15 |     g(5)
+    |     ^
+
+error[E0901]: calling an object by its name whose `__call__` has type parameters is not supported yet
+   --> tests/errors/functions/calls_of_values.py:19:7
+    |
+ 19 | print(make(5))
+    |       ^^^^^^^
+    |
+help: `make.__call__(...)` does the same
+
+error[E0303]: `early` is called before it is defined
+   --> tests/errors/functions/calls_of_values.py:20:1
+    |
+ 20 | early(5)
+    | ^^^^^
+...
+ 23 | def early(x: int) -> None:
+    |     ----- defined here
+
+7 errors in tests/errors/functions/calls_of_values.py

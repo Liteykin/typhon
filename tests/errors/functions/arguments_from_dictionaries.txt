@@ -1,0 +1,139 @@
+error[E0901]: unpacking a `dict[int, int]` for `f` is not supported yet
+   --> tests/errors/functions/arguments_from_dictionaries.py:22:11
+    |
+ 22 | print(f(**numbers))
+    |           ^^^^^^^
+    |
+help: write `name=value` for each
+
+error[E0201]: `a` takes an `int`, not a `str`
+   --> tests/errors/functions/arguments_from_dictionaries.py:23:11
+    |
+ 11 | def f(a: int, b: int = 2) -> int:
+    |       - declared here
+...
+ 23 | print(f(**texts))
+    |           ^^^^^ this is a `dict[str, str]`
+    |
+    = note: a dictionary can have a value for `a` too
+
+error[E0901]: unpacking an `int` for `f` is not supported yet
+   --> tests/errors/functions/arguments_from_dictionaries.py:25:11
+    |
+ 25 | print(f(**5))
+    |           ^
+    |
+help: write `name=value` for each
+
+error[E0205]: `a` is given twice
+   --> tests/errors/functions/arguments_from_dictionaries.py:27:12
+    |
+ 27 | print(f(1, a=1))
+    |            ^
+
+error[E0205]: `f` takes 2 arguments, not 3
+   --> tests/errors/functions/arguments_from_dictionaries.py:28:15
+    |
+ 11 | def f(a: int, b: int = 2) -> int:
+    |     - defined here
+...
+ 28 | print(f(1, 2, 3))
+    |               ^ not expected
+
+error[E0201]: `a` has to be an `int`
+   --> tests/errors/functions/arguments_from_dictionaries.py:29:9
+    |
+ 11 | def f(a: int, b: int = 2) -> int:
+    |       - declared here
+...
+ 29 | print(f(*texts))
+    |         ^^^^^^ this gives a `str`
+
+error[E0201]: `b` has to be an `int`
+   --> tests/errors/functions/arguments_from_dictionaries.py:29:9
+    |
+ 11 | def f(a: int, b: int = 2) -> int:
+    |               - declared here
+...
+ 29 | print(f(*texts))
+    |         ^^^^^^ this gives a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/functions/arguments_from_dictionaries.py:30:6
+    |
+ 15 | def g(a: int, *args: int, **others: int) -> None:
+    |                      --- declared here
+...
+ 30 | g(1, *["a"], **{"b": "c"})
+    |      ^^^^^^ this is a `str`
+
+error[E0201]: `**others` takes an `int`, not a `str`
+   --> tests/errors/functions/arguments_from_dictionaries.py:30:16
+    |
+ 15 | def g(a: int, *args: int, **others: int) -> None:
+    |                             ------ declared here
+...
+ 30 | g(1, *["a"], **{"b": "c"})
+    |                ^^^^^^^^^^ this is a `dict[str, str]`
+
+error[E0205]: `reverse` is given twice
+   --> tests/errors/functions/arguments_from_dictionaries.py:31:33
+    |
+ 31 | print(sorted([1], reverse=True, reverse=False))
+    |                                 ^^^^^^^
+
+error[E0205]: `base` is given twice
+   --> tests/errors/functions/arguments_from_dictionaries.py:32:24
+    |
+ 32 | print(int("5", base=8, base=2))
+    |                        ^^^^
+
+error[E0205]: `sep` is given twice
+   --> tests/errors/functions/arguments_from_dictionaries.py:33:20
+    |
+ 33 | print("a", sep="", sep=" ")
+    |                    ^^^
+
+error[E0901]: unpacking arguments of `print` for an object of your own is not supported yet
+   --> tests/errors/functions/arguments_from_dictionaries.py:34:7
+    |
+ 34 | print(*["a"], file=Own())
+    |       ^^^^^^
+
+error[E0201]: `sum` needs numbers, not a `str`
+   --> tests/errors/functions/arguments_from_dictionaries.py:36:11
+    |
+ 36 | print(sum(["a"]))
+    |           ^^^^^
+    |
+help: `"".join(xs)` joins texts
+
+error[E0901]: the type of a `Callable[[int, int], int]` is not supported yet
+   --> tests/errors/functions/arguments_from_dictionaries.py:37:7
+    |
+ 37 | print(type(f))
+    |       ^^^^^^^
+
+error[E0203]: a loop can't go over an `int`
+   --> tests/errors/functions/arguments_from_dictionaries.py:39:11
+    |
+ 39 | print(max(1))
+    |           ^
+    |
+help: to count, use `range(...)`
+
+error[E0205]: `max` takes 1 argument, not 0
+   --> tests/errors/functions/arguments_from_dictionaries.py:40:7
+    |
+ 40 | print(max())
+    |       ^^^^^
+
+error[E0201]: `min` needs values of one type
+   --> tests/errors/functions/arguments_from_dictionaries.py:41:14
+    |
+ 41 | print(min(1, "a"))
+    |           -  ^^^ this is a `str`
+    |           |
+    |           this is an `int`
+
+18 errors in tests/errors/functions/arguments_from_dictionaries.py

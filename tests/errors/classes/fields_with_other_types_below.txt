@@ -1,0 +1,37 @@
+error[E0202]: `size` already has a type
+   --> tests/errors/classes/fields_with_other_types_below.py:12:5
+    |
+  6 |         self.size = 1
+    |              ---- an `int` in the base
+...
+ 12 |     size: str
+    |     ^^^^ a `str` here
+
+error[E0202]: `name` already has a type
+   --> tests/errors/classes/fields_with_other_types_below.py:13:5
+    |
+  7 |         self.name: str | None = None
+    |              ---- a `str | None` in the base
+...
+ 13 |     name: str
+    |     ^^^^ a `str` here
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/fields_with_other_types_below.py:17:21
+    |
+  6 |         self.size = 1
+    |              ---- this decides its type
+...
+ 17 |         self.size = "a"
+    |                     ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/fields_with_other_types_below.py:19:24
+    |
+  8 |         self.values: list[int] = []
+    |              ------ this decides its type
+...
+ 19 |         self.values = ["a"]
+    |                        ^^^ this is a `str`
+
+4 errors in tests/errors/classes/fields_with_other_types_below.py

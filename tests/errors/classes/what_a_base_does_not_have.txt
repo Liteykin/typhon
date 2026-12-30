@@ -1,0 +1,30 @@
+error[E0205]: `size` is abstract, so there is nothing to call
+   --> tests/errors/classes/what_a_base_does_not_have.py:21:24
+    |
+ 12 |     def size(self) -> int: ...
+    |         ---- defined here
+...
+ 21 |         return super().size + 1
+    |                        ^^^^
+
+error[E0303]: the base of `Square` has no attribute `sides`
+   --> tests/errors/classes/what_a_base_does_not_have.py:24:24
+    |
+ 24 |         return super().sides
+    |                        ^^^^^
+    |
+help: `self.sides` belongs to the object
+
+error[E0303]: the base of `Square` has no attribute `nothing`
+   --> tests/errors/classes/what_a_base_does_not_have.py:27:24
+    |
+ 27 |         return super().nothing
+    |                        ^^^^^^^
+
+error[E0901]: this kind of `super` is not supported yet
+   --> tests/errors/classes/what_a_base_does_not_have.py:30:16
+    |
+ 30 |         return super(5, self).name()
+    |                ^^^^^^^^^^^^^^
+
+4 errors in tests/errors/classes/what_a_base_does_not_have.py

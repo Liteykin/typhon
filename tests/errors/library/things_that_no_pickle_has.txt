@@ -1,0 +1,59 @@
+error[E0901]: defining `__reduce__` is not supported yet
+   --> tests/errors/library/things_that_no_pickle_has.py:11:9
+    |
+ 11 |     def __reduce__(self) -> tuple[type, tuple[()]]:
+    |         ^^^^^^^^^^
+
+error[E0901]: an `Odd` in a pickle is not supported yet
+   --> tests/errors/library/things_that_no_pickle_has.py:19:18
+    |
+ 19 | print(len(pickle.dumps(Odd())))
+    |                  ^^^^^
+    |
+help: that works for objects of your own classes without methods such as `__reduce__`, for lists, tuples, dictionaries, sets, texts, bytes, numbers, bools and `None`
+
+error[E0901]: a function in a pickle is not supported yet
+   --> tests/errors/library/things_that_no_pickle_has.py:20:18
+    |
+ 20 | print(len(pickle.dumps(f)))
+    |                  ^^^^^
+    |
+help: keep its name there, and look the function up by that
+
+error[E0901]: `issubclass` with these is not supported yet
+   --> tests/errors/library/things_that_no_pickle_has.py:21:7
+    |
+ 21 | print(issubclass(5, A))
+    |       ^^^^^^^^^^^^^^^^
+    |
+help: it works for the names of classes, and for values that have a type like `type[Name]`
+
+error[E0205]: the second argument of `issubclass` has to be a class
+   --> tests/errors/library/things_that_no_pickle_has.py:22:21
+    |
+ 22 | print(issubclass(A, 5))
+    |                     ^
+
+error[E0205]: the second argument of `issubclass` has to be a class
+   --> tests/errors/library/things_that_no_pickle_has.py:23:21
+    |
+ 23 | print(issubclass(A, "a"))
+    |                     ^^^
+
+error[E0901]: `issubclass` is not supported yet
+   --> tests/errors/library/things_that_no_pickle_has.py:24:7
+    |
+ 24 | print(issubclass(A))
+    |       ^^^^^^^^^^
+    |
+help: it only works in a call with two classes
+
+error[E0303]: an `int` has no attribute `__name__`
+   --> tests/errors/library/things_that_no_pickle_has.py:25:11
+    |
+ 25 | print((5).__name__)
+    |           ^^^^^^^^
+    |
+help: its class has one: `type(...).__name__`
+
+8 errors in tests/errors/library/things_that_no_pickle_has.py

@@ -1,0 +1,25 @@
+error[E0901]: an argument whose name isn't written out is not supported yet
+  --> tests/errors/library/arguments_by_other_names.py:7:1
+   |
+ 7 | parser.add_argument("-b", dest="b" + "c", type=int, default=1)
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: the names decide which attributes there are
+
+error[E0901]: an argument whose name isn't written out is not supported yet
+  --> tests/errors/library/arguments_by_other_names.py:8:1
+   |
+ 8 | parser.add_argument(name, type=int)
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: the names decide which attributes there are
+
+error[E0901]: an argument whose name isn't written out is not supported yet
+  --> tests/errors/library/arguments_by_other_names.py:9:1
+   |
+ 9 | parser.add_argument("-e", dest=name)
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: the names decide which attributes there are
+
+3 errors in tests/errors/library/arguments_by_other_names.py

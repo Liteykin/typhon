@@ -5,45 +5,87 @@
 use crate::{Kind, Symbols, lexer::Lexer};
 use std::collections::BTreeSet;
 use std::fmt::Write;
+use typhon_abi::marks::{self, Marks};
 use typhon_base::{Source, Span};
+
+/// What Python writes before each line of code and before its marks.
+const MARGIN: &str = "    ";
+
+/// A part of an entry: a line, and the marks under it.
+pub struct Shown<'s> {
+    /// What the line starts with, or all lines before it.
+    pub before: String,
+    pub code: &'s str,
+    pub marks: Marks,
+}
+
+impl Shown<'_> {
+    fn plain(line: String) -> Shown<'static> {
+        Shown { before: line, code: "", marks: Marks::NONE }
+    }
+}
 
 /// The entry for a place in a function. What led to one outside of any function comes first: the
 /// imports in `imported`, which has one for each file.
 pub fn entry(source: &Source, path: &dyn Fn(&str) -> String, imported: &[Span], function: &str, span: Span) -> String {
+    let mut out = String::new();
+    for Shown { before, code, marks } in shown(source, path, imported, function, span) {
+        let _ = writeln!(out, "{before}{code}");
+        if marks != Marks::NONE {
+            out += MARGIN;
+            marks.write(&mut out);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// The parts of such an entry. The code belongs to the source, because many places can be in the
+/// same long line.
+pub fn shown<'s>(
+    source: &'s Source,
+    path: &dyn Fn(&str) -> String,
+    imported: &[Span],
+    function: &str,
+    span: Span,
+) -> Vec<Shown<'s>> {
     let span = source.before_types(span);
     let span = Span::new(start(source, span), span.hi);
+    let of_code = |mut out: Vec<Shown<'s>>, path: &str, line: usize, function: &str| {
+        let first = out.len();
+        out.extend(marked(source, span));
+        out[first].before.insert_str(0, &format!("  File \"{path}\", line {line}, in {function}\n"));
+        out
+    };
     if let Some((example, line)) = source.example_at(span.lo) {
-        let name = &source.example(example).name;
-        return format!("  File \"{name}\", line {}, in <module>\n{}", line + 1, marked(source, span));
+        return of_code(vec![], &source.example(example).name, line + 1, "<module>");
     }
     if source.timed_file() == Some(source.file_of(span.lo)) {
         // Python has no text for these lines.
-        let Some(piece) = source.piece_at(span.lo) else { return String::new() };
+        let Some(piece) = source.piece_at(span.lo) else { return vec![] };
         let function = if function.starts_with("_timeit_") { "inner" } else { function };
-        return format!("  File \"<timeit-src>\", line {}, in {function}\n", piece.line);
+        return vec![Shown::plain(format!("  File \"<timeit-src>\", line {}, in {function}", piece.line))];
     }
     if let Some(found) = source.evaluated_in(source.file_of(span.lo)) {
         let line = source.piece_at(span.lo).map_or(1, |piece| piece.line);
         if !found.is_inner && function != "<module>" {
-            return format!("  File \"{}\", line {line}, in {function}\n", found.name);
+            return vec![Shown::plain(format!("  File \"{}\", line {line}, in {function}", found.name))];
         }
-        let call = entry(source, path, imported, function, found.call);
-        return format!("{call}  File \"{}\", line {line}, in <module>\n", found.name);
+        let mut call = shown(source, path, imported, function, found.call);
+        call.push(Shown::plain(format!("  File \"{}\", line {line}, in <module>", found.name)));
+        return call;
     }
     if source.examples() == Some(source.file_of(span.lo)) {
         // The code around the examples, which nobody wrote.
-        return String::new();
+        return vec![];
     }
-    let mut out = String::new();
+    let mut out = vec![];
     if let (Some(&import), "<module>") = (imported.get(source.file_of(span.lo)), function)
         && import != Span::default()
     {
-        out = entry(source, path, imported, function, import);
+        out = shown(source, path, imported, function, import);
     }
-    let line = source.line_at(span.lo).0;
-    let path = path(source.path_of(span));
-    let _ = write!(out, "  File \"{path}\", line {line}, in {function}\n{}", marked(source, span));
-    out
+    of_code(out, &path(source.path_of(span)), source.line_at(span.lo).0, function)
 }
 
 /// The words of an expression, and for each how many brackets are around it. There are none if it
@@ -154,11 +196,11 @@ fn width(text: &str) -> usize {
             | 0xFE30..=0xFE6F | 0xFF01..=0xFF60 | 0xFFE0..=0xFFE6 | 0x1F300..=0x1F64F | 0x1F680..=0x1F6FF
             | 0x1F900..=0x1F9FF | 0x20000..=0x3FFFD)
     };
-    text.chars().map(|c| 1 + is_wide(c) as usize).sum()
+    if text.is_ascii() { text.len() } else { text.chars().map(|c| 1 + is_wide(c) as usize).sum() }
 }
 
 /// The code at a place with its marks.
-fn marked(source: &Source, span: Span) -> String {
+fn marked(source: &Source, span: Span) -> Vec<Shown<'_>> {
     let (first, last) = (source.line_at(span.lo).1, source.line_at(span.hi.max(span.lo + 1) - 1).1);
     let mut lines = vec![];
     let mut at = first;
@@ -167,9 +209,14 @@ fn marked(source: &Source, span: Span) -> String {
         lines.push((at, line));
         at += line.len() + 1;
     }
-    let indent = |line: &str| line.len() - line.trim_start().len();
-    let margin =
-        lines.iter().filter(|(_, line)| !line.trim().is_empty()).map(|(_, line)| indent(line)).min().unwrap_or(0);
+    // Python only takes away spaces and tabs, and only if all lines start with the same ones.
+    let indent = |line: &'_ str| line.len() - line.trim_start_matches([' ', '\t']).len();
+    let mut written = lines.iter().map(|&(_, line)| line).filter(|line| !line.trim().is_empty());
+    let first_line = written.next().unwrap_or("");
+    let margin = written.fold(indent(first_line), |margin, line| {
+        let same = line.bytes().zip(first_line.bytes()).take_while(|(a, b)| a == b).count();
+        margin.min(same)
+    });
     let words = words(source, span);
     let part = part(&words);
     let (before, after) = (&lines[0].1[..span.lo as usize - first], lines[lines.len() - 1]);
@@ -184,13 +231,13 @@ fn marked(source: &Source, span: Span) -> String {
         let line = lines.iter().rposition(|(start, _)| *start <= end as usize).unwrap_or(0);
         shown.extend((line.saturating_sub(1)..=line + 1).filter(|&line| line < lines.len()));
     }
-    let mut out = String::new();
+    let mut out = vec![];
     let mut done = 0;
     for number in shown {
         match number - done {
             0 | 1 => {}
             2 => show(&mut out, lines[number - 1], margin, span, part, has_marks),
-            more => _ = writeln!(out, "    ...<{} lines>...", more - 1),
+            more => out.push(Shown::plain(format!("{MARGIN}...<{} lines>...", more - 1))),
         }
         show(&mut out, lines[number], margin, span, part, has_marks);
         done = number;
@@ -198,26 +245,44 @@ fn marked(source: &Source, span: Span) -> String {
     out
 }
 
-/// One of the lines, and the marks under it.
-fn show(out: &mut String, line: (usize, &str), margin: usize, span: Span, part: Option<Span>, has_marks: bool) {
+/// Adds one of the lines, and the marks under it.
+fn show<'s>(
+    out: &mut Vec<Shown<'s>>,
+    line: (usize, &'s str),
+    margin: usize,
+    span: Span,
+    part: Option<Span>,
+    has_marks: bool,
+) {
     let (start, line) = line;
-    let _ = writeln!(out, "    {}", &line[margin.min(line.len())..]);
+    // Nothing is left of an empty line.
+    let from = if line.trim().is_empty() { line.len() } else { margin };
+    let mut shown = Shown { before: MARGIN.into(), code: &line[from..], marks: Marks::NONE };
     if !has_marks {
-        return;
+        return out.push(shown);
     }
-    let mut marks = String::new();
-    let first = line.len() - line.trim_start().len();
-    for (at, c) in line.char_indices().skip_while(|(at, _)| *at < margin) {
-        let place = (start + at) as u32;
-        if place >= span.hi {
-            break;
+    let first = (line.len() - line.trim_start().len()).max(from);
+    let at = |place: u32| (place as usize).saturating_sub(start);
+    let end = at(span.hi).clamp(from, line.len());
+    let code = at(span.lo).max(first).min(end);
+    // Without a part that stands out, all of it does.
+    let (lo, hi) = part.map_or((code, end), |part| (at(part.lo).clamp(code, end), at(part.hi).clamp(code, end)));
+    // Python counts the spaces before the code one by one, even wide ones.
+    let spaces = if code == first { line[from..code].chars().count() } else { width(&line[from..code]) };
+    let column = |place: usize| if place == code { spaces } else { width(&line[from..place]) };
+    let counts = [spaces, column(lo) - spaces, column(hi) - column(lo), column(end) - column(hi)];
+    // Python also writes a line for no marks at all, and there is no other form for very many.
+    let own_line = match Marks::new(counts).filter(|&marks| marks != Marks::NONE) {
+        Some(marks) => {
+            shown.marks = marks;
+            None
         }
-        let mark = match part {
-            _ if place < span.lo || at < first => ' ',
-            Some(part) if !(part.lo..part.hi).contains(&place) => '~',
-            _ => '^',
-        };
-        (0..width(c.encode_utf8(&mut [0; 4]))).for_each(|_| marks.push(mark));
-    }
-    let _ = writeln!(out, "    {marks}");
+        None => {
+            let mut text = String::from(MARGIN);
+            marks::write(counts, &mut text);
+            Some(Shown::plain(text))
+        }
+    };
+    out.push(shown);
+    out.extend(own_line);
 }

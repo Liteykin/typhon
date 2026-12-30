@@ -1,0 +1,71 @@
+error[E0303]: the base of `Box` has no attribute `size`
+   --> tests/errors/classes/attributes_that_are_not_there.py:20:23
+    |
+ 20 |         print(super().size, super().other, super().area)
+    |                       ^^^^
+    |
+help: `self.size` belongs to the object
+
+error[E0303]: the base of `Box` has no attribute `other`
+   --> tests/errors/classes/attributes_that_are_not_there.py:20:37
+    |
+ 20 |         print(super().size, super().other, super().area)
+    |                                     ^^^^^
+
+error[E0901]: reading `area` through `super()` is not supported yet
+   --> tests/errors/classes/attributes_that_are_not_there.py:20:44
+    |
+ 20 |         print(super().size, super().other, super().area)
+    |                                            ^^^^^^^^^^^^
+    |
+help: a call of a method, a property and a value of the class work
+
+error[E0901]: `count` of a class that is only known while running is not supported yet
+   --> tests/errors/classes/attributes_that_are_not_there.py:24:5
+    |
+ 24 |     kind.count = 5
+    |     ^^^^^^^^^^
+
+error[E0303]: a `type[Shape]` has no attribute `sides`
+   --> tests/errors/classes/attributes_that_are_not_there.py:25:10
+    |
+  4 | class Shape:
+    |       ----- defined here
+...
+ 25 |     kind.sides = 5
+    |          ^^^^^
+
+error[E0303]: a `type[Shape]` has no attribute `sides`
+   --> tests/errors/classes/attributes_that_are_not_there.py:26:16
+    |
+  4 | class Shape:
+    |       ----- defined here
+...
+ 26 |     print(kind.sides)
+    |                ^^^^^
+
+error[E0901]: setting the method `area` is not supported yet
+   --> tests/errors/classes/attributes_that_are_not_there.py:30:7
+    |
+ 30 | shape.area = 5
+    |       ^^^^
+
+error[E0303]: a class has no attribute `other`
+   --> tests/errors/classes/attributes_that_are_not_there.py:31:7
+    |
+  4 | class Shape:
+    |       ----- defined here
+...
+ 31 | Shape.other = 5
+    |       ^^^^^
+
+error[E0303]: a class has no attribute `other`
+   --> tests/errors/classes/attributes_that_are_not_there.py:32:13
+    |
+  4 | class Shape:
+    |       ----- defined here
+...
+ 32 | print(Shape.other)
+    |             ^^^^^
+
+9 errors in tests/errors/classes/attributes_that_are_not_there.py

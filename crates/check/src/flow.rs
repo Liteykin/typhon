@@ -258,7 +258,7 @@ impl Checker<'_, '_> {
         let defined = self.defined[function as usize];
         self.is_made_there(function)
             && defined != NEVER
-            && !self.caught.contains(&self.out.module[variable as usize].name().sym)
+            && !self.caught.has(self.out.module[variable as usize].name().sym.0)
             && (self.flow.was_set(variable, StmtId(defined)) || self.set_before.contains(&(function, variable)))
     }
 

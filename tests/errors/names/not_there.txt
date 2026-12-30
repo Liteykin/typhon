@@ -1,0 +1,76 @@
+error[E0303]: `K` doesn't stand for a type here
+   --> tests/errors/names/not_there.py:13:9
+    |
+ 13 |     y = K
+    |         ^
+    |
+help: it only does in a function or a class that has it as a type parameter
+
+error[E0303]: `T` doesn't stand for a type here
+   --> tests/errors/names/not_there.py:14:9
+    |
+ 14 |     z = T
+    |         ^
+    |
+help: it only does in a function or a class that has it as a type parameter
+
+error[E0901]: `exec` is not supported yet
+   --> tests/errors/names/not_there.py:17:18
+    |
+ 17 | print(eval("1"), exec("x = 1"), globals(), compile("1", "a", "eval"))
+    |                  ^^^^
+    |
+help: all code is compiled before the program starts, so it has to be written in the program
+
+error[E0901]: `globals` is not supported yet
+   --> tests/errors/names/not_there.py:17:33
+    |
+ 17 | print(eval("1"), exec("x = 1"), globals(), compile("1", "a", "eval"))
+    |                                 ^^^^^^^
+    |
+help: a name that is written there works: `globals()["name"]`
+
+error[E0203]: Python would print the address of a `code`
+   --> tests/errors/names/not_there.py:17:44
+    |
+ 17 | print(eval("1"), exec("x = 1"), globals(), compile("1", "a", "eval"))
+    |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0901]: `issubclass` is not supported yet
+   --> tests/errors/names/not_there.py:18:5
+    |
+ 18 | f = issubclass
+    |     ^^^^^^^^^^
+    |
+help: it only works in a call with two classes
+
+error[E0901]: `exit` inside of an expression is not supported yet
+   --> tests/errors/names/not_there.py:19:26
+    |
+ 19 | print(1 if len("a") else exit())
+    |                          ^^^^
+    |
+help: call it in a line of its own
+
+error[E0303]: `error` only exists inside of its `except`
+   --> tests/errors/names/not_there.py:24:7
+    |
+ 24 | print(error)
+    |       ^^^^^ Python forgets it at the end of that block
+    |
+help: keep what you need in another variable
+
+error[E0303]: `Inner` isn't defined
+   --> tests/errors/names/not_there.py:32:7
+    |
+ 32 | print(Inner())
+    |       ^^^^^ it belongs to a class
+    |
+help: only the lines right in the class see it like this
+    |
+ 32 | print(Outer.Inner())
+    |       ~~~~~~~~~~~
+
+9 errors in tests/errors/names/not_there.py

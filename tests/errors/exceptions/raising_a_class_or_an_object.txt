@@ -1,0 +1,7 @@
+error[E0201]: only an exception can be raised
+  --> tests/errors/exceptions/raising_a_class_or_an_object.py:5:11
+   |
+ 5 |     raise kind
+   |           ^^^^ this is a `type[ValueError] | ValueError`
+
+1 error in tests/errors/exceptions/raising_a_class_or_an_object.py

@@ -1,0 +1,22 @@
+"""Methods of text with too many, too few, or the wrong arguments."""
+
+text = "a,b"
+print(text.split(",", 1, 2))
+print(text.upper(1))
+print(text.replace("a"))
+print(text.split(sep=",", sep=";"))
+print(text.split(",", sep=";"))
+print(text.split(other=","))
+print(text.zfill("3"))
+print(text.center(5, 1))
+print(text.strip(5))
+print(",".join([1, 2]))
+print(",".join([None]))
+print(text.nothing())
+print(chr("a"))
+print(hex(1.5))
+print(ord(5))
+print(int("a", 2, 3))
+print(str(1, 2, 3, 4))
+print(chr())
+print(round(1, 2, 3))

@@ -7,7 +7,7 @@ use crate::kept::Why;
 use crate::narrow::Fact;
 use crate::walk::Checker;
 use crate::{Ty, Types, Use};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use typhon_base::Diagnostic;
 use typhon_syntax::{Builtin, Expr, ExprId, Function, StmtId, StmtKind, Sym, Tree};
@@ -28,6 +28,36 @@ pub enum Start {
     Method(u16, Sym),
     /// A function of the library, or one with a loop for each type of the value.
     By(u32),
+}
+
+/// The calls of generators by where they are, each with the functions that it can mean. The last
+/// one was noted last.
+#[derive(Default)]
+pub(crate) struct Placed(BTreeMap<ExprId, Vec<u32>>);
+
+impl Placed {
+    pub fn add(&mut self, id: ExprId, function: u32) {
+        let functions = self.0.entry(id).or_default();
+        functions.retain(|&known| known != function);
+        functions.push(function);
+    }
+
+    /// The function that a call means.
+    pub fn of(&self, id: ExprId) -> Option<u32> {
+        self.0.get(&id)?.last().copied()
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = (ExprId, u32)> {
+        self.0.iter().flat_map(|(&id, functions)| functions.iter().map(move |&function| (id, function)))
+    }
+
+    /// Those in a stretch of expressions.
+    pub fn within(&self, exprs: Range<usize>) -> impl Iterator<Item = (ExprId, u32)> {
+        // There is no expression with the number 0, but a function without code starts there.
+        let start = exprs.start.max(1);
+        let inside = self.0.range(ExprId::new(start)..ExprId::new(exprs.end.max(start)));
+        inside.flat_map(|(&id, functions)| functions.iter().map(move |&function| (id, function)))
+    }
 }
 
 /// What was there before a comprehension.
@@ -376,8 +406,9 @@ const MOST_COPIES: u64 = 500;
 /// Counts how often the code of loops has to be there, because each `yield` gets its own copy.
 struct Copies<'c, 'a> {
     tree: &'c Tree<'a>,
-    /// Every call of a generator that is put in place, in the order of where it is.
-    calls: &'c [(ExprId, u32)],
+    calls: &'c Placed,
+    /// The calls that make an object. All others are put in place.
+    kept: &'c HashMap<ExprId, u16>,
     managed: &'c HashSet<ExprId>,
     /// How often each generator gives something.
     known: HashMap<u32, u64>,
@@ -388,10 +419,9 @@ struct Copies<'c, 'a> {
 impl Copies<'_, '_> {
     /// How many copies a loop over this needs.
     fn of_items(&mut self, items: ExprId) -> u64 {
-        let calls = self.calls;
-        let inside: Vec<u32> =
-            calls.iter().filter(|call| self.tree.is_part(call.0, items)).map(|call| call.1).collect();
-        inside.into_iter().fold(1, |copies, function| copies.saturating_mul(self.of_generator(function)))
+        let (calls, kept) = (self.calls, self.kept);
+        let inside = calls.within(self.tree.parts_of(items)).filter(|call| !kept.contains_key(&call.0));
+        inside.fold(1, |copies, (_, function)| copies.saturating_mul(self.of_generator(function)))
     }
 
     fn of_generator(&mut self, function: u32) -> u64 {
@@ -448,16 +478,13 @@ impl Copies<'_, '_> {
 impl Checker<'_, '_> {
     /// Finds a loop whose code would be there too often.
     fn first_with_copies(&self) -> Option<(ExprId, Diagnostic)> {
-        let mut calls = self.generator_calls.clone();
-        calls.retain(|(id, _)| !self.out.kept.contains_key(id));
-        if calls.is_empty() {
+        if self.generator_calls.all().all(|(id, _)| self.out.kept.contains_key(&id)) {
             return None;
         }
-        calls.sort_unstable();
-        calls.dedup();
         let mut copies = Copies {
             tree: self.tree,
-            calls: &calls,
+            calls: &self.generator_calls,
+            kept: &self.out.kept,
             managed: &self.managed,
             known: HashMap::default(),
             problems: vec![],

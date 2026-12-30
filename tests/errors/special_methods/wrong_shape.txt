@@ -1,0 +1,61 @@
+error[E0304]: `__len__` has to be a method of the object
+  --> tests/errors/special_methods/wrong_shape.py:6:9
+   |
+ 6 |     def __len__(cls) -> int:
+   |         ^^^^^^^
+
+error[E0304]: `__str__` has to be a method of the object
+   --> tests/errors/special_methods/wrong_shape.py:10:9
+    |
+ 10 |     def __str__() -> str:
+    |         ^^^^^^^
+
+error[E0201]: `__exit__` has to return a bool or nothing
+   --> tests/errors/special_methods/wrong_shape.py:13:71
+    |
+ 13 |     def __exit__(self, kind: object, error: object, trace: object) -> int:
+    |                                                                       ^^^ this is an `int`
+    |
+help: `True` says that an exception is dealt with
+
+error[E0205]: `__bool__` takes nothing besides `self`
+   --> tests/errors/special_methods/wrong_shape.py:16:9
+    |
+ 16 |     def __bool__(self, x: int) -> bool:
+    |         ^^^^^^^^
+
+error[E0201]: `__hash__` has to return an `int`
+   --> tests/errors/special_methods/wrong_shape.py:19:27
+    |
+ 19 |     def __hash__(self) -> str:
+    |                           ^^^ this is a `str`
+
+error[E0203]: `NotImplemented` only means something in a method for an operator
+   --> tests/errors/special_methods/wrong_shape.py:23:16
+    |
+ 23 |         return NotImplemented
+    |                ^^^^^^^^^^^^^^
+    |
+help: `raise NotImplementedError` is for what is missing
+
+error[E0901]: `NotImplemented` from a method that can return `None` too is not supported yet
+   --> tests/errors/special_methods/wrong_shape.py:26:16
+    |
+ 26 |         return NotImplemented
+    |                ^^^^^^^^^^^^^^
+
+error[E0901]: defining `__magic__` is not supported yet
+   --> tests/errors/special_methods/wrong_shape.py:28:9
+    |
+ 28 |     def __magic__(self) -> int:
+    |         ^^^^^^^^^
+
+error[E0203]: `NotImplemented` only means something in a method for an operator
+   --> tests/errors/special_methods/wrong_shape.py:33:12
+    |
+ 33 |     return NotImplemented
+    |            ^^^^^^^^^^^^^^
+    |
+help: `raise NotImplementedError` is for what is missing
+
+9 errors in tests/errors/special_methods/wrong_shape.py

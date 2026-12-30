@@ -1,0 +1,90 @@
+error[E0201]: `__new__` needs the class of the new object, not an `int`
+  --> tests/errors/classes/new_written_wrong.py:8:32
+   |
+ 8 |         return super().__new__(5)
+   |                                ^
+
+error[E0202]: `cls` is a `type[B]`, so it can't become a `type[A]`
+   --> tests/errors/classes/new_written_wrong.py:13:9
+    |
+ 12 |     def __new__(cls) -> "B":
+    |                 --- declared as a `type[B]` here
+ 13 |         cls = A
+    |         ^^^ this makes it a `type[A]`
+    |
+help: say its type, and it's a new variable with the same name
+    |
+ 13 |         cls: type[A] = A
+    |            +++++++++
+
+error[E0901]: a `__new__` that can give back something else is not supported yet
+   --> tests/errors/classes/new_written_wrong.py:26:9
+    |
+ 26 |     def __new__(cls) -> "int | D":
+    |         ^^^^^^^
+
+error[E0901]: keeping an object from `__new__` whose class has a `default_factory` is not supported yet
+   --> tests/errors/classes/new_written_wrong.py:35:16
+    |
+ 35 |         made = super().__new__(cls)
+    |                ^^^^^^^^^^^^^^^^^^^^
+
+error[E0203]: Python would print the address of an `A`
+   --> tests/errors/classes/new_written_wrong.py:52:7
+    |
+ 52 | print(A(), B(), C(1), D(), E(), F(x for x in [1]))
+    |       ^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: Python would print the address of a `B`
+   --> tests/errors/classes/new_written_wrong.py:52:12
+    |
+ 52 | print(A(), B(), C(1), D(), E(), F(x for x in [1]))
+    |            ^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: Python would print the address of a `C`
+   --> tests/errors/classes/new_written_wrong.py:52:17
+    |
+ 52 | print(A(), B(), C(1), D(), E(), F(x for x in [1]))
+    |                 ^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/classes/new_written_wrong.py:52:19
+    |
+ 21 |     def __init__(self, size: str) -> None:
+    |                              --- declared here
+...
+ 52 | print(A(), B(), C(1), D(), E(), F(x for x in [1]))
+    |                   ^ this is an `int`
+
+error[E0203]: Python would print the address of a `D`
+   --> tests/errors/classes/new_written_wrong.py:52:23
+    |
+ 52 | print(A(), B(), C(1), D(), E(), F(x for x in [1]))
+    |                       ^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: Python would print the address of a `F`
+   --> tests/errors/classes/new_written_wrong.py:52:33
+    |
+ 52 | print(A(), B(), C(1), D(), E(), F(x for x in [1]))
+    |                                 ^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0201]: expected a `list[int]`, found an `Iterator[int]`
+   --> tests/errors/classes/new_written_wrong.py:52:35
+    |
+ 48 |     def __init__(self, values: list[int]) -> None:
+    |                                --------- declared here
+...
+ 52 | print(A(), B(), C(1), D(), E(), F(x for x in [1]))
+    |                                   ^^^^^^^^^^^^^^ this is an `Iterator[int]`
+
+11 errors in tests/errors/classes/new_written_wrong.py

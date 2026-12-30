@@ -1,0 +1,13 @@
+error[E0101]: this indentation mixes tabs and spaces
+  --> tests/errors/syntax/tabs_and_spaces.py:6:1
+   |
+ 6 |     return 1
+   | ^^^^ use one or the other
+
+error[E0101]: this indentation doesn't match any earlier line
+   --> tests/errors/syntax/tabs_and_spaces.py:13:1
+    |
+ 13 |       return 2
+    | ^^^^^^
+
+2 errors in tests/errors/syntax/tabs_and_spaces.py

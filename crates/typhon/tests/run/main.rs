@@ -13,6 +13,7 @@
 //! - `typing/`    has no types, and must get exactly those in the `.txt` file
 //! - `fixing/`    must be changed as the `.txt` file says
 //! - `answers/`   must be explained by `why` and `show` with exactly the `.txt` file
+//! - `growth/`    must not need more work for each part when there are many of them
 //!
 //! A test is a file, or a folder with several files around its `main.py`. All other folders only
 //! sort the tests by topic. A test with a line that starts with `# Only on Unix:` is left out on
@@ -24,6 +25,7 @@ mod building;
 mod caching;
 #[cfg(windows)]
 mod consoles;
+mod growth;
 mod messages;
 mod programs;
 mod stops;

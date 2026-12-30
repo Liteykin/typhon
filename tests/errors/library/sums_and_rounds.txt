@@ -1,0 +1,41 @@
+error[E0901]: `sum` with a start that is an `int | str` is not supported yet
+  --> tests/errors/library/sums_and_rounds.py:9:19
+   |
+ 9 |     print(sum(xs, start))
+   |                   ^^^^^
+
+error[E0901]: rounding an `int` to tens is not supported yet
+   --> tests/errors/library/sums_and_rounds.py:10:11
+    |
+ 10 |     print(round(places, -1), round(5, places))
+    |           ^^^^^^^^^^^^^^^^^
+
+error[E0901]: rounding an `int` to tens is not supported yet
+   --> tests/errors/library/sums_and_rounds.py:10:30
+    |
+ 10 |     print(round(places, -1), round(5, places))
+    |                              ^^^^^^^^^^^^^^^^
+
+error[E0901]: the hash of a class is not supported yet
+   --> tests/errors/library/sums_and_rounds.py:11:16
+    |
+ 11 |     print(hash(kind), hash(A))
+    |                ^^^^
+    |
+help: in Python, it is another one in each run
+
+error[E0901]: the hash of a class is not supported yet
+   --> tests/errors/library/sums_and_rounds.py:11:28
+    |
+ 11 |     print(hash(kind), hash(A))
+    |                            ^
+    |
+help: in Python, it is another one in each run
+
+error[E0201]: `reversed` needs something that has an end, such as a list
+   --> tests/errors/library/sums_and_rounds.py:13:25
+    |
+ 13 |     print(list(reversed(x for x in xs)))
+    |                         ^^^^^^^^^^^^^
+
+6 errors in tests/errors/library/sums_and_rounds.py

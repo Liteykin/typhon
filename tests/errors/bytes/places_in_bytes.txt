@@ -1,0 +1,124 @@
+error[E0203]: `bytes` is indexed with a whole number, not a `str`
+  --> tests/errors/bytes/places_in_bytes.py:5:16
+   |
+ 5 |     print(data["a"], more["a"], text["a"], pair["a"], numbers["a"])
+   |                ^^^
+
+error[E0203]: a `bytearray` is indexed with a whole number, not a `str`
+  --> tests/errors/bytes/places_in_bytes.py:5:27
+   |
+ 5 |     print(data["a"], more["a"], text["a"], pair["a"], numbers["a"])
+   |                           ^^^
+
+error[E0203]: text is indexed with a whole number, not a `str`
+  --> tests/errors/bytes/places_in_bytes.py:5:38
+   |
+ 5 |     print(data["a"], more["a"], text["a"], pair["a"], numbers["a"])
+   |                                      ^^^
+
+error[E0203]: a tuple is indexed with a whole number, not a `str`
+  --> tests/errors/bytes/places_in_bytes.py:5:49
+   |
+ 5 |     print(data["a"], more["a"], text["a"], pair["a"], numbers["a"])
+   |                                                 ^^^
+
+error[E0203]: a list is indexed with a whole number, not a `str`
+  --> tests/errors/bytes/places_in_bytes.py:5:63
+   |
+ 5 |     print(data["a"], more["a"], text["a"], pair["a"], numbers["a"])
+   |                                                               ^^^
+
+error[E0303]: an `int` has no attribute `upper`
+  --> tests/errors/bytes/places_in_bytes.py:6:23
+   |
+ 6 |     print(bytes.upper(5), bytearray.append, bytes.uper(data), str.upper(5), list.append, dict.get, set.add, tuple.index)
+   |                       ^
+
+error[E0203]: Python would print the address of a function
+  --> tests/errors/bytes/places_in_bytes.py:6:27
+   |
+ 6 |     print(bytes.upper(5), bytearray.append, bytes.uper(data), str.upper(5), list.append, dict.get, set.add, tuple.index)
+   |                           ^^^^^^^^^^^^^^^^ different in every run
+   |
+help: `bytearray.append` is a function, and `bytearray.append(...)` calls it
+
+error[E0303]: a `bytes` has no attribute `uper`
+  --> tests/errors/bytes/places_in_bytes.py:6:56
+   |
+ 6 |     print(bytes.upper(5), bytearray.append, bytes.uper(data), str.upper(5), list.append, dict.get, set.add, tuple.index)
+   |                                                        ^^^^
+   |
+help: did you mean `upper`?
+   |
+ 6 |     print(bytes.upper(5), bytearray.append, bytes.uper(upper), str.upper(5), list.append, dict.get, set.add, tuple.index)
+   |                                                        ~~~~~
+
+error[E0303]: an `int` has no attribute `upper`
+  --> tests/errors/bytes/places_in_bytes.py:6:73
+   |
+ 6 |     print(bytes.upper(5), bytearray.append, bytes.uper(data), str.upper(5), list.append, dict.get, set.add, tuple.index)
+   |                                                                         ^
+
+error[E0203]: Python would print the address of a function
+  --> tests/errors/bytes/places_in_bytes.py:6:77
+   |
+ 6 |     print(bytes.upper(5), bytearray.append, bytes.uper(data), str.upper(5), list.append, dict.get, set.add, tuple.index)
+   |                                                                             ^^^^^^^^^^^ different in every run
+   |
+help: `list.append` is a function, and `list.append(...)` calls it
+
+error[E0203]: Python would print the address of a function
+  --> tests/errors/bytes/places_in_bytes.py:6:90
+   |
+ 6 |     print(bytes.upper(5), bytearray.append, bytes.uper(data), str.upper(5), list.append, dict.get, set.add, tuple.index)
+   |                                                                                          ^^^^^^^^ different in every run
+   |
+help: `dict.get` is a function, and `dict.get(...)` calls it
+
+error[E0203]: Python would print the address of a function
+  --> tests/errors/bytes/places_in_bytes.py:6:100
+   |
+ 6 |     print(bytes.upper(5), bytearray.append, bytes.uper(data), str.upper(5), list.append, dict.get, set.add, tuple.index)
+   |                                                                                                    ^^^^^^^ different in every run
+   |
+help: `set.add` is a function, and `set.add(...)` calls it
+
+error[E0203]: Python would print the address of a function
+  --> tests/errors/bytes/places_in_bytes.py:6:109
+   |
+ 6 |     print(bytes.upper(5), bytearray.append, bytes.uper(data), str.upper(5), list.append, dict.get, set.add, tuple.index)
+   |                                                                                                             ^^^^^^^^^^^ different in every run
+   |
+help: `tuple.index` is a function, and `tuple.index(...)` calls it
+
+error[E0205]: `index` takes 1 to 3 arguments, not 0
+  --> tests/errors/bytes/places_in_bytes.py:7:11
+   |
+ 7 |     print([1].index(), [1].index(1, 2, 3, 4), [1].extend(), [1].remove(), [1].count())
+   |           ^^^^^^^^^^^
+
+error[E0205]: `index` takes 1 to 3 arguments, not 4
+  --> tests/errors/bytes/places_in_bytes.py:7:24
+   |
+ 7 |     print([1].index(), [1].index(1, 2, 3, 4), [1].extend(), [1].remove(), [1].count())
+   |                        ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0205]: `extend` takes 1 argument, not 0
+  --> tests/errors/bytes/places_in_bytes.py:7:47
+   |
+ 7 |     print([1].index(), [1].index(1, 2, 3, 4), [1].extend(), [1].remove(), [1].count())
+   |                                               ^^^^^^^^^^^^
+
+error[E0205]: `remove` takes 1 argument, not 0
+  --> tests/errors/bytes/places_in_bytes.py:7:61
+   |
+ 7 |     print([1].index(), [1].index(1, 2, 3, 4), [1].extend(), [1].remove(), [1].count())
+   |                                                             ^^^^^^^^^^^^
+
+error[E0205]: `count` takes 1 argument, not 0
+  --> tests/errors/bytes/places_in_bytes.py:7:75
+   |
+ 7 |     print([1].index(), [1].index(1, 2, 3, 4), [1].extend(), [1].remove(), [1].count())
+   |                                                                           ^^^^^^^^^^^
+
+18 errors in tests/errors/bytes/places_in_bytes.py

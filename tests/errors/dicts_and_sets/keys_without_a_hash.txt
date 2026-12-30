@@ -1,0 +1,61 @@
+error[E0203]: an `int | list[int]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_without_a_hash.py:21:15
+    |
+ 21 | numbers: dict[int | list[int], int] = {}
+    |               ^^^^^^^^^^^^^^^ the `list[int]` in it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: a `tuple[int, list[int]]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_without_a_hash.py:22:11
+    |
+ 22 | nested = {(1, [2]): 1}
+    |           ^^^^^^^^ the `list[int]` in it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: Python would print the address of a `Changing`
+   --> tests/errors/dicts_and_sets/keys_without_a_hash.py:23:7
+    |
+ 23 | print({Changing(): 1}, {Equal()}, {Different()})
+    |       ^^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: a `Changing` can't be a key
+   --> tests/errors/dicts_and_sets/keys_without_a_hash.py:23:8
+    |
+ 23 | print({Changing(): 1}, {Equal()}, {Different()})
+    |        ^^^^^^^^^^ it says `__hash__ = None`
+
+error[E0203]: Python would print the address of an `Equal`
+   --> tests/errors/dicts_and_sets/keys_without_a_hash.py:23:24
+    |
+ 23 | print({Changing(): 1}, {Equal()}, {Different()})
+    |                        ^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: Python would print the address of a `Different`
+   --> tests/errors/dicts_and_sets/keys_without_a_hash.py:23:24
+    |
+ 23 | print({Changing(): 1}, {Equal()}, {Different()})
+    |                        ^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: Python would print the address of a `Different`
+   --> tests/errors/dicts_and_sets/keys_without_a_hash.py:23:35
+    |
+ 23 | print({Changing(): 1}, {Equal()}, {Different()})
+    |                                   ^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: a `Different` can't be a key
+   --> tests/errors/dicts_and_sets/keys_without_a_hash.py:23:36
+    |
+ 23 | print({Changing(): 1}, {Equal()}, {Different()})
+    |                                    ^^^^^^^^^^^ it has `__eq__`, but no `__hash__`
+
+8 errors in tests/errors/dicts_and_sets/keys_without_a_hash.py

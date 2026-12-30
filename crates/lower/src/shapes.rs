@@ -144,7 +144,7 @@ impl Objects {
         let ((reach, circles), known) = (reach(checked, layouts), &checked.known);
         let all = |found: &Effects| {
             let mut all = Set::default();
-            (0..reach.len()).filter(|&s| found.releases.has(s as u32)).for_each(|s| all.add_all(&reach[s]));
+            found.releases.iter().for_each(|shape| all.add_all(&reach[shape as usize]));
             all
         };
         let releases = self.effects.iter().map(all).collect();

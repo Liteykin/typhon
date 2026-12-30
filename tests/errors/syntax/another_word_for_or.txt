@@ -1,0 +1,12 @@
+error[E0102]: Python writes `||` as `or`
+  --> tests/errors/syntax/another_word_for_or.py:4:10
+   |
+ 4 | if ready || ready:
+   |          ^^
+   |
+help: use `or`
+   |
+ 4 | if ready or ready:
+   |          ~~
+
+1 error in tests/errors/syntax/another_word_for_or.py

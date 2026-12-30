@@ -1,0 +1,9 @@
+error[E0901]: `%d` with an `Any` from a dictionary that is written out is not supported yet
+  --> tests/errors/texts/percent_with_unclear_values.py:7:13
+   |
+ 7 |     return "%(count)d %(name)s" % {"count": value, "name": "a"}
+   |             ^^^^^^^^^
+   |
+help: `int(...)` makes a number of it
+
+1 error in tests/errors/texts/percent_with_unclear_values.py

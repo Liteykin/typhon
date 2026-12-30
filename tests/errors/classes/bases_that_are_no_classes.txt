@@ -1,0 +1,19 @@
+error[E0303]: `size` isn't a class
+   --> tests/errors/classes/bases_that_are_no_classes.py:10:11
+    |
+ 10 | class One(size): ...
+    |           ^^^^
+
+error[E0303]: `make` isn't a class
+   --> tests/errors/classes/bases_that_are_no_classes.py:13:11
+    |
+ 13 | class Two(make): ...
+    |           ^^^^
+
+error[E0303]: `len` isn't a class
+   --> tests/errors/classes/bases_that_are_no_classes.py:16:13
+    |
+ 16 | class Three(len): ...
+    |             ^^^
+
+3 errors in tests/errors/classes/bases_that_are_no_classes.py
