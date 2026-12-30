@@ -1037,9 +1037,13 @@ impl<'g> Pass<'g> {
             }
             Op::Unary(Unary::Moved, a) => self.get(a),
             // Only these routines can return `None` as an object.
-            Op::Runtime(routine, _) if f.ty(v).is_ref() => {
-                let can_be_none = matches!(routine, Routine::ErrorArguments | Routine::TupleAs);
-                Range { lo: !can_be_none as i64, ..Range::ANY_OBJECT }
+            Op::Runtime(routine, list) if f.ty(v).is_ref() => {
+                let is_there = match routine {
+                    Routine::ErrorArguments | Routine::TupleAs => false,
+                    Routine::ObjectCopy => self.get(f.list(list)[0]).lo > 0,
+                    _ => true,
+                };
+                Range { lo: is_there as i64, ..Range::ANY_OBJECT }
             }
             Op::Part(Part::Length, text) if f.ty(text) == Type::Text => Range::new(0, u32::MAX.into()),
             Op::Part(Part::Length | Part::Room | Part::Used, _) => Range::LENGTH,
