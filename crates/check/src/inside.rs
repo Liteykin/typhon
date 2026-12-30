@@ -564,8 +564,7 @@ impl Checker<'_, '_> {
     /// While the runtime goes over a list and asks what is in there, nobody may change the
     /// list, or let go of an object that it just looks at.
     pub(crate) fn check_asked(&mut self) {
-        let mut problems: Vec<(Span, Ty, Sym, Option<(u32, u32)>)> = vec![];
-        let name_of = |function: u32| self.tree.functions[function as usize].name;
+        let mut problems: Vec<Diagnostic> = vec![];
         for &Asked { class, name, .. } in &self.out.asked {
             let known = &self.out.known;
             let holds = |ty: Ty| {
@@ -589,24 +588,29 @@ impl Checker<'_, '_> {
                 let ended = self.ended_by(function, &changed);
                 open.extend(ended.into_iter().map(|method| (method, asked, end.or(Some(method)))));
                 for (span, ty) in changed {
-                    if holds(ty) && !problems.iter().any(|&(at, ..)| at == span) {
-                        problems.push((span, ty, name, end.map(|end| (asked, end))));
+                    if holds(ty) && !problems.iter().any(|problem| problem.main.span == span) {
+                        problems.push(self.change_while_asked(span, ty, name, end.map(|end| (asked, end))));
                     }
                 }
             }
         }
-        for (span, ty, name, end) in problems {
-            let (list, name) = (self.a(ty), self.tree.symbols.name(name));
-            let Some((asked, end)) = end else {
-                let what = format!("changing {list} while `{name}` can run is");
-                self.report(Diagnostic::unsupported(&what, span));
-                continue;
-            };
-            let place = if name_of(end).sym == Sym::DEL { "in `__del__`" } else { "at the end of an object" };
-            let problem = Diagnostic::unsupported(&format!("changing {list} {place} while `{name}` can run is"), span);
-            let problem = problem.also(self.tree.name_span(name_of(asked)), "an object can end in here");
-            self.report(problem.help("change it before the object ends, in a method such as `close`"));
+        for problem in problems {
+            self.report(problem);
         }
+    }
+
+    /// What is wrong if a list changes while a method is asked. It can change at the end of an object:
+    /// then the method that lets go of it is given, and the one that runs because of that.
+    fn change_while_asked(&self, span: Span, ty: Ty, name: Sym, end: Option<(u32, u32)>) -> Diagnostic {
+        let (list, name) = (self.a(ty), self.tree.symbols.name(name));
+        let Some((asked, end)) = end else {
+            return Diagnostic::unsupported(&format!("changing {list} while `{name}` can run is"), span);
+        };
+        let name_of = |function: u32| self.tree.functions[function as usize].name;
+        let place = if name_of(end).sym == Sym::DEL { "in `__del__`" } else { "at the end of an object" };
+        Diagnostic::unsupported(&format!("changing {list} {place} while `{name}` can run is"), span)
+            .also(self.tree.name_span(name_of(asked)), "an object can end in here")
+            .help("change it before the object ends, in a method such as `close`")
     }
 
     fn is_library_code(&self, function: u32) -> bool {
