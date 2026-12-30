@@ -7,9 +7,10 @@
 
 use crate::{Builtin, Generic, Sym, Symbols, TypeParam};
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
 use std::ops::{Index, Range};
+use std::sync::OnceLock;
 use typhon_base::{Diagnostic, Source, Span};
 
 /// An expression. Never zero, so an `Option<ExprId>` is no larger.
@@ -82,9 +83,15 @@ impl Tree<'_> {
 
     /// Where a single statement sets a name, and to what.
     pub fn only_set(&self, name: Sym) -> Option<(Name, ExprId)> {
-        let mut all = self.stmts.iter().filter_map(|stmt| stmt.kind.sets()).filter(|set| set.0.sym == name);
-        let (place, value) = all.next().filter(|_| all.next().is_none())?;
-        Some((place, value?))
+        let find = || {
+            let mut single = HashMap::new();
+            for (place, value) in self.stmts.iter().filter_map(|stmt| stmt.kind.sets()) {
+                let is_only = |value| Some((place, value));
+                single.entry(place.sym).and_modify(|set| *set = None).or_insert_with(|| value.and_then(is_only));
+            }
+            single
+        };
+        *self.set_once.get_or_init(find).get(&name)?
     }
 
     /// What stands in the parentheses of a call.
@@ -1019,6 +1026,9 @@ pub struct Tree<'a> {
     pub expr_spans: Vec<Span>,
     pub stmts: Vec<Stmt>,
     pub stmt_spans: Vec<Span>,
+    /// For each name that a statement sets, where and to what if there is only one. It is worked out
+    /// when somebody asks for the first of them.
+    pub(crate) set_once: OnceLock<HashMap<Sym, Option<(Name, ExprId)>>>,
     pub functions: Vec<Function>,
     pub classes: Vec<Class>,
     pub shared: Vec<Shared>,

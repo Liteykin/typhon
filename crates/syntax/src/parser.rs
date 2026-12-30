@@ -18,6 +18,7 @@ use managers::{Told, Used};
 use modules::Names;
 use overloads::Overload;
 use std::borrow::Cow;
+use std::sync::OnceLock;
 use typhon_base::{Diagnostic, Source, Span};
 
 mod about;
@@ -612,6 +613,7 @@ impl<'a> Parser<'a> {
                 expr_spans: Vec::with_capacity(size / 4 + 1),
                 stmts: Vec::with_capacity(size / 8 + 1),
                 stmt_spans: Vec::with_capacity(size / 8 + 1),
+                set_once: OnceLock::new(),
                 functions: vec![],
                 classes: vec![],
                 shared: vec![],
