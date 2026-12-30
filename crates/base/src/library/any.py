@@ -16,6 +16,7 @@ def _refuse_later(x: Any) -> None:
     kind = _name(x)
     RefuseLater(kind not in ("set", "frozenset"), "this operation with a set that is an `Any` is not supported yet")
     RefuseLater(kind not in ("bytes", "bytearray"), "this operation with bytes that are an `Any` is not supported yet")
+    RefuseLater(kind != "EnumType", "this operation with an enum that is an `Any` is not supported yet")
 
 def _no_operator(op: str, a: Any, b: Any) -> Never:
     _refuse_later(a)
@@ -1309,12 +1310,23 @@ def _is_simple(x: Any) -> bool:
     return x is None or isinstance(x, (int, float, str, list))
 
 def _no_items(x: Any) -> Never:
+    _refuse_later(x)
     raise TypeError(f"'{_name(x)}' object is not iterable")
 
 def _no_parts(x: Any) -> Never:
+    _refuse_later(x)
     raise TypeError(f"cannot unpack non-iterable {_name(x)} object")
 
+def _no_exception(x: Any) -> Never:
+    RefuseLater(_name(x) != "type", "raising a class that is an `Any` is not supported yet")
+    raise TypeError("exceptions must derive from BaseException")
+
+def _no_cause(x: Any) -> Never:
+    RefuseLater(_name(x) != "type", "a class that is an `Any` as the cause of an exception is not supported yet")
+    raise TypeError("exception causes must derive from BaseException")
+
 def _no_length(x: Any) -> Never:
+    _refuse_later(x)
     raise TypeError(f"object of type '{_name(x)}' has no len()")
 
 def _no_attribute(x: Any, name: str) -> Never:
@@ -1339,6 +1351,8 @@ _METHODS_OF_BYTES = (
 # These have such a method in Python, so an `AttributeError` would be wrong.
 def _refuse_known(kind: str, name: str) -> None:
     match kind:
+        case "type":
+            there = True
         case "dict":
             there = name in ("fromkeys", "pop", "popitem", "setdefault", "update", "clear", "copy", "get")
         case "list":
@@ -1375,6 +1389,7 @@ def _no_special(x: Any, name: str) -> None:
         case "__contains__":
             raise TypeError(f"argument of type '{kind}' is not a container or iterable")
         case "__getitem__":
+            RefuseLater(kind != "type", "an item of a class that is an `Any` is not supported yet")
             raise TypeError(f"'{kind}' object is not subscriptable")
         case "__setitem__":
             raise TypeError(f"'{kind}' object does not support item assignment")

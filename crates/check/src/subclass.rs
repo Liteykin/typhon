@@ -65,6 +65,9 @@ impl Checker<'_, '_> {
     /// class in `classes` is.
     pub(crate) fn is_below_class(&mut self, id: ExprId, args: &[Arg]) -> Ty {
         let (kind, base) = (args[0].value, args[1].value);
+        if let Some(ty) = self.is_held_subclass(id, kind, base) {
+            return ty;
+        }
         let (found, whole) = (self.out.types[kind.index()], self.out.types[base.index()]);
         self.out.asked_too.remove(&base);
         if self.out.known.is_plain_value(whole) && !matches!(self.tree[base], Expr::Tuple(_)) {

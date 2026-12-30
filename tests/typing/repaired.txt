@@ -104,6 +104,7 @@ unions/mixed_values: 0 repaired, 1 left
   line 24: expected a `list[int | list[int]]`, found a `list[int]` (no suggestion)
 unions/numbers_for_floats: 0 repaired, 1 left
   line 52: expected a `Callable[[int | float], int | float]`, found a `Callable[[int], int]` (no suggestion)
+variables/declared_without_a_value: 0 repaired, 0 left
 variables/deleted_variables: 0 repaired, 0 left
 variables/one_name_several_types: 0 repaired, 0 left
 variables/several_at_once: 0 repaired, 0 left

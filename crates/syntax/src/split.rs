@@ -179,7 +179,15 @@ impl Tree<'_> {
 
     /// What a branch does.
     fn act(&mut self, act: &Act, params: &[Param], span: Span) -> ExprId {
-        let values: Vec<ExprId> = params.iter().map(|p| self.add_made(Expr::Name(p.name.sym), span)).collect();
+        let mut values = vec![];
+        for param in params {
+            let value = self.add_made(Expr::Name(param.name.sym), span);
+            if matches!(act, Act::Method(..)) && values.is_empty() {
+                // The checker can need a place after the object, as for the calls of the program.
+                self.add_made(Expr::Skip(ExprId::new(value.index() + 2)), span);
+            }
+            values.push(value);
+        }
         let expr = match act {
             Act::Item => Expr::Item { object: values[0], index: values[1] },
             Act::Compare(op, _) => Expr::Compare(*op, values[0], values[1]),

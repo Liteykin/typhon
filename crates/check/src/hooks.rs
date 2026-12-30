@@ -56,6 +56,9 @@ impl Checker<'_, '_> {
     fn finds_itself(&self, object: Ty, name: Sym) -> bool {
         let known = &self.out.known;
         let is_object = |&ty: &Ty| matches!(ty, Ty::Class(_));
+        if known.held.is_some() && !self.is_past_hooks() && self.reads_held(object, name) {
+            return true;
+        }
         if !self.has_hooks || self.is_past_hooks() {
             return false;
         }
@@ -125,7 +128,7 @@ impl Checker<'_, '_> {
         if self.is_only_own(id, true) {
             return Some(self.read_own(id, object, name));
         }
-        if !self.has_hooks || self.tree.own_attributes.contains(&id) {
+        if !self.has_hooks && self.out.known.held.is_none() || self.tree.own_attributes.contains(&id) {
             return None;
         }
         let ty = self.out.types[object.index()];
@@ -198,10 +201,11 @@ impl Checker<'_, '_> {
         self.call_hook(id, what, name, args)
     }
 
-    fn call_by_hook(&mut self, id: ExprId, name: Sym, args: &[Arg]) -> Option<Ty> {
+    pub(crate) fn call_by_hook(&mut self, id: ExprId, name: Sym, args: &[Arg]) -> Option<Ty> {
         let object = args[0].value;
         let ty = self.out.types[object.index()];
-        if !self.finds_itself(ty, name) {
+        // Among several types, each has a branch of its own.
+        if !self.finds_itself(ty, name) || !self.out.known.is_held(ty) && self.reads_held(ty, name) {
             return None;
         }
         let slot = ExprId::new(object.index() + 1);

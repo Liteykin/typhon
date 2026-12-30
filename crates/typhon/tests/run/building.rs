@@ -50,6 +50,14 @@ fn the_cache_changes_nothing_but_time() {
     }
 }
 
+#[test]
+fn a_small_program_is_a_small_file() {
+    let built = Temporary::new("hello");
+    build(Path::new("tests/speed/small/hello.py"), &built.0);
+    let size = std::fs::metadata(&built.0).expect("it was built").len();
+    assert!(size < 100_000, "{size} bytes");
+}
+
 /// Small functions are inlined. If each calls several others that aren't known at compile time, the
 /// code must not multiply.
 #[test]

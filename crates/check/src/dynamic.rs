@@ -5,6 +5,7 @@
 //! Where only some types have what is asked for, such as a method or items to go over, the value
 //! is taken for one of those, and everything else raises the exception that Python has for it.
 
+use crate::by_name::is_special;
 use crate::special::Place;
 use crate::walk::Checker;
 use crate::{DictMethod, Format, Kind, ListMethod, SetMethod, TextMethod, Ty, Types};
@@ -99,6 +100,10 @@ pub(crate) enum Need {
     Element,
     /// A whole number, or nothing.
     Bound,
+    /// An exception.
+    Raised,
+    /// The exception after `raise ... from`.
+    Cause,
 }
 
 /// The methods that only look at a dictionary.
@@ -604,6 +609,8 @@ impl Checker<'_, '_> {
             Need::Key => (Some(Ty::Str), "_not_a_key"),
             Need::Element => (Some(Ty::Str), "_not_an_element"),
             Need::Bound => (Some(Ty::Int), "_no_bound"),
+            Need::Raised => (None, "_no_exception"),
+            Need::Cause => (None, "_no_cause"),
             Need::Format(_) => {
                 ([Ty::Str, Ty::Int, Ty::Float].into_iter().find(|&ty| self.gives(ty, need)), "_no_format")
             }
@@ -654,6 +661,17 @@ impl Checker<'_, '_> {
             let known = &self.out.known;
             fitting.retain(|&ty| ty == own || known.kind(ty) != known.kind(own));
         }
+        if let Need::Member(name, true) = need
+            && fitting.is_empty()
+            && let Some(held) = self.out.known.held.filter(|_| self.is_in_held(name, false))
+        {
+            if !self.lessons.only_held.contains(&id) {
+                self.lessons.last_held.push(id);
+                self.out.types[id.index()] = Ty::Unknown;
+                return;
+            }
+            fitting.push(Ty::Class(held.class));
+        }
         self.out.types[id.index()] = Ty::Unknown;
         match own {
             // The next look may already know something that fits.
@@ -661,8 +679,14 @@ impl Checker<'_, '_> {
             Some(own) if fitting.is_empty() || own == list && !fitting.contains(&own) => {
                 return self.learn_anything(Sym::ANY, own);
             }
+            None if fitting.is_empty() && matches!(need, Need::Raised | Need::Cause) => {
+                return self.not_raised(id, found);
+            }
             None if fitting.is_empty() => {
                 let Need::Member(name, _) = need else { return };
+                if let Some(problem) = self.is_of_held(id, name) {
+                    return self.report(problem);
+                }
                 let title = format!("nothing here is an `Any` with an attribute `{}`", self.tree.symbols.name(name));
                 return self.report(Diagnostic::new("E0303", title, self.tree.span(id), ""));
             }
@@ -704,11 +728,15 @@ impl Checker<'_, '_> {
             Need::Items | Need::Parts => ty == Ty::Str || known.kind(ty).is_some() || has(Sym::ITER),
             Need::Length => ty == Ty::Str || known.is_container(ty) || has(Sym::LEN),
             Need::Bound => matches!(ty, Ty::Int | Ty::Bool),
+            Need::Raised | Need::Cause => matches!(ty, Ty::Class(class) if known.is_exception(class)),
             Need::Key | Need::Element => known.kind(ty).is_none_or(Kind::is_fixed),
             Need::Format(format) => (ty.is_number() || ty == Ty::Str) && format.of(ty).is_ok(),
-            Need::Member(name, _) => {
+            Need::Member(name, is_called) => {
                 let text = self.tree.symbols.name(name);
                 match ty {
+                    _ if known.is_held(ty) && !is_special(text) => {
+                        !self.is_past_hooks() && self.is_in_held(name, is_called)
+                    }
                     Ty::Class(class) => known.classes[class as usize].member(name).is_some(),
                     Ty::Str => TextMethod::named(text).is_some() || self.has_method_outside(Builtin::Str, text),
                     Ty::Int | Ty::Bool => self.has_method_outside(Builtin::Int, text),
@@ -752,9 +780,17 @@ impl Checker<'_, '_> {
         let is_one = args.iter().all(|arg| arg.name.is_none()) && self.find_helper(&helper).is_some();
         let has_own = |ty: &Ty| matches!(ty, Ty::Class(_) | Ty::Set(_)) && self.gives(*ty, Need::Member(name, true));
         if is_one && !self.out.known.alternatives(whole).iter().any(has_own) {
-            return Some(self.becomes_call(id, &helper, None));
+            let first = self.tree.prelude.classes as usize;
+            if !self.out.known.classes[first..].iter().any(|class| class.member(name).is_some()) {
+                return Some(self.becomes_call(id, &helper, None));
+            }
+            // An object of such a class can still turn out to get there.
+            let function = self.find_helper(&helper).expect("it was just found");
+            let args: Vec<ExprId> = args.iter().map(|arg| arg.value).collect();
+            self.becomes_call_at_last(id, function, &args);
+            return Some(Ty::Unknown);
         }
         self.need(object, Need::Member(name, true));
-        None
+        self.out.known.is_held(self.out.types[object.index()]).then(|| self.call_by_hook(id, name, args))?
     }
 }

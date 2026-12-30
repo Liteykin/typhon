@@ -166,6 +166,7 @@ impl<'a> Parser<'a> {
                     "_dict_fromkeys" => self.tree.symbols.fresh("fromkeys"),
                     "_ellipsis" => self.tree.symbols.fresh("ellipsis"),
                     "_attributes" => self.tree.symbols.fresh("dict"),
+                    "_HeldClass" => self.tree.symbols.fresh("type"),
                     "_code_object" => self.tree.symbols.fresh("code"),
                     "_Ellipsis" => self.tree.symbols.fresh("Ellipsis"),
                     "_dict_keys" => self.tree.symbols.fresh("dict_keys"),

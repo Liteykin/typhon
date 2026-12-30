@@ -1,0 +1,28 @@
+--- a/tests/typing/variables/declared_without_a_value.py
++++ b/tests/typing/variables/declared_without_a_value.py
+@@ -1,20 +1,21 @@
+ """A type without a value is for the next place that sets the name."""
+ 
+ 
+-def show(count):
++def show(count: int) -> None:
+     number: int
+     text: str
+     for number in range(count):
+         text = str(number)
+         print(text)
++    number: str
+     for number in ["a", "b"]:
+         print(number)
+     if count > 1:
+-        text = "many"
++        text: str = "many"
+     else:
+         text = "one"
+     print(text)
+-    text = len(text)
++    text: int = len(text)
+     print(text + 1)
+ 
+ 
+

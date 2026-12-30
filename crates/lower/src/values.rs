@@ -15,8 +15,14 @@ impl Builder<'_, '_, '_> {
         if let Expr::Place = self.program.tree[id] {
             return self.place_of_call();
         }
+        if let Some(class) = self.held(id) {
+            return class;
+        }
         let value = self.before_cast(id);
         let checked = self.program.checked;
+        if let Some(&found) = checked.held.get(&id) {
+            return self.held_value(value, found);
+        }
         match checked.casts.get(&id) {
             Some(cast) => self.at(self.program.tree.span(id), |b| b.cast_any(value, cast, checked.ty(id))),
             None => value,

@@ -72,6 +72,14 @@ pub(crate) struct Lessons {
     pub anything: HashMap<Sym, Vec<Ty>>,
     /// What the functions among these return.
     pub unclear: HashMap<u16, Ty>,
+    /// The classes that get to such places.
+    pub held: Vec<Ty>,
+    /// The names of classes that are no functions, because they get to such a place.
+    pub held_names: HashSet<ExprId>,
+    /// The values that are taken for such an object, because no other one has the method that is
+    /// called, and those that wait for the end of a look that finds nothing else.
+    pub only_held: HashSet<ExprId>,
+    pub last_held: Vec<ExprId>,
     /// What the program writes with `pickle`.
     pub pickled: Vec<Ty>,
     /// Methods of the library that make no sense for the types of their class: there is no `<`
@@ -194,6 +202,14 @@ impl Lessons {
         self.is_new = true;
     }
 
+    /// Leaves it to its place what the name of a class is, instead of making a function of it.
+    pub fn hold_name(&mut self, id: ExprId) {
+        if let Some(number) = self.callables.iter().position(|callable| callable.id == id) {
+            self.lambdas.remove(&(CALLABLE + number as u16));
+            self.is_new |= self.held_names.insert(id);
+        }
+    }
+
     /// Leaves what a function returns to the next look.
     pub fn forget(&mut self, ty: Ty) {
         if let Ty::Lambda(class) = ty
@@ -208,6 +224,11 @@ impl Lessons {
         let last = (std::mem::take(&mut self.last_replies), std::mem::take(&mut self.last_rewrites));
         if !self.is_new && !(last.0.is_empty() && last.1.is_empty()) {
             (self.replies, self.rewrites) = last;
+            self.is_new = true;
+        }
+        let held = std::mem::take(&mut self.last_held);
+        if !self.is_new && !held.is_empty() {
+            self.only_held.extend(held);
             self.is_new = true;
         }
     }
@@ -278,7 +299,9 @@ impl Lessons {
             }
         }
         for (number, callable) in std::mem::take(&mut self.callables).into_iter().enumerate() {
-            if let Some(lesson) = self.lambdas.remove(&(CALLABLE + number as u16)) {
+            if let Some(lesson) = self.lambdas.remove(&(CALLABLE + number as u16))
+                && !self.held_names.contains(&callable.id)
+            {
                 let id = callable.id;
                 let params = callable.params.unwrap_or_else(|| tree.plain_params(id, lesson.params.len()));
                 let class = tree.wrap(id, callable.left, &params, callable.outer);
@@ -367,7 +390,7 @@ impl<'t> Checker<'t, '_> {
         let number = known.unwrap_or_else(|| {
             let number = self.lessons.callables.len();
             let (params, types) = self.taken_by(id, left).unzip();
-            if let Some(types) = types {
+            if let Some(types) = types.filter(|_| !self.lessons.held_names.contains(&id)) {
                 self.lessons.add(CALLABLE + number as u16, Lesson { params: types, returns: None });
             }
             self.lessons.callables.push(Callable { id, left, outer: self.current, params });
@@ -440,7 +463,7 @@ impl<'t> Checker<'t, '_> {
         for number in 0..self.lessons.callables.len() {
             let id = self.lessons.callables[number].id;
             let is_known = self.lessons.lambdas.contains_key(&(CALLABLE + number as u16));
-            if !is_known && self.out.types[id.index()] != Ty::Unknown {
+            if !is_known && matches!(self.out.types[id.index()], Ty::Lambda(_)) {
                 let span = self.tree.span(id);
                 let what = format!("using `{}` as a value here is", self.source.snippet(span));
                 let problem = Diagnostic::unsupported(&what, span);

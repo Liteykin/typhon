@@ -58,6 +58,11 @@ pub struct Context {
     pub(crate) objects: Option<Box<Objects>>,
     /// The message of a failure, if it depends on the values.
     message: Option<Message>,
+    /// What `repr` shows inside of the parentheses for an exception with that message, if the
+    /// message doesn't say it.
+    pub(crate) arguments: Option<Box<str>>,
+    /// What a traceback says below everything else, which is one of the program's constants.
+    last_line: Option<Text>,
     /// Data that only programs with texts need.
     texts: Option<Box<Texts>>,
     /// The index in the buffer where a captured text starts, plus one, or 0.
@@ -146,6 +151,8 @@ impl Context {
             globals: core::ptr::null_mut(),
             objects: None,
             message: None,
+            arguments: None,
+            last_line: None,
             texts: None,
             capture: 0,
             hooks: None,
@@ -275,9 +282,14 @@ impl Context {
         })
     }
 
+    pub(crate) fn last_line(&self) -> String {
+        self.last_line.map_or(String::new(), |line| line.str().into())
+    }
+
     /// Continues as if nothing had failed.
     pub(crate) fn forget_failure(&mut self) {
         self.failed = 0;
+        self.arguments = None;
         if let Some(Message::Later(_, text, _)) = self.message.take() {
             objects::drop(self, text);
         }
@@ -557,6 +569,11 @@ impl Context {
         }
         (self.size, self.settled) = (0, 0);
     }
+}
+
+/// Says what a traceback ends with from here on.
+pub(crate) fn set_last_line(cx: &mut Context, line: Text) {
+    cx.last_line = Some(line);
 }
 
 /// Starts to keep the output of a docstring's example instead of writing it.

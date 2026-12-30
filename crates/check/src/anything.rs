@@ -55,12 +55,26 @@ impl Checker<'_, '_> {
         if all.is_empty() {
             all.push(Ty::Int);
         }
+        self.learn_parts(name, ty, &all);
         let all = self.union_of(&all);
         let known = &mut self.out.known;
         if let (Ty::Union(union), true) = (known.sure(ty), all != Ty::Unknown) {
             known.unions[union as usize] = known.choices(known.sure(all));
         }
         ty
+    }
+
+    /// If a place for anything can have a `tuple[Any, ...]`, any other tuple is one as well as soon
+    /// as each of its parts can be there.
+    fn learn_parts(&mut self, name: Sym, whole: Ty, all: &[Ty]) {
+        let known = &self.out.known;
+        if !all.iter().any(|&ty| known.kind(ty) == Some(Kind::Tuple) && known.item(ty) == Some(whole)) {
+            return;
+        }
+        let parts = all.iter().flat_map(|&ty| known.parts(ty).unwrap_or_default());
+        let parts: Vec<Ty> =
+            parts.filter(|&&ty| known.shows_class(ty).is_none()).flat_map(|&ty| known.alternatives(ty)).collect();
+        parts.into_iter().for_each(|ty| self.learn_anything(name, ty));
     }
 
     /// Notes that such a place can have a value of some type.
@@ -137,6 +151,7 @@ impl Checker<'_, '_> {
             _ => &[],
         };
         self.mixes.retain(|mix| mix.0 != id && !sides.contains(&mix.0));
+        self.hold(id);
         let found = self.out.types[id.index()];
         if found == Ty::Unknown || self.out.known.anything(found) == Some(name) {
             return None;
@@ -167,10 +182,10 @@ impl Checker<'_, '_> {
             self.adopt_unclear_lambda(id, whole);
         }
         let found = self.settle(id);
-        if self.out.known.shows_class(found) {
-            let what = format!("a class in an `{}` is", self.out.known.name(wanted));
+        if self.out.known.shows_class(found).is_some() {
+            let what = format!("{} in an `{}` is", self.a(found), self.out.known.name(wanted));
             let problem = Diagnostic::unsupported(&what, self.tree.span(id));
-            self.report(problem.help("a type like `type[User] | int` can say what else is there"));
+            self.report(problem.help("a new one works, whose items get to it one by one"));
             return None;
         }
         for ty in self.out.known.alternatives(found) {
@@ -200,7 +215,11 @@ impl Checker<'_, '_> {
             return;
         }
         for ty in self.out.known.alternatives(wanted) {
-            self.learn_anything(Sym::ANY, ty);
+            match (ty, self.out.known.held) {
+                (Ty::ClassOf(_), Some(held)) => self.learn_anything(Sym::ANY, Ty::Class(held.class)),
+                (Ty::ClassOf(_), None) => return self.lacks_held(id),
+                _ => self.learn_anything(Sym::ANY, ty),
+            }
         }
         let found = self.out.types[id.index()];
         self.note_functions(found, wanted);

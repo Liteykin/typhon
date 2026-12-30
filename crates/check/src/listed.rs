@@ -2,7 +2,7 @@
 
 use crate::by_name::OBJECT;
 use crate::walk::Checker;
-use crate::{Kind, Ty};
+use crate::{Kind, Ty, Types};
 use std::collections::BTreeSet;
 use typhon_base::{Source, Span};
 use typhon_syntax::{ClassKind, Do, Expr, Like, Protocol, Say, Sym, listed};
@@ -92,6 +92,12 @@ impl Checker<'_, '_> {
                 let remove = Do::Say(found.clone().method("remove", vec![Say::Text(name)]));
                 own.push(Do::If(OBJECT.attribute(hidden), vec![remove]));
             }
+            if let Some(notes) = class.filter(|_| is_object).and_then(|class| self.notes_of(class)) {
+                let add = Do::Say(found.clone().method("append", vec![Say::Text("__notes__".into())]));
+                let has_none = Say::Same(Box::new(OBJECT.attribute(notes)), Box::new(Say::None));
+                let sort = Do::Say(found.clone().method("sort", vec![]));
+                own.push(Do::If(Say::Not(Box::new(has_none)), vec![add, sort]));
+            }
             if let Some(extras) = class.filter(|_| is_object).and_then(|class| self.out.known.extras(class)) {
                 let args = vec![found.clone(), OBJECT.attribute(extras)];
                 own.push(Do::Say(Say::Call(self.library_name("_add_names"), args)));
@@ -108,6 +114,14 @@ impl Checker<'_, '_> {
         }
         body.push(Do::Return(found));
         body
+    }
+
+    /// The attribute with the notes of an exception, if the program adds any. Python has it from the
+    /// first one on.
+    fn notes_of(&self, class: u16) -> Option<Sym> {
+        let known = &self.out.known;
+        let place = known.rare_field(self.tree, "_notes").filter(|_| known.is_exception(class))?;
+        Some(known.classes[Types::EXCEPTION as usize].fields[place as usize].name.sym)
     }
 
     /// What says that an object lacks an attribute, with the name of that one. A `@cached_property`

@@ -41,8 +41,8 @@ impl Program<'_, '_> {
                 // Only `max` wants to know that, and it asks by itself.
                 _ => continue,
             };
-            let usual =
-                classes[Types::EXCEPTION as usize % classes.len()].method(Sym::STR).filter(|_| hook == Hook::Tell);
+            let is_usual = |_: &u32| hook == Hook::Tell && self.checked.known.place_of_open(self.tree).is_none();
+            let usual = classes[Types::EXCEPTION as usize % classes.len()].method(Sym::STR).filter(is_usual);
             // Nothing raises an exception if its method can't be reached.
             let is_asked = |method: u32| usual != Some(method) && self.reachable.contains(&method);
             let has_answer = |c: &u16| {

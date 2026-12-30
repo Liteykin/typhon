@@ -2,11 +2,13 @@
 
 use crate::Context;
 use crate::clib::{find_byte, find_bytes};
+use crate::exports;
 use crate::format::escape;
 use crate::lists::{self, List};
-use crate::objects::{Ref, Shape};
+use crate::objects::{self, Ref, Shape};
 use crate::room::Room;
 use crate::text::{self, Text};
+use alloc::string::String;
 use typhon_abi::{Layout, Type};
 
 /// Whether the items of a list are bytes.
@@ -108,6 +110,16 @@ pub fn write(cx: &mut Context, data: &[u8]) {
         }
     }
     cx.print_bytes(&[quote]);
+}
+
+/// Bytes as a part of an error message or of its arguments.
+pub fn shown(cx: &mut Context, data: &[u8]) -> String {
+    text::start(cx);
+    write(cx, data);
+    let shown = Text::of(exports::TextEnd(cx));
+    let text = shown.str().into();
+    objects::drop(cx, shown.object());
+    text
 }
 
 /// Whether a byte is written as itself.

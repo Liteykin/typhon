@@ -305,10 +305,16 @@ impl Checker<'_, '_> {
         matches!(ty, Ty::Class(class) if known.above(class).any(is_open))
     }
 
-    /// `isinstance(value, type)`. The type of the value says that, because an `Any` can't be a class.
-    pub(crate) fn asks_for_type(&mut self, id: ExprId, value: ExprId, ty: Ty) -> Ty {
+    /// `isinstance(value, type)`. The type of the value says that, unless it can be anything.
+    pub(crate) fn asks_for_type(&mut self, id: ExprId, value: ExprId, classes: ExprId, ty: Ty) -> Ty {
         let is_class = |ty: &Ty| matches!(ty, Ty::Type(_) | Ty::ClassOf(_) | Ty::BuiltIn(_));
         let parts = self.out.known.alternatives(ty);
+        if let Some(held) = self.out.known.held.filter(|held| parts.contains(&Ty::Class(held.class))) {
+            let name = self.tree.classes[held.class as usize].name.sym;
+            self.lessons.replies.push(Reply::Name(classes, name));
+            self.lessons.is_new = true;
+            return Ty::Bool;
+        }
         let answer = parts.first().map(is_class).filter(|&first| parts.iter().all(|part| is_class(part) == first));
         match answer.filter(|_| self.is_quiet(value)) {
             _ if ty == Ty::Unknown => {}

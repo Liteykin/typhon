@@ -1,0 +1,19 @@
+error[E0202]: `number` is an `int`, so it can't become a `str`
+  --> tests/errors/variables/declared_for_a_loop.py:4:5
+   |
+ 3 | number: int
+   | ------ declared as an `int` here
+ 4 | for number in ["a", "b"]:
+   |     ^^^^^^ this makes it a `str`
+   |
+help: use a second variable
+
+error[E0201]: expected an `int | str`, found a `float`
+  --> tests/errors/variables/declared_for_a_loop.py:7:22
+   |
+ 7 | for text in [1, "a", 2.5]:
+   |     ----             ^^^ this is a `float`
+   |     |
+   |     this has a type already
+
+2 errors in tests/errors/variables/declared_for_a_loop.py

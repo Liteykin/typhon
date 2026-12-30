@@ -334,6 +334,12 @@ pub struct Source {
     /// Whether something needs the part of the library for `Any`, although the program doesn't
     /// mention that. Only the checker finds that out too.
     needs_any: AtomicBool,
+    /// Whether the exceptions keep their arguments, because what one looks like can change.
+    needs_arguments: AtomicBool,
+    /// Whether a class gets to a place that takes anything.
+    needs_classes: AtomicBool,
+    /// Whether a class of Python gets to a place for a `type`.
+    holds_types: AtomicBool,
     kept: RwLock<Vec<Kept>>,
     /// The file with the code that `timeit` runs, if there is any in a text.
     timed_file: Option<usize>,
@@ -377,6 +383,9 @@ impl Clone for Source {
             inserted: self.inserted.clone(),
             ruled_out: RwLock::new(self.ruled_out.read().expect("nobody panics with this").clone()),
             needs_any: AtomicBool::new(self.needs_any()),
+            needs_arguments: AtomicBool::new(self.needs_arguments()),
+            needs_classes: AtomicBool::new(self.needs_classes()),
+            holds_types: AtomicBool::new(self.holds_types()),
             kept: RwLock::new(self.kept()),
             timed_file: self.timed_file,
             timed: self.timed.clone(),
@@ -440,6 +449,9 @@ impl Source {
             inserted: vec![],
             ruled_out: RwLock::default(),
             needs_any: AtomicBool::default(),
+            needs_arguments: AtomicBool::default(),
+            needs_classes: AtomicBool::default(),
+            holds_types: AtomicBool::default(),
             kept: RwLock::default(),
             timed_file: None,
             timed: vec![],
@@ -679,8 +691,9 @@ impl Source {
     }
 
     /// How much the checker has found out that only helps when the program is read again.
-    pub fn found(&self) -> (bool, usize) {
-        (self.needs_any(), self.kept.read().expect("nobody panics with this").len())
+    pub fn found(&self) -> ([bool; 4], usize) {
+        let needs = [self.needs_any(), self.needs_arguments(), self.needs_classes(), self.holds_types()];
+        (needs, self.kept.read().expect("nobody panics with this").len())
     }
 
     pub fn needs_any(&self) -> bool {
@@ -690,6 +703,34 @@ impl Source {
     /// Notes that the program needs the part of the library for `Any` when it is read again.
     pub fn need_any(&self) {
         self.needs_any.store(true, Ordering::Relaxed);
+    }
+
+    pub fn needs_arguments(&self) -> bool {
+        self.needs_arguments.load(Ordering::Relaxed)
+    }
+
+    /// The same for the arguments of exceptions.
+    pub fn need_arguments(&self) {
+        self.needs_arguments.store(true, Ordering::Relaxed);
+    }
+
+    pub fn needs_classes(&self) -> bool {
+        self.needs_classes.load(Ordering::Relaxed)
+    }
+
+    /// The same for the objects that stand for classes.
+    pub fn need_classes(&self) {
+        self.needs_classes.store(true, Ordering::Relaxed);
+    }
+
+    pub fn holds_types(&self) -> bool {
+        self.holds_types.load(Ordering::Relaxed)
+    }
+
+    /// Lets such an object stand for each `type` as well.
+    pub fn hold_types(&self) {
+        self.need_classes();
+        self.holds_types.store(true, Ordering::Relaxed);
     }
 
     /// The same for all that show an exception, for somebody who looks for types.

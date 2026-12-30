@@ -1120,6 +1120,7 @@ impl<'a> Parser<'a> {
                 if self.helper(class.sym) != Some(Helper::Meta) {
                     return unsupported("a metaclass is", option);
                 }
+                self.tree.abstract_classes.push(self.tree.classes.len() as u32);
                 if !self.eat(Kind::Comma) {
                     break;
                 }

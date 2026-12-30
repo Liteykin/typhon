@@ -8,6 +8,7 @@ use alloc::{
     vec::Vec,
 };
 use typhon_abi::Failure;
+use typhon_abi::near::ONLY_SHOWN;
 
 /// How many places are shown from each end of a long traceback.
 const SHOWN: usize = 10;
@@ -134,7 +135,7 @@ impl<T: Copy + PartialEq> Raised<T> {
     /// A failure that stops the program without becoming an exception.
     pub fn plain(trace: Trace<T>, failure: Failure, message: Option<String>) -> Raised<T> {
         let kind = failure.exception().unwrap_or("Typhon stopped").to_string();
-        let message = message.unwrap_or(failure.message().to_string());
+        let message = message.unwrap_or(failure.message().to_string()).replace(ONLY_SHOWN, "");
         Raised { trace, kind, message, notes: String::new(), is_cause: false, status: None, inner: vec![] }
     }
 }

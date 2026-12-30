@@ -1577,6 +1577,7 @@ impl<'t> Checker<'t, '_> {
                 if known.is_exception(class) && !known.is_group(tree, class) && !known.passes_text(tree, init) {
                     self.shown_arguments(args);
                     self.kept_arguments(class, args);
+                    self.shown_later(id, class, args);
                 }
             }
             (None, Some(count)) => {
@@ -1951,7 +1952,10 @@ impl<'t> Checker<'t, '_> {
         self.value(value);
         let ty = self.settle(value);
         if self.out.types[classes.index()] == Ty::BuiltIn(Builtin::Type) {
-            return self.asks_for_type(id, value, ty);
+            return self.asks_for_type(id, value, classes, ty);
+        }
+        if let Some(ty) = self.is_held_instance(id, value, classes) {
+            return ty;
         }
         self.note_asked(value);
         self.out.asked_too.remove(&classes);

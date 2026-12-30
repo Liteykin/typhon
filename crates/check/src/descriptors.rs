@@ -213,7 +213,8 @@ impl Checker<'_, '_> {
     /// type has come there yet.
     fn can_take(&self, given: Ty, wanted: Ty) -> bool {
         let is_any = |ty: Ty| self.out.known.anything(ty).is_some();
-        wanted == Ty::Unknown || self.out.known.fits(given, wanted) || is_any(wanted)
+        let is_class = matches!(given, Ty::ClassOf(_)) && self.out.known.is_held(self.out.known.sure(wanted));
+        wanted == Ty::Unknown || self.out.known.fits(given, wanted) || is_any(wanted) || is_class
     }
 
     /// Whether a `__get__` works for the class itself.

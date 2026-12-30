@@ -3,11 +3,12 @@
 use crate::Constant;
 use crate::attributes::NO_PLACE;
 use crate::build::Builder;
-use typhon_check::Member;
+use typhon_abi::near::{ONLY_SHOWN, instead};
+use typhon_check::{Member, Near};
 use typhon_ir::*;
 use typhon_syntax::{ExprId, Sym};
 
-impl Builder<'_, '_, '_> {
+impl<'c> Builder<'_, 'c, '_> {
     /// Whether an object lacks an attribute, if one with this class can. `is_own` asks for objects
     /// that show the one of their class, too.
     fn lacks(&mut self, object: Val, class: u16, index: u32, is_own: bool) -> Option<Val> {
@@ -29,32 +30,64 @@ impl Builder<'_, '_, '_> {
     /// Raises an exception if an object lacks the attribute that code reads or deletes.
     pub fn need_attribute(&mut self, object: Val, class: u16, index: u32, is_delete: bool) {
         let Some(lacks) = self.lacks(object, class, index, is_delete) else { return };
-        let (tree, known) = (self.program.tree, &self.program.checked.known);
+        let shapes = self.shapes_of(class, object);
+        if shapes.len() < 2 {
+            let only = shapes.first().map_or(class, |&shape| self.program.class_of_shape(shape));
+            let (text, near) = self.about_lack(object, (class, only), index, is_delete);
+            if near.first().is_none_or(|near| near.index.is_none()) {
+                let is_there = self.not(lacks);
+                return self.fail_unless(is_there, &text, near.first());
+            }
+        }
+        // Only the message asks for the class.
+        self.only_if(lacks, |b| {
+            b.rarely(|b| {
+                b.by_class(class, object, u32::from, |b, part| {
+                    let (text, near) = b.about_lack(object, (class, part as u16), index, is_delete);
+                    let mut near = near.iter().peekable();
+                    while let Some(maybe) = near.next_if(|near| near.index.is_some()) {
+                        let lacks = maybe.index.and_then(|index| b.lacks(object, part as u16, index, true));
+                        let never = b.constant(Constant::Bool(false));
+                        b.fail_unless(lacks.unwrap_or(never), &text, Some(maybe));
+                    }
+                    let never = b.constant(Constant::Bool(false));
+                    b.fail_unless(never, &text, near.next());
+                    None
+                })
+            });
+        });
+    }
+
+    /// The message about an object of the class `part` without an attribute of `class`, and what
+    /// may have been meant instead.
+    fn about_lack(&self, object: Val, (class, part): (u16, u16), index: u32, is_delete: bool) -> (String, &'c [Near]) {
+        let (tree, checked) = (self.program.tree, self.program.checked);
+        let known = &checked.known;
         let name = known.classes[class as usize].fields[index as usize].name.sym;
         let text = tree.symbols.name(name);
-        let text_of = |class: u32| match is_delete && tree.has_slots(known.first_with(class as u16, name).into()) {
-            true => text.to_string(),
-            false => {
-                let class = tree.name_of_class(known.classes[class as usize].name);
-                format!("'{class}' object has no attribute '{text}'")
-            }
-        };
-        if let [_, _, ..] = self.shapes_of(class, object)[..] {
-            // Only the message asks for the class.
-            return self.only_if(lacks, |b| {
-                b.rarely(|b| {
-                    b.by_class(class, object, u32::from, |b, class| {
-                        let never = b.constant(Constant::Bool(false));
-                        let text = b.text(text_of(class));
-                        b.emit(Op::Check(never, Failure::NoAttribute, Some(text)), Type::Nothing);
-                        None
-                    })
-                });
-            });
+        if is_delete && tree.has_slots(known.first_with(part, name).into()) {
+            return (text.to_string(), &[]);
         }
-        let only = self.shapes_of(class, object).first().map_or(class, |&shape| self.program.class_of_shape(shape));
-        let is_there = self.not(lacks);
-        let text = self.text(text_of(only.into()));
+        let is_self = self.is_self(object);
+        let near = checked.near.get(&(part, name, is_self)).map_or(&[][..], |near| near);
+        let class = tree.name_of_class(known.classes[part as usize].name);
+        (format!("'{class}' object has no attribute '{text}'"), near)
+    }
+
+    /// Whether a value is the `self` of the method that this is in.
+    fn is_self(&self, object: Val) -> bool {
+        let tree = self.program.tree;
+        let params =
+            tree.functions.get(self.scope.function as usize).map(|function| &tree.params[function.params.range()]);
+        let is_named = params.and_then(|params| params.first()).is_some_and(|param| tree.name(param.name) == "self");
+        is_named && self.vars.get(self.scope.base as usize) == Some(&object)
+    }
+
+    /// Raises an `AttributeError`, for which a traceback also shows what was probably meant.
+    pub fn fail_unless(&mut self, is_there: Val, text: &str, near: Option<&Near>) {
+        let name = text.rsplit('\'').nth(1).unwrap_or_default();
+        let near = near.map_or(String::new(), |near| format!("{ONLY_SHOWN}{}", instead(&near.name, name)));
+        let text = self.text(format!("{text}{near}"));
         self.emit(Op::Check(is_there, Failure::NoAttribute, Some(text)), Type::Nothing);
     }
 

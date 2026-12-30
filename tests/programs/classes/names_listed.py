@@ -128,3 +128,13 @@ for thing in things:
             print(name)
 print("go" in dir(A))
 here(1, 2)
+
+
+class Open:
+    pass
+
+
+thing = Open()
+for name in ["zz", "a", "_m"]:
+    setattr(thing, name, 1)
+print([name for name in dir(thing) if not name.startswith("__")])

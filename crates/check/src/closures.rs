@@ -155,6 +155,7 @@ impl Types {
     pub(crate) fn can_be_called(&self, ty: Ty) -> bool {
         matches!(self.sure(ty), Ty::Function(_) | Ty::Lambda(_) | Ty::ClassOf(_))
             || self.special(ty, Sym::CALL).is_some()
+            || self.is_held(ty)
     }
 
     /// How many arguments a function takes at most.
@@ -866,7 +867,9 @@ impl<'t> Checker<'t, '_> {
         self.out.called.insert(id, ty);
         let ty = if self.clues.is_some() { self.out.known.sure(ty) } else { ty };
         let title = match ty {
-            _ if self.out.known.is_any(ty) => return self.call_unclear(id, ty, args, what),
+            _ if self.out.known.is_any(ty) || self.out.known.is_held(ty) => {
+                return self.call_unclear(id, ty, args, what);
+            }
             Ty::Unknown => String::new(),
             Ty::Lambda(class) => {
                 self.learn_from_call(class, args);

@@ -43,6 +43,7 @@ impl Checker<'_, '_> {
         (self.out.known.range, self.out.known.slice) = (named("range"), named("slice"));
         (self.out.known.complex, self.out.known.view) = (named("complex"), named("memoryview"));
         self.out.known.any_class = named("_type");
+        self.out.known.held = self.find_held();
     }
 
     /// The class of what gives items of a type. The next look has it if this one doesn't.

@@ -1,7 +1,7 @@
 # Values that most programs only write down where something uses them at once: a `range` or `slice`
 # that somebody keeps, views of bytes, and complex numbers.
 
-from typing import Any, Callable, Iterable, Iterator, Never, Protocol, final
+from typing import Any, Callable, Iterable, Iterator, Never, Protocol, cast, final
 
 def RefuseLater(allowed: bool, text: str) -> None: ...
 def RefuseValue(allowed: bool, text: str) -> None: ...
@@ -92,8 +92,12 @@ class _attributes:
         return str(self._read())
 
 # What the functions do that the compiler writes for `getattr`, `setattr` and `delattr`.
-def _missing(kind: str, name: str) -> Never:
-    raise AttributeError(f"'{kind}' object has no attribute '{name}'")
+def _missing(kind: str, name: str, names: str) -> Never:
+    error = AttributeError(f"'{kind}' object has no attribute '{name}'")
+    ErrorNear(error, name, names)
+    raise error
+
+def ErrorNear(error: BaseException, name: str, names: str) -> None: ...
 
 def _missing_in_class(kind: str, name: str) -> Never:
     raise AttributeError(f"type object '{kind}' has no attribute '{name}'")
@@ -120,6 +124,88 @@ def _no_descriptor(name: str) -> Never:
 # Stands for any class in the annotation `type`. Nobody makes an object of it.
 class _type:
     pass
+
+# A class in a place that takes anything. There is one object for each class, so that two of them are
+# the same if the classes are. The compiler knows the number of each class, and those of all above it.
+@final
+class _HeldClass:
+    def __init__(self, number: int, text: str, name: str, qualname: str, module: str, above: str, kind: str) -> None:
+        self._number = number
+        self._text = text
+        self._above = above
+        self._kind = kind
+        self.__name__ = name
+        self.__qualname__ = qualname
+        self.__module__ = module
+
+    def __repr__(self) -> str:
+        return self._text
+
+_held_classes: dict[int, _HeldClass] = {}
+
+def _held_class(number: int, text: str, name: str, qualname: str, module: str, above: str, kind: str) -> _HeldClass:
+    if number not in _held_classes:
+        _held_classes[number] = _HeldClass(number, text, name, qualname, module, above, kind)
+    return _held_classes[number]
+
+# The name of the class of a class.
+def _kind_of_held(held: _HeldClass) -> str:
+    RefuseLater(held._kind != "", "the class of a class of the library is not supported yet")
+    return held._kind
+
+# The module of that class.
+def _module_of_held(held: _HeldClass) -> str:
+    match _kind_of_held(held):
+        case "EnumType":
+            return "enum"
+        case "ABCMeta":
+            return "abc"
+        case "_ProtocolMeta":
+            return "typing"
+        case _:
+            return "builtins"
+
+# The class of a class. All of them are below `type`, which has the number `last`.
+def _type_of_held(held: _HeldClass, last: int, above: str) -> _HeldClass:
+    name, module = _kind_of_held(held), _module_of_held(held)
+    if name == "type":
+        return _held_class(last, "<class 'type'>", name, name, module, above, "type")
+    number = last - 1 - ("EnumType", "ABCMeta", "_ProtocolMeta").index(name)
+    if name == "_ProtocolMeta":
+        above += f" {number + 1} "
+    return _held_class(number, f"<class '{module}.{name}'>", name, name, module, f"{above} {number} ", "type")
+
+# `isinstance` and `issubclass` for classes that only the running program knows.
+def _is_instance[T](value: T, kind: _HeldClass) -> bool:
+    return _is_subclass(type(value), kind)
+
+def _is_subclass(one: _HeldClass, kind: _HeldClass) -> bool:
+    if f" {kind._number} " in one._above:
+        return True
+    # A protocol or an abstract class of the library also takes classes that aren't below it.
+    RefuseLater(kind._kind != "", "asking for this class with a value that isn't written there is not supported yet")
+    return False
+
+def _is_instance_of_any[T](value: T, kind: Any) -> bool:
+    return _is_below_any(type(value), kind, "isinstance() arg 2 must be a type, a tuple of types, or a union")
+
+def _is_subclass_of_any(one: Any, kind: Any) -> bool:
+    if not isinstance(one, _HeldClass):
+        raise TypeError("issubclass() arg 1 must be a class")
+    return _is_below_any(one, kind, "issubclass() arg 2 must be a class, a tuple of classes, or a union")
+
+def _as_any(value: Any) -> Any:
+    return value
+
+def _is_below_any(one: _HeldClass, kind: Any, problem: str) -> bool:
+    if isinstance(kind, _HeldClass):
+        return _is_subclass(one, kind)
+    if not isinstance(kind, tuple):
+        raise TypeError(problem)
+    for part in cast("tuple[Any, ...]", kind):
+        if _is_below_any(one, part, problem):
+            return True
+    return False
 
 # What an object has beside the attributes that its class mentions, by its name.
 def _has_name(all: dict[str, Any] | None, name: str) -> bool:

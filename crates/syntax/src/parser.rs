@@ -461,7 +461,7 @@ fn finish<T: Copy>(from: usize, scratch: &mut Vec<T>, list: &mut Vec<T>) -> List
 }
 
 /// What the file with the exceptions has for itself, and what Python calls it.
-const PRIVATE: [(&str, &str); 25] = [
+const PRIVATE: [(&str, &str); 29] = [
     ("_text", "_text"),
     ("_args", "_args"),
     ("_cause", "_cause"),
@@ -473,15 +473,19 @@ const PRIVATE: [(&str, &str); 25] = [
     ("_calls", "_calls"),
     ("_count", "_count"),
     ("_arguments", "_arguments"),
+    ("_shows_later", "_shows_later"),
+    ("_make_texts", "_make_texts"),
     ("_shown_call", "_shown_call"),
     ("_values_in", "_values_in"),
     ("_value_at", "_value_at"),
     ("_quoted_at", "_quoted_at"),
     ("RefuseLater", "RefuseLater"),
+    ("BytesOf", "BytesOf"),
     ("ErrorPlaces", "ErrorPlaces"),
     ("ErrorPlace", "ErrorPlace"),
     ("ErrorPasses", "ErrorPasses"),
     ("ErrorForgets", "ErrorForgets"),
+    ("ErrorNear", "ErrorNear"),
     ("ErrorTrace", "ErrorTrace"),
     ("_calls_at", "_calls_at"),
     ("_code", "code"),
@@ -642,6 +646,7 @@ impl<'a> Parser<'a> {
                 more_bases: vec![],
                 has_copies: false,
                 wrong_bases: vec![],
+                abstract_classes: vec![],
                 bases: vec![],
                 tests: None,
                 at_exit: None,
@@ -684,6 +689,9 @@ impl<'a> Parser<'a> {
         }
         if self.has_any && !self.files[Source::ANY].is_read() {
             return self.need(Source::ANY);
+        }
+        if self.source.needs_classes() && !self.files[Source::VALUES].is_read() {
+            return self.need(Source::VALUES);
         }
         if !self.problems.is_empty() {
             // `typhon check --fix` still looks at the rest, and other problems may only follow from these.
@@ -2573,7 +2581,10 @@ impl<'a> Parser<'a> {
                 if start.sym == Sym::OPEN && self.ahead.kind == Kind::OpenParen {
                     self.library_file(Source::IO)?;
                 }
-                if let Some(Builtin::Bytes | Builtin::ByteArray) = start.sym.builtin() {
+                // The exceptions only need the type.
+                if self.file != Source::PRELUDE
+                    && let Some(Builtin::Bytes | Builtin::ByteArray) = start.sym.builtin()
+                {
                     self.library_file(Source::BYTES)?;
                 }
                 self.advance();

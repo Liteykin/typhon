@@ -140,7 +140,10 @@ impl Program<'_, '_> {
         // An exception is also caught when its `__str__` fails while the program stops.
         let known = &self.checked.known;
         let text_of = |class: u16| known.classes[class as usize].method(Sym::STR);
-        let is_told = |class: u16| self.checked.made.has(class.into()) && text_of(class) != text_of(Types::EXCEPTION);
+        let is_open = known.place_of_open(tree).is_some();
+        let is_told = |class: u16| {
+            self.checked.made.has(class.into()) && (is_open || text_of(class) != text_of(Types::EXCEPTION))
+        };
         // The runtime catches what the `__hash__` of a key raises, and says more about it.
         let hashes = self.checked.asked.iter().filter(|asked| asked.name == Sym::HASH);
         let hashes = hashes.flat_map(|asked| known.family(asked.class));
@@ -408,6 +411,11 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     /// Where an exception from here goes, if it is one of this very class or could be any.
     fn way(&self, class: Option<u16>) -> Way {
         self.way_out_of(self.tries.len(), class)
+    }
+
+    /// Whether every exception here ends the program.
+    pub fn can_only_stop(&self) -> bool {
+        self.way(None) == Way::Stop
     }
 
     /// The same from outside of all `try`s but the first `left`.
@@ -1236,6 +1244,12 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
 
     /// An exception, or a class of which one is made.
     fn raised(&mut self, id: ExprId) -> Val {
+        if let Some(cast) = self.program.checked.casts.get(&id) {
+            // The whole statement fails if this is no exception.
+            let value = self.before_cast(id);
+            let object = self.cast_any(value, cast, self.program.checked.ty(id));
+            return self.fit(object, self.program.machine(Some(Ty::Class(Types::EXCEPTION))));
+        }
         match self.program.checked.ty(id) {
             Ty::Type(class) => self.construct(ExprId::PLACEHOLDER, class, &[]),
             Ty::Union(_) => {
@@ -1308,12 +1322,21 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
 
     /// A new exception with these arguments.
     pub fn exception_of(&mut self, class: u16, args: &[(Val, Ty)]) -> Val {
-        let (text, all) = self.exception_texts(class, args);
+        let open = self.open_place(class, args);
+        let (text, all) = self.exception_texts(class, if open.is_some() { &[] } else { args });
         let shape = self.int(self.program.shape_of_class(class).0.into());
         let ty = self.program.machine(Some(Ty::Class(class)));
         let object = self.routine(Routine::NewError, &[shape, text, all], ty);
         self.set_defaults(class, object);
-        self.keep_arguments(object, args);
+        let kept = match args {
+            [args @ .., _] if self.program.has_own_text(class) => args,
+            _ => args,
+        };
+        self.keep_arguments(object, kept);
+        if let Some(place) = open {
+            let yes = self.constant(Constant::Bool(true));
+            self.set_part(object, self.program.shape_of_class(Types::EXCEPTION), place, yes, false);
+        }
         self.note_begin(class, object);
         object
     }
@@ -1322,10 +1345,23 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     pub fn init_exception(&mut self, class: u16, object: Val, args: &[Arg]) {
         let checked = self.program.checked;
         let given: Vec<(Val, Ty)> = args.iter().map(|arg| (self.side(arg.value), checked.ty(arg.value))).collect();
-        let (text, all) = self.exception_texts(class, &given);
+        let is_open = self.open_place(class, &given).is_some();
+        let (text, all) = self.exception_texts(class, if is_open { &[] } else { &given });
         self.set_attribute(object, exception::TEXT, text, false);
         self.set_attribute(object, exception::ARGS, all, false);
         self.keep_arguments(object, &given);
+        if let Some(place) = checked.known.place_of_open(self.program.tree) {
+            let is_open = self.constant(Constant::Bool(is_open));
+            self.set_part(object, self.program.shape_of_class(Types::EXCEPTION), place, is_open, false);
+        }
+    }
+
+    /// Where an exception notes that its texts are made when somebody looks, if what these
+    /// arguments look like can change until then.
+    fn open_place(&self, class: u16, args: &[(Val, Ty)]) -> Option<u32> {
+        let (tree, known) = (self.program.tree, &self.program.checked.known);
+        let place = known.place_of_open(tree).filter(|_| !known.has_parts_in_text(tree, class))?;
+        args.iter().any(|&(_, ty)| self.is_mutable(ty)).then_some(place)
     }
 
     /// Notes what an exception got, if somebody asks for its `args`.

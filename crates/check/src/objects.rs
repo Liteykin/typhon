@@ -117,7 +117,7 @@ impl<'t> Checker<'t, '_> {
     }
 
     /// The class with this name inside of the class of an object, or of one of its bases.
-    fn nested_class(&self, ty: Ty, name: Sym) -> Option<String> {
+    pub(crate) fn nested_class(&self, ty: Ty, name: Sym) -> Option<String> {
         let tree = self.tree;
         let class = self.out.known.class_number(ty).filter(|_| !tree.nested.is_empty())?;
         let mut around = self.out.known.above(class);
@@ -130,6 +130,9 @@ impl<'t> Checker<'t, '_> {
 
     #[cold]
     pub(crate) fn no_attribute(&mut self, object: ExprId, name: Sym, ty: Ty) {
+        if self.changes_held(object, name, ty) {
+            return;
+        }
         let (span, text) = (self.member_span(object, name), self.tree.symbols.name(name));
         if self.is_later(object, name, ty) || self.is_argument(name, ty) {
             return;
@@ -682,6 +685,10 @@ impl<'t> Checker<'t, '_> {
             {
                 let title = format!("`{text}` is a property, so nobody can {what} it");
                 let first = self.tree.name_span(self.tree.functions[function as usize].name);
+                if !is_delete && text == "args" && self.source.is_built_in(first) {
+                    // Few programs do it, so the library is only then read with the method for it.
+                    self.source.need_arguments();
+                }
                 Diagnostic::new("E0203", title, span, "").also(first, "defined here")
             }
             _ => return,

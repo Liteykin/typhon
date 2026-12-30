@@ -151,6 +151,7 @@ unsafe fn stop_at(known: Option<Failure>, entries: Entries, message: *const Text
         all.push(Raised::plain(Trace::new(), failure, message));
     }
     let last = all.last_mut().expect("something stopped the program");
+    last.notes += &cx.last_line();
     // SAFETY: the caller promises this.
     unsafe {
         entries.each(&mut |entry| last.trace.add(entry));
