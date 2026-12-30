@@ -57,16 +57,23 @@ impl Types {
         self.classes[class as usize].fields[self.known_field_in(whole, index, class)? as usize].lack
     }
 
+    /// The classes of the objects with this type that can lack an attribute.
+    fn able_to_lack(&self, class: u16, index: u32) -> impl Iterator<Item = u16> {
+        // Where all have it in the same place, what the class itself says is true for each of them.
+        let is_never = !self.is_spread(class) && self.lack_in(class, index, class).is_none();
+        let parts = (!is_never).then(|| self.family(class));
+        parts.into_iter().flatten().filter(move |&part| self.lack_in(class, index, part).is_some())
+    }
+
     /// Whether some object with this type can lack an attribute.
     pub fn can_lack(&self, class: u16, index: u32) -> bool {
-        self.family(class).any(|part| self.lack_in(class, index, part).is_some())
+        self.able_to_lack(class, index).next().is_some()
     }
 
     /// Whether reading the attribute of some object with this type can fail. An object without its
     /// own one still shows the one of its class.
     pub fn can_miss(&self, class: u16, index: u32) -> bool {
-        self.family(class)
-            .any(|part| self.lack_in(class, index, part).is_some() && self.value_in(class, index, part).is_none())
+        self.able_to_lack(class, index).any(|part| self.value_in(class, index, part).is_none())
     }
 
     /// What a class has for the objects without their own attribute, by its number in a class

@@ -4,8 +4,9 @@ use crate::dynamic::Need;
 use crate::flow::Exit;
 use crate::walk::Checker;
 use crate::{Ty, Types, Use, Variable};
+use std::collections::{HashMap, HashSet};
 use typhon_base::{Diagnostic, Source, Span};
-use typhon_syntax::{Arg, Builtin, ClassKind, Expr, ExprId, Name, StmtId, StmtKind, Sym, Tree};
+use typhon_syntax::{Arg, Builtin, Class, ClassKind, Expr, ExprId, Name, StmtId, StmtKind, Sym, Tree};
 
 /// Whether every exception has something with this special name, which programs can ask for.
 pub(crate) fn is_of_errors(name: &str) -> bool {
@@ -96,7 +97,7 @@ impl Types {
     }
 }
 
-impl Checker<'_, '_> {
+impl<'t> Checker<'t, '_> {
     /// The parts of a `try`: where each of them starts, and its end.
     pub(crate) fn try_statement(&mut self, body: StmtId, [handlers, other, last, end]: [StmtId; 4]) {
         let (mark, before) = (self.flow.mark(), self.flow.reachable);
@@ -272,28 +273,51 @@ impl Checker<'_, '_> {
     /// same name away.
     fn check_unique(&mut self, name: Name) {
         let text = self.tree.name(name);
-        // Each `_` that nothing reads is a variable of its own.
-        let is_same = |sym: Sym| {
-            self.tree.symbols.name(sym) == text && (sym == name.sym || text != "_") && !self.caught.has(sym.0)
+        let other = match self.current {
+            Some(_) => {
+                let is_same = |v: &&Variable| self.tree.name(v.name()) == text && self.is_at_risk(v);
+                let is_it = |v: &&Variable| is_same(v) && !self.kept_defaults().contains(&v.sym);
+                self.variables.iter().find(is_it).map(|v| ("variable", v.name()))
+            }
+            None => self.outside.get_or_init(|| self.all_at_risk()).get(text).copied(),
         };
-        // A default that isn't constant is in a variable with the name of its parameter.
-        let is_default = |sym: Sym| self.tree.shared.iter().any(|shared| shared.is_default && shared.target.sym == sym);
-        let is_own =
-            |v: &Variable| !v.hidden && !is_default(v.sym) && !Source::is_library(self.source.file_of(v.first));
-        let variable = self.variables.iter().find(|v| is_same(v.sym) && is_own(v)).map(|v| ("variable", v.name()));
-        let functions = self.tree.functions.iter().filter(|f| f.class.is_none()).map(|f| ("function", f.name));
-        // `log.error` as a value has a class with the name of the method.
-        let classes = self.tree.classes.iter().filter(|class| class.kind != ClassKind::Function);
-        let classes = classes.map(|class| ("class", class.name));
-        let is_there = |other: &(&str, Name)| {
-            self.current.is_none() && is_same(other.1.sym) && !Source::is_library(self.source.file_of(other.1.at))
-        };
-        let Some((kind, other)) = variable.or_else(|| functions.chain(classes).find(is_there)) else { return };
+        let Some((kind, other)) = other else { return };
         let what = format!("an exception with the name of a {kind}, `{text}`, is");
         let problem = Diagnostic::unsupported(&what, self.tree.name_span(name));
         let problem = problem.also(self.tree.name_span(other), format!("the {kind}"));
         let help = format!("give one of them another name, because the {kind} would be gone after the `except`");
         self.report(problem.help(help));
+    }
+
+    /// Whether a handler takes this variable away if its exception has the same name.
+    fn is_at_risk(&self, v: &Variable) -> bool {
+        // Each `_` that nothing reads is a variable of its own.
+        let is_named = !v.hidden && self.tree.symbols.name(v.sym) != "_";
+        is_named && !self.caught.has(v.sym.0) && !Source::is_library(self.source.file_of(v.first))
+    }
+
+    /// A default that isn't constant is in a variable with the name of its parameter.
+    fn kept_defaults(&self) -> HashSet<Sym> {
+        let defaults = self.tree.shared.iter().filter(|shared| shared.is_default);
+        defaults.map(|shared| shared.target.sym).collect()
+    }
+
+    /// What a handler outside of functions takes away if its exception has the same name.
+    fn all_at_risk(&self) -> HashMap<&'t str, (&'static str, Name)> {
+        let (tree, defaults) = (self.tree, self.kept_defaults());
+        let variables = self.variables.iter().filter(|v| self.is_at_risk(v) && !defaults.contains(&v.sym));
+        let functions = tree.functions.iter().filter(|f| f.class.is_none()).map(|f| ("function", f.name));
+        // `log.error` as a value has a class with the name of the method, and what a function takes
+        // along has one with the name of the variable.
+        let is_named = |class: &&Class| !matches!(class.kind, ClassKind::Function | ClassKind::Cell);
+        let classes = tree.classes.iter().filter(is_named);
+        let others = functions.chain(classes.map(|class| ("class", class.name)));
+        let others = others.filter(|other| !Source::is_library(self.source.file_of(other.1.at)));
+        let mut names = HashMap::new();
+        for other in variables.map(|v| ("variable", v.name())).chain(others) {
+            names.entry(tree.name(other.1)).or_insert(other);
+        }
+        names
     }
 
     /// The name of an exception is local in its whole function. So nothing there can mean what has
@@ -305,12 +329,11 @@ impl Checker<'_, '_> {
         }
         let caught = self.variables.iter().map(Variable::name).filter(|name| self.caught.has(name.sym.0));
         let caught: Vec<Name> = caught.collect();
+        if caught.is_empty() {
+            return;
+        }
         let exprs = || (code.exprs.0 as usize..code.exprs.1 as usize).map(ExprId::new);
         let is_item = |sym| exprs().any(|id| matches!(tree[id], Expr::Each { target, .. } if target.sym == sym));
-        let is_inner = |id: ExprId| {
-            let mut inner = tree.functions.iter().map(|f| f.exprs.0 as usize..f.exprs.1 as usize);
-            inner.any(|part| part.contains(&id.index()) && part.start > code.exprs.0 as usize)
-        };
         for id in exprs() {
             let Some(sym) = tree[id].reads() else { continue };
             let is_same = |name: &&Name| name.sym != sym && tree.name(**name) == tree.symbols.name(sym);
@@ -322,7 +345,7 @@ impl Checker<'_, '_> {
             }
             let is_outside =
                 !matches!(self.locals.resolve(&self.out.scope, sym), Use::Local(_) | Use::Nothing) && !is_item(sym);
-            if is_outside && !is_inner(id) {
+            if is_outside && self.functions_around(id).next() == Some(function) {
                 let title = format!("`{}` only exists inside of its `except`", tree.name(name));
                 let label = "the `except` makes it a local variable of the whole function";
                 let problem = Diagnostic::new("E0303", title, start, label);
@@ -335,22 +358,38 @@ impl Checker<'_, '_> {
     /// another one, the outer name is gone as well.
     fn check_around(&mut self, handler: StmtId, name: Name) {
         let (tree, text) = (self.tree, self.tree.name(name));
-        let start = self.current.map_or(StmtId(0), |function| tree.functions[function as usize].body.0);
-        let mut again = name.at;
-        for at in (start.0..handler.0).rev().map(StmtId).filter(|&at| tree[at].end > handler) {
+        let (mut again, mut left) = (name.at, self.handlers);
+        let mut above = (0..handler.0).rev().map(StmtId).filter(|&at| tree[at].end > handler);
+        while left > 0
+            && let Some(at) = above.next()
+        {
             let outer = match tree[at].kind {
                 StmtKind::While { .. } | StmtKind::For { .. } => {
                     // The next round comes back to what is above.
                     again = tree.stmt_span(at).lo;
                     continue;
                 }
-                StmtKind::Except { name: Some(outer), .. } if tree.name(outer) == text => outer,
+                StmtKind::Except { name: outer, .. } => {
+                    left -= 1;
+                    outer.filter(|&outer| tree.name(outer) == text)
+                }
                 _ => continue,
             };
-            let is_read = |&id: &ExprId| tree[id].reads() == Some(outer.sym);
-            let mut reads = (1..tree.exprs.len()).map(ExprId::new).filter(is_read).map(|id| tree.span(id));
-            let is_taken = tree.taken.iter().any(|taken| taken.name.sym == outer.sym);
-            let Some(read) = reads.find(|read| is_taken || read.lo > again) else { return };
+            let Some(outer) = outer else { continue };
+            let reads = self.reads.get_or_init(|| {
+                let mut reads: HashMap<Sym, Vec<ExprId>> = HashMap::new();
+                for id in (1..tree.exprs.len()).map(ExprId::new) {
+                    if let Some(sym) = tree[id].reads() {
+                        reads.entry(sym).or_default().push(id);
+                    }
+                }
+                reads
+            });
+            // A function can run later.
+            let is_later =
+                |&&id: &&ExprId| tree.span(id).lo > again || self.functions_around(id).next() != self.current;
+            let Some(&read) = reads.get(&outer.sym).and_then(|reads| reads.iter().find(is_later)) else { return };
+            let read = tree.span(read);
             let what = format!("an exception with the name of another one that is still needed, `{text}`, is");
             let problem = Diagnostic::unsupported(&what, tree.name_span(name)).also(read, "this can be the other one");
             let help = "give one of them another name, because Python forgets both after this `except`";

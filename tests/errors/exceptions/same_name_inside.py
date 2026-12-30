@@ -49,6 +49,29 @@ def right(text: str) -> None:
         print(error)
 
 
+try:
+    print(int("one"))
+except ValueError as error:
+    outside = lambda: str(error)
+    try:
+        print(int("two"))
+    except ValueError as error:
+        print(error)
+    try:
+        print(int("three"))
+    except ValueError as other:
+        print(other)
+
+try:
+    print(int("one"))
+except ValueError as error:
+    print(error)
+    try:
+        print(int("two"))
+    except ValueError as error:
+        print(error)
+
+print(outside())
 after("one")
 next_round("two")
 later("three")

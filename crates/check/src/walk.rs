@@ -156,6 +156,10 @@ pub(crate) struct Checker<'t, 'a> {
     pub(crate) nesting: OnceCell<Nesting>,
     /// The first function with each parameter.
     pub(crate) takers: OnceCell<HashMap<Name, u32>>,
+    /// What has a name outside of functions, apart from exceptions.
+    pub(crate) outside: OnceCell<HashMap<&'t str, (&'static str, Name)>>,
+    /// Where each variable is read.
+    pub(crate) reads: OnceCell<HashMap<Sym, Vec<ExprId>>>,
     /// What `object` means in the signature of a comparison.
     pub(crate) any_object: Option<Ty>,
     /// What `Any` means here.
@@ -427,6 +431,8 @@ impl<'t, 'a> Checker<'t, 'a> {
             globals: OnceCell::new(),
             nesting: OnceCell::new(),
             takers: OnceCell::new(),
+            outside: OnceCell::new(),
+            reads: OnceCell::new(),
         }
     }
 
@@ -641,9 +647,11 @@ impl<'t, 'a> Checker<'t, 'a> {
                 }
                 StmtKind::Forget(name) => {
                     let is_name = |other: Name| other.sym == name.sym;
-                    let is_other = tree.functions.iter().any(|f| f.class.is_none() && is_name(f.name))
-                        || tree.classes.iter().any(|class| is_name(class.name));
-                    if self.current.is_some() || !is_other {
+                    let is_other = || {
+                        tree.functions.iter().any(|f| f.class.is_none() && is_name(f.name))
+                            || tree.classes.iter().any(|class| is_name(class.name))
+                    };
+                    if self.current.is_some() || !is_other() {
                         self.variable(name);
                     }
                     if let Some(number) = self.own_number(name) {

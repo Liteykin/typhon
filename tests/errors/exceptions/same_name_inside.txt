@@ -31,4 +31,15 @@ error[E0901]: an exception with the name of another one that is still needed, `e
     |
 help: give one of them another name, because Python forgets both after this `except`
 
-3 errors in tests/errors/exceptions/same_name_inside.py
+error[E0901]: an exception with the name of another one that is still needed, `error`, is not supported yet
+   --> tests/errors/exceptions/same_name_inside.py:58:26
+    |
+ 55 |     outside = lambda: str(error)
+    |                           ----- this can be the other one
+...
+ 58 |     except ValueError as error:
+    |                          ^^^^^
+    |
+help: give one of them another name, because Python forgets both after this `except`
+
+4 errors in tests/errors/exceptions/same_name_inside.py
