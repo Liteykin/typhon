@@ -5,6 +5,7 @@ use crate::errors::{Errors, Told};
 use crate::files::Files;
 use crate::heap::Heap;
 use crate::hooks::Hooks;
+use crate::json::Unfinished;
 use crate::large::Larges;
 use crate::objects::{self, Objects, Ref};
 use crate::text::{Outer, Text, Texts};
@@ -82,6 +83,8 @@ pub struct Context {
     pub(crate) files: Option<Box<Files>>,
     /// Memory for matching patterns, kept to use it again.
     pub(crate) tries: Option<Box<patterns::Tries>>,
+    /// JSON that isn't written completely.
+    pub(crate) unfinished: Option<Box<Unfinished>>,
     size: usize,
     /// The size of the output that a flush of CPython's text layer would leave alone, because it
     /// consists of bytes, or [`UNKNOWN`]. Raw bytes are written before the text after it.
@@ -167,6 +170,7 @@ impl Context {
             ends: None,
             files: None,
             tries: None,
+            unfinished: None,
             size: 0,
             seed: 0,
             settled: 0,

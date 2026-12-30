@@ -1,0 +1,23 @@
+error[E0901]: the `type` of a field that is no text is not supported yet
+   --> tests/errors/data_classes/type_of_field_later.py:12:23
+    |
+  8 |     x: int = 0
+    |     - this field has a type that is no text
+...
+ 12 |     print(field.name, field.type)
+    |                       ^^^^^^^^^^
+    |
+help: `from __future__ import annotations` makes a text of each type
+
+error[E0901]: the `type` of a field that is no text is not supported yet
+   --> tests/errors/data_classes/type_of_field_later.py:13:8
+    |
+  8 |     x: int = 0
+    |     - this field has a type that is no text
+...
+ 13 | print([field.type for field in fields(Point("a"))])
+    |        ^^^^^^^^^^
+    |
+help: `from __future__ import annotations` makes a text of each type
+
+2 errors in tests/errors/data_classes/type_of_field_later.py

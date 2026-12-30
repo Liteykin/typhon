@@ -121,10 +121,11 @@ impl Checker<'_, '_> {
             Ty::Type(class) => class_of(class).generic.is_none() && class_of(class).protocol == Protocol::No,
             _ => false,
         };
-        wanted.len() == count
-            && wanted.iter().all(is_clear)
-            && known.alternatives(ty).iter().all(is_plain)
-            && known.split(ty, &wanted, true).is_empty()
+        self.lacks_dictionaries(Some(ty), classes).is_some()
+            || wanted.len() == count
+                && wanted.iter().all(is_clear)
+                && known.alternatives(ty).iter().all(is_plain)
+                && known.split(ty, &wanted, true).is_empty()
     }
 
     fn sets_something(&self, id: ExprId) -> bool {

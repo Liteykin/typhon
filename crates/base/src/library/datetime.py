@@ -368,6 +368,8 @@ class date:
         return date(self.year if year == _SAME else year, self.month if month == _SAME else month,
                     self.day if day == _SAME else day)
 
+    __replace__ = replace
+
     def _order(self) -> int:
         return (self.year * 16 + self.month) * 32 + self.day
 
@@ -480,6 +482,8 @@ class time:
                     self.second if second == _SAME else second,
                     self.microsecond if microsecond == _SAME else microsecond, tzinfo,
                     fold=self.fold if fold == _SAME else fold)
+
+    __replace__ = replace
 
     def _seconds(self) -> int:
         return self.hour * 3600 + self.minute * 60 + self.second
@@ -711,6 +715,8 @@ class datetime(date):
                         self.minute if minute == _SAME else minute, self.second if second == _SAME else second,
                         self.microsecond if microsecond == _SAME else microsecond, tzinfo,
                         fold=self.fold if fold == _SAME else fold)
+
+    __replace__ = replace
 
     # Microseconds since 1970, by the clock of UTC if there is a zone.
     def _order(self) -> int:

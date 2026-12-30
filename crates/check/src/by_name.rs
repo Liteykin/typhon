@@ -11,7 +11,9 @@ use crate::written::{Answer, Asked};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use typhon_base::{Diagnostic, Source, Span};
-use typhon_syntax::{BinaryOp, Builtin, Detail, Do, Expr, ExprId, Like, MethodKind, Say, StmtKind, Sym, listed};
+use typhon_syntax::{
+    BinaryOp, Builtin, ClassKind, Detail, Do, Expr, ExprId, Like, MethodKind, Name, Say, StmtKind, Sym, listed,
+};
 
 /// What happens with the attribute.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -26,6 +28,8 @@ pub(crate) enum What {
     Attributes,
     /// Fills a list with their names, for `dir`
     Names,
+    /// Fills a dictionary with the fields of a data class, and returns whether it is one
+    Data,
     /// Notes that the object has it since the other ones
     Note,
     /// Notes that the object doesn't have it any more
@@ -147,6 +151,11 @@ impl Checker<'_, '_> {
             return Some(Ty::Unknown);
         }
         let name = self.possible_names(values[1]);
+        if self.is_parsed(object)
+            && let Some(ty) = self.argument_by_name(id, what, &name, values)
+        {
+            return Some(ty);
+        }
         let mut args = vec![values[0]];
         if let Named::Like(_) = name {
             args.push(values[1]);
@@ -255,7 +264,11 @@ impl Checker<'_, '_> {
             Ty::ClassOf(class) => self.out.known.family(class).collect(),
             Ty::Class(class) if self.tree.classes[class as usize].is_enum() => self.out.known.family(class).collect(),
             Ty::Class(class) if self.out.known.is_held(ty) => vec![class],
-            Ty::Class(_) => self.classes_of(ty).unwrap_or_default(),
+            Ty::Class(class) => self.classes_of(ty).unwrap_or_else(|| {
+                // Named tuples and the classes of the library have attributes, too.
+                let is_one = |&class: &u16| self.out.known.classes[class as usize].kind == ClassKind::Written;
+                self.out.known.family(class).filter(is_one).collect()
+            }),
             _ => vec![],
         };
         let mut all: Vec<u16> = self.out.known.alternatives(object).into_iter().flat_map(classes).collect();
@@ -270,27 +283,34 @@ impl Checker<'_, '_> {
     }
 
     /// The same, where `is_own` asks for the attributes behind each `@cached_property`, too.
-    fn known_members(&self, class: u16, name: &Named, is_own: bool) -> Vec<Known> {
+    fn known_members(&self, class: u16, asked: &Named, is_own: bool) -> Vec<Known> {
         let (tree, known) = (self.tree, &self.out.known.classes[class as usize]);
-        let is_library = |at: u32| Source::is_library(self.source.file_of(at));
+        // What the library calls its own things starts with `_`. Only a name that is written there
+        // brings the others along.
+        let is_plain = |name: &str| !name.starts_with('_') && matches!(asked, Named::Exactly(_));
+        let is_library = |name: Name| Source::is_library(self.source.file_of(name.at)) && !is_plain(tree.name(name));
         let is_written = |span: Span, sym: Sym| self.source.snippet(span) == tree.symbols.name(sym);
         let mut all = vec![];
         let mut add = |text: Cow<str>, name_of: Sym, member: Member| {
             let is_other = |other: &Known| other.text != text;
-            if name.can_be(&text) && all.iter().all(is_other) {
+            if asked.can_be(&text) && all.iter().all(is_other) {
                 all.push(Known { text: text.into_owned(), name: name_of, member });
             }
         };
         for (at, field) in known.fields.iter().enumerate() {
             let is_behind = !is_own && tree.apart.contains(&field.name.sym);
-            if !known.is_hidden(at) && !is_behind && !is_library(field.name.at) {
+            if !known.is_hidden(at) && !is_behind && !is_library(field.name) {
                 add(tree.full_name(field.name), field.name.sym, Member::Field(at as u32));
             }
         }
         for &(sym, function) in &known.methods {
             let name = tree.functions[function as usize].name;
+            // Nobody has written these where they are.
+            if self.lessons.arguments.is_made(sym, function) {
+                add(tree.symbols.name(sym).into(), sym, Member::Method(function));
+            }
             let text = tree.symbols.name(sym);
-            let is_shown = match is_library(name.at) {
+            let is_shown = match is_library(name) {
                 true => self.out.known.is_exception(class) && (is_of_errors(text) || !text.starts_with('_')),
                 false => !is_special(text),
             };
@@ -306,7 +326,7 @@ impl Checker<'_, '_> {
         }
         for &(sym, variable) in &known.shared {
             let text = tree.symbols.name(sym);
-            if !is_special(text) || name.is_table() {
+            if !is_special(text) || asked.is_table() {
                 add(text.into(), sym, Member::Shared(variable));
             }
         }
@@ -395,6 +415,7 @@ impl Checker<'_, '_> {
         let Asked { what, how, name, takes } = asked;
         match what {
             What::Attributes => return Ok((takes[1], self.fill_attributes(takes[0]))),
+            What::Data => return Ok((Ty::Bool, self.fill_fields(takes[0]))),
             What::Names => return Ok((takes[1], self.fill_names(takes[0]))),
             What::Note | What::Forget => return Ok((Ty::None, self.note_in_order(asked))),
             What::Copy => return Ok((takes[0], self.code_to_copy(takes[0], span)?)),
@@ -771,8 +792,9 @@ impl Checker<'_, '_> {
                 }
                 Ty::Class(_) => {
                     for class in self.classes_of(ty).ok_or_else(|| self.unnamed(ty, span))? {
-                        if self.out.known.classes[class as usize].method(Sym::CALL).is_some() {
-                            called.push(OBJECT.is_a(self.out.known.classes[class as usize].name.sym));
+                        let known = &self.out.known.classes[class as usize];
+                        if !has_functions && known.method(Sym::CALL).is_some() {
+                            called.push(OBJECT.is_a(known.name.sym));
                         }
                         let mut names = self.names_of_class(class, true).ok_or_else(|| self.unnamed(ty, span))?;
                         for known in self.known_names(class, &asked.name) {

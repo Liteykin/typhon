@@ -132,11 +132,13 @@ error[E0201]: `first` takes `list[T]` here
  74 | print(first(5))
     |             ^ this is an `int`
 
-error[E0901]: a function with type parameters as a value is not supported yet
+error[E0901]: using `first` as a value here is not supported yet
    --> tests/errors/generics/generics.py:75:5
     |
  75 | i = first
     |     ^^^^^
+    |
+help: its place has to say what it takes, for example `Callable[[int], str]`
 
 error[E0303]: `Undefined` isn't defined
    --> tests/errors/generics/generics.py:76:10

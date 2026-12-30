@@ -1,15 +1,15 @@
-# Later: Action FileType MetavarTypeHelpFormatter ArgumentParser.get_default
+# Later: Action
 # What a program is told when it starts. The compiler knows from the calls of `add_argument` which
 # attributes the result has: `V` is what a single text becomes, and `B` what the attribute can be
 # apart from `None`. Each of them is a property of `Namespace` that is a copy of `_kept` or `_sure`.
 import sys
 from collections.abc import Callable, Iterable, Sequence
 from difflib import get_close_matches
-from io import TextIOWrapper
+from io import BufferedReader, BufferedWriter, TextIOWrapper
 from os.path import basename
 from shutil import get_terminal_size
 from textwrap import fill, wrap
-from typing import Literal, NoReturn
+from typing import Any, Literal, NoReturn
 
 # The text itself, for whoever knows that `V` is `str`.
 def Same[V](text: str) -> V: ...
@@ -35,6 +35,9 @@ class _Slot:
     def is_same(self, other: _Slot) -> bool:
         raise NotImplementedError("this version can't compare namespaces with functions in them")
 
+    def whatever(self) -> Any:
+        raise NotImplementedError("this version can't give the value of any argument")
+
 class _Held[B](_Slot):
     def __init__(self, value: B | None) -> None:
         self.value = value
@@ -44,6 +47,9 @@ class _Held[B](_Slot):
 
     def is_same(self, other: _Slot) -> bool:
         return isinstance(other, _Held) and self.value == other.value
+
+    def whatever(self) -> Any:
+        return self.value
 
 class Namespace:
     def __init__(self) -> None:
@@ -87,6 +93,36 @@ class Namespace:
             raise AttributeError("?")
         return slot.value
 
+    def _put[B](self, value: B | None) -> None:
+        self._all["?"] = _Held[B](value)
+
+def _attributes_of(space: Namespace) -> dict[str, Any]:
+    return {name: slot.whatever() for name, slot in space._all.items()}
+
+def _take_argument(space: Namespace, name: str) -> Any:
+    return space._all.pop(name).whatever()
+
+def _take_argument_or(space: Namespace, name: str, other: Any) -> Any:
+    return space._all.pop(name).whatever() if name in space._all else other
+
+def _argument(space: Namespace, name: str) -> Any:
+    return space._find(name).whatever()
+
+def _argument_or(space: Namespace, name: str, other: Any) -> Any:
+    return space._all[name].whatever() if name in space._all else other
+
+def _has_argument(space: Namespace, name: str) -> bool:
+    return name in space._all
+
+def _drop_argument(space: Namespace, name: str) -> None:
+    space._find(name)
+    del space._all[name]
+
+# One attribute of `Namespace(name=value)`.
+def _with[B](space: Namespace, name: str, value: B | None) -> Namespace:
+    space._all[name] = _Held[B](value)
+    return space
+
 class ArgumentTypeError(Exception): pass
 
 class ArgumentError(Exception):
@@ -97,7 +133,10 @@ class ArgumentError(Exception):
         super().__init__(message if name is None else f"argument {name}: {message}")
 
 def _name_of[V](type: Callable[[str], V] | None) -> str:
-    return "None" if type is None else type.__name__
+    return "None" if type is None else getattr(type, "__name__", repr(type))
+
+def _class_of[V](convert: Callable[[str], V]) -> str:
+    return type(convert).__name__
 
 class _Action:
     def __init__(self, names: list[str], dest: str | None, nargs: int | str | None, required: bool,
@@ -112,10 +151,17 @@ class _Action:
         # The rest is only here as text.
         self._choices: list[str] | None = None
         self._type = "None"
+        # The class of a type without a name.
+        self._unnamed = "NoneType"
         self._default: str | None = "None"
         self._const = "None"
         self._usage = names[0] if names else ""
         self._suggests = True
+
+    def _set_type[V](self, type: Callable[[str], V] | None) -> None:
+        self._type = _name_of(type)
+        if type is not None:
+            self._unnamed = "" if hasattr(type, "__name__") else _class_of(type)
 
     def _name(self) -> str | None:
         metavar = self.metavar
@@ -152,6 +198,9 @@ class _Action:
     def _below(self) -> list[_Action]:
         return []
 
+    def _any_default(self) -> Any:
+        return None
+
     def _convert[V](self, type: Callable[[str], V] | None, text: str) -> V:
         if type is None:
             return Same(text)
@@ -160,7 +209,7 @@ class _Action:
         except ArgumentTypeError as error:
             raise ArgumentError(self, str(error))
         except (TypeError, ValueError):
-            raise ArgumentError(self, f"invalid {type.__name__} value: {text!r}")
+            raise ArgumentError(self, f"invalid {_name_of(type)} value: {text!r}")
 
     def _check[V](self, value: V, choices: list[V] | None) -> V:
         if choices is None or value in choices:
@@ -238,6 +287,11 @@ class _Valued[B](_Action):
                 return self._first
         return _Held[B](self._reads(self, slot.value if isinstance(slot, _Held) else None, texts, option))
 
+    def _any_default(self) -> Any:
+        if self._text is not None:
+            return self._text
+        return "==SUPPRESS==" if self._first is None else self._first.value
+
     def _set_default(self, slot: _Slot) -> None:
         if isinstance(slot, _Held):
             self._first = slot
@@ -260,6 +314,81 @@ class _Version(_Action):
         parser.exit()
 
 class BooleanOptionalAction: pass
+
+def _file_type(mode: str, bufsize: int, encoding: str | None = None, errors: str | None = None) -> str:
+    given = [repr(mode)]
+    if bufsize != -1:
+        given.append(repr(bufsize))
+    if encoding is not None:
+        given.append(f"encoding={encoding!r}")
+    if errors is not None:
+        given.append(f"errors={errors!r}")
+    return f"FileType({', '.join(given)})"
+
+# For `type=`: opens the file with this name, for bytes.
+class _InputType:
+    def __init__(self, mode: str, bufsize: int) -> None:
+        self._mode = mode
+        self._bufsize = bufsize
+
+    def __call__(self, string: str) -> BufferedReader:
+        if string == "-" and isinstance(standard := sys.stdin.buffer, BufferedReader):
+            return standard
+        try:
+            return open(string, "rb", self._bufsize)
+        except OSError as e:
+            raise ArgumentTypeError(f"can't open '{string}': {e}")
+
+    def __repr__(self) -> str:
+        return _file_type(self._mode, self._bufsize)
+
+class _OutputType:
+    def __init__(self, mode: str, bufsize: int) -> None:
+        self._mode = mode
+        self._bufsize = bufsize
+
+    def __call__(self, string: str) -> BufferedWriter:
+        if string == "-" and isinstance(standard := sys.stdout.buffer, BufferedWriter):
+            return standard
+        try:
+            if "w" in self._mode:
+                return open(string, "wb", self._bufsize)
+            return open(string, "ab", self._bufsize) if "a" in self._mode else open(string, "xb", self._bufsize)
+        except OSError as e:
+            raise ArgumentTypeError(f"can't open '{string}': {e}")
+
+    def __repr__(self) -> str:
+        return _file_type(self._mode, self._bufsize)
+
+# The same for texts.
+class FileType:
+    def __init__(self, mode: str = "r", bufsize: int = -1, encoding: str | None = None,
+                 errors: str | None = None) -> None:
+        self._mode = mode
+        self._bufsize = bufsize
+        self._encoding = encoding
+        self._errors = errors
+
+    def __call__(self, string: str) -> TextIOWrapper:
+        if string == "-":
+            if "r" in self._mode:
+                return sys.stdin
+            if any([c in self._mode for c in "wax"]):
+                return sys.stdout
+            raise ValueError(f'argument "-" with mode {self._mode!r}')
+        try:
+            return open(string, self._mode, self._bufsize, self._encoding, self._errors)
+        except OSError as e:
+            raise ArgumentTypeError(f"can't open '{string}': {e}")
+
+    def __repr__(self) -> str:
+        return _file_type(self._mode, self._bufsize, self._encoding, self._errors)
+
+def FileType(mode: Literal["rb", "br"], bufsize: int = -1) -> _InputType:
+    return _InputType(mode, bufsize)
+
+def FileType(mode: Literal["wb", "bw", "ab", "ba", "xb", "bx"], bufsize: int = -1) -> _OutputType:
+    return _OutputType(mode, bufsize)
 
 # The names of an argument, where its value goes, and whether it has to be there.
 class _Place:
@@ -331,7 +460,7 @@ class _ActionsContainer:
             action._set_default(slot)
         formatter = HelpFormatter("", width=80)
         try:
-            formatter._values(action, "")
+            formatter._values(action)
         except TypeError:
             raise ValueError("length of metavar tuple does not match nargs")
         formatter._check(action)
@@ -359,7 +488,7 @@ class _ActionsContainer:
             first = default
         new = _Valued[B](_Place(name_or_flags, dest, nargs, required), nargs, help, metavar, deprecated,
                          isinstance(default, _Hidden), first, text, lambda action, text: action._convert(type, text), read)
-        new._type = _name_of(type)
+        new._set_type(type)
         new._const = str(const)
         new._choices = None if allowed is None else [str(choice) for choice in allowed]
         return self._keep(new)
@@ -379,7 +508,7 @@ class _ActionsContainer:
             return values if nargs == "..." else [action._check(value, allowed) for value in values]
         new = _Valued[B](_Place(name_or_flags, dest, nargs, required), nargs, help, metavar, deprecated,
                          isinstance(default, _Hidden), None if isinstance(default, _Hidden) else default, None, None, read_list)
-        new._type = _name_of(type)
+        new._set_type(type)
         new._choices = None if allowed is None else [str(choice) for choice in allowed]
         return self._keep(new)
 
@@ -395,7 +524,7 @@ class _ActionsContainer:
             return [*before, value] if isinstance(before, list) else [value]
         new = _Valued[B](_Place(name_or_flags, dest, None, required), None, help, metavar, deprecated,
                          isinstance(default, _Hidden), None if isinstance(default, _Hidden) else default, None, None, read_next)
-        new._type = _name_of(type)
+        new._set_type(type)
         new._choices = None if allowed is None else [str(choice) for choice in allowed]
         return self._keep(new)
 
@@ -411,7 +540,7 @@ class _ActionsContainer:
             return [*before, values] if isinstance(before, list) else [values]
         new = _Valued[B](_Place(name_or_flags, dest, nargs, required), nargs, help, metavar, deprecated,
                          isinstance(default, _Hidden), None if isinstance(default, _Hidden) else default, None, None, read_next_list)
-        new._type = _name_of(type)
+        new._set_type(type)
         new._choices = None if allowed is None else [str(choice) for choice in allowed]
         return self._keep(new)
 
@@ -427,7 +556,7 @@ class _ActionsContainer:
             return [*before, *values] if isinstance(before, list) else values
         new = _Valued[B](_Place(name_or_flags, dest, nargs, required), nargs, help, metavar, deprecated,
                          isinstance(default, _Hidden), None if isinstance(default, _Hidden) else default, None, None, read_more)
-        new._type = _name_of(type)
+        new._set_type(type)
         new._choices = None if allowed is None else [str(choice) for choice in allowed]
         return self._keep(new)
 
@@ -690,6 +819,12 @@ class HelpFormatter:
         except (ValueError, TypeError, KeyError) as error:
             raise ValueError("badly formed help string") from error
 
+    # What stands for the value of an argument without a `metavar`.
+    def _value_of(self, action: _Action) -> str:
+        if action.option_strings:
+            return (action.dest or "").upper()
+        return "==SUPPRESS==" if action.dest is None else action.dest
+
     def _metavars(self, action: _Action, default: str, count: int) -> list[str]:
         metavar = action.metavar
         if isinstance(metavar, str):
@@ -701,7 +836,8 @@ class HelpFormatter:
         return [default] * count
 
     # `N`, `[N]`, `[N ...]` or `N [N ...]`
-    def _values(self, action: _Action, default: str) -> str:
+    def _values(self, action: _Action) -> str:
+        default = self._value_of(action)
         nargs = action.nargs
         if nargs == "...":
             return "..."
@@ -724,11 +860,10 @@ class HelpFormatter:
         raise ValueError("invalid nargs value")
 
     def _invocation(self, action: _Action) -> str:
-        dest = action.dest or ""
         if not action.option_strings:
-            return " ".join(self._metavars(action, dest if action.dest is not None else "==SUPPRESS==", 1))
+            return " ".join(self._metavars(action, self._value_of(action), 1))
         names = ", ".join(action.option_strings)
-        return names if action.nargs == 0 else f"{names} {self._values(action, dest.upper())}"
+        return names if action.nargs == 0 else f"{names} {self._values(action)}"
 
     def _measure(self, action: _Action, indent: int) -> None:
         if not isinstance(action.help, _Hidden):
@@ -830,13 +965,13 @@ class HelpFormatter:
         parts: list[str] = []
         for action in actions:
             if not action.option_strings:
-                part = self._values(action, action.dest if action.dest is not None else "==SUPPRESS==")
+                part = self._values(action)
                 if len(actions) > 1 and part.startswith("[") and part.endswith("]"):
                     part = part[1:-1]
             else:
                 part = action._usage
                 if action.nargs != 0:
-                    part += " " + self._values(action, (action.dest or "").upper())
+                    part += " " + self._values(action)
                 if not (action.required or required or len(actions) > 1):
                     part = f"[{part}]"
             parts.append(part)
@@ -861,6 +996,12 @@ class ArgumentDefaultsHelpFormatter(HelpFormatter):
         if has_default and "%(default)" not in help and (action.option_strings or action.nargs in ("?", "*")):
             help += " (default: %(default)s)"
         return help
+
+class MetavarTypeHelpFormatter(HelpFormatter):
+    def _value_of(self, action: _Action) -> str:
+        if action._unnamed:
+            raise AttributeError(f"'{action._unnamed}' object has no attribute '__name__'")
+        return action._type
 
 # An option as somebody wrote it: what it is, its whole name, `=` if there is one, and its value.
 class _Option:
@@ -941,6 +1082,12 @@ class ArgumentParser(_ActionsContainer):
         place.append(commands)
         self._commands = commands
         return commands
+
+    def get_default(self, dest: str) -> Any:
+        for action in self._shared.actions:
+            if action.dest == dest and (value := action._any_default()) is not None:
+                return value
+        return self._shared.defaults[dest].whatever() if dest in self._shared.defaults else None
 
     def format_usage(self) -> str:
         formatter = self.formatter_class(self.prog)

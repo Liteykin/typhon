@@ -417,7 +417,6 @@ impl<'c, 'a> Program<'c, 'a> {
 
     /// The classes with a form in JSON, as the runtime reads them.
     fn classes_in_json(&self) -> String {
-        let is_dict = |method: &(Sym, u32)| self.tree.symbols.name(method.0) == "_dict";
         let mut all = String::new();
         for (class, code) in self.tree.classes.iter().enumerate() {
             let form = match code.like {
@@ -428,13 +427,13 @@ impl<'c, 'a> Program<'c, 'a> {
                         _ => 'o',
                     }
                 }
+                Like::Nothing if self.checked.known.classes[class].is_dictionary => 'w',
                 Like::Nothing if self.checked.known.based(class as u16).is_some() => {
                     match self.checked.has_own_items(self.tree, class as u16) {
                         true => '?',
                         false => 'b',
                     }
                 }
-                Like::Nothing if self.checked.known.classes[class].methods.iter().any(is_dict) => '?',
                 Like::Nothing | Like::Dict => continue,
             };
             all += &format!(" {}{form}", self.shape_of_class(class as u16).0);

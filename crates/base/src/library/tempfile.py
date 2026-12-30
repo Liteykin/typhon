@@ -302,7 +302,7 @@ _CHUNK = 8192
 class _SpooledText(_TextOver):
     def __init__(self, file: SpooledTemporaryFile, encoding: str | None, errors: str | None, newline: str | None) -> None:
         super().__init__(file, "", encoding, errors, newline)
-        self.mode = file._mode
+        self._mode = file._mode
         self._spooled = file
         # Where the reading began, unless something was written since then.
         self._start = -1

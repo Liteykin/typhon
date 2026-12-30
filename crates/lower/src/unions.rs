@@ -981,9 +981,16 @@ impl<'b> Builder<'b, '_, '_> {
         let found = self.tag(value);
         let mut tests = vec![];
         for (index, choice) in known.choices(known.sure(ty)).into_iter().enumerate() {
-            let is_built_in = |wanted: &Ty| matches!(*wanted, Ty::BuiltIn(b) if is_one(choice, b));
+            let is_built_in = |wanted: &Ty| matches!(*wanted, Ty::BuiltIn(b) if is_one(choice, b)) || *wanted == choice;
             if wanted.iter().any(is_built_in) {
                 tests.push(self.has_tag(found, places[index]));
+            } else if let Ty::Function(number) = choice {
+                let is_it = self.has_tag(found, places[index]);
+                let here = |b: &mut Self| {
+                    let function = b.choice(value, index);
+                    b.is_called(function, number, wanted)
+                };
+                tests.push(self.either(is_it, here, |b| b.constant(Constant::Bool(false))));
             } else if let Ty::Class(declared) = choice {
                 let classes = self.wanted_classes(declared, wanted, is_one);
                 if !known.family(declared).any(|c| classes.iter().any(|&wanted| known.is_below(c, wanted))) {

@@ -1,0 +1,17 @@
+error[E0901]: `shutil.register_archive_format` is not supported yet
+  --> tests/errors/library/shutil_later.py:9:8
+   |
+ 9 | shutil.register_archive_format("mine", pack)
+   |        ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: a function of your own can make the archive without `shutil`
+
+error[E0901]: `shutil.ExecError` is not supported yet
+   --> tests/errors/library/shutil_later.py:10:14
+    |
+ 10 | raise shutil.ExecError("old")
+    |              ^^^^^^^^^
+    |
+help: nothing in `shutil` raises it, and Python 3.16 leaves it out
+
+2 errors in tests/errors/library/shutil_later.py

@@ -104,6 +104,30 @@ fn tests_report_like_python() {
 }
 
 #[test]
+fn options_for_warnings_match_python() {
+    let file = "tests/options/warned.py";
+    let options = [
+        "ignore",
+        "error",
+        "e::DeprecationWarning,always::ResourceWarning",
+        "error,ignore::UserWarning, once::ResourceWarning",
+        "ignore:SOME",
+        "error:some text:UserWarning:__main__:10",
+        "error:some text:UserWarning:__main__:11",
+        "error:::deep.file, error::FutureWarning:main",
+        "error:::file:8,error:::named:8,nothing,ignore::Nothing,ignore:::a:-3,ignore:::a:x,a:b:c:d:e:f,,",
+        "error::UserWarning:__main__,i::UserWarning",
+        "module",
+        "all",
+    ];
+    for option in options {
+        let outcome = |program: &mut Command| run(program.arg(file).env("PYTHONWARNINGS", option));
+        let (ours, theirs) = (outcome(typhon().arg("run")), outcome(&mut python()));
+        assert_eq!((ours.out, ours.err, ours.code), (theirs.out, theirs.err, theirs.code), "{option}");
+    }
+}
+
+#[test]
 fn other_folders_have_modules() {
     let file = "tests/folders/app/tools/main.py";
     let outcome = |folders: &str, program: &mut Command| run(program.arg(file).env("PYTHONPATH", folders));

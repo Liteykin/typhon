@@ -122,7 +122,8 @@ impl Checker<'_, '_> {
                 Ty::Type(class) => self.usual_for_test(class).unwrap_or(Ty::Type(class)),
                 class => class,
             };
-            if matches!(class, Ty::Type(class) if self.counted_as(class).is_some()) {
+            let is_counted = matches!(class, Ty::Type(class) if self.counted_as(class).is_some());
+            if is_counted || self.out.known.is_for_dictionaries(class) {
                 continue;
             }
             let known = &mut self.out.known;

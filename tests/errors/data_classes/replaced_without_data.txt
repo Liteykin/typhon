@@ -1,0 +1,40 @@
+error[E0203]: `replace` needs an object of a data class, not a `Pair`
+   --> tests/errors/data_classes/replaced_without_data.py:16:27
+    |
+ 16 | print(dataclasses.replace(Pair(), a=2))
+    |                           ^^^^^^
+    |
+help: `copy.replace` also takes this one
+
+error[E0203]: `replace` needs an object of a data class, not a `date`
+   --> tests/errors/data_classes/replaced_without_data.py:17:27
+    |
+ 17 | print(dataclasses.replace(date(2026, 1, 2), day=2))
+    |                           ^^^^^^^^^^^^^^^^
+    |
+help: `copy.replace` also takes this one
+
+error[E0203]: `replace` needs an object of a data class, not a `SimpleNamespace`
+   --> tests/errors/data_classes/replaced_without_data.py:18:27
+    |
+ 18 | print(dataclasses.replace(SimpleNamespace(a=1), a=2))
+    |                           ^^^^^^^^^^^^^^^^^^^^
+    |
+help: `copy.replace` also takes this one
+
+error[E0203]: `Plain` is no data class, so nothing in it can be replaced
+   --> tests/errors/data_classes/replaced_without_data.py:19:27
+    |
+ 12 | class Plain:
+    |       ----- defined here
+...
+ 19 | print(dataclasses.replace(Plain(), x=2))
+    |                           ^^^^^^^
+
+error[E0203]: `replace` needs an object of a data class, not a `str`
+   --> tests/errors/data_classes/replaced_without_data.py:20:27
+    |
+ 20 | print(dataclasses.replace("text", x=2))
+    |                           ^^^^^^
+
+5 errors in tests/errors/data_classes/replaced_without_data.py

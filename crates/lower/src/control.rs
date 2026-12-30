@@ -61,6 +61,9 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         let tree = self.program.tree;
         let mut at = first;
         while at < end && self.reachable {
+            if self.is_module && at.0 >= tree.prelude.stmts {
+                self.imported.get_or_insert(self.f.ops.len());
+            }
             at = if self.is_managed(at) {
                 self.at(tree.stmt_span(at), |b| b.managed(at))
             } else {

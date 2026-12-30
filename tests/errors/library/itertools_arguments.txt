@@ -99,11 +99,13 @@ error[E0201]: `chain.from_iterable` takes `Iterator[list[T]]` here
  35 | print(list(chain.from_iterable([1, 2])))
     |                                ^^^^^^ this is a `list[int]`
 
-error[E0901]: a function with type parameters as a value is not supported yet
+error[E0203]: Python would print the address of a function
    --> tests/errors/library/itertools_arguments.py:36:7
     |
  36 | print(chain.from_iterable)
-    |       ^^^^^^^^^^^^^^^^^^^
+    |       ^^^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: `chain.from_iterable` is a function, and `chain.from_iterable(...)` calls it
 
 error[E0201]: `chain` takes `Iterator[T]` here
    --> tests/errors/library/itertools_arguments.py:37:18

@@ -65,7 +65,7 @@ unsafe extern "C" {
     safe fn pipe(files: &mut [c_int; 2]) -> c_int;
     fn fcntl(file: c_int, what: c_int, ...) -> c_int;
     safe fn waitpid(process: c_int, status: Option<&mut c_int>, options: c_int) -> c_int;
-    fn execve(path: Path, arguments: *const *const c_char, environment: *const *const c_char) -> c_int;
+    pub fn execve(path: Path, arguments: *const *const c_char, environment: *const *const c_char) -> c_int;
     safe fn uname(parts: &mut [u8; 6 * system::PART]) -> c_int;
     safe fn getlogin() -> *const c_char;
     safe fn ttyname(file: c_int) -> *const c_char;
@@ -159,7 +159,7 @@ pub struct Program {
 }
 
 /// The addresses of some texts, with a null pointer after the last one.
-fn addresses(all: &[CString]) -> Vec<*const c_char> {
+pub fn addresses(all: &[CString]) -> Vec<*const c_char> {
     all.iter().map(|text| text.as_ptr()).chain([ptr::null()]).collect()
 }
 

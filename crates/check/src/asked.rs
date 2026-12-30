@@ -261,7 +261,7 @@ impl Checker<'_, '_> {
         self.current.is_some_and(|function| self.tree.functions[function as usize].remarks.is_hidden)
     }
 
-    fn name_in_text(&self, name: ExprId) -> Option<u32> {
+    pub(crate) fn name_in_text(&self, name: ExprId) -> Option<u32> {
         let Expr::Str(text) = self.tree[name] else { return None };
         let is_letter = |c: char| c.is_alphanumeric() || c == '_';
         let Cow::Borrowed(written) = self.tree.texts[text as usize] else { return None };
@@ -351,6 +351,9 @@ impl Checker<'_, '_> {
     /// Whether objects of this type have an attribute, if that is the same for all of them.
     fn has(&self, ty: Ty, name: u32) -> Option<Has> {
         let Ty::Class(class) = ty else { return None };
+        if self.is_parsed(ty) {
+            return None;
+        }
         let (tree, known) = (self.tree, &self.out.known);
         let text = &*tree.texts[name as usize];
         if [Sym::GET_ATTR, Sym::GET_ATTRIBUTE].into_iter().any(|hook| self.has_hook(ty, hook)) {

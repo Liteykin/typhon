@@ -1,0 +1,9 @@
+error[E0901]: `+=` for an attribute of several classes is not supported yet
+   --> tests/errors/classes/attributes_of_several.py:17:5
+    |
+ 17 |     i.k += by
+    |     ^^^
+    |
+help: find out what `i` is first, for example with `isinstance`
+
+1 error in tests/errors/classes/attributes_of_several.py

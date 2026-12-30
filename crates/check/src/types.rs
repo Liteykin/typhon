@@ -171,6 +171,10 @@ pub struct Class {
     pub for_built_in: Option<Builtin>,
     /// Whether it is only there as the base of others.
     pub(crate) is_only_base: bool,
+    /// Whether it is a class of the library that has `dict` as its base in Python.
+    pub is_dictionary: bool,
+    /// Whether `isinstance` with it asks for all of those.
+    pub is_for_dictionaries: bool,
     /// Whether it only says what other classes have to have.
     pub protocol: Protocol,
     /// What its objects do if they are functions.
@@ -371,7 +375,8 @@ impl Types {
     }
 
     pub(crate) fn add_class(&mut self, class: &typhon_syntax::Class, text: &str, variable: u32) {
-        let is_only_base = Source::is_only_base(class.file as usize, text.split('[').next().unwrap_or(text));
+        let (file, plain) = (class.file as usize, text.split('[').next().unwrap_or(text));
+        let is_only_base = Source::is_only_base(file, plain);
         self.classes.push(Class {
             name: class.name,
             data: class.data,
@@ -402,6 +407,8 @@ impl Types {
                 .find(|builtin| is_only_base && text.strip_prefix('_') == Some(builtin.name()))
                 .or((is_only_base && text == "_row").then_some(Builtin::Tuple)),
             is_only_base,
+            is_dictionary: Source::is_dictionary(file, plain),
+            is_for_dictionaries: file == Source::ANY && plain == "_Entries",
             callee: None,
         });
     }
@@ -708,6 +715,17 @@ impl Types {
             _ => return false,
         };
         of == builtin
+    }
+
+    /// Whether `isinstance` with a class asks for all of [`Types::dictionaries`].
+    pub(crate) fn is_for_dictionaries(&self, wanted: Ty) -> bool {
+        matches!(wanted, Ty::Type(class) if self.classes[class as usize].is_for_dictionaries)
+    }
+
+    /// The classes of the library that have `dict` as their base in Python, but not here.
+    pub(crate) fn dictionaries(&self) -> impl Iterator<Item = Ty> {
+        let is_it = |(_, class): &(usize, &Class)| class.is_dictionary;
+        self.classes.iter().enumerate().filter(is_it).map(|(number, _)| Ty::Type(number as u16))
     }
 
     /// Whether a method gets an object.

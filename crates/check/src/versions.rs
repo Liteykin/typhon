@@ -325,7 +325,8 @@ impl Checker<'_, '_> {
 
     #[cold]
     fn best_version(&mut self, id: ExprId, first: u32, args: &[Arg]) -> u32 {
-        let all: Vec<u32> = [first].into_iter().chain(self.versions_after(first)).collect();
+        let skipped = self.needs_encoder(first, args) as usize;
+        let all: Vec<u32> = [first].into_iter().chain(self.versions_after(first)).skip(skipped).collect();
         let best = self.first_that_takes(&all, args);
         self.no_version = best.is_none().then(|| (self.tree.span(id), first));
         // Without one, the first that comes closest explains what is wrong: it takes so many

@@ -51,6 +51,8 @@ pub struct Builder<'b, 'c, 'a> {
     pub passed: Vec<(ExprId, Val)>,
     /// Whether this is the code of the module, which only runs once outside of its loops.
     pub is_module: bool,
+    /// How much of that comes from the modules that the program imports.
+    pub imported: Option<usize>,
     /// The `try`s around this point, and whether whoever calls the function has one.
     pub tries: Vec<Try>,
     /// The last dictionary that a call made with what a `**` has.
@@ -255,6 +257,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
             loops: vec![],
             passed: vec![],
             is_module: false,
+            imported: None,
             tries: vec![],
             unpacked: None,
             options: None,

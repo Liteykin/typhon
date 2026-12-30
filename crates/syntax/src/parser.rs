@@ -45,6 +45,7 @@ mod inner;
 mod kept;
 mod library;
 pub use library::{methods_of_bytes, methods_of_class};
+pub use modules::instead;
 mod evaluated;
 mod managers;
 mod mapped;
@@ -617,6 +618,8 @@ impl<'a> Parser<'a> {
                 only_there: vec![],
                 own_attributes: Default::default(),
                 docs: vec![],
+                only_data: Default::default(),
+                typed_field: None,
                 set_names: vec![],
                 nested: vec![],
                 lines: vec![],
@@ -3274,6 +3277,9 @@ impl<'a> Parser<'a> {
             let args = self.arguments(None, None)?;
             return self.ask_data(asked, args, callee.lo);
         }
+        if let Some(put) = self.puts_arguments(callee.sym) {
+            return self.filled_space(callee, put);
+        }
         let first = self.items.len();
         let partial = self.partial_of(callee.sym);
         if let Some(partial) = partial {
@@ -3323,9 +3329,16 @@ impl<'a> Parser<'a> {
         args = self.redirected_call(callee, args)?;
         let callee = self.opened_call(callee, args)?;
         let function = self.packed_call(callee, args)?;
-        let is_replace = args.len > 0 && !self.in_library && self.is_replace(callee.sym);
-        if is_replace && self.tree.args[args.start as usize].name.is_none() {
-            return Ok(self.add(Expr::Method { name: Sym::REPLACED, args }, callee.lo));
+        if args.len > 0
+            && !self.in_library
+            && let Some(only_data) = self.replaces(callee.sym)
+            && self.tree.args[args.start as usize].name.is_none()
+        {
+            let call = self.add(Expr::Method { name: Sym::REPLACED, args }, callee.lo);
+            if only_data {
+                self.tree.only_data.insert(call);
+            }
+            return Ok(call);
         }
         Ok(self.add(Expr::Call { callee: function, args }, callee.lo))
     }

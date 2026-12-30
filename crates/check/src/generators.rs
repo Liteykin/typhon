@@ -71,6 +71,9 @@ impl Checker<'_, '_> {
                 };
                 // The loop handles the `StopIteration` at the end.
                 let raises = !self.is_iterator(by);
+                if !raises {
+                    self.needs_one_generator(id, class, iter);
+                }
                 self.tries += raises as u32;
                 self.note_calls(id, by, Sym::NEXT, next);
                 self.tries -= raises as u32;

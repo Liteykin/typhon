@@ -5,6 +5,7 @@
 //! - `files/`     must behave the same with arguments and the input in the `.in` file, and leave
 //!   the same files behind
 //! - `unittest/`  must report the same
+//! - `options/`   must do the same with a variable for Python
 //! - `folders/`   must find the same modules in `PYTHONPATH`
 //! - `errors/`    must be rejected with exactly the message in the `.txt` file
 //! - `strict/`    must be accepted in strict mode, or rejected with the message in the `.txt` file

@@ -149,6 +149,19 @@ impl Tree<'_> {
         function
     }
 
+    /// Lets a copy of a method of the library set the property with this name.
+    pub fn setter_for(&mut self, generic: u32, property: Sym) -> u32 {
+        let function = self.property_for(generic, property);
+        let name = self.setter(property).unwrap_or_else(|| {
+            let own = self.symbols.fresh(self.symbols.name(property));
+            self.setters.push((property, own));
+            self.apart.push(own);
+            own
+        });
+        self.functions[function as usize].name.sym = name;
+        function
+    }
+
     pub fn keep_args(&mut self, values: &[ExprId]) -> List {
         let args: Vec<Arg> = values.iter().map(|&value| Arg { name: None, value }).collect();
         keep(&mut self.args, &args)

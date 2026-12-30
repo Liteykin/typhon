@@ -1296,12 +1296,21 @@ def _as_dict(x: Any, name: str) -> dict[str, Any]:
 def _any_mapping(x: Any) -> dict[str, Any]:
     if isinstance(x, dict):
         return _as_dict(x, "keys")
+    if isinstance(x, _Entries):
+        return _any_dict(x._as_any())
     RefuseLater(_is_simple(x), "`**` with this value of an `Any` is not supported yet")
     raise TypeError(f"'{_name(x)}' object is not a mapping")
+
+# `isinstance` with this asks for the classes that are below `dict` in Python, and not here.
+class _Entries:
+    def _as_any(self) -> Any:
+        return None
 
 def _any_dict(x: Any) -> dict[str, Any]:
     if isinstance(x, dict):
         return _as_dict(x, "keys")
+    if isinstance(x, _Entries):
+        return _any_dict(x._as_any())
     RefuseLater(_is_simple(x) and not isinstance(x, (str, list)), "`dict` of an `Any` that isn't one is not supported yet")
     raise TypeError(f"'{_name(x)}' object is not iterable")
 

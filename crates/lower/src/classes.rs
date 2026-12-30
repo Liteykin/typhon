@@ -695,13 +695,29 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
 
     /// Whether an object is one of some classes, or of a class below one of them.
     pub fn is_instance(&mut self, object: Val, declared: u16, classes: &[u16]) -> Val {
-        let known = &self.program.checked.known;
-        let is_wanted = |shape: u16| classes.iter().any(|&c| known.is_below(self.program.class_of_shape(shape), c));
         let shapes = if let Type::Value(_) = self.f.ty(object) {
             vec![self.program.shape_of_class(declared).0]
         } else {
             self.shapes_of(declared, object)
         };
+        self.is_among(object, shapes, classes)
+    }
+
+    /// Whether a function is an object of one of these classes, which has a `__call__` then.
+    pub fn is_called(&mut self, function: Val, number: u16, wanted: &[Ty]) -> Val {
+        let classes: Vec<u16> =
+            wanted.iter().filter_map(|&ty| if let Ty::Type(class) = ty { Some(class) } else { None }).collect();
+        let shapes = self.takers(number, function);
+        if shapes.is_empty() {
+            // Nothing ever gets here.
+            return self.constant(Constant::Bool(false));
+        }
+        self.is_among(function, shapes, &classes)
+    }
+
+    fn is_among(&mut self, object: Val, shapes: Vec<u16>, classes: &[u16]) -> Val {
+        let known = &self.program.checked.known;
+        let is_wanted = |shape: u16| classes.iter().any(|&c| known.is_below(self.program.class_of_shape(shape), c));
         // Stretches of shapes that all are wanted, or all aren't.
         let mut stretches: Vec<(u16, u16, bool)> = vec![];
         for shape in shapes {
@@ -762,9 +778,13 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             return self.union_test(value, ty, wanted);
         }
         let is_one = |ty: Ty, builtin| checked.known.is_built_in(ty, builtin);
-        let is_built_in = wanted.iter().any(|wanted| matches!(*wanted, Ty::BuiltIn(b) if is_one(ty, b)));
+        let is_built_in =
+            wanted.iter().any(|&wanted| matches!(wanted, Ty::BuiltIn(b) if is_one(ty, b)) || wanted == ty);
         let declared = match checked.known.sure(ty) {
             Ty::Class(declared) if !is_built_in => declared,
+            Ty::Function(number) if !is_built_in && !matches!(ty, Ty::Maybe(_)) => {
+                return self.is_called(value, number, wanted);
+            }
             _ => {
                 return match ty {
                     Ty::Maybe(_) if is_built_in => self.is_none(value, false),

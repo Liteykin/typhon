@@ -1,0 +1,17 @@
+error[E0901]: deleting an attribute of what a parser gives is not supported yet
+  --> tests/errors/library/argparse_changes.py:4:5
+   |
+ 4 | del args.name
+   |     ^^^^^^^^^
+   |
+help: `vars(args).pop("name")` works
+
+error[E0901]: changing the attributes of an object through their dictionary is not supported yet
+  --> tests/errors/library/argparse_changes.py:5:18
+   |
+ 5 | print(vars(args).update(name=3))
+   |                  ^^^^^^
+   |
+help: `setattr` works with a name that is written there
+
+2 errors in tests/errors/library/argparse_changes.py

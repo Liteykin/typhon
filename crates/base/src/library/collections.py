@@ -1,5 +1,5 @@
 # Later: ChainMap UserString
-from typing import Callable, Iterable, Iterator, Self, final
+from typing import Any, Callable, Iterable, Iterator, Self, final
 from heapq import nlargest
 from sys import maxsize
 
@@ -336,6 +336,9 @@ class Counter[T]:
     def total(self) -> int:
         return sum(self._map.values())
 
+    def _as_any(self) -> Any:
+        return {key: value for key, value in self.items()}
+
     def _dict(self) -> dict[T, int]:
         return self._map.copy()
 
@@ -548,6 +551,9 @@ class defaultdict[K, V]:
     def update(self, items: Iterable[tuple[K, V]], /) -> None:
         self._map.update(items)
 
+    def _as_any(self) -> Any:
+        return {key: value for key, value in self.items()}
+
     def _dict(self) -> dict[K, V]:
         return self._map.copy()
 
@@ -732,6 +738,9 @@ class OrderedDict[K, V]:
     def update(self, items: Iterable[tuple[K, V]], /) -> None:
         for key, value in items:
             self[key] = value
+
+    def _as_any(self) -> Any:
+        return {key: value for key, value in self.items()}
 
     def _dict(self) -> dict[K, V]:
         return {self._keys[place]: self._values[place] for place in self._each(self._state)}

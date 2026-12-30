@@ -47,11 +47,23 @@ pub(super) const MAIN: &str = "__main__";
 /// Modules of the library with some names that only mean something to the parser.
 const PARTLY: [&str; 6] = ["collections", "collections.abc", "contextlib", "copy", "dataclasses", "functools"];
 
-/// What a program can do instead of using a name that isn't supported yet.
-const INSTEAD: [(&str, &str); 9] = [
+/// What a program can do instead of using a name that isn't supported yet, or a parameter.
+const INSTEAD: &[(&str, &str)] = &[
+    ("argparse.Action", "`type=` takes any function, and what the parser gives can be changed afterwards"),
+    ("logging.handlers.QueueListener", "there is only one thread, and `logger.handle(queue.get())` does the same"),
+    ("os.execle", "`os.execve(file, [...], variables)` does the same"),
+    ("os.execlpe", "`os.execvpe(file, [...], variables)` does the same"),
+    ("os.spawnle", "`os.spawnve(mode, file, [...], variables)` does the same"),
+    ("os.spawnlpe", "`os.spawnvpe(mode, file, [...], variables)` does the same"),
+    ("shutil.ExecError", "nothing in `shutil` raises it, and Python 3.16 leaves it out"),
+    ("shutil.register_archive_format", "a function of your own can make the archive without `shutil`"),
+    ("shutil.rmtree(onerror)", "Python calls it old, and `onexc=` gets the error itself"),
     ("sys.executable", "a compiled program runs without Python, and `shutil.which(\"python3\")` finds one"),
     ("sys.modules", "all imports are known before the program starts, so nothing can be added or taken out"),
-    ("sys.path", "all imports are found before the program starts, beside the file with the program"),
+    (
+        "sys.path",
+        "`sys.path.insert(0, folder)` works above the `import` if texts, `__file__`, `os.path` and `Path` make the folder",
+    ),
     ("sys.settrace", "`typhon why` says what each line costs, and `logging` shows what a program does"),
     ("types.FunctionType", "`callable(value)` says whether something can be called"),
     ("types.LambdaType", "`callable(value)` says whether something can be called"),
@@ -59,6 +71,11 @@ const INSTEAD: [(&str, &str); 9] = [
     ("types.ModuleType", "an object of a class of your own can stand for a module"),
     ("warnings.filters", "`warnings.catch_warnings()` brings the filters back at the end of its block"),
 ];
+
+/// The help for a name that isn't supported yet, as in `os.execle` or `shutil.rmtree(onerror)`.
+pub fn instead(name: &str) -> Option<&'static str> {
+    INSTEAD.iter().find(|(later, _)| *later == name).map(|&(_, instead)| instead)
+}
 
 /// What the names in one file stand for.
 #[derive(Default)]
@@ -392,6 +409,10 @@ impl<'a> Parser<'a> {
         {
             self.advance();
             let part = self.name("a name in the module")?;
+            if self.source.knows_folder(part.at) {
+                let folders = self.tree.symbols.known("_folders");
+                return Ok(Token { sym: self.meaning_in(file, folders), hi: self.last, ..name });
+            }
             let text = self.tree.name(part);
             let other = self.redirected(file, part.sym).or_else(|| self.replaced(file, part.sym));
             if let Some(sym) = if other.is_none() { self.raw_file(file, part.sym)? } else { other } {
@@ -472,8 +493,8 @@ impl<'a> Parser<'a> {
     fn later(&self, what: &str, module: &str, name: Name) -> Box<Diagnostic> {
         let problem = Diagnostic::unsupported(what, self.tree.name_span(name));
         let whole = format!("{module}.{}", self.tree.name(name));
-        Box::new(match INSTEAD.into_iter().find(|&(name, _)| name == whole) {
-            Some((_, instead)) => problem.help(instead),
+        Box::new(match instead(&whole) {
+            Some(instead) => problem.help(instead),
             None => problem,
         })
     }

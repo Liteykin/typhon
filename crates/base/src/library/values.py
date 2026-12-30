@@ -32,6 +32,10 @@ def _attributes_of[T](value: T, found: dict[str, Any]) -> dict[str, Any]:
 def _vars[T](value: T) -> _attributes:
     return _attributes(lambda: _attributes_of(value, {}))
 
+# For a program that uses the function itself as a value.
+def vars[T](value: T) -> _attributes:
+    return _vars(value)
+
 # The same where the code only uses some of them. The compiler finds those without the dictionary.
 def _own_dict[T](value: T) -> _attributes:
     return _attributes(lambda: {})
@@ -73,6 +77,9 @@ class _attributes:
     def __init__(self, read: Callable[[], dict[str, Any]]) -> None:
         self._read = read
 
+    def _as_any(self) -> Any:
+        return self._read()
+
     def _dict(self) -> dict[str, Any]:
         return self._read()
 
@@ -90,6 +97,27 @@ class _attributes:
 
     def __repr__(self) -> str:
         return str(self._read())
+
+# For `vars(x)` and `x.__dict__`, if `x` is of none of the classes in the program that have one.
+def _no_attributes(x: Any) -> Never:
+    kind = type(x).__name__
+    has_none = (
+        "NoneType", "bool", "int", "float", "complex", "str", "bytes", "bytearray", "list", "tuple", "dict", "set",
+        "frozenset", "range", "slice", "generator", "deque", "defaultdict", "date", "datetime", "time", "timedelta",
+        "Decimal", "Pattern", "Match",
+    )
+    RefuseLater(kind in has_none, "the dictionary with the attributes of this value of an `Any` is not supported yet")
+    raise AttributeError(f"'{kind}' object has no attribute '__dict__'")
+
+def _dict_of_any(x: Any) -> _attributes:
+    _attributes_of(x, {})
+    return _attributes(lambda: _attributes_of(x, {}))
+
+def _vars_of_any(x: Any) -> _attributes:
+    try:
+        return _dict_of_any(x)
+    except AttributeError:
+        raise TypeError("vars() argument must have __dict__ attribute") from None
 
 # What the functions do that the compiler writes for `getattr`, `setattr` and `delattr`.
 def _missing(kind: str, name: str, names: str) -> Never:
