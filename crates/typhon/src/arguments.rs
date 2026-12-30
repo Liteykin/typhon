@@ -8,6 +8,7 @@ Usage:
   typhon build <file.py>       Make the fastest program LLVM can, as one file to ship
   typhon check <path>...       Find problems in files and folders, and fix them
   typhon why [question]        What a line costs, how a function can fail, what an error means
+  typhon clean [path]          Delete what `run` has kept in this project to start faster
   typhon update [version]      Replace this program with the newest version, or with another one
 
 `run` and `build` work out the types that nobody wrote, and start only if they find all of them.
@@ -23,6 +24,9 @@ Options for `build`:
   -o <file>    Where to put the program
   --strict     The same as for `check`
   --emit ir    Print the compiler's internal form instead, or the machine code with `asm`
+
+Options for `clean`:
+  --all        Also delete what is kept outside of projects. All projects then compile anew
 
 Questions for `why`:
   app.py       What is slow or checked inside of loops
@@ -58,6 +62,10 @@ pub enum Command {
     Why {
         question: Option<String>,
         json: bool,
+    },
+    Clean {
+        path: Option<String>,
+        all: bool,
     },
     /// The version, or the newest one.
     Update(Option<String>),
@@ -99,6 +107,7 @@ pub fn read(args: Vec<String>) -> Result<Command, String> {
         "build" => &["-o", "--strict", "--emit"],
         "check" => &["--fix", "--diff", "--strict", "--json"],
         "why" => &["--json"],
+        "clean" => &["--all"],
         "update" => &[],
         help if is_help(help) => return Ok(Command::Help),
         file if file.ends_with(".py") => {
@@ -141,6 +150,7 @@ pub fn read(args: Vec<String>) -> Result<Command, String> {
             Ok(Command::Check { paths: others, change, strict, json })
         }
         ("why", 0 | 1) => Ok(Command::Why { question: others.pop(), json }),
+        ("clean", 0 | 1) => Ok(Command::Clean { path: others.pop(), all: has("--all") }),
         ("update", 0 | 1) => Ok(Command::Update(others.pop())),
         _ => Err(format!("`typhon {command}` takes one at a time, and this is `{}`", others.join("` and `"))),
     }
@@ -172,6 +182,8 @@ mod tests {
         assert_eq!(found("build -o a a.py"), Ok(build("a", Emit::Program)));
         assert_eq!(found("build a.py --emit asm"), Ok(build("", Emit::Assembly)));
         assert_eq!(found("why"), Ok(Command::Why { question: None, json: false }));
+        assert_eq!(found("clean"), Ok(Command::Clean { path: None, all: false }));
+        assert_eq!(found("clean --all app"), Ok(Command::Clean { path: Some("app".into()), all: true }));
         assert_eq!(found("update"), Ok(Command::Update(None)));
         assert_eq!(found("update 0.1.1"), Ok(Command::Update(Some("0.1.1".into()))));
     }
@@ -189,7 +201,7 @@ mod tests {
         {
             assert!(found(line).is_err(), "{line}");
         }
-        for line in ["check --fast a.py", "why --strict a.py", "why a.py b.py", "a.py", "test"] {
+        for line in ["check --fast a.py", "why --strict a.py", "why a.py b.py", "clean a b", "a.py", "test"] {
             assert!(found(line).is_err(), "{line}");
         }
         for line in ["update --version 0.1.1", "update 0.1.0 0.1.1"] {

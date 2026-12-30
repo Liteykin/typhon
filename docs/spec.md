@@ -129,6 +129,8 @@ These are the only differences:
 8. When a program stops, in one case. If a loop only calculates and has a single check, on floats, `typhon build` tests
    it once after the loop, so that several rounds can run at the same time. The error is the same, but it comes when the
    loop has ended. `typhon run` stops at once.
+9. The folder `.typhon_cache`, which `typhon run` makes at the top of a project. A program that lists the files there
+   sees it, like the `__pycache__` of Python.
 
 **A loud stop is not an exception.** An exception is Python's own answer, and the program exits with 1. Where Typhon
 can't go on although Python would, it says so and exits with 3. Errors in the code or the command exit with 2.
@@ -300,6 +302,7 @@ The third one needs care. LLVM can replace a loop with a formula, and be done wi
 | `typhon build app.py` | Makes the fastest program it can, in one file. `--emit ir` and `--emit asm` show what becomes of it |
 | `typhon check app/` | Types and rules, for files and folders. `--fix` writes missing types and changes that can't break anything, `--diff` only shows them |
 | `typhon why app.py:12` | What a line costs, what is proven and why the rest isn't. It also takes a function (`app.py:area`) or an error (`E0201`), and without a question it prints all rules on one page |
+| `typhon clean` | Deletes what was kept for the project, and with `--all` also what belongs to no project |
 | `typhon update` | Replaces Typhon with the newest version, or with the one that is named. The script that installs Typhon is a part of the program, and does this too |
 
 **Errors come in two lengths.** People get the short version above. `--json` has the whole chain of reasoning, with
@@ -307,6 +310,11 @@ edits that a program can apply.
 
 **What an `Any` hides matters.** So an `Any` isn't a way around the checker: the program tests it wherever it is used, and
 `typhon check --fix` replaces it by what is really in there.
+
+**What is kept belongs to the project.** Compiled programs are in `.typhon_cache` at its top, and go away with it. They
+are machine code that gets run, and a project can come from anywhere. So each file ends with a seal, a SipHash of a
+random key, the build of Typhon, the name of the file and everything in it. The key is in the folder of the user, where
+nobody else can read it. A file without the right seal is as good as none.
 
 **The rules come from the compiler.** `typhon why` prints the same error codes and examples everywhere, and a test
 compiles every example.

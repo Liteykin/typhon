@@ -1,4 +1,4 @@
-//! Tests `typhon build`, the cache, and how much code a program becomes.
+//! Tests `typhon build`, and how much code a program becomes.
 
 use super::*;
 
@@ -15,39 +15,6 @@ fn both_modes_do_the_same() {
             assert_eq!(best.err, quick.err, "{}", file.display());
         }
     });
-}
-
-#[test]
-fn the_cache_changes_nothing_but_time() {
-    let (file, folder) = (Temporary::new("cache.py"), Temporary::new("cache"));
-    let ours = || run(typhon().arg("run").arg(&file.0).env("TYPHON_CACHE_DIR", &folder.0));
-    let program = |change: &str| {
-        let functions = (0..40).map(|n| format!("def f{n}(x: int) -> int:\n    return x // {}\n\n", n % 41 + 5));
-        functions.collect::<String>()
-            + &format!("print(f1(100) + f2(7) {change})\nfor n in [1, 82]:\n    print([7][f36(n)])\n")
-    };
-    for change in ["", "+ f3(1000)", "", "- f4(-3)"] {
-        file.write(&program(change));
-        let theirs = run_python(&file.0);
-        // The first run compiles, and the second one finds everything in the cache, including
-        // tracebacks.
-        for _ in 0..2 {
-            let ours = ours();
-            assert_eq!((&ours.out, ours.code), (&theirs.out, theirs.code), "{}", ours.err);
-            assert_eq!(traceback(&ours.err).last(), traceback(&theirs.err).last());
-        }
-    }
-    let kept: Vec<PathBuf> =
-        std::fs::read_dir(&folder.0).expect("it was made").map(|e| e.expect("readable").path()).collect();
-    assert_eq!(kept.len(), 1, "{kept:?}");
-    let good = std::fs::read(&kept[0]).expect("readable");
-    // Half a file, and one with a damaged byte at the end.
-    let mut damaged = good.clone();
-    *damaged.last_mut().expect("it isn't empty") ^= 1;
-    for bad in [&good[..good.len() / 2], &good[..7], &[], &damaged] {
-        std::fs::write(&kept[0], bad).expect("writable");
-        assert_eq!(ours().out, run_python(&file.0).out);
-    }
 }
 
 #[test]

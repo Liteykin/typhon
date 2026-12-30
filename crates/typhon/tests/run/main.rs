@@ -20,6 +20,7 @@
 //! `BLESS=1 cargo test` rewrites the expected texts. Read the changes before keeping them.
 
 mod building;
+mod caching;
 mod growth;
 mod messages;
 mod programs;
@@ -53,7 +54,11 @@ fn python() -> Command {
 }
 
 fn run(command: &mut Command) -> Outcome {
-    let result = command.current_dir(ROOT).output().expect("the program starts");
+    run_in(Path::new(ROOT), command)
+}
+
+fn run_in(folder: &Path, command: &mut Command) -> Outcome {
+    let result = command.current_dir(folder).output().expect("the program starts");
     let text = |bytes: Vec<u8>| String::from_utf8(bytes).expect("output is UTF-8");
     Outcome { out: text(result.stdout), err: text(result.stderr), code: result.status.code() }
 }

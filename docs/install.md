@@ -61,10 +61,38 @@ If you built Typhon [from source](#from-source), run `git pull` and then
 ## Uninstall
 
 ```sh
-rm -rf ~/.local/bin/typhon ~/.cache/typhon
+typhon clean --all
+rm ~/.local/bin/typhon
 ```
 
-The second one is where Typhon keeps compiled programs, so that they start faster the next time.
+The first one deletes [what Typhon has compiled](#where-compiled-programs-are), except in your other
+projects: there, it is in `.typhon_cache`.
+
+## Where compiled programs are
+
+`typhon run` keeps what it has compiled, so that a program starts faster the next time:
+
+| | |
+|---|---|
+| In a project | `.typhon_cache`, next to the nearest `pyproject.toml`, or at the top of the Git repository |
+| Outside of projects, or if nothing can be written there | `~/.cache/typhon`, or `typhon` in `XDG_CACHE_HOME` |
+| With `TYPHON_CACHE_DIR` | `typhon` in that folder, for everything |
+
+Both variables need a full path. A relative one is ignored.
+
+You can delete these folders at any time, and don't have to: each one keeps up to 100 MB, and the oldest
+results go first. Git leaves them out, and so do programs for backups that look for a `CACHEDIR.TAG`.
+
+```sh
+typhon clean         # the project around the current folder
+typhon clean app/    # the project around another folder
+typhon clean --all   # also what is kept outside of projects
+```
+
+Typhon only runs what it has compiled for you. A `.typhon_cache` that came with a download, or that
+somebody else has written, is ignored. A key in `~/.cache/typhon` makes that certain, so keep this folder
+out of images and archives for others. If you choose another folder, the key is there: never take one that
+came with a project. `typhon clean --all` deletes the key too, so all your projects compile anew after it.
 
 ## Programs to give away
 

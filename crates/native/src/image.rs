@@ -5,7 +5,6 @@ use crate::code::Written;
 use crate::link::Piece;
 use std::collections::HashMap;
 use std::sync::OnceLock;
-use typhon_base::Hasher;
 use typhon_ir::Val;
 use typhon_runtime::Code;
 
@@ -127,12 +126,11 @@ impl Program {
         }
     }
 
-    /// The program as bytes: a fingerprint of the rest, sizes, tables, and the code.
+    /// The program as bytes: sizes, tables, and the code.
     pub fn save(&self) -> Vec<u8> {
         let tables = &self.tables;
         let code = self.code.bytes();
-        let mut words = vec![0; 4];
-        words.extend([
+        let mut words = vec![
             code.len() as u32,
             tables.module,
             tables.globals,
@@ -144,7 +142,7 @@ impl Program {
             tables.origins.len() as u32,
             tables.layouts.len() as u32,
             tables.hooks.len() as u32,
-        ]);
+        ];
         for entry in &tables.entries {
             words.extend((0..4).map(|i| (entry.fingerprint >> (32 * i)) as u32));
             words.extend([entry.function, entry.start, entry.size]);
@@ -158,21 +156,13 @@ impl Program {
         let mut bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
         bytes.extend(code);
         bytes.extend(&tables.layouts);
-        let mut hasher = Hasher::default();
-        hasher.add_bytes(&bytes[16..]);
-        bytes[..16].copy_from_slice(&hasher.finish().to_le_bytes());
         bytes
     }
 
-    /// Reads what [`Program::save`] wrote. Returns `None` if the bytes were changed.
+    /// Reads what [`Program::save`] wrote. The caller makes sure that nobody has changed it. Returns
+    /// `None` if a part is missing.
     pub fn load(bytes: &[u8]) -> Option<Program> {
-        let (fingerprint, rest) = bytes.split_first_chunk()?;
-        let mut hasher = Hasher::default();
-        hasher.add_bytes(rest);
-        if hasher.finish() != u128::from_le_bytes(*fingerprint) {
-            return None;
-        }
-        let mut words = Words(rest);
+        let mut words = Words(bytes);
         let [size, module, globals, wide, entries, calls, traps, handlers, origins, layouts_size, hooks] =
             words.take()?;
         let entries = words.list(entries, |[a, b, c, d, function, start, size, calls, traps, handlers, origins]| {
