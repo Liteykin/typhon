@@ -39,10 +39,12 @@ print(os.sendfile(here.fileno(), file, 2, 5), there.recv(20))
 here.close()
 there.close()
 
-for flags in (0, os.O_CLOEXEC, os.O_NONBLOCK, os.O_CLOEXEC | os.O_NONBLOCK):
-    ends = os.pipe2(flags)
-    print([os.get_inheritable(end) for end in ends], [os.get_blocking(end) for end in ends])
-    os.closerange(min(ends), max(ends) + 1)
+# On a Mac, it depends on the system for which Python was built whether it has this one.
+if sys.platform == "linux":
+    for flags in (0, os.O_CLOEXEC, os.O_NONBLOCK, os.O_CLOEXEC | os.O_NONBLOCK):
+        ends = os.pipe2(flags)
+        print([os.get_inheritable(end) for end in ends], [os.get_blocking(end) for end in ends])
+        os.closerange(min(ends), max(ends) + 1)
 
 master, slave = os.openpty()
 print(os.device_encoding(slave), os.ctermid())
