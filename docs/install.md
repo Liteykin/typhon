@@ -42,7 +42,7 @@ typhon run hello.py
 Run the first command again. To get a certain version:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.sh | TYPHON_VERSION=0.1.0 sh
+curl -fsSL https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.sh | TYPHON_VERSION=0.1.1 sh
 ```
 
 `TYPHON_INSTALL_DIR` picks another folder in the same way.
