@@ -29,6 +29,7 @@ mod programs;
 mod stops;
 mod typing;
 
+use std::env::consts::EXE_SUFFIX;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
