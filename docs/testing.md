@@ -60,6 +60,17 @@ Put a file into the folder of its kind and topic, such as `programs/dicts_and_se
 else has to know it. Its first line is a docstring that says what it is about. A test of several files is a folder
 with a `main.py`. Don't name it like a module of Python: `random.py` would hide `random` from its neighbours.
 
+## What the tests reach
+
+```sh
+python3 tests/support/coverage.py                 # runs everything, and lists the code that no test reaches
+python3 tests/support/coverage.py --show check    # the last run again, only for one crate or file
+python3 tests/support/coverage.py --add errors    # adds one kind of test to the last run
+python3 tests/support/coverage.py --show --json   # only the covered lines and all lines, of each crate and in total
+```
+
+This needs `rustup component add llvm-tools`, or LLVM from Homebrew. It builds a Typhon of its own in `target/coverage`.
+
 ## Random programs
 
 These need `cargo build --release` first. A run that finds a difference shows the program and its seed.
