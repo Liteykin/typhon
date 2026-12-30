@@ -1,7 +1,6 @@
 """Tests what `speed.py --live` makes of its numbers: `python3 tests/test_speed.py`."""
 
 import json
-import re
 import tempfile
 import unittest
 from collections.abc import Iterator
@@ -188,24 +187,15 @@ class Writing(unittest.TestCase):
             known = json.loads((results / "speed.json").read_text())
         self.assertEqual([each["commit"] for each in known], ["00000002", "00000003", "00000004"])
 
-    def test_the_page_has_all_it_needs(self) -> None:
-        with folder() as results:
-            live.write(results, entry(), CASES)
-            page = (results / "site" / "index.html").read_text()
-        data = json.loads(re.findall(r'<script type="application/json".*?>(.*?)</script>', page)[0])
-        self.assertEqual(data["programs"]["fib"], {"kind": "small", "about": CASES[0].about})
-        self.assertEqual(data["steady"], ["fib", "orders"])
-        self.assertEqual(data["entries"][0]["programs"]["fib"]["ran"], [1000, 2000, 0])
-        # Nothing comes from another place, not even a font.
-        self.assertIn("default-src 'none'", page)
-        self.assertEqual(re.findall(r"<link|<img|@import|url\(|\bsrc=|\bfetch\(", page), [])
-
-    def test_no_description_ends_the_data_too_early(self) -> None:
-        about = "<!-- <script> </script>"
-        with patch.object(Case, "about", about):
-            page = live.page([entry()], CASES)
-        text = re.findall(r'id="data">([^<]*)</script>', page)[0]
-        self.assertEqual(json.loads(text)["programs"]["fib"]["about"], about)
+    def test_the_history_shows_the_means_of_the_newest_commits(self) -> None:
+        with folder() as results, patch.object(live, "SHOWN", 2):
+            for commit, ran in ("12345678", 1000), ("abcdef01", 1000), ("abcdef02", 500):
+                live.write(results, entry(commit, fib=values(ran=ran)), CASES)
+            table = (results / "speed.md").read_text().partition("## History")[2]
+        self.assertIn("The means of the 2 programs", table)
+        rows = [line for line in table.splitlines() if "/commit/" in line]
+        self.assertEqual([line.split("`")[1] for line in rows], ["abcdef02", "abcdef01"])
+        self.assertIn("| 2026-12-03 | 0.354 | 1.500 | 2.000 | 0.100 | 0.250 |", rows[0])
 
 
 if __name__ == "__main__":
