@@ -100,7 +100,7 @@ mod system {
 #[cfg(target_os = "linux")]
 mod system {
     use super::*;
-    use crate::os::{open_file, read_more};
+    use crate::os::{open_file, read_more, read_to};
 
     pub const NEW_MEMORY: c_int = 0x2 | 0x20 | 0x4000;
 
@@ -134,7 +134,7 @@ mod system {
     /// The texts in a file of the system, each with a zero after it.
     fn kept(path: &CStr) -> Vec<Vec<u8>> {
         let (file, mut all) = (open_file(path, CLOSE_ON_EXEC, 0), vec![]);
-        while read_more(file, &mut all, 4096) > 0 {}
+        while read_more(file, &mut all, 4096, read_to) > 0 {}
         close(file);
         let mut texts: Vec<Vec<u8>> = all.split(|&byte| byte == 0).map(<[u8]>::to_vec).collect();
         // Nothing comes after the last zero.
