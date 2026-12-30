@@ -46,7 +46,7 @@ pub struct Heap {
 struct Watched {
     /// The pieces in use.
     used: BTreeSet<usize>,
-    /// The free pieces. The usual lists stay empty, so that compiled code has to ask for each piece.
+    /// The free pieces. The usual lists only have what [`Heap::ready`] puts there.
     free: [*mut Free; SIZES],
 }
 
@@ -63,7 +63,9 @@ impl Heap {
 
     /// The number of pieces in use, in a debug build.
     pub fn used(&self) -> usize {
-        self.watched.as_ref().map_or(0, |watched| watched.used.len())
+        // Compiled code always takes the first of two that are ready, but maybe not the second.
+        let ready = self.free.iter().filter(|first| !first.is_null()).count();
+        self.watched.as_ref().map_or(0, |watched| watched.used.len() - ready)
     }
 
     /// Whether this is the address of a piece in use, in a debug build.
@@ -94,11 +96,15 @@ impl Heap {
     /// returns the first one. It stays there.
     pub fn ready(&mut self, size: usize) -> *mut u8 {
         let index = size.div_ceil(STEP);
-        if cfg!(debug_assertions) || self.free[index].is_null() {
-            let first = self.get(size).cast::<Free>();
-            // SAFETY: every piece has room for an address, and nobody else uses this one.
-            unsafe { (*first).next = null_mut() };
-            self.free[index] = first;
+        if self.free[index].is_null() {
+            // In a debug build, only this puts pieces there. Compiled code finds the second one by
+            // itself, as it does with most of them otherwise.
+            for _ in 0..if cfg!(debug_assertions) { 2 } else { 1 } {
+                let piece = self.get(size).cast::<Free>();
+                // SAFETY: every piece has room for an address, and nobody else uses this one.
+                unsafe { (*piece).next = self.free[index] };
+                self.free[index] = piece;
+            }
         }
         self.free[index].cast()
     }
