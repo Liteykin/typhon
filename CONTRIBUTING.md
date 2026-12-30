@@ -73,6 +73,7 @@ AI is welcome, under three conditions:
 | Anthropic | `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>` |
 | | `Co-authored-by: Claude Fable 5.2 <noreply@anthropic.com>` |
 | Google | `Co-authored-by: Gemini 4 Carbon <noreply@google.com>` |
+| | `Co-authored-by: Gemini 4 Neon <noreply@google.com>` |
 | OpenAI | `Co-authored-by: GPT-6.3 Astra <noreply@openai.com>` |
 
 `message` refuses other models. If a maker has a better one, propose it with a pull request that changes only this list.
