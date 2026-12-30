@@ -5,7 +5,7 @@ use crate::heap::Heap;
 use crate::large;
 use crate::objects::{Header, Ref, Shape, empty, lose, make};
 use crate::room::Room;
-use crate::text::Text;
+use crate::text::{self, Text};
 use crate::values::{At, NewPlace, Place, Value};
 use crate::word::{self, Whole, Word};
 use crate::{Context, bytes, exports};
@@ -115,7 +115,9 @@ impl Start {
 
     /// Makes room for this many items. Returns `false` if there isn't enough memory.
     fn reserve(&self, cx: &mut Context, size: usize, room: usize) -> bool {
-        self.reserve_with(size, room, |old, new| cx.heap.resize(self.items(), old, new))
+        self.reserve_with(size, room, |old, new| {
+            if old == 0 { cx.heap.try_get(new) } else { cx.heap.resize(self.items(), old, new) }
+        })
     }
 
     /// The same for the entries of a dictionary or a set, see `Heap::replace`.
@@ -136,8 +138,14 @@ impl Start {
             return false;
         }
         // Small pieces of memory come in steps of 16 bytes.
-        let spare = (room * size).wrapping_neg() % 16;
-        let room = if spare < size { room } else { room + spare / size };
+        let room = match size {
+            1 => room.next_multiple_of(16),
+            8 => room.next_multiple_of(2),
+            _ => {
+                let spare = (room * size).wrapping_neg() % 16;
+                if spare < size { room } else { room + spare / size }
+            }
+        };
         let Some(items) = resize(self.room() * size, room * size) else { return false };
         self.items.set(items);
         self.room.set(room);
@@ -486,11 +494,13 @@ pub fn too_much(cx: &mut Context) -> Ref {
 }
 
 /// A new list without items, but with room for some.
+#[inline]
 pub fn with_room(cx: &mut Context, shape: usize, room: usize) -> Option<List> {
     // There is nothing to copy, so any piece of memory is as good as another.
     with_memory(cx, shape, room, Heap::try_get)
 }
 
+#[inline]
 fn with_memory(
     cx: &mut Context,
     shape: usize,
@@ -502,7 +512,7 @@ fn with_memory(
     // SAFETY: a list only has the parts that are written right after this.
     let new = List(unsafe { make(cx, shape) });
     new.start().set(null_mut(), 0, 0);
-    if new.start().reserve_with(size, room, |_, new| get(&mut cx.heap, new)) {
+    if room == 0 || new.start().reserve_with(size, room, |_, new| get(&mut cx.heap, new)) {
         return Some(new);
     }
     lose(cx, new.0);
@@ -716,6 +726,18 @@ pub fn slice(cx: &mut Context, list: List, start: i64, stop: i64, step: i64) -> 
     let items = list.items(cx);
     let (count, first) = slice_of(list.length(), start, stop, step);
     let Some(new) = with_room(cx, list.0.shape_number(), count) else { return no_memory(cx) };
+    if count == 0 {
+        return new.0;
+    }
+    if step == 1 && !items.shape.has_links() && !list.0.has_large() {
+        let bytes = items.part(first, count).bytes;
+        // SAFETY: the new list has room for these plain items and no other owner.
+        unsafe {
+            text::copy(bytes, slice::from_raw_parts_mut(new.start().items().cast(), bytes.len()));
+            new.start().set_length(count);
+        }
+        return new.0;
+    }
     let mut add = |first: i64, count| new.start().add(cx, new.0, items.part(first as usize, count));
     match step {
         1 => add(first as i64, count),
@@ -884,6 +906,9 @@ pub fn has_int(cx: &mut Context, list: List, wanted: i64, start: i64, stop: i64)
     match list.item_type(cx) {
         // Compiled code makes sure that this is less than 256 for bytes.
         Type::Bool | Type::Byte => place_of(list.bytes(cx), wanted as u8, start, stop),
+        #[cfg(target_arch = "x86_64")]
+        _ => place_of_int(list.ints(cx), wanted, start, stop),
+        #[cfg(not(target_arch = "x86_64"))]
         _ => place_of(list.ints(cx), wanted, start, stop),
     }
 }
@@ -915,6 +940,34 @@ pub fn has_float(cx: &mut Context, list: List, wanted: f64, start: i64, stop: i6
         return cx.fail(Failure::NanInList);
     }
     place_of(items, wanted, start, stop)
+}
+
+/// Compare eight low halves with SSE2, then check the full integers in list order on a hit.
+#[cfg(target_arch = "x86_64")]
+fn place_of_int(items: &[i64], wanted: i64, start: i64, stop: i64) -> i64 {
+    use core::arch::x86_64::*;
+    let (count, first) = slice_of(items.len(), start, stop, 1);
+    let mut left = &items[first..first + count];
+    while let Some((block, rest)) = left.split_first_chunk::<8>() {
+        // SAFETY: every x86-64 processor has SSE2. Each unaligned load reads two of the eight integers.
+        let hit = unsafe {
+            let at = block.as_ptr();
+            let low = |i| {
+                _mm_castps_si128(_mm_shuffle_ps::<0x88>(
+                    _mm_loadu_ps(at.add(i).cast()),
+                    _mm_loadu_ps(at.add(i + 2).cast()),
+                ))
+            };
+            let target = _mm_set1_epi32(wanted as i32);
+            let hits = _mm_or_si128(_mm_cmpeq_epi32(low(0), target), _mm_cmpeq_epi32(low(4), target));
+            _mm_movemask_epi8(hits) != 0
+        };
+        if hit && block.contains(&wanted) {
+            break;
+        }
+        left = rest;
+    }
+    left.iter().position(|&item| item == wanted).map_or(0, |i| (first + count - left.len() + i) as i64 + 1)
 }
 
 /// The index of an item between two places, plus one, or 0 if there is none.

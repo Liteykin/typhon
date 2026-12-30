@@ -1,0 +1,79 @@
+error[E0102]: a `return` next to `yield` in an `async def` can't have a value
+  --> tests/errors/functions/generators_that_wait.py:9:5
+   |
+ 9 |     return 5
+   |     ^^^^^^^^
+
+error[E0102]: `yield from` doesn't work in an `async def`
+   --> tests/errors/functions/generators_that_wait.py:13:11
+    |
+ 13 |     yield from [1]
+    |           ^^^^
+    |
+help: use `async for item in items:` with a `yield item`
+
+error[E0901]: a generator expression that has to wait is not supported yet
+   --> tests/errors/functions/generators_that_wait.py:17:13
+    |
+ 17 |     return (await i() for x in [1])
+    |             ^^^^^^^^^
+    |
+help: `[...]` makes a list, which can wait for its items
+
+error[E0102]: `yield` doesn't work inside a comprehension
+   --> tests/errors/functions/generators_that_wait.py:21:14
+    |
+ 21 |     return [(yield 1) for x in [1]]
+    |              ^^^^^^^
+
+error[E0203]: `@contextmanager` doesn't work for this function
+   --> tests/errors/functions/generators_that_wait.py:25:11
+    |
+ 25 | async def j() -> AsyncIterator[int]:
+    |           ^
+    |
+help: it needs `@asynccontextmanager` from `contextlib`
+
+error[E0203]: `@asynccontextmanager` doesn't work for this function
+   --> tests/errors/functions/generators_that_wait.py:30:5
+    |
+ 30 | def k() -> Iterator[int]:
+    |     ^
+    |
+help: it needs `@contextmanager` from `contextlib`
+
+error[E0102]: `l` has `@asynccontextmanager`, but no `yield`
+   --> tests/errors/functions/generators_that_wait.py:35:11
+    |
+ 35 | async def l() -> AsyncIterator[int]:
+    |           ^ the block of an `async with` runs where the `yield` is
+
+error[E0901]: `@asynccontextmanager` for this function is not supported yet
+   --> tests/errors/functions/generators_that_wait.py:40:11
+    |
+ 40 | async def m() -> int:
+    |           ^
+    |
+help: it has to say that it returns an `AsyncIterator[...]`
+
+error[E0201]: `__await__` returns a `Generator`
+   --> tests/errors/functions/generators_that_wait.py:45:5
+    |
+ 45 |     def __await__(self) -> int:
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: `-> Generator[Any, None, int]` says that `await` gives an `int`
+
+error[E0901]: a `yield` with a value in an `__await__` is not supported yet
+   --> tests/errors/functions/generators_that_wait.py:51:15
+    |
+ 51 |         yield 5
+    |               ^
+
+error[E0102]: expected `def`, `for` or `with` after `async`, found `=`
+   --> tests/errors/functions/generators_that_wait.py:55:7
+    |
+ 55 | async = 5
+    |       ^
+
+11 errors in tests/errors/functions/generators_that_wait.py

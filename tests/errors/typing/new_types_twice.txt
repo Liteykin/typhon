@@ -1,0 +1,29 @@
+error[E0901]: `NewType` at this place is not supported yet
+  --> tests/errors/typing/new_types_twice.py:5:19
+   |
+ 5 | both = both_too = NewType("both", int)
+   |                   ^^^^^^^
+
+error[E0901]: using `int` as a value here is not supported yet
+  --> tests/errors/typing/new_types_twice.py:5:35
+   |
+ 5 | both = both_too = NewType("both", int)
+   |                                   ^^^
+   |
+help: its place has to say what it takes, for example `Callable[[int], str]`
+
+error[E0901]: the type `Shown[int]` is not supported yet
+  --> tests/errors/typing/new_types_twice.py:9:10
+   |
+ 9 | def k(a: Shown[int]) -> None:
+   |          ^^^^^^^^^^
+   |
+help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
+
+error[E0203]: `|` doesn't work on a function and a function
+   --> tests/errors/typing/new_types_twice.py:13:3
+    |
+ 13 | k(Shown(5))
+    |   ^^^^^
+
+4 errors in tests/errors/typing/new_types_twice.py

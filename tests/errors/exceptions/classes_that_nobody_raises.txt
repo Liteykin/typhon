@@ -1,0 +1,61 @@
+error[E0201]: `Odd` can't be raised, so there is nothing to handle
+   --> tests/errors/exceptions/classes_that_nobody_raises.py:15:12
+    |
+  4 | class Odd:
+    |       --- `Exception` isn't its base
+...
+ 15 |     except Odd:
+    |            ^^^
+
+error[E0201]: `int` isn't a class
+   --> tests/errors/exceptions/classes_that_nobody_raises.py:17:12
+    |
+ 17 |     except int:
+    |            ^^^
+
+error[E0201]: `Odd` can't be raised, so there is nothing to handle
+   --> tests/errors/exceptions/classes_that_nobody_raises.py:19:20
+    |
+  4 | class Odd:
+    |       --- `Exception` isn't its base
+...
+ 19 |     except (Wrong, Odd):
+    |                    ^^^
+
+error[E0901]: handling exceptions whose class is only known while running is not supported yet
+   --> tests/errors/exceptions/classes_that_nobody_raises.py:21:12
+    |
+ 21 |     except value:
+    |            ^^^^^
+    |
+help: write the names of the classes there, several in parentheses
+
+error[E0201]: only a class or several in parentheses can follow `except`
+   --> tests/errors/exceptions/classes_that_nobody_raises.py:25:25
+    |
+ 25 |     except (ValueError, 5):
+    |                         ^
+
+error[E0201]: only an exception can be raised
+   --> tests/errors/exceptions/classes_that_nobody_raises.py:27:11
+    |
+ 27 |     raise Odd()
+    |           ^^^^^ this is an `Odd`
+    |
+help: its class needs `Exception` as a base
+
+error[E0201]: only an exception can be raised
+   --> tests/errors/exceptions/classes_that_nobody_raises.py:31:11
+    |
+ 31 |     raise Odd
+    |           ^^^ `Odd` isn't one
+    |
+help: its class needs `Exception` as a base
+
+error[E0201]: only an exception can be raised
+   --> tests/errors/exceptions/classes_that_nobody_raises.py:35:11
+    |
+ 35 |     raise value
+    |           ^^^^^ this is an `int`
+
+8 errors in tests/errors/exceptions/classes_that_nobody_raises.py

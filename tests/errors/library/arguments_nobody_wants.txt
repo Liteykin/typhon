@@ -1,0 +1,41 @@
+error[E0205]: `max` of several values never needs a `default`
+  --> tests/errors/library/arguments_nobody_wants.py:3:25
+   |
+ 3 | print(max(1, 2, default=5), min(1, 2, default=3))
+   |                         ^
+   |
+help: leave it out
+
+error[E0205]: `min` of several values never needs a `default`
+  --> tests/errors/library/arguments_nobody_wants.py:3:47
+   |
+ 3 | print(max(1, 2, default=5), min(1, 2, default=3))
+   |                                               ^
+   |
+help: leave it out
+
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/library/arguments_nobody_wants.py:4:24
+   |
+ 4 | print(max([1], default="a"), sorted([1], cmp=5), print(1, end=5, sep=3))
+   |                        ^^^ this is a `str`
+
+error[E0205]: `sorted` has no argument named `cmp`
+  --> tests/errors/library/arguments_nobody_wants.py:4:42
+   |
+ 4 | print(max([1], default="a"), sorted([1], cmp=5), print(1, end=5, sep=3))
+   |                                          ^^^
+
+error[E0201]: expected a `str`, found an `int`
+  --> tests/errors/library/arguments_nobody_wants.py:4:63
+   |
+ 4 | print(max([1], default="a"), sorted([1], cmp=5), print(1, end=5, sep=3))
+   |                                                               ^ this is an `int`
+
+error[E0201]: expected a `str`, found an `int`
+  --> tests/errors/library/arguments_nobody_wants.py:4:70
+   |
+ 4 | print(max([1], default="a"), sorted([1], cmp=5), print(1, end=5, sep=3))
+   |                                                                      ^ this is an `int`
+
+6 errors in tests/errors/library/arguments_nobody_wants.py

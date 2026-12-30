@@ -1,0 +1,69 @@
+error[E0102]: expected the end of the type, found `int`
+  --> tests/errors/syntax/wrong_in_the_parser.py:8:13
+   |
+ 8 | count: "int int" = 5
+   |             ^^^
+
+error[E0102]: a parameter without a default can't follow one that has a default
+   --> tests/errors/syntax/wrong_in_the_parser.py:17:29
+    |
+ 17 | def ordered(first: int = 1, second: int) -> None:
+    |                             ^^^^^^
+
+error[E0102]: `nonlocal` only works in a function inside of another one
+   --> tests/errors/syntax/wrong_in_the_parser.py:22:14
+    |
+ 22 |     nonlocal count
+    |              ^^^^^
+
+error[E0102]: expected `STRICT`, `CONFORM` or `KEEP`, found a number
+   --> tests/errors/syntax/wrong_in_the_parser.py:25:27
+    |
+ 25 | class Side(Flag, boundary=5):
+    |                           ^
+
+error[E0207]: a format with names wants a dictionary
+   --> tests/errors/syntax/wrong_in_the_parser.py:29:20
+    |
+ 29 | print("%(name)s" % (5,))
+    |                    ^^^^
+
+error[E0102]: `dir` takes one object
+   --> tests/errors/syntax/wrong_in_the_parser.py:30:7
+    |
+ 30 | print(dir(1, 2))
+    |       ^^^^^^^^^
+
+error[E0207]: `struct` can't read this format: embedded null character
+   --> tests/errors/syntax/wrong_in_the_parser.py:31:19
+    |
+ 31 | print(struct.pack("<\0", 1))
+    |                   ^^^^^
+
+error[E0207]: `struct` can't read this format: non-ASCII character in struct format
+   --> tests/errors/syntax/wrong_in_the_parser.py:32:19
+    |
+ 32 | print(struct.pack("ä", 1))
+    |                   ^^^
+
+error[E0901]: `F` in a format is not supported yet
+   --> tests/errors/syntax/wrong_in_the_parser.py:33:19
+    |
+ 33 | print(struct.pack("F", 1))
+    |                   ^^^
+    |
+help: write `2f` or `2d`, for the two parts of the number
+
+error[E0102]: expected an indented block after `class`, found `print`
+   --> tests/errors/syntax/wrong_in_the_parser.py:38:1
+    |
+ 38 | print("a class needs a body")
+    | ^^^^^
+
+error[E0102]: expected a value, found `=`
+   --> tests/errors/syntax/wrong_in_the_parser.py:34:26
+    |
+ 34 | print(timeit.timeit("x = = 5", number=1))
+    |                          ^
+
+11 errors in tests/errors/syntax/wrong_in_the_parser.py

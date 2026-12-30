@@ -1,0 +1,17 @@
+error[E0203]: Python would print the address of a `Callable[[], None]`
+  --> tests/errors/dicts_and_sets/functions_as_keys.py:8:7
+   |
+ 8 | print({greet: 1})
+   |       ^^^^^^^^^^ different in every run
+   |
+help: print what they return, or their names
+
+error[E0203]: Python would print the address of a `Callable[[], None]`
+  --> tests/errors/dicts_and_sets/functions_as_keys.py:9:7
+   |
+ 9 | print({greet})
+   |       ^^^^^^^ different in every run
+   |
+help: print what they return, or their names
+
+2 errors in tests/errors/dicts_and_sets/functions_as_keys.py

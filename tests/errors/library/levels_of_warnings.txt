@@ -1,0 +1,12 @@
+error[E0901]: replacing `old`, where only one of both warns about its caller, is not supported yet
+   --> tests/errors/library/levels_of_warnings.py:15:9
+    |
+  7 |     def old(self) -> None:
+    |         --- this is the one of `Base`
+...
+ 15 |     def old(self) -> None:
+    |         ^^^
+    |
+help: without a `stacklevel`, a warning is about its own line
+
+1 error in tests/errors/library/levels_of_warnings.py

@@ -1,0 +1,13 @@
+error[E0102]: a comprehension can't have a `:=` in what it goes over
+  --> tests/errors/syntax/set_in_comprehensions.py:4:20
+   |
+ 4 | print([y for x in (y := xs)])
+   |                    ^^^^^^^
+
+error[E0102]: `:=` can't set `x`, which this comprehension goes over
+  --> tests/errors/syntax/set_in_comprehensions.py:5:9
+   |
+ 5 | print([(x := 1) for x in xs])
+   |         ^
+
+2 errors in tests/errors/syntax/set_in_comprehensions.py

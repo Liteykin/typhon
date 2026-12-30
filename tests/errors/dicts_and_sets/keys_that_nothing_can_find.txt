@@ -1,0 +1,47 @@
+error[E0203]: an `int | Point` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_nothing_can_find.py:22:15
+    |
+ 22 |     points = {one: 1}
+    |               ^^^ the `Point` in it could change later
+    |
+help: `@dataclass(frozen=True)` makes sure that it doesn't
+
+error[E0203]: a `tuple[int, list[int]]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_nothing_can_find.py:23:13
+    |
+ 23 |     rows = {other}
+    |             ^^^^^ the `list[int]` in it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: a `Point` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_nothing_can_find.py:28:8
+    |
+ 28 | print({Point(1)}, {Shape(): 1}, {frozenset([1]): 2}, {(1, Point(2)): 3})
+    |        ^^^^^^^^ it could change later
+    |
+help: `@dataclass(frozen=True)` makes sure that it doesn't
+
+error[E0203]: Python would print the address of a `Shape`
+   --> tests/errors/dicts_and_sets/keys_that_nothing_can_find.py:28:19
+    |
+ 28 | print({Point(1)}, {Shape(): 1}, {frozenset([1]): 2}, {(1, Point(2)): 3})
+    |                   ^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: a `Shape` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_nothing_can_find.py:28:20
+    |
+ 28 | print({Point(1)}, {Shape(): 1}, {frozenset([1]): 2}, {(1, Point(2)): 3})
+    |                    ^^^^^^^ it has `__eq__`, but no `__hash__`
+
+error[E0203]: a `tuple[int, Point]` can't be a key
+   --> tests/errors/dicts_and_sets/keys_that_nothing_can_find.py:28:55
+    |
+ 28 | print({Point(1)}, {Shape(): 1}, {frozenset([1]): 2}, {(1, Point(2)): 3})
+    |                                                       ^^^^^^^^^^^^^ the `Point` in it could change later
+    |
+help: `@dataclass(frozen=True)` makes sure that it doesn't
+
+6 errors in tests/errors/dicts_and_sets/keys_that_nothing_can_find.py

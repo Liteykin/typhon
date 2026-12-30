@@ -1,0 +1,20 @@
+error[E0301]: `self.name` might not be set here
+  --> tests/errors/classes/attributes_read_too_early.py:6:15
+   |
+ 6 |         print(self.name)
+   |               ^^^^^^^^^
+   |
+help: give `self.name` a value before this point on every path
+
+error[E0301]: `self.name` might not be set yet when this calls the method
+   --> tests/errors/classes/attributes_read_too_early.py:12:9
+    |
+ 12 |         self.show()
+    |         ^^^^^^^^^^^
+...
+ 16 |         print(self.name)
+    |               --------- the method reads it
+    |
+help: give `self.name` a value before this point
+
+2 errors in tests/errors/classes/attributes_read_too_early.py

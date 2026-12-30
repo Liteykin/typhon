@@ -1,0 +1,9 @@
+error[E0901]: writing a `Table` with its own `items` as JSON is not supported yet
+   --> tests/errors/library/json_of_own_dictionaries.py:11:12
+    |
+ 11 | print(json.dumps(Table()))
+    |            ^^^^^
+    |
+help: `dict(...)` makes a dictionary of it, which works
+
+1 error in tests/errors/library/json_of_own_dictionaries.py

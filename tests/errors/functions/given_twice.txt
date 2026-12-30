@@ -1,0 +1,84 @@
+error[E0205]: `name` is given twice
+  --> tests/errors/functions/given_twice.py:8:14
+   |
+ 8 | show("a", 1, name="b")
+   |              ^^^^
+
+error[E0901]: unpacking a dictionary for `print` is not supported yet
+   --> tests/errors/functions/given_twice.py:10:20
+    |
+ 10 | print("a", sep="", **{"sep": "b"})
+    |                    ^^
+
+error[E0901]: the argument `number` of `round` is not supported yet
+   --> tests/errors/functions/given_twice.py:11:7
+    |
+ 11 | round(number=2.5, ndigits=1)
+    |       ^^^^^^
+
+error[E0201]: expected a `bool`, found an `int`
+   --> tests/errors/functions/given_twice.py:12:31
+    |
+ 12 | sorted([1], key=None, reverse=1)
+    |                               ^ this is an `int`
+    |
+help: convert it
+    |
+ 12 | sorted([1], key=None, reverse=bool(1))
+    |                               +++++ +
+
+error[E0205]: `sorted` has no argument named `fast`
+   --> tests/errors/functions/given_twice.py:13:13
+    |
+ 13 | sorted([1], fast=True)
+    |             ^^^^
+
+error[E0205]: `max` of several values never needs a `default`
+   --> tests/errors/functions/given_twice.py:14:19
+    |
+ 14 | max(1, 2, default=3)
+    |                   ^
+    |
+help: leave it out
+
+error[E0205]: this call to `range` is missing `start`
+   --> tests/errors/functions/given_twice.py:15:1
+    |
+ 15 | range()
+    | ^^^^^^^
+
+error[E0205]: `range` takes 3 arguments, not 4
+   --> tests/errors/functions/given_twice.py:16:16
+    |
+ 16 | range(1, 2, 3, 4)
+    |                ^ not expected
+
+error[E0901]: `id` of an `int` is not supported yet
+   --> tests/errors/functions/given_twice.py:17:10
+    |
+ 17 | print(id(5), id("a"))
+    |          ^
+    |
+help: it tells objects apart that can change
+
+error[E0901]: `id` of a `str` is not supported yet
+   --> tests/errors/functions/given_twice.py:17:17
+    |
+ 17 | print(id(5), id("a"))
+    |                 ^^^
+    |
+help: it tells objects apart that can change
+
+error[E0205]: `isinstance` needs a value and a class
+   --> tests/errors/functions/given_twice.py:18:1
+    |
+ 18 | isinstance(5)
+    | ^^^^^^^^^^^^^
+
+error[E0205]: `mode` is given twice
+   --> tests/errors/functions/given_twice.py:19:16
+    |
+ 19 | open("a", "r", mode="r")
+    |                ^^^^
+
+12 errors in tests/errors/functions/given_twice.py

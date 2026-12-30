@@ -1,0 +1,29 @@
+error[E0301]: `name` and `size` never get a value in `Thing`
+   --> tests/errors/classes/mixins_without_values.py:14:7
+    |
+  7 |     name: str
+    |     ---- this attribute
+...
+ 14 | class Thing(Named):
+    |       ^^^^^
+    |
+help: call `super().__init__()` there, or write an `__init__` that calls the one of each base
+
+error[E0901]: a class below two data classes that isn't one itself is not supported yet
+   --> tests/errors/classes/mixins_without_values.py:28:7
+    |
+ 28 | class Both(Left, Right):
+    |       ^^^^
+    |
+help: write `@dataclass` above this one too
+
+error[E0205]: this call to `Both` is missing `x`
+   --> tests/errors/classes/mixins_without_values.py:53:7
+    |
+ 28 | class Both(Left, Right):
+    |       ---- defined here
+...
+ 53 | print(Both(1), All().go())
+    |       ^^^^^^^
+
+3 errors in tests/errors/classes/mixins_without_values.py

@@ -1,0 +1,53 @@
+error[E0303]: the module never sets `never` itself
+  --> tests/errors/variables/global_at_other_places.py:7:12
+   |
+ 7 |     global never, count
+   |            ^^^^^
+   |
+help: give it a first value outside of the function, so that its type is clear
+
+error[E0202]: the type of `count` is decided outside of the function
+  --> tests/errors/variables/global_at_other_places.py:9:12
+   |
+ 9 |     count: int = 2
+   |            ^^^
+   |
+help: leave it out here
+
+error[E0204]: `y` needs a type
+   --> tests/errors/variables/global_at_other_places.py:25:1
+    |
+ 25 | y = None
+    | ^
+    |
+help: for example, `y: Node | None = None`
+
+error[E0203]: `+=` doesn't work on `None` and an `int`
+   --> tests/errors/variables/global_at_other_places.py:26:1
+    |
+ 26 | y += 1
+    | ^^^^^^
+
+error[E0206]: `z` might be `None` here
+   --> tests/errors/variables/global_at_other_places.py:28:1
+    |
+ 28 | z += 1
+    | ^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/variables/global_at_other_places.py:30:7
+    |
+ 30 | s |= {"a"}
+    | -     ^^^ this is a `str`
+    | |
+    | this is the set
+
+error[E0201]: expected a `set[int]`, found a `list[int]`
+   --> tests/errors/variables/global_at_other_places.py:31:6
+    |
+ 31 | s &= [1]
+    | -    ^^^ this is a `list[int]`
+    | |
+    | this is the set
+
+7 errors in tests/errors/variables/global_at_other_places.py

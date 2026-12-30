@@ -1,0 +1,31 @@
+error[E0901]: calling `go` like this is not supported yet
+   --> tests/errors/classes/methods_of_a_class_that_varies.py:15:16
+    |
+ 15 |     print(kind.go(a), kind.go(a, by=5), kind.go(a, missing))
+    |                ^^
+    |
+help: call it on an object
+
+error[E0901]: calling `go` like this is not supported yet
+   --> tests/errors/classes/methods_of_a_class_that_varies.py:15:28
+    |
+ 15 |     print(kind.go(a), kind.go(a, by=5), kind.go(a, missing))
+    |                            ^^
+    |
+help: call it on an object
+
+error[E0901]: calling `go` like this is not supported yet
+   --> tests/errors/classes/methods_of_a_class_that_varies.py:15:46
+    |
+ 15 |     print(kind.go(a), kind.go(a, by=5), kind.go(a, missing))
+    |                                              ^^
+    |
+help: call it on an object
+
+error[E0303]: `missing` isn't defined
+   --> tests/errors/classes/methods_of_a_class_that_varies.py:15:52
+    |
+ 15 |     print(kind.go(a), kind.go(a, by=5), kind.go(a, missing))
+    |                                                    ^^^^^^^
+
+4 errors in tests/errors/classes/methods_of_a_class_that_varies.py

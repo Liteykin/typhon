@@ -1,0 +1,15 @@
+error[E0201]: expected a `type[BooleanOptionalAction]`, found a `str`
+  --> tests/errors/library/actions_that_nobody_knows.py:7:38
+   |
+ 7 | parser.add_argument("--more", action="helpful")
+   |                                      ^^^^^^^^^ this is a `str`
+
+error[E0303]: a `Namespace` has no attribute `more`
+  --> tests/errors/library/actions_that_nobody_knows.py:8:29
+   |
+ 8 | print(parser.parse_args([]).more)
+   |                             ^^^^
+   |
+help: attributes are created in `__init__` or declared in the class
+
+2 errors in tests/errors/library/actions_that_nobody_knows.py

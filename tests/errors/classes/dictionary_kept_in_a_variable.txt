@@ -1,0 +1,36 @@
+error[E0901]: changing the attributes of an object through their dictionary is not supported yet
+   --> tests/errors/classes/dictionary_kept_in_a_variable.py:15:6
+    |
+ 15 | kept.update({"x": 5})
+    |      ^^^^^^
+    |
+help: `setattr` works with a name that is written there
+
+error[E0901]: changing the attributes of an object through their dictionary is not supported yet
+   --> tests/errors/classes/dictionary_kept_in_a_variable.py:16:6
+    |
+ 16 | kept.clear()
+    |      ^^^^^
+    |
+help: `setattr` works with a name that is written there
+
+error[E0901]: changing the attributes of an object through their dictionary is not supported yet
+   --> tests/errors/classes/dictionary_kept_in_a_variable.py:17:1
+    |
+ 17 | kept["x"] = 5
+    | ^^^^
+    |
+help: `setattr` works with a name that is written there
+
+error[E0201]: expected a `dict[str, int]`, found a `dict`
+   --> tests/errors/classes/dictionary_kept_in_a_variable.py:18:8
+    |
+  9 | def change(kept: dict[str, int]) -> None:
+    |                  -------------- declared here
+...
+ 18 | change(point.__dict__)
+    |        ^^^^^^^^^^^^^^ this is a `dict`
+    |
+help: `dict(...)` around it makes one
+
+4 errors in tests/errors/classes/dictionary_kept_in_a_variable.py

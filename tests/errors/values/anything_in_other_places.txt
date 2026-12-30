@@ -1,0 +1,17 @@
+error[E0901]: changing a slice of an `Any` is not supported yet
+   --> tests/errors/values/anything_in_other_places.py:11:5
+    |
+ 11 |     x[1:2] = [5]
+    |     ^^^^^^
+    |
+help: find out what it is first, for example with `isinstance`
+
+error[E0901]: changing a slice of an `Any` is not supported yet
+   --> tests/errors/values/anything_in_other_places.py:12:9
+    |
+ 12 |     del x[1:2]
+    |         ^^^^^^
+    |
+help: find out what it is first, for example with `isinstance`
+
+2 errors in tests/errors/values/anything_in_other_places.py

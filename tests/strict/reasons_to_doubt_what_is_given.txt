@@ -1,0 +1,173 @@
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/reasons_to_doubt_what_is_given.py:24:8
+    |
+ 24 | row = [int(word) for word in words if word.isdigit()]
+    |        ^^^^^^^^^ this text might not be a whole number
+    |
+help: catch it with `except ValueError:`
+
+error[E0401]: this could be the int 0, which is the sum of no floats in Python
+   --> tests/strict/reasons_to_doubt_what_is_given.py:31:12
+    |
+ 31 |     return sum(max(size, 1.0) for size in sizes)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: start with a float: `sum(xs, 0.0)`
+
+error[E0403]: this could end the program with `TypeError`
+   --> tests/strict/reasons_to_doubt_what_is_given.py:39:12
+    |
+ 39 |     return three(*row)
+    |            ^^^^^^^^^^^ this might be another number of arguments
+...
+ 99 | print(called(row), parts(other), powers(1.0, len(words)), shifted(len(words)), math.lgamma(float(len(words))))
+    |       ----------- nothing catches it up to here
+    |
+help: test the number of items just before this, for example with `if len(xs) == 2:`; or catch it with `except TypeError:`
+
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/reasons_to_doubt_what_is_given.py:43:5
+    |
+ 43 |     first, second = row
+    |     ^^^^^^^^^^^^^ this might be another number of items
+...
+ 99 | print(called(row), parts(other), powers(1.0, len(words)), shifted(len(words)), math.lgamma(float(len(words))))
+    |                    ------------ nothing catches it up to here
+    |
+help: test the number of items just before this, for example with `if len(xs) == 2:`; or catch it with `except ValueError:`
+
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/reasons_to_doubt_what_is_given.py:49:14
+    |
+ 49 |         with open(path) as file:
+    |              ^^^^^^^^^^ no path can have a null character in it, and this one might
+...
+ 96 | print(opened(words[0]), lines(words[0]))
+    |       ---------------- nothing catches it up to here
+    |
+help: catch it with `except ValueError:`
+
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/reasons_to_doubt_what_is_given.py:50:20
+    |
+ 50 |             return file.read()
+    |                    ^^^^^^^^^^^ this might not be UTF-8
+...
+ 96 | print(opened(words[0]), lines(words[0]))
+    |       ---------------- nothing catches it up to here
+    |
+help: catch it with `except ValueError:`
+
+error[E0403]: this could end the program with `Limited`
+   --> tests/strict/reasons_to_doubt_what_is_given.py:66:9
+    |
+ 66 |         raise Limited(text)
+    |         ^^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 98 |     checked(word)
+    |     ------------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/reasons_to_doubt_what_is_given.py:76:12
+    |
+ 76 |     return (1 << n) + 2**n
+    |            ^^^^^^^^^^^^^^^ `1 << n` can be any number and `2**n` is between 1 and 256
+    |
+help: with these limits, everything in this function is proven
+    |
+ 75 +     assert n >= 0
+ 76 |     assert -5 <= n < 9
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/reasons_to_doubt_what_is_given.py:76:13
+    |
+ 76 |     return (1 << n) + 2**n
+    |             ^^^^^^ `n` is between -5 and 8
+
+error[E0401]: this could be a float, if the power is below zero
+   --> tests/strict/reasons_to_doubt_what_is_given.py:76:23
+    |
+ 76 |     return (1 << n) + 2**n
+    |                       ^^^^ `n` is between -5 and 8
+
+error[E0403]: this could end the program with `KeyError`
+    --> tests/strict/reasons_to_doubt_what_is_given.py:87:12
+     |
+  87 |     return sizes[find()] + sizes.pop(find())
+     |            ^^^^^^^^^^^^^ `find()` might not be in `sizes`
+...
+ 100 | print(picked(sizes, lambda: "a"), "a b".split(words[0]), words[0].index("a"), min(more), min([len(word) for word in words]))
+     |       -------------------------- nothing catches it up to here
+     |
+help: test it just before this with `if find() in sizes:`, or use `sizes.get(find())`; or catch it with `except KeyError:`
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/reasons_to_doubt_what_is_given.py:87:12
+    |
+ 87 |     return sizes[find()] + sizes.pop(find())
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `sizes[find()]` can be any number and `sizes.pop(find())` can be any number
+    |
+help: limit the numbers just before this, with `assert` or `if`
+
+error[E0403]: this could end the program with `KeyError`
+    --> tests/strict/reasons_to_doubt_what_is_given.py:87:28
+     |
+  87 |     return sizes[find()] + sizes.pop(find())
+     |                            ^^^^^^^^^^^^^^^^^ this key might not be there
+...
+ 100 | print(picked(sizes, lambda: "a"), "a b".split(words[0]), words[0].index("a"), min(more), min([len(word) for word in words]))
+     |       -------------------------- nothing catches it up to here
+     |
+help: catch it with `except KeyError:`
+
+error[E0401]: this could stop the program
+   --> tests/strict/reasons_to_doubt_what_is_given.py:91:18
+    |
+ 91 |     count: int = value
+    |                  ^^^^^ an `Any` is used as something that it isn't
+    |
+help: test it with `isinstance` first, or say what it is instead of `Any`
+
+error[E0401]: this could be outside of the list
+   --> tests/strict/reasons_to_doubt_what_is_given.py:96:14
+    |
+ 96 | print(opened(words[0]), lines(words[0]))
+    |              ^^^^^^^^ `0` could be outside of `words`
+    |
+help: test the length just before this, for example with `assert len(words) > 0`
+
+error[E0403]: this could end the program with `OverflowError` or `ValueError`
+   --> tests/strict/reasons_to_doubt_what_is_given.py:99:80
+    |
+ 99 | print(called(row), parts(other), powers(1.0, len(words)), shifted(len(words)), math.lgamma(float(len(words))))
+    |                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this could be a number that the function isn't defined for
+    |
+help: test it just before this, for example with `if x >= 0.0:`; or catch both with `except (OverflowError, ValueError):`
+
+error[E0403]: this could end the program with `ValueError`
+    --> tests/strict/reasons_to_doubt_what_is_given.py:100:35
+     |
+ 100 | print(picked(sizes, lambda: "a"), "a b".split(words[0]), words[0].index("a"), min(more), min([len(word) for word in words]))
+     |                                   ^^^^^^^^^^^^^^^^^^^^^ the separator could be empty
+     |
+help: test it just before this, for example with `if by:`; or catch it with `except ValueError:`
+
+error[E0401]: this could be outside of the list
+    --> tests/strict/reasons_to_doubt_what_is_given.py:100:47
+     |
+ 100 | print(picked(sizes, lambda: "a"), "a b".split(words[0]), words[0].index("a"), min(more), min([len(word) for word in words]))
+     |                                               ^^^^^^^^ `0` could be outside of `words`
+     |
+help: test the length just before this, for example with `assert len(words) > 0`
+
+error[E0403]: this could end the program with `ValueError`
+    --> tests/strict/reasons_to_doubt_what_is_given.py:100:58
+     |
+ 100 | print(picked(sizes, lambda: "a"), "a b".split(words[0]), words[0].index("a"), min(more), min([len(word) for word in words]))
+     |                                                          ^^^^^^^^^^^^^^^^^^^ it might not be in the text
+     |
+help: `find` gives -1 then; or catch it with `except ValueError:`
+
+19 errors in tests/strict/reasons_to_doubt_what_is_given.py

@@ -40,7 +40,7 @@ pub struct Map {
     finger: u32,
     /// Whether the entries of such a set are in that order.
     is_sorted: bool,
-    /// The [`mark`]s of all texts that ever were keys here.
+    /// The [`mark`]s of all texts or integers that ever were keys here.
     marks: u64,
 }
 
@@ -82,6 +82,9 @@ trait Keys {
     /// Whether this only works while no key is a large number or contains one.
     const ARE_SMALL: bool = false;
 
+    /// Only small integer lookups use the mark of the table hash.
+    const INT: bool = false;
+
     /// Whether a method of the program can have a say in the hash.
     const CAN_ASK: bool = false;
 
@@ -122,6 +125,7 @@ impl Keys for Ints {
     type Own = Ints;
 
     const ARE_SMALL: bool = true;
+    const INT: bool = true;
 
     #[inline(always)]
     fn is_mixed(_: &Shape) -> bool {
@@ -164,6 +168,12 @@ impl Keys for Tuples {
     fn are_same(_: &mut Context, shape: &Shape, a: At, b: At) -> Result<bool> {
         Ok(ints(shape, a).iter().zip(ints(shape, b)).all(|(a, b)| a == b))
     }
+}
+
+/// Use the table hash so that a key added through a different representation gets the same bit.
+#[inline(always)]
+fn int_mark(hash: u64) -> u64 {
+    1 << (hash.wrapping_mul(FACTORS[0]) >> 58)
 }
 
 /// One bit for a text or null, which depends on the first bytes. Most programs that go through
@@ -243,15 +253,33 @@ impl Keys for Bytes {
     fn hash(cx: &mut Context, _: &Shape, key: At) -> Result<i64> {
         // SAFETY: the key is an object or null.
         let key = unsafe { key.read::<Ref>() };
-        Ok(if key.is_none() { HASH_OF_NONE } else { hash_of_bytes(cx.seed(), in_key(cx, key)) })
+        Ok(if key.is_none() { HASH_OF_NONE } else { hash_of_bytes(cx.known_seed(), in_key(cx, key)) })
     }
 
     #[inline]
     fn are_same(cx: &mut Context, _: &Shape, a: At, b: At) -> Result<bool> {
         // SAFETY: both keys are objects or null.
         let (a, b) = unsafe { (a.read::<Ref>(), b.read::<Ref>()) };
-        Ok(a == b || !a.is_none() && !b.is_none() && in_key(cx, a) == in_key(cx, b))
+        Ok(a == b || !a.is_none() && !b.is_none() && bytes_equal(in_key(cx, a), in_key(cx, b)))
     }
+}
+
+#[inline(always)]
+fn bytes_equal(a: &[u8], b: &[u8]) -> bool {
+    let len = a.len();
+    if len != b.len() {
+        return false;
+    }
+    if len <= 8 {
+        if len >= 4 {
+            return a[..4] == b[..4] && a[len - 4..] == b[len - 4..];
+        }
+        if len > 0 {
+            return a[0] == b[0] && a[len >> 1] == b[len >> 1] && a[len - 1] == b[len - 1];
+        }
+        return true;
+    }
+    a == b
 }
 
 fn in_key<'k>(cx: &mut Context, key: Ref) -> &'k [u8] {
@@ -402,10 +430,15 @@ fn hash_any(cx: &mut Context, key: Place) -> Result<i64> {
     Ok(hash.finish())
 }
 
+#[inline]
 pub fn hash_of_bytes(seed: u64, all: &[u8]) -> i64 {
-    let start = match all.first_chunk() {
-        Some(&word) => u64::from_le_bytes(word),
-        None => all.iter().rev().fold(0, |start, &byte| start << 8 | u64::from(byte)),
+    let start = if let Some(&word) = all.first_chunk() {
+        u64::from_le_bytes(word)
+    } else if let (Some(&first), Some(&last)) = (all.first_chunk(), all.last_chunk()) {
+        // The two words overlap, so the common bytes are in the same places.
+        u64::from(u32::from_le_bytes(first)) | (u64::from(u32::from_le_bytes(last)) << ((all.len() - 4) * 8))
+    } else {
+        all.iter().rev().fold(0, |start, &byte| start << 8 | u64::from(byte))
     };
     hash_bytes(seed, start, all)
 }
@@ -611,6 +644,16 @@ impl Search {
     }
 }
 
+/// A bitmask of the slots in a group for which `test` holds.
+#[inline(always)]
+fn group_mask(group: [u32; GROUP], mut test: impl FnMut(u32) -> bool) -> u32 {
+    let mut all = 0;
+    for (i, &slot) in group.iter().enumerate() {
+        all |= u32::from(test(slot)) << i;
+    }
+    all
+}
+
 /// Where a key is.
 struct Found {
     /// The index in the table.
@@ -682,7 +725,7 @@ impl Map {
 
     /// Finds a key, or else the free place in the table that it could get.
     #[inline(always)]
-    fn find<K: Keys>(
+    fn find<K: Keys, const INSERT: bool>(
         &self,
         cx: &mut Context,
         shape: &Shape,
@@ -696,7 +739,7 @@ impl Map {
         let is_exact = is_exact::<K>(shape);
         let (mut search, tag) = (Search::new(hash, table.len(), is_exact), tag(hash, table.len()));
         if !is_exact {
-            return self.find_in_groups::<K>(cx, shape, key, search.at, tag);
+            return self.find_in_groups::<K, INSERT>(cx, shape, key, search.at, tag);
         }
         // CPython takes the last place on the way whose key is gone.
         let mut gone = None;
@@ -706,7 +749,9 @@ impl Map {
                 return Ok(Err(gone.unwrap_or(at)));
             }
             if slot == GONE {
-                gone = Some(at);
+                if INSERT {
+                    gone = Some(at);
+                }
             } else if (slot ^ tag) as usize >= table.len() {
                 // This is another key.
             } else {
@@ -721,7 +766,7 @@ impl Map {
 
     /// The same for a table without CPython's order.
     #[inline(always)]
-    fn find_in_groups<K: Keys>(
+    fn find_in_groups<K: Keys, const INSERT: bool>(
         &self,
         cx: &mut Context,
         shape: &Shape,
@@ -734,21 +779,20 @@ impl Map {
         loop {
             // SAFETY: the size of a table is a multiple of a group, and `at` is below it.
             let group = unsafe { *table.as_ptr().add(at).cast::<[u32; GROUP]>() };
-            let which = |test: &dyn Fn(u32) -> bool| (0..GROUP).fold(0, |all, i| all | u32::from(test(group[i])) << i);
-            let mut same = which(&|slot| ((slot ^ tag) as usize) < table.len());
+            let mut same = group_mask(group, |slot| ((slot ^ tag) as usize) < table.len());
             while same != 0 {
-                let at = at + same.trailing_zeros() as usize;
-                let place = place_in(table[at], table.len());
+                let lane = same.trailing_zeros() as usize;
+                let place = place_in(group[lane], table.len());
                 if K::are_same(cx, shape, self.key(shape, place), key)? {
-                    return Ok(Ok(Found { at, place }));
+                    return Ok(Ok(Found { at: at + lane, place }));
                 }
                 same &= same - 1;
             }
-            let free = which(&|slot| slot == 0);
-            if self.gone > 0 && gone.is_none() {
-                let found = which(&|slot| slot == GONE);
+            if INSERT && self.gone > 0 && gone.is_none() {
+                let found = group_mask(group, |slot| slot == GONE);
                 gone = (found != 0).then(|| at + found.trailing_zeros() as usize);
             }
+            let free = group_mask(group, |slot| slot == 0);
             if free != 0 {
                 return Ok(Err(gone.unwrap_or(at + free.trailing_zeros() as usize)));
             }
@@ -782,6 +826,7 @@ impl Map {
     }
 
     /// Makes a new table with at least `least` places. With CPython's order, it has more.
+    #[cold]
     fn rebuild(
         &mut self,
         cx: &mut Context,
@@ -852,6 +897,7 @@ impl Map {
 
     /// Makes room for this many entries, and in a dictionary for one more, which is where the
     /// contents of a removed entry go.
+    #[cold]
     fn reserve(&mut self, cx: &mut Context, shape: &Shape, all: usize) -> Result<()> {
         // SAFETY: the callers only pass the map's own shape.
         let is_done = unsafe { self.list.reserve_entries(cx, shape.size, all + shape.is_dict() as usize) };
@@ -910,9 +956,11 @@ fn add<K: Keys>(cx: &mut Context, shape: &Shape, map: &mut Map, key: At, hash: u
     }
     if K::is_mixed(shape) {
         map.marks |= mark(key);
+    } else if (K::INT || shape.key() == Type::Int) && map.marks != u64::MAX {
+        map.marks |= int_mark(hash);
     }
     let entry = map.at(shape, place);
-    let is_small = K::ARE_SMALL || are_small(cx, key);
+    let is_small = K::ARE_SMALL || K::is_mixed(shape) || are_small(cx, key);
     let adopted = if is_small { None } else { adopted_key(cx, shape, map.key(shape, place).object(), key) };
     let key = adopted.as_ref().map_or(key.address(), |adopted| adopted.as_ptr());
     // SAFETY: there is room for one more entry, and the key has this size.
@@ -967,7 +1015,7 @@ fn larger(used: usize) -> usize {
 fn place<K: Keys>(cx: &mut Context, object: Ref, key: At) -> Result<usize> {
     let (shape, map) = open(cx, object);
     let hash = hash_of::<K>(cx, shape, key)?;
-    match map.find::<K>(cx, shape, key, hash)? {
+    match map.find::<K, true>(cx, shape, key, hash)? {
         Ok(found) => Ok(found.place),
         Err(at) => add::<K>(cx, shape, map, key, hash, at),
     }
@@ -981,12 +1029,16 @@ fn find<K: Keys>(cx: &mut Context, object: Ref, key: At) -> Result<Option<usize>
     if K::is_missing(map, key) {
         if cfg!(debug_assertions) {
             let hash = hash_of::<K>(cx, shape, key)?;
-            assert!(map.find::<K>(cx, shape, key, hash)?.is_err(), "the marks are wrong");
+            assert!(map.find::<K, false>(cx, shape, key, hash)?.is_err(), "the marks are wrong");
         }
         return Ok(None);
     }
     let hash = hash_of::<K>(cx, shape, key)?;
-    Ok(map.find::<K>(cx, shape, key, hash)?.ok().map(|found| found.place))
+    if K::INT && map.marks != u64::MAX && int_mark(hash) & map.marks == 0 {
+        debug_assert!(map.find::<K, false>(cx, shape, key, hash)?.is_err(), "the marks are wrong");
+        return Ok(None);
+    }
+    Ok(map.find::<K, false>(cx, shape, key, hash)?.ok().map(|found| found.place))
 }
 
 /// The same for a key that the program looks for. Python asks for its hash even if there is nothing
@@ -1005,7 +1057,7 @@ fn seek<K: Keys>(cx: &mut Context, object: Ref, key: At) -> Result<Option<usize>
 fn take<K: Keys>(cx: &mut Context, object: Ref, key: At) -> Result<Option<usize>> {
     let (shape, map) = open(cx, object);
     let hash = hash_of::<K>(cx, shape, key)?;
-    let Ok(found) = map.find::<K>(cx, shape, key, hash)? else { return Ok(None) };
+    let Ok(found) = map.find::<K, false>(cx, shape, key, hash)? else { return Ok(None) };
     take_out::<K::Own>(cx, shape, map, found).map(Some)
 }
 
@@ -1304,6 +1356,7 @@ pub fn clear(cx: &mut Context, object: Ref) {
     lose_all(cx, shape, map, 0..map.list.length());
     // SAFETY: this is its shape.
     unsafe { map.give_items_back(cx, shape.size) };
+    map.marks = 0;
     if object.has_large() {
         large::forget(cx, object);
     }

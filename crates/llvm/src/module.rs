@@ -53,6 +53,7 @@ number:
 /// the tables itself. See `places.rs` of the runtime.
 const START: &str = "\
 @typhon_context = external global i8
+@typhon_letters = external constant i8
 
 declare void @typhon_start(ptr, ptr, i64)
 declare void @typhon_start_without_objects(ptr)
@@ -65,6 +66,7 @@ declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
 declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)
 declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
 declare i64 @llvm.abs.i64(i64, i1)
+declare i64 @llvm.bswap.i64(i64)
 declare double @llvm.fabs.f64(double)
 declare double @llvm.arithmetic.fence.f64(double)
 declare i64 @llvm.umin.i64(i64, i64)

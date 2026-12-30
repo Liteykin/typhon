@@ -1,0 +1,25 @@
+error[E0901]: a loop over `flat` in its own code is not supported yet
+   --> tests/errors/generators/generators_that_pass_generators_to_themselves.py:10:18
+    |
+ 10 |         for y in flat((n + 1 for n in range(2)), depth - 1):
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ one of its arguments is a generator too
+    |
+help: a function that returns a list can do it
+
+error[E0901]: passing a generator to a function that does so with itself is not supported yet
+   --> tests/errors/generators/generators_that_pass_generators_to_themselves.py:10:18
+    |
+ 10 |         for y in flat((n + 1 for n in range(2)), depth - 1):
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: with a list instead, it is an ordinary call
+
+error[E0901]: passing a generator to a function that does so with itself is not supported yet
+   --> tests/errors/generators/generators_that_pass_generators_to_themselves.py:14:12
+    |
+ 14 | print(list(flat((n for n in range(2)), 2)))
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: with a list instead, it is an ordinary call
+
+3 errors in tests/errors/generators/generators_that_pass_generators_to_themselves.py

@@ -1,0 +1,27 @@
+error[E0202]: object.__init__() takes exactly one argument (the instance to initialize)
+  --> tests/errors/classes/bases_that_are_made_wrong.py:8:26
+   |
+ 8 |         super().__init__(x)
+   |                          ^
+
+error[E0901]: calling `__init__` outside of another one is not supported yet
+   --> tests/errors/classes/bases_that_are_made_wrong.py:21:17
+    |
+ 21 |         super().__init__()
+    |                 ^^^^^^^^
+
+error[E0901]: a class below two data classes that isn't one itself is not supported yet
+   --> tests/errors/classes/bases_that_are_made_wrong.py:34:7
+    |
+ 34 | class Both(Left, Right):
+    |       ^^^^
+    |
+help: write `@dataclass` above this one too
+
+error[E0901]: calling the `__init__` of a data class before another one is not supported yet
+   --> tests/errors/classes/bases_that_are_made_wrong.py:36:17
+    |
+ 36 |         super().__init__(5)
+    |                 ^^^^^^^^
+
+4 errors in tests/errors/classes/bases_that_are_made_wrong.py

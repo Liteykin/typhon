@@ -5,17 +5,18 @@
 
 use crate::Context;
 use crate::clib;
+use crate::digits;
 use crate::floats::write_float;
-use crate::text::{Text, characters};
+use crate::text::Text;
 use crate::word::{self, Word};
 use crate::{limbs, text};
-use alloc::{format, string::String, vec, vec::Vec};
+use alloc::{format, vec, vec::Vec};
 use typhon_abi::Failure;
 use typhon_abi::format::{ESCAPED, Format, QUOTED_ASCII};
 
 /// The parts of a number to write.
 struct Shown<'s> {
-    sign: &'s str,
+    negative: bool,
     /// The digits before the point, which can be split into groups.
     whole: &'s [u8],
     /// The point and everything after it.
@@ -24,9 +25,21 @@ struct Shown<'s> {
     group: usize,
 }
 
-fn write_fill(cx: &mut Context, fill: char, count: usize) {
+fn write_fill(cx: &mut Context, fill: char, mut count: usize) {
+    if count == 0 {
+        return;
+    }
     if count > u32::MAX as usize {
         return cx.fail(Failure::TextTooLarge);
+    }
+    if fill.is_ascii() {
+        let buf = [fill as u8; 32];
+        while count > 0 {
+            let chunk = count.min(buf.len());
+            cx.print_bytes(&buf[..chunk]);
+            count -= chunk;
+        }
+        return;
     }
     let mut bytes = [0; 4];
     let fill = fill.encode_utf8(&mut bytes).as_bytes();
@@ -46,65 +59,70 @@ fn pad(cx: &mut Context, format: Format, align: u8, missing: usize, body: impl F
 }
 
 fn write_number(cx: &mut Context, number: Shown, format: Format, width: i64) {
-    let Shown { sign, whole, rest, group } = number;
-    let around = characters(sign) + rest.len();
+    let Shown { negative, whole, rest, group } = number;
+    let mut prefix = [0; 3];
+    let sign = sign_of(format, negative, &mut prefix);
+    let around = sign.len() + rest.len();
     let width = usize::try_from(width).unwrap_or(0);
     if width > u32::MAX as usize {
         return cx.fail(Failure::TextTooLarge);
     }
     let align = if format.align == 0 { b'>' } else { format.align };
-    let is_filled = align == b'=' && format.fill == '0';
-    // Zeros in front get separators, too.
-    let mut digits = Vec::with_capacity(whole.len() + whole.len() / 3);
-    let least = if is_filled { width.saturating_sub(around) } else { 0 };
-    if format.group == 0 {
-        digits.resize(least.saturating_sub(whole.len()), b'0');
-        digits.extend(whole);
+    let grouped;
+    let digits = if format.group == 0 {
+        whole
     } else {
-        // From the last digit to the first one.
-        let mut left = whole.iter().rev();
-        let mut count = 0;
-        loop {
-            let next = left.next();
-            if next.is_none() && digits.len() >= least {
-                break;
-            }
-            if count > 0 && count % group == 0 {
-                digits.push(format.group);
-            }
-            digits.push(*next.unwrap_or(&b'0'));
-            count += 1;
-        }
-        digits.reverse();
-    }
+        // Zeros in front get separators, too.
+        let least = if align == b'=' && format.fill == '0' { width.saturating_sub(around) } else { 0 };
+        grouped = grouped_digits(whole, group, format.group, least);
+        &grouped
+    };
     let missing = width.saturating_sub(around + digits.len());
     if align == b'=' {
-        cx.print_bytes(sign.as_bytes());
+        cx.print_bytes(sign);
         write_fill(cx, format.fill, missing);
-        cx.print_bytes(&digits);
+        cx.print_bytes(digits);
         return cx.print_bytes(rest);
     }
     pad(cx, format, align, missing, |cx| {
-        cx.print_bytes(sign.as_bytes());
-        cx.print_bytes(&digits);
+        cx.print_bytes(sign);
+        cx.print_bytes(digits);
         cx.print_bytes(rest);
     });
 }
 
-/// The sign and the prefix of a number in another base.
-fn sign_of(format: Format, negative: bool) -> String {
-    let mut sign = String::new();
-    match format.sign {
-        _ if negative => sign.push('-'),
-        b'+' => sign.push('+'),
-        b' ' => sign.push(' '),
-        _ => {}
+fn grouped_digits(whole: &[u8], group: usize, separator: u8, least: usize) -> Vec<u8> {
+    let mut digits = Vec::with_capacity(whole.len() + whole.len() / 3);
+    // From the last digit to the first one.
+    let mut left = whole.iter().rev();
+    let mut count = 0;
+    loop {
+        let next = left.next();
+        if next.is_none() && digits.len() >= least {
+            break;
+        }
+        if count > 0 && count % group == 0 {
+            digits.push(separator);
+        }
+        digits.push(*next.unwrap_or(&b'0'));
+        count += 1;
+    }
+    digits.reverse();
+    digits
+}
+
+/// The sign and the prefix of a number in another base are at most three ASCII bytes.
+fn sign_of(format: Format, negative: bool, out: &mut [u8; 3]) -> &[u8] {
+    let mut len = 0;
+    if negative || matches!(format.sign, b'+' | b' ') {
+        out[0] = if negative { b'-' } else { format.sign };
+        len = 1;
     }
     if format.alternate && matches!(format.kind, b'x' | b'X' | b'o' | b'b') {
-        sign.push('0');
-        sign.push(format.kind as char);
+        out[len..len + 2].copy_from_slice(&[b'0', format.kind]);
+        len += 2;
     }
-    sign
+    &out[..len]
 }
 
 pub fn format_int(cx: &mut Context, value: i64, how: i64, width: i64, _: i64) {
@@ -140,18 +158,22 @@ fn write_whole(cx: &mut Context, limbs: &[u64], negative: bool, how: i64, width:
         }
         _ => 0,
     };
-    let sign = sign_of(format, negative);
+    let mut decimal = [0; 24];
     let mut digits = [0; 64];
     let large;
     let whole = match limbs {
         [] => &b"0"[..],
+        [one] if shift == 0 => {
+            let size = digits::write_whole(&mut decimal, *one);
+            &decimal[..size]
+        }
         [one] => {
             let (mut at, mut left) = (64, *one);
             while left > 0 || at == 64 {
                 at -= 1;
-                let digit = if shift == 0 { left % 10 } else { left & ((1 << shift) - 1) };
+                let digit = left & ((1 << shift) - 1);
                 digits[at] = digit_of(digit as u8, format.kind);
-                left = if shift == 0 { left / 10 } else { left >> shift };
+                left >>= shift;
             }
             &digits[at..]
         }
@@ -170,7 +192,7 @@ fn write_whole(cx: &mut Context, limbs: &[u64], negative: bool, how: i64, width:
             &large[..]
         }
     };
-    write_number(cx, Shown { sign: &sign, whole, rest: b"", group: if shift == 0 { 3 } else { 4 } }, format, width);
+    write_number(cx, Shown { negative, whole, rest: b"", group: if shift == 0 { 3 } else { 4 } }, format, width);
 }
 
 fn digit_of(digit: u8, kind: u8) -> u8 {
@@ -188,7 +210,7 @@ pub fn format_float(cx: &mut Context, value: f64, how: i64, width: i64, precisio
         return cx.fail(Failure::PrecisionTooLarge);
     }
     let mut format = Format::unpack(how);
-    let sign = sign_of(format, value.is_sign_negative() && !value.is_nan());
+    let negative = value.is_sign_negative() && !value.is_nan();
     let mut value = value.abs();
     let kind = format.kind.to_ascii_lowercase();
     if kind == b'%' {
@@ -227,7 +249,7 @@ pub fn format_float(cx: &mut Context, value: f64, how: i64, width: i64, precisio
         format.group = 0;
     }
     let (whole, rest) = text.split_at(whole);
-    write_number(cx, Shown { sign: &sign, whole, rest, group: 3 }, format, width);
+    write_number(cx, Shown { negative, whole, rest, group: 3 }, format, width);
 }
 
 /// The `m` and `e` of a float above zero, which is exactly `m * 2**e`.

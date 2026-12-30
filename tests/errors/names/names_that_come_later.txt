@@ -1,0 +1,19 @@
+error[E0303]: `start` is called before it is defined
+  --> tests/errors/names/names_that_come_later.py:3:1
+   |
+ 3 | start()
+   | ^^^^^
+...
+ 6 | def start() -> None:
+   |     ----- defined here
+
+error[E0301]: `coming` is used before it is set
+   --> tests/errors/names/names_that_come_later.py:25:13
+    |
+ 25 |     value = coming
+    |             ^^^^^^
+...
+ 28 | coming = 5
+    | ------ it is only set here
+
+2 errors in tests/errors/names/names_that_come_later.py

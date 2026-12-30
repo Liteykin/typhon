@@ -1,0 +1,13 @@
+error[E0901]: this decorator next to others or inside other code is not supported yet
+   --> tests/errors/functions/decorators_of_versions.py:13:5
+    |
+ 13 | def first(x: object) -> str:
+    |     ^^^^^
+
+error[E0901]: this decorator is not supported yet
+   --> tests/errors/functions/decorators_of_versions.py:22:1
+    |
+ 22 | @second.unregister
+    | ^^^^^^^^^^^^^^^^^^
+
+2 errors in tests/errors/functions/decorators_of_versions.py

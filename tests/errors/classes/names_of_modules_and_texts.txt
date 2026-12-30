@@ -1,0 +1,35 @@
+error[E0901]: reading `__doc__` of a `list[int]` is not supported yet
+   --> tests/errors/classes/names_of_modules_and_texts.py:15:39
+    |
+ 15 |     print(f.__doc__, f.__module__, xs.__doc__, xs.__module__)
+    |                                       ^^^^^^^
+
+error[E0303]: a `list[int]` has no attribute `__module__`
+   --> tests/errors/classes/names_of_modules_and_texts.py:15:51
+    |
+ 15 |     print(f.__doc__, f.__module__, xs.__doc__, xs.__module__)
+    |                                                   ^^^^^^^^^^
+
+error[E0901]: reading `__doc__` of an `Any` is not supported yet
+   --> tests/errors/classes/names_of_modules_and_texts.py:18:13
+    |
+ 18 | print(Any().__doc__)
+    |             ^^^^^^^
+
+error[E0901]: `__doc__` of `len` is not supported yet
+   --> tests/errors/classes/names_of_modules_and_texts.py:19:11
+    |
+ 19 | print(len.__doc__, operator.add.__name__)
+    |           ^^^^^^^
+    |
+help: it works for classes and functions of the program that start with a text
+
+error[E0204]: the type of `a` isn't clear here
+   --> tests/errors/classes/names_of_modules_and_texts.py:19:20
+    |
+ 19 | print(len.__doc__, operator.add.__name__)
+    |                    ^
+    |
+help: write down what the function takes, for example `name: Callable[[int, int], int] = lambda ...`, or make it a `def`
+
+5 errors in tests/errors/classes/names_of_modules_and_texts.py

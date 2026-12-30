@@ -1,0 +1,37 @@
+error[E0201]: `**more` takes a `str`, not an `int`
+   --> tests/errors/functions/dictionaries_for_arguments.py:12:13
+    |
+  4 | def show(name: str, count: int = 1, **more: str) -> None:
+    |                                       ---- declared here
+...
+ 12 | show("a", **give())
+    |             ^^^^^^ this is a `dict[str, int]`
+
+error[E0201]: `**more` takes a `str`, not an `int`
+   --> tests/errors/functions/dictionaries_for_arguments.py:13:8
+    |
+  4 | def show(name: str, count: int = 1, **more: str) -> None:
+    |                                       ---- declared here
+...
+ 13 | show(**{"name": 1})
+    |        ^^^^^^^^^^^ this is a `dict[str, int]`
+
+error[E0201]: expected a `dict[str, str]`, found an `int`
+   --> tests/errors/functions/dictionaries_for_arguments.py:14:13
+    |
+  4 | def show(name: str, count: int = 1, **more: str) -> None:
+    |                                             --- declared here
+...
+ 14 | show("a", **5)
+    |             ^ this is an `int`
+
+error[E0201]: expected a `dict[str, str]`, found a `list[int]`
+   --> tests/errors/functions/dictionaries_for_arguments.py:15:13
+    |
+  4 | def show(name: str, count: int = 1, **more: str) -> None:
+    |                                             --- declared here
+...
+ 15 | show("a", **[1])
+    |             ^^^ this is a `list[int]`
+
+4 errors in tests/errors/functions/dictionaries_for_arguments.py

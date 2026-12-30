@@ -1,0 +1,13 @@
+error[E0901]: the parameter `buffer_callback` of `dumps` is not supported yet
+  --> tests/errors/library/parameters_without_support.py:6:17
+   |
+ 6 | pickle.dumps(5, buffer_callback=None)
+   |                 ^^^^^^^^^^^^^^^
+
+error[E0901]: the parameter `echo_char` of `getpass` is not supported yet
+  --> tests/errors/library/parameters_without_support.py:7:27
+   |
+ 7 | getpass.getpass("name: ", echo_char="*")
+   |                           ^^^^^^^^^
+
+2 errors in tests/errors/library/parameters_without_support.py

@@ -1,0 +1,73 @@
+error[E0201]: expected `True`, found `False`
+   --> tests/errors/typing/literals_that_do_not_fit.py:19:12
+    |
+ 16 | def f(x: Literal["a", "b"] | Literal[1]) -> Literal[True]:
+    |                                             ------------- the return type is declared here
+...
+ 19 |     return False
+    |            ^^^^^
+
+error[E0201]: expected `"a"`, `"b"` or `1`, found `"c"`
+   --> tests/errors/typing/literals_that_do_not_fit.py:24:24
+    |
+ 16 | def f(x: Literal["a", "b"] | Literal[1]) -> Literal[True]:
+    |          ------------------------------ declared here
+...
+ 24 |     f("a" if flag else "c")
+    |                        ^^^
+
+error[E0201]: expected `"a"`, `"b"` or `1`, found `2`
+   --> tests/errors/typing/literals_that_do_not_fit.py:25:22
+    |
+ 16 | def f(x: Literal["a", "b"] | Literal[1]) -> Literal[True]:
+    |          ------------------------------ declared here
+...
+ 25 |     f(1 if flag else 2)
+    |                      ^
+
+error[E0201]: expected `"a"`, `"b"` or `1`, found `2`
+   --> tests/errors/typing/literals_that_do_not_fit.py:28:7
+    |
+ 16 | def f(x: Literal["a", "b"] | Literal[1]) -> Literal[True]:
+    |          ------------------------------ declared here
+...
+ 28 |     f(box.size)
+    |       ^^^^^^^^ this can be `2`
+
+error[E0201]: expected `"a"`, `"b"` or `1`, found `"r"`
+   --> tests/errors/typing/literals_that_do_not_fit.py:29:7
+    |
+ 16 | def f(x: Literal["a", "b"] | Literal[1]) -> Literal[True]:
+    |          ------------------------------ declared here
+...
+ 29 |     f(mode)
+    |       ^^^^ this can be `"r"`
+
+error[E0201]: expected `"a"` or `"b"`, found `"c"`
+   --> tests/errors/typing/literals_that_do_not_fit.py:30:16
+    |
+  9 |     kind: Literal["a", "b"]
+    |           ----------------- declared here
+...
+ 30 |     box.kind = "c"
+    |                ^^^
+
+error[E0201]: expected `1` or `2`, found `3`
+   --> tests/errors/typing/literals_that_do_not_fit.py:31:16
+    |
+ 10 |     size: Literal[1, 2] = 1
+    |           ------------- declared here
+...
+ 31 |     box.size = 3
+    |                ^
+
+error[E0201]: expected `"r"` or `"w"`, found `"x"`
+   --> tests/errors/typing/literals_that_do_not_fit.py:38:3
+    |
+ 22 | def g(mode: Mode, flag: bool, text: str, box: Box) -> None:
+    |             ---- declared here
+...
+ 38 | g("x", True, "a", Box())
+    |   ^^^
+
+8 errors in tests/errors/typing/literals_that_do_not_fit.py

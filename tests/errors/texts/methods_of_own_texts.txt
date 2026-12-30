@@ -1,0 +1,20 @@
+error[E0901]: calling `upper` of `str` for an object that has its own is not supported yet
+   --> tests/errors/texts/methods_of_own_texts.py:13:7
+    |
+ 13 | print(str.upper(Loud("a")))
+    |       ^^^^^^^^^^^^^^^^^^^^
+    |
+help: write `super().upper(...)` in a method of its class
+
+error[E0901]: a `Loud` where a `str` is wanted is not supported yet
+   --> tests/errors/texts/methods_of_own_texts.py:14:13
+    |
+  5 |     def upper(self) -> str:
+    |         ----- `Loud` has its own
+...
+ 14 | print(shout(Loud("b")))
+    |             ^^^^^^^^^
+    |
+help: take a `Loud` there, so that it calls this method
+
+2 errors in tests/errors/texts/methods_of_own_texts.py

@@ -1,0 +1,37 @@
+error[E0901]: testing an `A | int` for a class that is only known while running is not supported yet
+   --> tests/errors/classes/tests_for_odd_classes.py:20:11
+    |
+ 20 |     print(isinstance(other, of))
+    |           ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0205]: the second argument of `isinstance` has to be a class
+   --> tests/errors/classes/tests_for_odd_classes.py:21:29
+    |
+ 21 |     print(isinstance(value, 5))
+    |                             ^
+
+error[E0205]: `isinstance` needs a value and a class
+   --> tests/errors/classes/tests_for_odd_classes.py:22:11
+    |
+ 22 |     print(isinstance(value))
+    |           ^^^^^^^^^^^^^^^^^
+
+error[E0205]: `isinstance` needs a value and a class
+   --> tests/errors/classes/tests_for_odd_classes.py:23:11
+    |
+ 23 |     print(isinstance(value, A, B))
+    |           ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0205]: the second argument of `isinstance` has to be a class
+   --> tests/errors/classes/tests_for_odd_classes.py:24:29
+    |
+ 24 |     print(isinstance(value, "A"))
+    |                             ^^^
+
+error[E0205]: the second argument of `isinstance` has to be a class
+   --> tests/errors/classes/tests_for_odd_classes.py:25:29
+    |
+ 25 |     print(isinstance(value, value))
+    |                             ^^^^^
+
+6 errors in tests/errors/classes/tests_for_odd_classes.py

@@ -11,7 +11,7 @@ use crate::lists::{List, no_memory, slice_of};
 use crate::objects::{Header, Ref, drop};
 use crate::room::Room;
 use crate::unicode;
-use alloc::{string::String, vec, vec::Vec};
+use alloc::{string::String, vec::Vec};
 use core::cmp::Ordering;
 use core::mem::MaybeUninit;
 use core::slice;
@@ -47,6 +47,8 @@ const _: () = assert!(size_of::<Start>() == START && core::mem::offset_of!(Start
 #[repr(C)]
 struct Letter(Start, [u8; 8]);
 
+const _: () = assert!(size_of::<Letter>() == START + 8);
+
 impl Letter {
     const fn new(size: u32, code: u8) -> Letter {
         let sizes = Sizes { size, room: 0, length: size as usize };
@@ -62,6 +64,18 @@ impl Letter {
 
 static EMPTY: Letter = Letter::new(0, 0);
 
+/// All ASCII characters as texts that are never freed.
+#[unsafe(export_name = "typhon_letters")]
+static LETTERS: [Letter; 128] = {
+    let mut letters = [const { Letter::new(1, 0) }; 128];
+    let mut code = 0;
+    while code < 128 {
+        letters[code] = Letter::new(1, code as u8);
+        code += 1;
+    }
+    letters
+};
+
 /// Where a character is in a text that isn't only ASCII.
 #[derive(Default)]
 struct Position {
@@ -71,9 +85,8 @@ struct Position {
 }
 
 /// What the runtime keeps for programs with text.
+#[derive(Default)]
 pub struct Texts {
-    /// All ASCII characters.
-    letters: [Letter; 128],
     /// The last place that was looked up.
     position: Position,
     /// What is being written into a text, if it is too much for the buffer.
@@ -89,18 +102,6 @@ pub struct Outer {
     /// What isn't written yet, and how much of it was flushed.
     pub waiting: Vec<u8>,
     pub settled: usize,
-}
-
-impl Default for Texts {
-    fn default() -> Texts {
-        Texts {
-            letters: core::array::from_fn(|code| Letter::new(1, code as u8)),
-            position: Position::default(),
-            captured: vec![],
-            kept: None,
-            outer: vec![],
-        }
-    }
 }
 
 impl Text {
@@ -432,9 +433,9 @@ fn build_one(cx: &mut Context, piece: Piece) -> Ref {
     build(cx, piece.bytes.len(), [piece].into_iter())
 }
 
-/// Copies a text to a place of the same size. Most texts are too short to be worth a call.
+/// Copies bytes to a place of the same size. Short copies rarely warrant a call.
 #[inline]
-fn copy(from: &[u8], to: &mut [MaybeUninit<u8>]) {
+pub(crate) fn copy(from: &[u8], to: &mut [MaybeUninit<u8>]) {
     assert_eq!(from.len(), to.len());
     // The two halves can overlap.
     macro_rules! halves {
@@ -467,11 +468,17 @@ pub fn join(cx: &mut Context, between: Text, list: List) -> Ref {
         return empty();
     }
     let Some(mut new) = Draft::new(cx, size) else { return Ref::NONE };
-    let between = Piece::from(between);
-    new.push((*first).into());
-    for &item in others {
-        new.push(between);
-        new.push(item.into());
+    if between.size() == 0 {
+        for &item in items {
+            new.push(item.into());
+        }
+    } else {
+        let between = Piece::from(between);
+        new.push((*first).into());
+        for &item in others {
+            new.push(between);
+            new.push(item.into());
+        }
     }
     new.finish()
 }
@@ -531,6 +538,11 @@ pub fn part_of(cx: &mut Context, whole: Text, part: &str) -> Ref {
 
 #[inline]
 pub fn text_of_part(cx: &mut Context, whole: Text, part: &str) -> Text {
+    match part.as_bytes() {
+        [] => return Text(empty()),
+        [byte] => return Text(LETTERS[*byte as usize].text()),
+        _ => {}
+    }
     if part.len() == whole.size() {
         return Text(whole.0.keep());
     }
@@ -585,7 +597,7 @@ pub fn empty() -> Ref {
 /// The text of one character.
 pub fn letter(cx: &mut Context, code: i64) -> Ref {
     if (0..128).contains(&code) {
-        return cx.texts().letters[code as usize].text();
+        return LETTERS[code as usize].text();
     }
     let letter = char::from_u32(code as u32).expect("this is the number of a character");
     build_one(cx, Piece::of(letter.encode_utf8(&mut [0; 4])))

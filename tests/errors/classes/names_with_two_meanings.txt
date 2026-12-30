@@ -1,0 +1,55 @@
+error[E0304]: `Box` is both a class and a function
+  --> tests/errors/classes/names_with_two_meanings.py:4:7
+   |
+ 4 | class Box:
+   |       ^^^ a class here
+...
+ 8 | def Box() -> int:
+   |     --- a function here
+
+error[E0304]: `size` is both a function and a variable
+   --> tests/errors/classes/names_with_two_meanings.py:12:5
+    |
+ 12 | def size() -> int:
+    |     ^^^^ a function here
+...
+ 16 | size = 5
+    | ---- a variable here
+
+error[E0304]: `count` is both a class and a variable
+   --> tests/errors/classes/names_with_two_meanings.py:20:7
+    |
+ 17 | count = 1
+    | ----- a variable here
+...
+ 20 | class count:
+    |       ^^^^^ a class here
+
+error[E0304]: `show` is both a class and a function
+   --> tests/errors/classes/names_with_two_meanings.py:28:7
+    |
+ 24 | def show() -> None:
+    |     ---- a function here
+...
+ 28 | class show:
+    |       ^^^^ a class here
+
+error[E0304]: `level` is both an attribute and a method
+   --> tests/errors/classes/names_with_two_meanings.py:33:5
+    |
+ 33 |     level = 1
+    |     ^^^^^ an attribute here
+ 34 |
+ 35 |     def level(self) -> int:
+    |         ----- a method here
+
+error[E0304]: `size` is both an attribute and a method
+   --> tests/errors/classes/names_with_two_meanings.py:44:14
+    |
+ 44 |         self.size = 1
+    |              ^^^^ an attribute here
+ 45 |
+ 46 |     def size(self) -> int:
+    |         ---- a method here
+
+6 errors in tests/errors/classes/names_with_two_meanings.py

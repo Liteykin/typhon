@@ -1,0 +1,13 @@
+error[E0303]: the module `math` has no `missing`
+  --> tests/errors/imports/lazy_imports.py:4:23
+   |
+ 4 | lazy from math import missing
+   |                       ^^^^^^^
+
+error[E0901]: this in the body of a class is not supported yet
+   --> tests/errors/imports/lazy_imports.py:13:5
+    |
+ 13 |     import math
+    |     ^^^^^^
+
+2 errors in tests/errors/imports/lazy_imports.py

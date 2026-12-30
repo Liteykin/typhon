@@ -1,0 +1,42 @@
+error[E0204]: nothing says what `T` of `Stack` is here
+   --> tests/errors/classes/generic_objects_nobody_knows.py:12:11
+    |
+ 12 | unknown = Stack()
+    |           ^^^^^
+    |
+help: for example, `Stack[int](...)`
+
+error[E0204]: nothing says what `T` of `Stack` is here
+   --> tests/errors/classes/generic_objects_nobody_knows.py:14:7
+    |
+ 14 | two = Stack()
+    |       ^^^^^
+    |
+help: for example, `Stack[int](...)`
+
+error[E0204]: nothing says what `T` of `Stack` is here
+   --> tests/errors/classes/generic_objects_nobody_knows.py:17:16
+    |
+ 17 | inside = {"a": Stack()}
+    |                ^^^^^
+    |
+help: for example, `Stack[int](...)`
+
+error[E0204]: `Stack` has 1 type, not 2
+   --> tests/errors/classes/generic_objects_nobody_knows.py:19:15
+    |
+ 19 | wrong = Stack[int, str]()
+    |               ^^^^^^^^
+    |
+help: for example, `Stack[int]`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/generic_objects_nobody_knows.py:21:12
+    |
+  8 |     def push(self, item: T) -> None:
+    |                          - declared here
+...
+ 21 | other.push("a")
+    |            ^^^ this is a `str`
+
+5 errors in tests/errors/classes/generic_objects_nobody_knows.py

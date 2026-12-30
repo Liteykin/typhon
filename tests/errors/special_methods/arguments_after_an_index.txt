@@ -1,0 +1,182 @@
+error[E0203]: a list is indexed with a whole number, not a `str`
+   --> tests/errors/special_methods/arguments_after_an_index.py:13:14
+    |
+ 13 |     print(xs["a"], s["a"], d[1], g[1], g["a", 1], t[5], t[n], n[0], r["a"], t["a"], xs[None])
+    |              ^^^
+
+error[E0203]: text is indexed with a whole number, not a `str`
+   --> tests/errors/special_methods/arguments_after_an_index.py:13:22
+    |
+ 13 |     print(xs["a"], s["a"], d[1], g[1], g["a", 1], t[5], t[n], n[0], r["a"], t["a"], xs[None])
+    |                      ^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/special_methods/arguments_after_an_index.py:13:30
+    |
+ 13 |     print(xs["a"], s["a"], d[1], g[1], g["a", 1], t[5], t[n], n[0], r["a"], t["a"], xs[None])
+    |                              ^ this is an `int`
+
+error[E0201]: expected a `tuple[int, int]`, found an `int`
+   --> tests/errors/special_methods/arguments_after_an_index.py:13:36
+    |
+  5 |     def __getitem__(self, place: tuple[int, int]) -> int:
+    |                                  --------------- declared here
+...
+ 13 |     print(xs["a"], s["a"], d[1], g[1], g["a", 1], t[5], t[n], n[0], r["a"], t["a"], xs[None])
+    |                                    ^ this is an `int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/special_methods/arguments_after_an_index.py:13:42
+    |
+  5 |     def __getitem__(self, place: tuple[int, int]) -> int:
+    |                                  --------------- declared here
+...
+ 13 |     print(xs["a"], s["a"], d[1], g[1], g["a", 1], t[5], t[n], n[0], r["a"], t["a"], xs[None])
+    |                                          ^^^ this is a `str`
+
+error[E0203]: a tuple with 2 parts has no part 5
+   --> tests/errors/special_methods/arguments_after_an_index.py:13:53
+    |
+ 13 |     print(xs["a"], s["a"], d[1], g[1], g["a", 1], t[5], t[n], n[0], r["a"], t["a"], xs[None])
+    |                                                     ^
+    |
+    = note: the first one is number 0
+
+error[E0203]: an `int` has no items
+   --> tests/errors/special_methods/arguments_after_an_index.py:13:63
+    |
+ 13 |     print(xs["a"], s["a"], d[1], g[1], g["a", 1], t[5], t[n], n[0], r["a"], t["a"], xs[None])
+    |                                                               ^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/special_methods/arguments_after_an_index.py:13:71
+    |
+ 13 |     print(xs["a"], s["a"], d[1], g[1], g["a", 1], t[5], t[n], n[0], r["a"], t["a"], xs[None])
+    |                                                                       ^^^ this is a `str`
+
+error[E0203]: a tuple is indexed with a whole number, not a `str`
+   --> tests/errors/special_methods/arguments_after_an_index.py:13:79
+    |
+ 13 |     print(xs["a"], s["a"], d[1], g[1], g["a", 1], t[5], t[n], n[0], r["a"], t["a"], xs[None])
+    |                                                                               ^^^
+
+error[E0203]: a list is indexed with a whole number, not `None`
+   --> tests/errors/special_methods/arguments_after_an_index.py:13:88
+    |
+ 13 |     print(xs["a"], s["a"], d[1], g[1], g["a", 1], t[5], t[n], n[0], r["a"], t["a"], xs[None])
+    |                                                                                        ^^^^
+
+error[E0203]: a list is indexed with a whole number, not a `str`
+   --> tests/errors/special_methods/arguments_after_an_index.py:14:8
+    |
+ 14 |     xs["a"] = 1
+    |        ^^^
+
+error[E0203]: nobody can change a text
+   --> tests/errors/special_methods/arguments_after_an_index.py:15:5
+    |
+ 15 |     s[0] = "b"
+    |     ^^^^
+    |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/special_methods/arguments_after_an_index.py:16:5
+    |
+ 16 |     t[0] = 1
+    |     ^^^^
+    |
+help: make a new one
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/special_methods/arguments_after_an_index.py:17:7
+    |
+ 17 |     d[1] = 1
+    |       ^ this is an `int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/special_methods/arguments_after_an_index.py:18:15
+    |
+  8 |     def __setitem__(self, place: tuple[int, int], value: int) -> None:
+    |                                                          --- declared here
+...
+ 18 |     g[1, 2] = "a"
+    |               ^^^ this is a `str`
+
+error[E0203]: an `int` has no items
+   --> tests/errors/special_methods/arguments_after_an_index.py:19:5
+    |
+ 19 |     n[0] = 1
+    |     ^
+
+error[E0203]: a `range` has no `__setitem__`
+   --> tests/errors/special_methods/arguments_after_an_index.py:20:5
+    |
+ 20 |     r[0] = 1
+    |     ^
+
+error[E0203]: nobody can change a text
+   --> tests/errors/special_methods/arguments_after_an_index.py:21:9
+    |
+ 21 |     del s[0], t[0], g[1, 2], n[0], d[1], xs["a"], xs[1:"a"]
+    |         ^^^^
+    |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/special_methods/arguments_after_an_index.py:21:15
+    |
+ 21 |     del s[0], t[0], g[1, 2], n[0], d[1], xs["a"], xs[1:"a"]
+    |               ^^^^
+    |
+help: make a new one
+
+error[E0203]: a `Grid` has no `__delitem__`
+   --> tests/errors/special_methods/arguments_after_an_index.py:21:21
+    |
+ 21 |     del s[0], t[0], g[1, 2], n[0], d[1], xs["a"], xs[1:"a"]
+    |                     ^
+
+error[E0203]: an `int` has no items
+   --> tests/errors/special_methods/arguments_after_an_index.py:21:30
+    |
+ 21 |     del s[0], t[0], g[1, 2], n[0], d[1], xs["a"], xs[1:"a"]
+    |                              ^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/special_methods/arguments_after_an_index.py:21:38
+    |
+ 21 |     del s[0], t[0], g[1, 2], n[0], d[1], xs["a"], xs[1:"a"]
+    |                                      ^ this is an `int`
+
+error[E0203]: a list is indexed with a whole number, not a `str`
+   --> tests/errors/special_methods/arguments_after_an_index.py:21:45
+    |
+ 21 |     del s[0], t[0], g[1, 2], n[0], d[1], xs["a"], xs[1:"a"]
+    |                                             ^^^
+
+error[E0203]: a slice needs whole numbers, not a `str`
+   --> tests/errors/special_methods/arguments_after_an_index.py:21:56
+    |
+ 21 |     del s[0], t[0], g[1, 2], n[0], d[1], xs["a"], xs[1:"a"]
+    |                                                        ^^^
+
+error[E0201]: expected a `list[int]`, found an `int`
+   --> tests/errors/special_methods/arguments_after_an_index.py:22:15
+    |
+ 22 |     xs[0:1] = 5
+    |               ^ this is an `int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/special_methods/arguments_after_an_index.py:23:16
+    |
+ 23 |     xs[0:1] = ["a"]
+    |                ^^^ this is a `str`
+
+error[E0901]: `+=` on a slice is not supported yet
+   --> tests/errors/special_methods/arguments_after_an_index.py:24:5
+    |
+ 24 |     xs[::2] += [1]
+    |     ^^^^^^^
+
+27 errors in tests/errors/special_methods/arguments_after_an_index.py

@@ -1,0 +1,29 @@
+error[E0901]: setting this and something else at once is not supported yet
+   --> tests/errors/library/outputs_set_oddly.py:10:20
+    |
+ 10 | sys.stdout = other = io.StringIO()
+    |                    ^
+
+error[E0901]: `call` without its arguments is not supported yet
+   --> tests/errors/library/outputs_set_oddly.py:11:7
+    |
+ 11 | print(call())
+    |       ^^^^
+    |
+help: a `lambda` can do the same
+
+error[E0901]: `call` without its arguments is not supported yet
+   --> tests/errors/library/outputs_set_oddly.py:12:7
+    |
+ 12 | print(call)
+    |       ^^^^
+    |
+help: a `lambda` can do the same
+
+error[E0901]: a warning about the caller of a generator is not supported yet
+   --> tests/errors/library/outputs_set_oddly.py:16:5
+    |
+ 16 |     warnings.warn("careful", stacklevel=2)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+4 errors in tests/errors/library/outputs_set_oddly.py

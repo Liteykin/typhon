@@ -1,0 +1,45 @@
+error[E0901]: an operator where only the objects know which side Python asks first is not supported yet
+   --> tests/errors/special_methods/which_side_first.py:29:11
+    |
+ 29 |     print(x + y, Right() + x, x + Right())
+    |           ^^^^^
+    |
+help: let the methods of both sides return the same type
+
+error[E0901]: an operator where only the objects know which side Python asks first is not supported yet
+   --> tests/errors/special_methods/which_side_first.py:29:31
+    |
+ 29 |     print(x + y, Right() + x, x + Right())
+    |                               ^^^^^^^^^^^
+    |
+help: let the methods of both sides return the same type
+
+error[E0201]: Python asks `Money.__add__` first, which doesn't take a `Coin`
+   --> tests/errors/special_methods/which_side_first.py:30:11
+    |
+ 19 |     def __add__(self, other: Money) -> Money:
+    |                              ----- declared here
+...
+ 30 |     print(Money() + Coin(), m + Coin(), Coin() + Money())
+    |           ^^^^^^^^^^^^^^^^
+    |
+help: let `Money.__add__` return `NotImplemented` for everything that it isn't made for
+
+error[E0206]: `m` might be `None` here
+   --> tests/errors/special_methods/which_side_first.py:30:29
+    |
+ 28 | def f(x: Left, y: Left, m: Money | None) -> None:
+    |                         - this is a `Money | None`
+ 29 |     print(x + y, Right() + x, x + Right())
+ 30 |     print(Money() + Coin(), m + Coin(), Coin() + Money())
+    |                             ^
+    |
+help: test it first, for example with `if m is not None:`
+
+error[E0203]: `+` doesn't work on a `Coin` and a `Money`
+   --> tests/errors/special_methods/which_side_first.py:30:41
+    |
+ 30 |     print(Money() + Coin(), m + Coin(), Coin() + Money())
+    |                                         ^^^^^^^^^^^^^^^^
+
+5 errors in tests/errors/special_methods/which_side_first.py

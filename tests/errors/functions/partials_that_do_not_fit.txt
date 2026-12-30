@@ -1,0 +1,49 @@
+error[E0205]: this call needs a value for each `Placeholder`
+   --> tests/errors/functions/partials_that_do_not_fit.py:13:7
+    |
+ 13 | print(second())
+    |       ^^^^^^^^
+
+error[E0901]: calling what `partial` returns right away with such arguments is not supported yet
+   --> tests/errors/functions/partials_that_do_not_fit.py:15:7
+    |
+ 15 | print(partial(show, b=print(1))(1, b=print(2)))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: `partialmethod` with an argument that has to be computed is not supported yet
+   --> tests/errors/functions/partials_that_do_not_fit.py:28:35
+    |
+ 28 |     computed = partialmethod(set, len("abc"))
+    |                                   ^^^^^^^^^^
+
+error[E0901]: `partialmethod` for a method with `*args` is not supported yet
+   --> tests/errors/functions/partials_that_do_not_fit.py:29:11
+    |
+ 29 |     any = partialmethod(set, 1)
+    |           ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: `partialmethod` for something like this is not supported yet
+   --> tests/errors/functions/partials_that_do_not_fit.py:30:11
+    |
+ 30 |     one = partialmethod(each)
+    |           ^^^^^^^^^^^^^^^^^^^
+
+error[E0102]: `partialmethod` has more arguments than the method takes
+   --> tests/errors/functions/partials_that_do_not_fit.py:31:12
+    |
+ 31 |     many = partialmethod(plain, 1, 2, 3)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0102]: the method has no parameter with this name
+   --> tests/errors/functions/partials_that_do_not_fit.py:32:13
+    |
+ 32 |     other = partialmethod(plain, c=1)
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: `partialmethod` with such names is not supported yet
+   --> tests/errors/functions/partials_that_do_not_fit.py:33:13
+    |
+ 33 |     first = partialmethod(plain, a=1)
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+8 errors in tests/errors/functions/partials_that_do_not_fit.py

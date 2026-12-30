@@ -1,0 +1,7 @@
+error[E0901]: copying a `deque[int]` where there can be something else is not supported yet
+  --> tests/errors/unions/copying_one_of_several.py:9:16
+   |
+ 9 |     print(copy.copy(either))
+   |                ^^^^
+
+1 error in tests/errors/unions/copying_one_of_several.py

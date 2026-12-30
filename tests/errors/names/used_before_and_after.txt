@@ -1,0 +1,21 @@
+error[E0901]: `del` of `f` is not supported yet
+   --> tests/errors/names/used_before_and_after.py:13:5
+    |
+ 13 | del f
+    |     ^
+
+error[E0901]: `del` of `A` is not supported yet
+   --> tests/errors/names/used_before_and_after.py:14:5
+    |
+ 14 | del A
+    |     ^
+
+error[E0203]: Python would print the address of an `A`
+   --> tests/errors/names/used_before_and_after.py:15:12
+    |
+ 15 | print(f(), A())
+    |            ^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+3 errors in tests/errors/names/used_before_and_after.py

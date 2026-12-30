@@ -1,0 +1,9 @@
+error[E0205]: `name` needs a default, because `size` has one
+  --> tests/errors/data_classes/a_field_after_a_default.py:9:5
+   |
+ 8 |     size: int = 5
+   |     ---- this one can be left out
+ 9 |     name: str
+   |     ^^^^
+
+1 error in tests/errors/data_classes/a_field_after_a_default.py
