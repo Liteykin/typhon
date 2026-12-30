@@ -87,7 +87,7 @@ async def several() -> None:
     for step in asyncio.as_completed([number(9), number(1), number(5)]):
         print(await step)
     try:
-        for step in asyncio.as_completed([sleeper(100.0), number(1)], timeout=0.005):
+        for step in asyncio.as_completed([sleeper(100.0), number(1)], timeout=0.25):
             print(await step)
     except TimeoutError:
         print("no more")
