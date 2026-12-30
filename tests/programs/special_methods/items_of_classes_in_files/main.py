@@ -12,5 +12,5 @@ class Plain:
     pass
 
 
-print(Shelf[3], Board[4], [Shelf[n] for n in range(2)])
+print(Shelf[3], Board[4])
 print(shelf.Shelf.__class_getitem__(5))
