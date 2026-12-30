@@ -23,16 +23,16 @@ impl Translator<'_, '_> {
     /// byte. In any other, most have ASCII characters next to them, and the runtime notes where.
     pub fn text_code(&mut self, v: Val, args: &[String]) {
         let (text, sizes) = (&args[0], self.constants.memory_note(place::SIZES));
-        let (length_note, letters) =
-            (self.constants.memory_note(Part::Length as u32), self.constants.memory_note(place::LETTERS));
+        let length_note = self.constants.memory_note(Part::Length as u32);
+        let letters = format!(", !tbaa !{}", self.constants.memory_note(place::LETTERS));
         let at = self.field(text, layout::SIZE);
         let size = self.value(format_args!("load i32, ptr {at}, !tbaa !{sizes}"));
         let size = self.value(format_args!("zext i32 {size} to i64"));
         let at = self.field(text, layout::PARTS[Part::Length as usize]);
         let length = self.value(format_args!("load i64, ptr {at}, !tbaa !{length_note}"));
         let is_ascii = self.value(format_args!("icmp eq i64 {size}, {length}"));
-        let labels = ["ascii", "unicode", "known", "look", "letter", "after"].map(|label| self.new_label(label));
-        let [fast, other, near, slow, letter, after] = labels;
+        let labels = ["ascii", "unicode", "known", "look", "after"].map(|label| self.new_label(label));
+        let [fast, other, near, slow, after] = labels;
         self.line(format_args!("br i1 {is_ascii}, label %{fast}, label %{other}, !prof !1"));
         self.start(other);
         // Other calls of the routine change this, although it is said to only read. So nothing here
@@ -50,19 +50,21 @@ impl Translator<'_, '_> {
         self.start(slow.clone());
         let found = self.runtime(v, Routine::TextCode, args);
         self.line(format_args!("br label %{after}"));
-        self.start(near.clone());
-        self.line(format_args!("br label %{letter}"));
-        self.start(fast.clone());
-        self.line(format_args!("br label %{letter}"));
-        self.start(letter.clone());
-        let shift = self.value(format_args!("phi i64 [ {}, %{fast} ], [ {shift}, %{near} ]", layout::BYTES));
-        let start = self.value(format_args!("getelementptr inbounds i8, ptr {text}, i64 {shift}"));
-        let at = self.value(format_args!("getelementptr inbounds i8, ptr {start}, i64 {}", args[1]));
-        let byte = self.value(format_args!("load i8, ptr {at}, !tbaa !{letters}"));
-        let byte = self.value(format_args!("zext i8 {byte} to i64"));
-        self.line(format_args!("br label %{after}"));
+        // The first load is volatile as well, or LLVM makes one of both, and then ASCII needs an
+        // instruction more.
+        let ways = [(near, shift, "volatile ", String::new()), (fast, layout::BYTES.to_string(), "", letters)];
+        let mut values = format!("[ {found}, %{slow} ]");
+        for (label, shift, how, note) in ways {
+            self.start(label.clone());
+            let start = self.value(format_args!("getelementptr inbounds i8, ptr {text}, i64 {shift}"));
+            let at = self.value(format_args!("getelementptr inbounds i8, ptr {start}, i64 {}", args[1]));
+            let byte = self.value(format_args!("load {how}i8, ptr {at}{note}"));
+            let byte = self.value(format_args!("zext i8 {byte} to i64"));
+            self.line(format_args!("br label %{after}"));
+            values += &format!(", [ {byte}, %{label} ]");
+        }
         self.start(after);
-        self.line(format_args!("%v{} = phi i64 [ {byte}, %{letter} ], [ {found}, %{slow} ]", v.0));
+        self.line(format_args!("%v{} = phi i64 {values}", v.0));
     }
 
     /// `text + more`, which takes over the text. If the text has no other owner and enough room, a
