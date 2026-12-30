@@ -66,6 +66,13 @@ with open(PATH, "ab+") as c:
     print(c.tell(), c.seek(1), c.read(3), c.write(b"!"), c.tell(), c.seek(0), c.read(), c.mode)
 with open(PATH, "w+b") as c:
     print(c.mode, c.read(), c.write(b"\0" * 5), c.seek(1), c.read(2))
+# The last line has no end, and is longer than what is read at a time.
+for size in (1, 8192, 300000):
+    with open(PATH, "wb") as w:
+        w.write(b"one\n" + b"x" * size)
+    with open(PATH, "rb") as r:
+        print(r.readline(), len(r.readline()), r.readline(), r.seek(4), len(r.readline(size)), r.readline(5), r.seek(5))
+        print(len(r.readline(size + 1)), r.seek(0), [len(line) for line in r], r.tell())
 os.remove(PATH)
 try:
     open(PATH, "rb")

@@ -77,16 +77,18 @@ impl<'a> Parser<'a> {
             those.map(|field| field.param.name.sym).collect::<Vec<Sym>>()
         };
         let hashed = names_of(Options::counts_for_hash);
-        if data.eq && data.frozen && hashed.len() < all.len() && !self.has_method(number, Sym::HASH) {
-            self.write_hash(class, &hashed);
+        let is_special = hashed.len() < all.len() || all.iter().any(|field| !field.options.is_compared);
+        if data.eq && data.frozen && is_special && !self.has_method(number, Sym::HASH) {
+            let types = all.iter().filter(|field| field.options.counts_for_hash()).filter_map(|field| field.param.ty);
+            match self.without_hash(types) {
+                Some(ty) => self.write_no_hash(class, ty.into())?,
+                None => self.write_hash(class, &hashed),
+            }
         }
         if data.eq && all.iter().any(|field| !field.options.is_compared) {
             let names = names_of(|options| options.is_compared);
             if !self.has_method(number, Sym::EQ) {
                 self.write_equality(class, &names);
-            }
-            if data.frozen && hashed.len() == all.len() && !self.has_method(number, Sym::HASH) {
-                self.write_hash(class, &hashed);
             }
             if std::mem::take(&mut data.order) {
                 use CompareOp::*;

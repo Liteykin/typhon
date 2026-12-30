@@ -71,7 +71,9 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         }
 
         // Not every way out of the block sets all of its variables.
-        for (name, _) in self.program.own_statements(enter, end).filter_map(|id| tree[id].kind.sets()) {
+        let sets = self.program.own_statements(enter, end).filter_map(|id| tree[id].kind.sets());
+        let names = sets.flat_map(|(name, _)| [name].into_iter().chain(self.namesakes(name)));
+        for name in names.collect::<Vec<_>>() {
             if let Some(slot) = self.slot(name).filter(|&slot| self.vars[slot as usize] == UNSET) {
                 let value = self.zero(self.variable_type(name));
                 self.set(slot, value);

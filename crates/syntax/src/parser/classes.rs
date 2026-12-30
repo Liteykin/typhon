@@ -471,6 +471,25 @@ impl<'a> Parser<'a> {
         ty
     }
 
+    /// With `-> Iterator[int]`, an `__iter__` that returns its own object gives one of this class.
+    pub(super) fn end_own_iterator(&mut self, body: StmtId, params: &[Param], returns: Option<ExprId>) {
+        let (Some(ty), Some(class), Some(object)) = (returns, self.class_name, params.first()) else { return };
+        let is_iterator = matches!(self.tree[ty], Expr::Item { object, .. }
+            if matches!(self.tree[object], Expr::Name(Sym::ITER)));
+        let mut returned = self.tree.stmts[body.0 as usize..].iter().filter_map(|stmt| match stmt.kind {
+            StmtKind::Return(value) => Some(value),
+            _ => None,
+        });
+        let is_object = |value: Option<ExprId>| {
+            value.is_some_and(|value| matches!(self.tree[value], Expr::Name(name) if name == object.name.sym))
+        };
+        if is_iterator && !self.yields && returned.next().is_some_and(is_object) && returned.all(is_object) {
+            let at = self.tree.span(ty).lo;
+            self.tree.exprs[ty.index()] = Expr::Name(class);
+            self.tree.note_own(at);
+        }
+    }
+
     /// A name in a type. Some only have a meaning there.
     pub(super) fn name_in_type(&mut self, name: Sym) -> Sym {
         if self.renamed.iter().any(|renamed| renamed.0 == name) {
@@ -950,8 +969,7 @@ impl<'a> Parser<'a> {
             let start = self.next_stmt();
             while !is_empty && !matches!(self.tok.kind, Kind::Dedent | Kind::End) {
                 let from = self.tok.lo;
-                self.note_line(&mut body);
-                if let Err(problem) = self.member(&mut fields, &mut given) {
+                if let Err(problem) = self.members_on_line(&mut body, &mut fields, &mut given) {
                     self.recover(problem, from, &around)?;
                 }
             }
@@ -966,9 +984,8 @@ impl<'a> Parser<'a> {
                 self.last = last;
             }
         } else {
-            self.note_line(&mut body);
             let start = self.next_stmt();
-            self.member(&mut fields, &mut given)?;
+            self.members_on_line(&mut body, &mut fields, &mut given)?;
             self.note_doc(name, start);
             if like.is_some() {
                 self.depth += 1;
@@ -1270,8 +1287,33 @@ impl<'a> Parser<'a> {
         Some(plain)
     }
 
-    /// A line in the body of a class. `given` is how a call gives the next attributes, if it is
-    /// a data class.
+    /// A line in the body of a class, on which several members can stand.
+    fn members_on_line(&mut self, body: &mut Body, fields: &mut Vec<Param>, given: &mut Option<Given>) -> Result<()> {
+        loop {
+            self.note_line(body);
+            self.member(fields, given)?;
+            let between = Token { lo: self.last, hi: self.tok.lo, ..self.tok };
+            if !self.is(Kind::Semicolon) || self.lexer.text(between).contains('\n') {
+                return Ok(());
+            }
+            self.advance();
+            match self.tok.kind {
+                Kind::Newline | Kind::End => return self.end_of_line(),
+                Kind::Def | Kind::Async | Kind::At | Kind::Class => {
+                    return self.unexpected("a statement without a block");
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Leaves a `;` to what reads the line.
+    pub(super) fn end_of_member(&mut self) -> Result<()> {
+        if self.is(Kind::Semicolon) { Ok(()) } else { self.end_of_line() }
+    }
+
+    /// Something in the body of a class. `given` is how a call gives the next attributes, if it
+    /// is a data class.
     fn member(&mut self, fields: &mut Vec<Param>, given: &mut Option<Given>) -> Result<()> {
         if let (Some(total), false) = (self.total, matches!(self.tok.kind, Kind::Pass | Kind::Str | Kind::Ellipsis)) {
             return self.key_of_dict(fields, total);
@@ -1286,7 +1328,10 @@ impl<'a> Parser<'a> {
             Kind::Def => return self.function(Above::default()),
             Kind::Async if self.ahead.kind == Kind::Def => return self.async_statement(Above::default()),
             Kind::At => return self.decorated(),
-            Kind::Pass | Kind::Str | Kind::Ellipsis => return self.simple_line(),
+            Kind::Pass | Kind::Str | Kind::Ellipsis => {
+                self.simple()?;
+                return self.end_of_member();
+            }
             Kind::Name if matches!(self.ahead.kind, Kind::Colon | Kind::Assign) => {
                 if self.members.is_some() && self.lexer.text(self.tok) == "_value_" && self.ahead.kind == Kind::Colon {
                     return self.enum_value_type();
@@ -1301,7 +1346,7 @@ impl<'a> Parser<'a> {
             while !matches!(self.tok.kind, Kind::Newline | Kind::End | Kind::Semicolon) {
                 self.advance();
             }
-            return self.end_of_line();
+            return self.end_of_member();
         }
         let mut name = self.name("an attribute")?;
         let text = self.tree.name(name);
@@ -1337,7 +1382,7 @@ impl<'a> Parser<'a> {
                     Some(Helper::ByName) if given.is_some() => {
                         self.advance();
                         *given = Some(Given::ByName);
-                        return self.end_of_line();
+                        return self.end_of_member();
                     }
                     _ => {}
                 }
@@ -1367,18 +1412,18 @@ impl<'a> Parser<'a> {
             let (value, from) = (ExprId::PLACEHOLDER, self.tree.exprs.len() as u32);
             let ty = Some(ty);
             self.tree.shared.push(Shared { is_default: false, name, target, ty, value, is_tuple: false, from });
-            return self.end_of_line();
+            return self.end_of_member();
         }
         if is_passed {
             self.pass_on(field, fields.len())?;
-            return self.end_of_line();
+            return self.end_of_member();
         }
         self.has_options |= field.given != Given::ByPlaceOrName;
         if let Some(value) = field.default {
             self.show_default(name.sym, value);
         }
         fields.push(field);
-        self.end_of_line()
+        self.end_of_member()
     }
 
     /// `year: int` or `rating: NotRequired[float]` in a `TypedDict`
@@ -1409,7 +1454,7 @@ impl<'a> Parser<'a> {
         }
         let given = if is_required { Given::ByPlaceOrName } else { Given::Never };
         fields.push(Param { name, ty, default: None, given });
-        self.end_of_line()
+        self.end_of_member()
     }
 
     /// The value of something that all objects of a class share.
@@ -1418,15 +1463,16 @@ impl<'a> Parser<'a> {
             return Ok(());
         }
         if ty.is_none() && self.made_property(name)? {
-            return self.end_of_line();
+            return self.end_of_member();
         }
-        if ty.is_none() && self.is(Kind::Name) && self.ahead.kind == Kind::Newline {
+        if ty.is_none() && self.is(Kind::Name) && matches!(self.ahead.kind, Kind::Newline | Kind::Semicolon | Kind::End)
+        {
             let (class, method) = (self.class, self.tok.sym);
             let is_it = |f: &Function| f.class == class && f.name.sym == method;
             if self.tree.functions.iter().rev().any(is_it) {
                 self.tree.same_methods.push((class.unwrap_or_default(), name, method));
                 self.advance();
-                return self.end_of_line();
+                return self.end_of_member();
             }
         }
         // It is a variable like those of the module, but under a name that nobody can use.
@@ -1451,7 +1497,7 @@ impl<'a> Parser<'a> {
         );
         self.tree.shared.push(Shared { is_default: false, name, target, ty, value, is_tuple: false, from });
         self.show_variable(name.sym, target.sym);
-        self.end_of_line()
+        self.end_of_member()
     }
 
     /// The default of a parameter or an attribute. Python computes it once, where the
@@ -1537,7 +1583,7 @@ impl<'a> Parser<'a> {
             self.expect(Kind::Assign)?;
             match self.tree.name(name) {
                 "default" => field.default = Some(self.default(field.name, field.ty, false)?),
-                "default_factory" => field.default = Some(self.factory(field.ty)?),
+                "default_factory" => field.default = Some(self.factory(field)?),
                 "metadata" | "hash" | "doc" if self.eat(Kind::NoneValue) => {}
                 "metadata" => {
                     let [text, any] = [Sym::of(Builtin::Str), Sym::ANY].map(|name| self.add(Expr::Name(name), name_at));
@@ -1597,25 +1643,50 @@ impl<'a> Parser<'a> {
     }
 
     /// What makes a default for each object: a function of its own, and a call of it.
-    fn factory(&mut self, returns: Option<ExprId>) -> Result<ExprId> {
+    fn factory(&mut self, field: &Param) -> Result<ExprId> {
         let lo = self.tok.lo;
+        let mut exprs = self.tree.exprs.len() as u32;
+        let mut made = None;
+        if !self.is(Kind::Lambda) {
+            let value = self.default_value(false)?;
+            made = Some(if self.is_class_or_function(value) {
+                value
+            } else {
+                // Python computes it once, and calls what it was then for each object.
+                let kept = self.kept_default(field.name, None, value, exprs)?;
+                exprs = kept.index() as u32;
+                kept
+            });
+        }
         let name = Name { sym: self.tree.symbols.fresh("<lambda>"), at: lo };
         let (id, stmt) = (self.open(), self.open());
-        let exprs = self.tree.exprs.len() as u32;
-        let value = if self.eat(Kind::Lambda) {
-            self.expect(Kind::Colon)?;
-            self.lambda_value()?
-        } else {
-            let callee = self.variable("a class or a function")?;
-            let args = List { start: self.tree.args.len() as u32, len: 0 };
-            self.add(Expr::Call { callee: callee.sym, args }, callee.at)
+        let value = match made {
+            None => {
+                self.advance();
+                self.expect(Kind::Colon)?;
+                self.lambda_value()?
+            }
+            Some(made) if let Expr::Name(callee) = self.tree[made] => {
+                let args = List { start: self.tree.args.len() as u32, len: 0 };
+                self.tree.exprs[made.index()] = Expr::Call { callee, args };
+                made
+            }
+            Some(made) => {
+                let args = List { start: self.tree.args.len() as u32, len: 1 };
+                self.tree.args.push(Arg { name: None, value: made });
+                let call = self.add(Expr::Apply(args), lo);
+                if self.takes_types(made) {
+                    self.tree.call_with_types(call);
+                }
+                call
+            }
         };
         self.close(stmt, StmtKind::Return(Some(value)));
         self.close(id, StmtKind::Def(self.tree.functions.len() as u32));
         self.tree.functions.push(Function {
             name,
             params: List { start: self.tree.params.len() as u32, len: 0 },
-            returns,
+            returns: field.ty,
             header: self.tree.span(value),
             body: (stmt, self.next_stmt()),
             exprs: (exprs, self.tree.exprs.len() as u32),
@@ -1623,5 +1694,18 @@ impl<'a> Parser<'a> {
         });
         let args = List { start: self.tree.args.len() as u32, len: 0 };
         Ok(self.add(Expr::Call { callee: name.sym, args }, lo))
+    }
+
+    /// Whether this names a class or a function, maybe with types for it, and so means the same later.
+    fn is_class_or_function(&self, value: ExprId) -> bool {
+        match self.tree[value] {
+            Expr::Name(name) => {
+                name.is_shared()
+                    || self.tree.classes.iter().any(|class| class.name.sym == name)
+                    || self.tree.functions.iter().any(|function| function.class.is_none() && function.name.sym == name)
+            }
+            Expr::Item { object, .. } => self.takes_types(object),
+            _ => false,
+        }
     }
 }

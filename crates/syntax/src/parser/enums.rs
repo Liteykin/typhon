@@ -288,7 +288,7 @@ impl<'a> Parser<'a> {
             self.expression_list()?
         };
         self.keep_member(name, value, from)?;
-        self.end_of_line()
+        self.end_of_member()
     }
 
     /// What `auto()` stands for, which starts at `lo`.
@@ -440,7 +440,7 @@ impl<'a> Parser<'a> {
         self.advance();
         let ty = self.annotation()?;
         self.members.as_mut().expect("an enum is being read").ty = Some(ty);
-        self.end_of_line()
+        self.end_of_member()
     }
 
     /// A value that has to be computed is computed once, where the class is.

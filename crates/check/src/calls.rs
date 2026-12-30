@@ -37,7 +37,7 @@ impl Checker<'_, '_> {
                     return Ty::None;
                 }
                 self.read_pattern(function, args);
-                if self.is_rest_of_record(callee, args) {
+                if self.is_rest_of_others(callee, args) {
                     return Ty::Unknown;
                 }
                 if self.clues.is_some() {
@@ -515,7 +515,12 @@ impl Checker<'_, '_> {
             .collect();
         if !missing.is_empty() && !misspelled {
             let missing: Vec<&str> = missing.iter().map(String::as_str).collect();
-            let title = format!("this call to `{name}` is missing {}", listed(&missing, "and"));
+            // Only the library itself gives these to its own functions.
+            let is_private = self.source.is_built_in(here) && missing.iter().any(|name| name.starts_with("`_"));
+            let title = match is_private {
+                true => format!("`{name}` doesn't take these arguments"),
+                false => format!("this call to `{name}` is missing {}", listed(&missing, "and")),
+            };
             self.report(Diagnostic::new("E0205", title, tree.span(id), "").also(here, "defined here"));
         }
     }

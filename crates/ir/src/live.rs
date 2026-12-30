@@ -231,7 +231,9 @@ fn leaves(f: &Function, v: Val, outlook: &Outlook) -> Option<bool> {
             let callee = callee as usize;
             return (is_int(v) && outlook.leaves[callee] || outlook.fills[callee]).then_some(true);
         }
-        Op::Runtime(..) if outlook.asks && asks(f, v) || makes(f, v) => return Some(true),
+        Op::Runtime(..) if outlook.asks && asks(f, v) || outlook.ends && f.can_end(v) || makes(f, v) => {
+            return Some(true);
+        }
         Op::Load(global) => is_int(v) && outlook.globals[global as usize],
         // The lowest number would look like the mark of a larger one.
         Op::Store(global, a) => {

@@ -326,7 +326,7 @@ impl Checker<'_, '_> {
     /// Whether nothing is known about a format but that it is a text: `f"{x:{how}}"`.
     fn is_text_only(&self, format: ExprId) -> bool {
         let Expr::Join(parts) = self.tree[format] else { return false };
-        let is_text = |id: ExprId| self.out.known.sure(self.out.types[id.index()]) == Ty::Str;
+        let is_text = |id: ExprId| self.plain_type(self.out.known.sure(self.out.types[id.index()])) == Ty::Str;
         self.tree.items[parts.range()].iter().any(|&part| match self.tree[part] {
             Expr::Str(_) => false,
             Expr::Show { value, how: Conversion::None, format: None } => is_text(value) || self.asks_library(value),

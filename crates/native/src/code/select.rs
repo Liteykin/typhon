@@ -633,6 +633,16 @@ impl<'t, M: Machine> Selector<'t, M> {
         self.emit(Code::Leave(asked.test, exit), NONE, [asked.args[0], asked.args[1], NONE, NONE], asked.number);
     }
 
+    /// After a routine that can put large numbers into objects, the function goes on in its wide
+    /// version if there are any.
+    fn leave_if_large(&mut self) {
+        if self.can_leave() {
+            let large = self.large();
+            let leaves = self.is_zero(large).opposite();
+            self.leave_if(leaves);
+        }
+    }
+
     /// The lowest number stands for a larger one that is in the context.
     fn leave_if_lowest(&mut self, value: Value) {
         let asked = self.is_lowest(value);
@@ -985,17 +995,14 @@ impl<'t, M: Machine> Selector<'t, M> {
                 let stops = self.stops(which);
                 let call = Call { skips_none, stops, ..self.new_call(Callee::Routine(which), &args, NONE) };
                 self.emit_call(call);
+                self.leave_if_large();
             }
             Routine::ForgetNote => self.store_context(Size::Word, FAILED, NONE),
             // Only LLVM has to be kept from leaving something out.
             Routine::KeepOpen => {}
             _ => {
                 self.runtime(which, &args, to);
-                if self.can_leave() {
-                    let large = self.large();
-                    let leaves = self.is_zero(large).opposite();
-                    self.leave_if(leaves);
-                }
+                self.leave_if_large();
             }
         }
     }

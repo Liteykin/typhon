@@ -5,7 +5,7 @@
 //! objects that it consists of, and each part gets a register of its own.
 
 use crate::rebuild::Rebuild;
-use crate::{Block, Counter, End, Function, Layout, List, Loop, Op, Slot, Target, Type, Unary, Val};
+use crate::{Block, Counter, End, Function, Layout, List, Loop, Op, Routine, Slot, Target, Type, Unary, Val};
 use typhon_abi::layout::{parts, width};
 
 /// The parts of all types in a list, such as those of a function's parameters.
@@ -128,18 +128,34 @@ impl Split<'_> {
         }
     }
 
+    /// Keeps what does something at its end until here, because the whole value still has it. Python
+    /// lets go of the last part first.
+    fn stay(&mut self, whole: List) {
+        for index in whole.range().rev() {
+            let part = self.all[index];
+            if matches!(self.to.new.ty(part), Type::Ref(shape) if self.to.old.ending.has(shape.0.into())) {
+                let args = self.to.list([part]);
+                self.to.emit(Op::Runtime(Routine::KeepOpen, args), Type::Nothing);
+            }
+        }
+    }
+
     /// Adds the parts of an operation.
     fn op(&mut self, v: Val) {
         let (f, ty) = (self.to.old, self.to.old.ty(v));
         let nothing = Type::Nothing;
         match f.op(v) {
             Op::Group(list) => {
+                let start = self.all.len() as u32;
                 for &v in f.list(list) {
                     self.all.extend_from_within(self.parts[v.0 as usize].range());
                 }
+                self.stay(List { start, len: self.all.len() as u32 - start });
             }
             Op::Field(whole, first) => {
-                let start = self.parts[whole.0 as usize].range().start + first as usize;
+                let whole = self.parts[whole.0 as usize];
+                self.stay(whole);
+                let start = whole.range().start + first as usize;
                 self.all.extend_from_within(start..start + width(self.layouts, ty) as usize);
             }
             Op::Select(test, a, b) => {

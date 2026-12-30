@@ -1,0 +1,25 @@
+error[E0207]: `_` between the digits after a `.` is not supported yet
+  --> tests/errors/texts/later_formats.py:4:14
+   |
+ 4 | print(f"{size:,.4_f}")
+   |              ^^^^^^
+
+error[E0207]: `,` between the digits after a `.` is not supported yet
+  --> tests/errors/texts/later_formats.py:5:14
+   |
+ 5 | print(f"{size:.6,}")
+   |              ^^^^
+
+error[E0207]: `z` in a format is not supported yet
+  --> tests/errors/texts/later_formats.py:6:14
+   |
+ 6 | print(f"{size:z.1f}")
+   |              ^^^^^
+
+error[E0207]: `.4;f` isn't a valid format
+  --> tests/errors/texts/later_formats.py:7:14
+   |
+ 7 | print(f"{size:.4;f}")
+   |              ^^^^^
+
+4 errors in tests/errors/texts/later_formats.py

@@ -309,7 +309,7 @@ impl Shape {
     }
 
     /// The offsets of the objects in an item of a list.
-    pub fn item_links(&self) -> impl Iterator<Item = usize> {
+    pub fn item_links(&self) -> impl DoubleEndedIterator<Item = usize> {
         self.links.iter().map(|l| l.at)
     }
 
@@ -634,10 +634,6 @@ impl Context {
 /// Nothing may be read before it is written.
 #[inline]
 pub unsafe fn make(cx: &mut Context, number: usize) -> Ref {
-    let objects = cx.objects();
-    if objects.noted.len() >= objects.limit {
-        find_circles(cx);
-    }
     let size = cx.shapes()[number].bytes;
     let object = cx.heap.get(size);
     // SAFETY: the memory is new, and large enough for any object.
@@ -759,6 +755,12 @@ pub fn empty(cx: &mut Context) {
         let shape = &cx.shapes()[object.shape_number()];
         take_apart(cx, shape, object);
     }
+}
+
+/// The same, but what was lost first goes away first.
+pub fn empty_in_order(cx: &mut Context) {
+    cx.objects().open.reverse();
+    empty(cx);
 }
 
 /// Gives back an object without an owner. Those that it owned alone are open afterwards.
@@ -894,6 +896,24 @@ fn let_go(cx: &mut Context, object: Ref) {
         object.set(EMPTY);
     }
 }
+
+/// Looks for circles if many objects could be in one. This can run any code of the program.
+#[inline(always)]
+pub fn find_circles_if_many(cx: &mut Context) {
+    if could_have_circles(cx) {
+        find_circles(cx);
+    }
+}
+
+/// Whether there are so many objects that could be in a circle that it is worth looking.
+#[inline(always)]
+pub fn could_have_circles(cx: &mut Context) -> bool {
+    let objects = cx.objects();
+    objects.noted.len() >= objects.limit
+}
+
+/// The search is the first thing that such a routine does, and here there is nothing else.
+pub fn found_circles(_: &mut Context) {}
 
 pub fn collect(cx: &mut Context) {
     // What frees a cycle can leave the next one.

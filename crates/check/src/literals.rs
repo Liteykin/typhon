@@ -423,7 +423,7 @@ impl<'t> Checker<'t, '_> {
             Some((sets, _)) => {
                 let is_read = |name: Sym| {
                     tree.expressions(tree.first_expression(end), end, last)
-                        .any(|at| matches!(tree.exprs[at], Expr::Name(other) if other == name))
+                        .any(|at| tree.exprs[at].reads() == Some(name))
                 };
                 sets.iter().map(|&number| &self.variables[number as usize]).any(|v| v.hidden || is_read(v.sym))
             }

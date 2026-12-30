@@ -1,4 +1,4 @@
-# Later: Action
+# Later: Action ArgumentParser(argument_default) ArgumentParser(conflict_handler) ArgumentParser(fromfile_prefix_chars) ArgumentParser(prefix_chars) format_help(formatter) format_usage(formatter)
 # What a program is told when it starts. The compiler knows from the calls of `add_argument` which
 # attributes the result has: `V` is what a single text becomes, and `B` what the attribute can be
 # apart from `None`. Each of them is a property of `Namespace` that is a copy of `_kept` or `_sure`.

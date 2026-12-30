@@ -118,6 +118,9 @@ impl Format {
         if let Some(after) = rest.strip_prefix('.') {
             rest = after;
             format.precision = amount(&mut rest)?;
+            if let Some(separator @ (',' | '_')) = rest.chars().next() {
+                return Err(format!("`{separator}` between the digits after a `.` is not supported yet"));
+            }
             if format.precision == Amount::None {
                 return Err("there is no number after the `.` in this format".into());
             }

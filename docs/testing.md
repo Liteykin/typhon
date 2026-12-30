@@ -90,7 +90,9 @@ This needs `rustup component add llvm-tools`, or LLVM from Homebrew. It builds a
 
 ## Random programs
 
-These need `cargo build --release` first. A run that finds a difference shows the program and its seed.
+These need `cargo build --release` first. A run that finds a difference shows the program and its seed. No program
+gets more than a gigabyte of memory, or more than a few minutes. A new kind of random program should still keep each number
+small that says how large something gets.
 
 ```sh
 python3 tests/fuzz/fuzz.py 60                     # random programs for 60 seconds

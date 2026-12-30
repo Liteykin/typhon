@@ -1,4 +1,4 @@
-# Later: Dialect Sniffer excel excel_tab field_size_limit get_dialect list_dialects register_dialect unix_dialect unregister_dialect DictReader.restkey DictWriter.fieldnames
+# Later: Dialect Sniffer excel excel_tab field_size_limit get_dialect list_dialects register_dialect unix_dialect unregister_dialect DictReader.restkey DictWriter.fieldnames DictReader(restkey)
 # Tables as text: a line for each row, and commas between the fields.
 from io import TextIOBase
 from typing import Iterable
@@ -220,22 +220,25 @@ class _Writer:
         self._marks = dialect.delimiter + self._quote + self._escape + "\r\n" + dialect.lineterminator
 
     def writerow[T](self, row: Iterable[T]) -> int:
-        return self._file.write(self._line(row))
+        return self._write_all([row])
 
     def _write[V](self, row: dict[str, V], names: list[str], other: str | None) -> int:
         return self._file.write(self._entry(row, names, other))
 
     def writerows[R](self, rows: Iterable[R]) -> None:
-        for row in rows:
-            self.writerow(row)
+        self._write_all(rows)
 
-    def _line[T](self, row: Iterable[T]) -> str:
-        fields: list[str] = []
-        is_bare = False
-        for item in row:
-            is_bare = self._is_bare(item)
-            fields.append(self._text_of(item))
-        return self._joined(fields, is_bare)
+    # Rows can have different types, like a line of names above numbers. Gives the length of the last one.
+    def _write_all[R](self, rows: Iterable[R]) -> int:
+        length = 0
+        for row in rows:
+            fields: list[str] = []
+            is_bare = False
+            for item in row:
+                is_bare = self._is_bare(item)
+                fields.append(self._text_of(item))
+            length = self._file.write(self._joined(fields, is_bare))
+        return length
 
     def _entry[V](self, row: dict[str, V], names: list[str], other: str | None) -> str:
         fields: list[str] = []

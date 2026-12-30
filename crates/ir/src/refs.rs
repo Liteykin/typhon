@@ -246,9 +246,7 @@ impl<'f> Loans<'f> {
                     gone.add_all(&self.shapes.raised);
                 }
             }
-            if let Op::Runtime(routine, _) = op
-                && routine.asks()
-            {
+            if matches!(op, Op::Runtime(routine, _) if routine.asks()) || f.can_end(v) {
                 gone.add_all(&self.shapes.asked);
             }
             // Taking over a text doesn't change the text itself, so only other loans can become

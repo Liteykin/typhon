@@ -305,6 +305,15 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         list
     }
 
+    /// Looks for circles when a new list has all of its items. Before that, a `__del__` could change what
+    /// they come from.
+    fn with_all_items(&mut self, list: Val) -> Val {
+        if self.program.ends {
+            self.routine(Routine::FindCircles, &[], Type::Nothing);
+        }
+        list
+    }
+
     /// `[a, b, c]`
     pub fn literal(&mut self, ty: Type, items: &[ExprId]) -> Val {
         let tree = self.program.tree;
@@ -324,7 +333,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                         self.append(list, value);
                     }
                 }
-                return list;
+                return self.with_all_items(list);
             }
             _ => {}
         }
@@ -351,7 +360,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             let place = self.int(index as i64);
             self.fill(list, place, value);
         }
-        list
+        self.with_all_items(list)
     }
 
     /// The parts of `[item] * count`, in the order in which they are written.
@@ -382,7 +391,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             b.fill(list, index, item);
             vec![]
         });
-        list
+        self.with_all_items(list)
     }
 
     /// `list[start:stop]`, if `changes` leave that list alone.
@@ -877,7 +886,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             b.append(list, item);
             vec![]
         });
-        list
+        self.with_all_items(list)
     }
 
     /// A tuple of any length whose parts have the form that another type wants.
@@ -908,7 +917,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                 b.append(list, item);
                 vec![]
             });
-            return list;
+            return self.with_all_items(list);
         };
         let length = match source {
             Source::List(_) | Source::Steps { .. } | Source::Back { .. } => length,
@@ -922,7 +931,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             b.fill(list, round.expect("the source has places"), item);
             vec![]
         });
-        list
+        self.with_all_items(list)
     }
 
     pub fn append(&mut self, list: Val, value: Val) {
@@ -1279,15 +1288,15 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     }
 
     /// `list[index]` for anything that has items, but for a tuple whose parts have different types.
-    pub fn item_at(&mut self, list: Val, index: Val, wanted: Type) -> Val {
+    pub fn item_at(&mut self, list: Val, (index, id): (Val, ExprId), wanted: Type) -> Val {
         if self.is_union(list) {
             return self.each_choice(list, &mut |b, list| {
-                let item = b.item_at(list, index, wanted);
+                let item = b.item_at(list, (index, id), wanted);
                 b.fit(item, wanted)
             });
         }
         if self.is_map(list) {
-            let place = self.place_of_key(list, index);
+            let place = self.place_of_key(list, index, id);
             let value = self.value_at(list, place);
             return self.fit(value, wanted);
         }

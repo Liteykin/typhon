@@ -206,12 +206,14 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         self.compare_ints(Order::Ge, place, zero)
     }
 
-    /// Reports a key that isn't there, if `holds` is false.
-    fn need_key(&mut self, holds: Val, key: Val) {
+    /// Reports a key that isn't there, if `holds` is false. It is the value of `id`.
+    fn need_key(&mut self, holds: Val, key: Val, id: ExprId) {
         let (wrong, go_on) = (self.new_block(), self.new_block());
         self.end(End::Branch(holds, self.target(go_on), self.target(wrong)));
         self.start(wrong);
-        if !self.is_handled_quietly("KeyError") {
+        let checked = self.program.checked;
+        let is_open = |b: &mut Self| checked.open_keys.contains(&id) && b.raise_open("KeyError", (key, checked.ty(id)));
+        if !self.is_handled_quietly("KeyError") && !is_open(self) {
             let text = self.text_of(vec![Piece::Quoted(key, false)]);
             self.routine(Routine::NoKey, &[text], Type::Nothing);
             self.end(End::Never);
@@ -228,14 +230,14 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
     /// The place of the entry with the key `id`, which the types may know to be there.
     pub fn place_of_item(&mut self, map: Val, key: Val, id: ExprId) -> Val {
         let is_sure = self.program.checked.sure_keys.contains(&id);
-        if is_sure { self.find_key(map, key) } else { self.place_of_key(map, key) }
+        if is_sure { self.find_key(map, key) } else { self.place_of_key(map, key, id) }
     }
 
-    /// The place of the entry with a key, which has to be there.
-    pub fn place_of_key(&mut self, map: Val, key: Val) -> Val {
+    /// The place of the entry with the key `id`, which has to be there.
+    pub fn place_of_key(&mut self, map: Val, key: Val, id: ExprId) -> Val {
         let place = self.find_key(map, key);
         let holds = self.is_place(place);
-        self.need_key(holds, key);
+        self.need_key(holds, key, id);
         place
     }
 
@@ -368,8 +370,9 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         self.start(after);
     }
 
-    /// `del map[key]`, `set.remove(key)` and `set.discard(key)`
-    pub fn delete_key(&mut self, map: Val, key: Val, must_be_there: bool) {
+    /// `del map[key]`, `set.remove(key)` and `set.discard(key)`. The key has to be there if it is
+    /// the value of an `id`.
+    pub fn delete_key(&mut self, map: Val, key: Val, id: Option<ExprId>) {
         let place = self.take(map, key);
         let release = |b: &mut Self| {
             b.take_entry(map, place, true);
@@ -377,9 +380,9 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
                 b.take_entry(map, place, false);
             }
         };
-        if must_be_there {
+        if let Some(id) = id {
             let holds = self.is_place(place);
-            self.need_key(holds, key);
+            self.need_key(holds, key, id);
             return release(self);
         }
         if self.holds_objects(self.key_type(map)) {
@@ -745,7 +748,8 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         // Nobody notices whether `[]` was made, so it only is if the key is missing.
         let lazy = args.get(1).map(|a| a.value).filter(|&id| self.is_empty_display(id));
         let args = if lazy.is_some() { &args[..1] } else { args };
-        let args: Vec<Val> = args.iter().map(|a| self.side(a.value)).collect();
+        let ids = args;
+        let args: Vec<Val> = ids.iter().map(|a| self.side(a.value)).collect();
         match method {
             DictMethod::Get if self.program.checked.wanted.contains(&id) => {
                 let place = self.find_key(map, args[0]);
@@ -764,7 +768,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
             DictMethod::Pop => {
                 let place = self.take_if_any(map, args[0]);
                 let holds = self.is_place(place);
-                self.need_key(holds, args[0]);
+                self.need_key(holds, args[0], ids[0].value);
                 self.take_entry(map, place, true);
                 let value = self.take_entry(map, place, false);
                 Some(self.fit(value, ty))
@@ -899,7 +903,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
                 let key = self.side(args[0]);
                 match method {
                     Add => self.add_key(set, key),
-                    _ => self.delete_key(set, key, method == Remove),
+                    _ => self.delete_key(set, key, (method == Remove).then_some(args[0])),
                 }
                 return None;
             }
@@ -959,7 +963,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
                     let source = self.source(arg);
                     let changes = Mutations { own: vec![self.length_of(set)], ..Mutations::default() };
                     self.go_over(&source, &[], &changes, &mut |b, item, _, _| {
-                        b.delete_key(set, item, false);
+                        b.delete_key(set, item, None);
                         vec![]
                     });
                     self.forget_map(set);

@@ -221,6 +221,9 @@ pub struct Checked {
     pub members: HashMap<ExprId, Span>,
     /// The keys that every `TypedDict` of their type has.
     pub sure_keys: HashSet<ExprId>,
+    /// The keys that can be missing and look different by the time somebody looks at the
+    /// `KeyError`.
+    pub open_keys: HashSet<ExprId>,
     /// The variables of `name: ClassVar[...]` in a class that leaves it to the ones below.
     pub never_set: HashSet<u32>,
     pub near: AllNear,

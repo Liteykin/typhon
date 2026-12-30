@@ -988,12 +988,8 @@ impl Checker<'_, '_> {
                 let pair_type = self.out.known.tuple_of(vec![key, value]);
                 self.adopt(pair, pair_type)
             }
-            (Expr::Tuple(items), _)
-                if self.out.known.parts(sure).is_some_and(|p| p.len() == items.len as usize)
-                    && !tree.items[items.range()].iter().any(|&i| matches!(tree[i], Expr::Spread(_))) =>
-            {
-                let parts = self.out.known.parts(sure).expect("just checked").to_vec();
-                tree.items[items.range()].iter().zip(parts).find_map(|(&item, ty)| self.adopt(item, ty))
+            (Expr::Tuple(_) | Expr::Binary(BinaryOp::Add, ..), _) if let Some(shares) = self.shares(id, sure) => {
+                shares.into_iter().find_map(|(part, ty)| self.adopt(part, ty))
             }
             (
                 Expr::Comprehension { gives: Gives::List | Gives::Parts(..) | Gives::Set, item: value, .. },
@@ -1059,6 +1055,37 @@ impl Checker<'_, '_> {
             self.out.types[id.index()] = sure;
         }
         odd
+    }
+
+    /// What `(a, *more)` and `one + other` are made of, each with its share of the tuple that the
+    /// whole should be.
+    fn shares(&mut self, id: ExprId, wanted: Ty) -> Option<Vec<(ExprId, Ty)>> {
+        let tree = self.tree;
+        let all: Vec<(ExprId, bool)> = match tree[id] {
+            Expr::Tuple(items) => {
+                let of_item =
+                    |&item: &ExprId| if let Expr::Spread(more) = tree[item] { (more, true) } else { (item, false) };
+                tree.items[items.range()].iter().map(of_item).collect()
+            }
+            Expr::Binary(_, left, right) => vec![(left, true), (right, true)],
+            _ => return None,
+        };
+        let known = &mut self.out.known;
+        let mut parts = known.parts(wanted)?.to_vec();
+        let mut shares = vec![];
+        for (part, is_several) in all {
+            let count = match self.out.types[part.index()] {
+                Ty::Empty(Kind::Tuple) if is_several => continue,
+                ty if is_several => known.parts(ty)?.len(),
+                _ => 1,
+            };
+            if count > parts.len() {
+                return None;
+            }
+            let share: Vec<Ty> = parts.drain(..count).collect();
+            shares.push((part, if is_several { known.tuple_of(share) } else { share[0] }));
+        }
+        parts.is_empty().then_some(shares)
     }
 
     /// Whether a call makes a new list or set of what it gets.
@@ -1537,6 +1564,14 @@ impl Checker<'_, '_> {
                 let mut l = self.plain_in(left, right);
                 let item = match self.plain_for(right, &[Sym::CONTAINS]) {
                     Ty::Str => Ty::Str,
+                    // Nothing else says what could be there instead of the `None` in `x in (None, None)`.
+                    open if !self.out.known.is_complete(open) && self.out.known.is_complete(l) => {
+                        let other = self.out.known.sure(l);
+                        if let Ty::Dict(_) | Ty::Set(_) = open {
+                            self.need_key(left, other);
+                        }
+                        self.settle_next_to(right, other)
+                    }
                     _ => self.settle(right),
                 };
                 if self.out.known.has_bytes(item) && self.is_based(l) {

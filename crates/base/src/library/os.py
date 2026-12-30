@@ -1,4 +1,4 @@
-# Later: PathLike execle execlpe spawnle spawnlpe fwalk(dir_fd) sendfile(headers) sendfile(trailers) sendfile(flags) posix_spawn(setsigmask) posix_spawn(setsigdef) posix_spawn(scheduler) statvfs_result.f_fsid
+# Later: PathLike execle execlpe spawnle spawnlpe fwalk(dir_fd) sendfile(headers) sendfile(trailers) sendfile(flags) posix_spawn(setsigmask) posix_spawn(setsigdef) posix_spawn(scheduler) statvfs_result.f_fsid access(dir_fd) access(effective_ids) access(follow_symlinks) chown(dir_fd) lstat(dir_fd) makedirs(parent_mode) mkdir(dir_fd) mkfifo(dir_fd) mknod(dir_fd) open(dir_fd) posix_spawnp(scheduler) posix_spawnp(setsigdef) posix_spawnp(setsigmask) readlink(dir_fd) remove(dir_fd) rename(dst_dir_fd) rename(src_dir_fd) replace(dst_dir_fd) replace(src_dir_fd) rmdir(dir_fd) stat(dir_fd) symlink(dir_fd) unlink(dir_fd)
 from builtins.system import _call, _exit_code, _failure, _goes_on, _pipe, _read_part, _wake, _write_part
 from io import BufferedRandom, BufferedReader, BufferedWriter, TextIOWrapper, open as _open
 from os.path import _environ, _said

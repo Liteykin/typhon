@@ -295,6 +295,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             members: Default::default(),
             unset: Default::default(),
             sure_keys: Default::default(),
+            open_keys: Default::default(),
             never_set: Default::default(),
             near: Default::default(),
             per_class: Default::default(),
@@ -608,11 +609,15 @@ impl<'t, 'a> Checker<'t, 'a> {
     /// Python decides what is local by looking for assignments first.
     fn collect(&mut self, first: StmtId, end: StmtId) {
         let tree = self.tree;
-        let outer = (first.0..end.0).filter_map(|at| match tree[StmtId(at)].kind {
-            StmtKind::Global(name) if self.current.is_some() => Some(name.sym),
-            _ => None,
-        });
-        self.outer = outer.collect();
+        self.outer.clear();
+        let mut at = first;
+        while at < end && self.current.is_some() {
+            if let StmtKind::Global(name) = tree[at].kind {
+                self.outer.push(name.sym);
+            }
+            // A function in here speaks for itself.
+            at = if let StmtKind::Def(_) = tree[at].kind { tree[at].end } else { StmtId(at.0 + 1) };
+        }
         let mut at = first;
         while at < end {
             at = match tree[at].kind {
@@ -1121,6 +1126,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         let given = self.variables.len() as u32;
         let (first, end) = function.body;
         self.collect(first, end);
+        self.check_outside(index);
         let is_init = function.class.is_some_and(|c| self.out.known.classes[c as usize].init == Some(index))
             || function.remarks.is_version && self.name_of_first(index) == Sym::DUNDER_INIT;
         if is_init {
@@ -1739,7 +1745,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         let variable = &mut self.variables[number as usize];
         match variable.ty {
             Some(known) if known != declared && known != Ty::Unknown && declared != Ty::Unknown => {
-                if self.starts_anew(target) {
+                if self.starts_anew(target, self.clues.is_none()) {
                     return;
                 }
                 let variable = &self.variables[number as usize];
@@ -1987,7 +1993,19 @@ impl<'t, 'a> Checker<'t, 'a> {
             Some(value) => self.adopt(value, known).is_none(),
             None => self.out.known.fits(ty, known),
         };
-        if fits || self.starts_anew(name) {
+        // In a method that a class below has too, `self` is one of those, and others may not be.
+        let as_written = |ty: Ty| if let Ty::Class(class) = ty { Some(self.out.known.as_written(class)) } else { None };
+        let is_same = as_written(known).is_some_and(|class| as_written(ty) == Some(class));
+        if fits || self.starts_anew(name, self.clues.is_none() && !is_same) {
+            return;
+        }
+        if is_same {
+            let text = self.tree.name(name);
+            let what = format!("changing `{text}` like this is");
+            let problem = Diagnostic::unsupported(&what, self.tree.name_span(name));
+            let problem = problem.note("a class with several bases has this method too");
+            self.report(problem.help(format!("use a second variable that starts as `{text}`")));
+            self.variables[number as usize].ty = Some(Ty::Unknown);
             return;
         }
         // One name for several files is so common that nobody should have to say what it can be.
@@ -2031,12 +2049,12 @@ impl<'t, 'a> Checker<'t, 'a> {
     }
 
     /// Whether a name that gets another type is one of several variables with this name. The
-    /// next look sees each of them on its own.
-    pub(crate) fn starts_anew(&mut self, name: Name) -> bool {
+    /// next look sees each of them on its own. A type can hold until the next one.
+    pub(crate) fn starts_anew(&mut self, name: Name, types_hold: bool) -> bool {
         if !self.lessons.with_lives.insert((self.current, name.sym)) {
             return false;
         }
-        let lives = self.tree.lives(self.current, name.sym, self.clues.is_none());
+        let lives = self.tree.lives(self.current, name.sym, types_hold);
         let has_several = lives.is_some();
         self.lessons.is_new |= has_several;
         self.lessons.lives.extend(lives);

@@ -1,4 +1,4 @@
-# Later: list2cmdline_windows Popen.universal_newlines Popen.text_mode Popen.encoding Popen.errors Popen.pipesize
+# Later: list2cmdline_windows Popen.universal_newlines Popen.text_mode Popen.encoding Popen.errors Popen.pipesize Popen(creationflags) Popen(extra_groups) Popen(group) Popen(startupinfo) Popen(user)
 # Starts other programs.
 import os
 import time

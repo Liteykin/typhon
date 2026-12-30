@@ -67,37 +67,57 @@ impl Program<'_, '_> {
             let class = &classes[class as usize];
             if name == Sym::DUNDER_INIT { class.init } else { class.method(name) }
         };
+        let above = |class: u16, name: Sym| {
+            let base = &classes[classes[class as usize].base? as usize];
+            if name == Sym::DUNDER_INIT { base.init.or(base.method(Sym::POST_INIT)) } else { base.method(name) }
+        };
+        let given_to_super = |object: ExprId| match tree[object] {
+            Expr::Call { args, .. } => tree.args[args.range()].get(1).map(|arg| arg.value),
+            _ => None,
+        };
         // Which method hands its own object to which other one.
         let mut hands_on: Vec<(u32, u32)> = vec![];
         for (number, function) in (0..).zip(&tree.functions) {
             let takes_object = Types::takes_object(tree, number) && self.makes[number as usize].is_none();
             let Some(class) = function.class.filter(|_| takes_object).map(|class| class as u16) else { continue };
             let gets = |c: &u16| method_of(self.class_of_shape(*c), function.name.sym) == Some(number);
-            selves[number as usize] = self.made(class).filter(gets).collect();
+            add(&mut selves[number as usize], self.made(class).filter(gets));
+            let own = tree.params(function).first().map(|param| param.name.sym);
+            let body = &tree.stmts[function.body.0.0 as usize..function.body.1.0 as usize];
+            let is_set_again = body.iter().any(|stmt| stmt.kind.sets().is_some_and(|(name, _)| Some(name.sym) == own));
             for expr in &tree.exprs[function.exprs.0 as usize..function.exprs.1 as usize] {
                 let (object, name) = match *expr {
                     Expr::Attribute { object, name } => (object, name),
                     Expr::Method { name, args } => (tree.args[args.start as usize].value, name),
                     _ => continue,
                 };
-                let base = match self.checked.ty(object) {
-                    Ty::Super(class) => classes[class as usize].base,
-                    Ty::Type(class) if name == Sym::DUNDER_INIT => Some(class),
+                let called = match self.checked.ty(object) {
+                    Ty::Super(class) if given_to_super(object).is_none() => above(class, name),
+                    Ty::Type(base) if name == Sym::DUNDER_INIT => {
+                        let base = &classes[base as usize];
+                        base.init.or(base.method(Sym::POST_INIT))
+                    }
                     _ => continue,
                 };
-                let Some(base) = base.map(|base| &classes[base as usize]) else { continue };
-                let is_init = name == Sym::DUNDER_INIT;
-                let called = if is_init { base.init.or(base.method(Sym::POST_INIT)) } else { base.method(name) };
-                hands_on.extend(called.map(|called| (number, called)));
+                match called {
+                    Some(called) if is_set_again => add(&mut selves[called as usize], self.made(class)),
+                    called => hands_on.extend(called.map(|called| (number, called))),
+                }
             }
         }
-        // `A.method(object)` and `A.method` as a value can get any object of the class.
+        // `A.method(object)`, `A.method` as a value and `super(A, object)` can get any object of the class.
         for expr in &tree.exprs {
             let (class, name) = match *expr {
                 Expr::Attribute { object, name } => (object, name),
                 Expr::Method { name, args } => (tree.args[args.start as usize].value, name),
                 _ => continue,
             };
+            if let Ty::Super(above_this) = self.checked.ty(class)
+                && let Some(called) = above(above_this, name)
+                && let Ty::Class(given) = given_to_super(class).map_or(Ty::Unknown, |given| self.checked.ty(given))
+            {
+                add(&mut selves[called as usize], self.made(given));
+            }
             if let Ty::Type(class) = self.checked.ty(class)
                 && name != Sym::DUNDER_INIT
                 && let Some(called) = classes[class as usize].method(name)
@@ -109,10 +129,7 @@ impl Program<'_, '_> {
                 };
                 let given = given.map(|given| self.checked.known.sure(self.checked.ty(given)));
                 let class = if let Some(Ty::Class(given)) = given { given } else { class };
-                let all = &mut selves[called as usize];
-                all.extend(self.made(class));
-                all.sort_unstable();
-                all.dedup();
+                add(&mut selves[called as usize], self.made(class));
             }
         }
         // A base comes before the classes below it, so its methods have lower numbers.
@@ -121,18 +138,22 @@ impl Program<'_, '_> {
             let mut is_done = true;
             for &(from, to) in &hands_on {
                 let from = selves[from as usize].clone();
-                let to = &mut selves[to as usize];
-                let before = to.len();
-                to.extend(from);
-                to.sort_unstable();
-                to.dedup();
-                is_done &= to.len() == before;
+                let before = selves[to as usize].len();
+                add(&mut selves[to as usize], from);
+                is_done &= selves[to as usize].len() == before;
             }
             if is_done {
                 return selves;
             }
         }
     }
+}
+
+/// Puts numbers to others, in order and each only once.
+fn add(all: &mut Vec<u16>, more: impl IntoIterator<Item = u16>) {
+    all.extend(more);
+    all.sort_unstable();
+    all.dedup();
 }
 
 impl<'b, 'c> Builder<'b, 'c, '_> {
@@ -157,7 +178,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         match checked.ty(object) {
             Ty::Super(class) => {
                 let function = checked.known.property_above(class, name).expect("the checker found it");
-                let itself = self.vars[self.scope.base as usize];
+                let itself = self.behind_super(object);
                 let value = self.call_function(function, &[itself]);
                 return self.of_own_class(function, class, value).expect("a property has a value");
             }

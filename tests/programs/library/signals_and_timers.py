@@ -42,6 +42,9 @@ os.kill(os.getpid(), signal.SIGTERM)
 print("nothing happened", signal.getsignal(signal.SIGTERM))
 signal.signal(signal.SIGUSR1, lambda number, frame: print("lambda", number == signal.SIGUSR1))
 signal.raise_signal(signal.SIGUSR1)
+highest = signal.NSIG - 1
+signal.signal(highest, lambda number, frame: print("the highest", number == highest))
+signal.raise_signal(highest)
 
 # A loop that a signal ends, by an attribute or by an exception.
 counter = Counter()

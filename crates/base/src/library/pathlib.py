@@ -1,4 +1,4 @@
-# Later: PurePath PurePosixPath PureWindowsPath PosixPath WindowsPath UnsupportedOperation Path.__init_subclass__ Path.as_uri Path.copy Path.copy_into Path.from_uri Path.group Path.info Path.is_block_device Path.is_char_device Path.is_fifo Path.is_junction Path.is_mount Path.is_socket Path.lchmod Path.move Path.move_into Path.owner Path.parser
+# Later: PurePath PurePosixPath PureWindowsPath PosixPath WindowsPath UnsupportedOperation Path.__init_subclass__ Path.as_uri Path.copy Path.copy_into Path.from_uri Path.group Path.info Path.is_block_device Path.is_char_device Path.is_fifo Path.is_junction Path.is_mount Path.is_socket Path.lchmod Path.move Path.move_into Path.owner Path.parser chmod(follow_symlinks) full_match(case_sensitive) glob(case_sensitive) match(case_sensitive) mkdir(parent_mode) rglob(case_sensitive) walk(on_error)
 # Paths as objects. Each one only has its text, without parts that say nothing.
 import os
 from fnmatch import _fits, _pieces

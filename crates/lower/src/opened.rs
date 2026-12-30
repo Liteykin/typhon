@@ -8,6 +8,7 @@ use crate::Program;
 use crate::build::{Builder, UNSET};
 use typhon_base::{Set, Source};
 use typhon_check::{Ty, Variable};
+use typhon_ir::layout::exception;
 use typhon_ir::*;
 use typhon_syntax::{Name, Sym};
 
@@ -48,6 +49,46 @@ impl Program<'_, '_> {
             ending.insert(anything.0.into());
         }
         ending
+    }
+
+    /// What can be the end of an object with a `__del__` or a weak reference to it.
+    pub fn find_last(&self) -> Ends {
+        if !self.ends {
+            return Ends::default();
+        }
+        let (known, Shapes { reach, circles, .. }) = (&self.checked.known, &self.shapes);
+        let leading = |wanted: &Set| {
+            let mut found = Set::default();
+            (0..).zip(reach).filter(|(_, all)| all.meets(wanted)).for_each(|(shape, _)| found.insert(shape));
+            found
+        };
+        let shapes_of = |classes: &mut dyn Iterator<Item = u16>| {
+            let mut found = Set::default();
+            for class in classes {
+                found.insert(known.root_shape(class).into());
+                found.insert(self.shape_of_class(class).0.into());
+            }
+            found
+        };
+        let errors: Vec<u16> = (0..known.classes.len() as u16).filter(|&class| known.is_exception(class)).collect();
+        let all_errors = shapes_of(&mut errors.iter().copied());
+        let ends = shapes_of(&mut self.with_del());
+        // An exception that others know can only lead back to itself through what its class adds.
+        let leads_back = |&class: &u16| {
+            let own = self.layouts()[self.shape_of_class(class).0 as usize].contents().into_iter();
+            own.skip(exception::COUNT).any(|ty| match ty {
+                Type::Ref(shape) | Type::Value(shape) => reach[shape.0 as usize].meets(&all_errors),
+                _ => false,
+            })
+        };
+        let in_circles = leading(&ends).meets(circles) || errors.iter().any(leads_back);
+        let mut wanted = all_errors;
+        wanted.add_all(&ends);
+        let mut shapes = leading(&wanted);
+        if let Type::Ref(anything) = Type::Object {
+            shapes.insert(anything.0.into());
+        }
+        Ends { shapes, in_circles }
     }
 
     fn leading_to(&self, wanted: &[u32]) -> Set {
@@ -112,9 +153,6 @@ impl Builder<'_, '_, '_> {
     /// Leaves what the variables of the current function have to the exception that leaves it. The
     /// traceback has them in Python.
     pub fn leave_behind(&mut self) {
-        if !self.program.ends {
-            return;
-        }
         let base = self.scope.base as usize;
         for number in (0..self.own_variables().len()).rev() {
             if self.is_named(&self.own_variables()[number]) && base + number < self.vars.len() {
@@ -154,7 +192,7 @@ impl Builder<'_, '_, '_> {
     /// Tells the runtime what the variables of all modules have when the program ends.
     pub fn hand_over_variables(&mut self) {
         let checked = self.program.checked;
-        for number in 0..checked.module.len() {
+        for number in self.in_order(&checked.module) {
             let variable = &checked.module[number];
             let ty = self.program.whole.globals[number];
             if !variable.shared || !self.is_named(variable) || !self.can_end(ty) {
@@ -193,22 +231,23 @@ impl Builder<'_, '_, '_> {
         }
     }
 
-    /// `_ = value`: all of them are the same variable in Python, but each has its own type here. So
-    /// the others let go of what they have.
+    /// A name that gets values of several types is a single variable in Python, but one for each type
+    /// here. So when one of them gets a value, the others let go of what they have.
     pub fn empty_others(&mut self, name: Name) {
-        if self.program.ends && self.program.tree.symbols.name(name.sym) == "_" {
-            for other in self.throwaways().into_iter().filter(|other| other.sym != name.sym) {
-                let nothing = self.without_value(other).unwrap_or_else(|| self.zero(self.variable_type(other)));
-                self.keep_in_variable(other, nothing);
-            }
+        for other in self.namesakes(name) {
+            let nothing = self.without_value(other).unwrap_or_else(|| self.zero(self.variable_type(other)));
+            self.keep_in_variable(other, nothing);
         }
     }
 
-    /// The variables of the current function that nobody reads, if it matters when they change.
-    pub fn throwaways(&self) -> Vec<Name> {
+    /// The other variables of the current function with the same name, if it matters when they change.
+    pub fn namesakes(&self, name: Name) -> Vec<Name> {
+        if !self.program.ends {
+            return vec![];
+        }
+        let (tree, first) = (self.program.tree, self.program.tree.first_life(name.sym));
         let is_one = |v: &&Variable| {
-            let name = self.program.tree.symbols.name(v.sym);
-            name == "_" && !v.hidden && self.can_end(self.program.machine(v.ty))
+            v.sym != name.sym && tree.first_life(v.sym) == first && self.can_end(self.program.machine(v.ty))
         };
         self.own_variables().iter().filter(is_one).map(|v| Name { sym: v.sym, at: v.first }).collect()
     }
@@ -217,12 +256,25 @@ impl Builder<'_, '_, '_> {
     pub fn keep_all_open(&mut self) {
         if self.program.opened != Set::default() {
             let base = self.scope.base as usize;
-            for number in (0..self.own_variables().len()).rev() {
+            for number in self.in_order(self.own_variables()).into_iter().rev() {
                 if self.is_named(&self.own_variables()[number]) {
                     self.keep_open(self.vars[base + number]);
                 }
             }
         }
+    }
+
+    /// The numbers of variables in the order of Python, where all with the same name are one.
+    fn in_order(&self, variables: &[Variable]) -> Vec<usize> {
+        let place = |&number: &usize| {
+            let sym = variables[number].sym;
+            let first = self.program.tree.first_life(sym);
+            let is_first = |variable: &Variable| variable.sym == first;
+            if first == sym { number } else { variables.iter().position(is_first).unwrap_or(number) }
+        };
+        let mut order: Vec<usize> = (0..variables.len()).collect();
+        order.sort_by_key(place);
+        order
     }
 
     /// Whether the program can still use a variable later. It can't if a comprehension has it, or

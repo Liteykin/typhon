@@ -336,6 +336,9 @@ unsafe extern "C" {
 
 const INTERRUPTED: c_int = 4;
 
+/// The most bytes to read or to write at once. With more, macOS fails.
+const MOST_AT_ONCE: usize = c_int::MAX as usize;
+
 /// The error number of the last system function that failed.
 pub fn last_error() -> c_int {
     errno().get()
@@ -401,9 +404,9 @@ pub fn is_terminal(file: c_int) -> bool {
 /// Reads once. Returns the number of bytes, or a negative one after a failure.
 pub fn read_to(file: c_int, room: &mut Room) -> isize {
     let free = room.free();
-    // SAFETY: the pointer and the size describe what is free, and `count` bytes of it are written.
+    // SAFETY: at least so many bytes are free behind the pointer, and `count` of them are written.
     unsafe {
-        let count = again(|| read(file, free.as_mut_ptr().cast(), free.len()));
+        let count = again(|| read(file, free.as_mut_ptr().cast(), free.len().min(MOST_AT_ONCE)));
         room.note(count.max(0) as usize);
         count
     }
@@ -434,8 +437,8 @@ pub fn write_from(file: c_int, bytes: &[u8]) -> isize {
 
 /// The same, unless a signal interrupts it.
 pub fn write_once(file: c_int, bytes: &[u8]) -> isize {
-    // SAFETY: the pointer and the size describe the bytes.
-    unsafe { write(file, bytes.as_ptr().cast(), bytes.len()) }
+    // SAFETY: there are at least so many bytes behind the pointer.
+    unsafe { write(file, bytes.as_ptr().cast(), bytes.len().min(MOST_AT_ONCE)) }
 }
 
 /// Writes everything. Returns whether that worked.
@@ -697,4 +700,21 @@ pub fn publish_code(start: *const u8, size: usize) {
     }
     #[cfg(target_arch = "x86_64")]
     let _ = (start, size);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn more_bytes_than_the_system_takes_at_once() {
+        let nothing = open_file(c"/dev/null", READ_AND_WRITE, 0);
+        let mut found = vec![];
+        assert_eq!(read_more(nothing, &mut found, MOST_AT_ONCE + 1), 0);
+        // Nobody looks at these zeros, so they need no memory.
+        let written = write_once(nothing, &vec![0; MOST_AT_ONCE + 1]);
+        // Linux stops at the last whole page before that.
+        assert!((1..=MOST_AT_ONCE as isize).contains(&written), "{written}");
+        close(nothing);
+    }
 }

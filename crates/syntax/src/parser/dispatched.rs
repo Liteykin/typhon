@@ -102,12 +102,11 @@ impl<'a> Parser<'a> {
             if !case.stops.is_empty() {
                 let id = self.open();
                 let test = self.is_one_of(object, &case.stops, at);
-                let inner = self.open();
+                let is_fine = self.add(Expr::Unary(UnaryOp::Not, test), at);
                 let file = self.source.module("functools").expect("the library has it");
                 let callee = self.of_library(file, "_no_version");
-                let call = self.call_with(callee, &[], at);
-                self.close(inner, StmtKind::Expr(call));
-                self.close(id, StmtKind::If { test, other: self.next_stmt() });
+                let call = self.call_with(callee, &[is_fine], at);
+                self.close(id, StmtKind::Expr(call));
             }
             let id = self.open();
             let given = self.add(Expr::Name(object), at);

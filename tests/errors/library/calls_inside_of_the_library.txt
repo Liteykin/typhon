@@ -1,0 +1,28 @@
+error[E0203]: a loop can't go over an `int`
+  --> tests/errors/library/calls_inside_of_the_library.py:7:7
+   |
+ 7 | table.writerows([1, 2])
+   |       ^^^^^^^^^
+   |
+   = note: `R` is an `int` here
+help: to count, use `range(...)`
+
+error[E0205]: `Fraction` doesn't take these arguments
+  --> tests/errors/library/calls_inside_of_the_library.py:8:7
+   |
+ 8 | print(Fraction("a", 2))
+   |       ^^^^^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/library/calls_inside_of_the_library.py:8:16
+   |
+ 8 | print(Fraction("a", 2))
+   |                ^^^ this is a `str`
+
+error[E0201]: `writerows` takes `Iterable[dict[str, V]]` here
+   --> tests/errors/library/calls_inside_of_the_library.py:10:17
+    |
+ 10 | names.writerows([{"a": 1}, {"a": "text"}])
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^ this is a `list[dict[str, int] | dict[str, str]]`
+
+4 errors in tests/errors/library/calls_inside_of_the_library.py

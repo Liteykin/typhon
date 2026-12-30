@@ -121,8 +121,9 @@ These are the only differences:
 4. A parameter of type `Iterable` or `Sequence` is a list inside of the function, whatever was passed. Only the text of
    an `IndexError` shows it. Where more could show it, that is an error before the program starts.
 5. An iterator that raised "changed size during iteration" ends after that. Python raises the same error again.
-6. What nobody sees unless they print it: how often `__eq__` and `__hash__` are asked while something is searched, and
-   when a circle of objects that nobody has any more goes away.
+6. What nobody sees unless they print it: how often `__eq__` and `__hash__` are asked while something is searched, that
+   Python asks for `x.__len__()` before `list(x)` and the like go over an object, and when a circle of objects that nobody
+   has any more goes away.
 7. On Linux with an ARM processor, the last digit of `math.gamma` and `math.lgamma` depends on how CPython was built.
    Typhon does it like the CPython in Docker's official image. Just as open is which zero `math.fmin(-0.0, 0.0)` returns
    on Intel.

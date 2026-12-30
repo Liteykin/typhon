@@ -635,6 +635,7 @@ impl<'a> Parser<'a> {
                 has_kept: false,
                 either: vec![],
                 after_type: vec![],
+                split: vec![],
                 setters: vec![],
                 deleters: vec![],
                 kept: vec![],
@@ -736,9 +737,8 @@ impl<'a> Parser<'a> {
     fn throwaways(&mut self) {
         let (count, name) = (self.tree.symbols.len(), self.tree.symbols.known("_"));
         let is_read = |expr: &Expr| match *expr {
-            Expr::Name(sym) | Expr::Call { callee: sym, .. } => sym == name,
             Expr::SetName { target, .. } | Expr::Bind { target, .. } => target.sym == name,
-            _ => false,
+            expr => expr.reads() == Some(name),
         };
         let is_shared = |stmt: &Stmt| match stmt.kind {
             StmtKind::Global(other) | StmtKind::Nonlocal(other) | StmtKind::Forget(other) => other.sym == name,
@@ -748,7 +748,7 @@ impl<'a> Parser<'a> {
         if name.0 as usize >= count || self.tree.exprs.iter().any(is_read) || self.tree.stmts.iter().any(is_shared) {
             return;
         }
-        let symbols = &mut self.tree.symbols;
+        let (symbols, split) = (&mut self.tree.symbols, &mut self.tree.split);
         for stmt in &mut self.tree.stmts {
             if let StmtKind::Assign { target, .. }
             | StmtKind::For { target, .. }
@@ -756,6 +756,7 @@ impl<'a> Parser<'a> {
                 && target.sym == name
             {
                 target.sym = symbols.fresh("_");
+                split.push((target.sym, name));
             }
         }
         for expr in &mut self.tree.exprs {
@@ -1439,6 +1440,9 @@ impl<'a> Parser<'a> {
         self.check_async_generator(stmts)?;
         let yields = self.yields;
         returns = self.end_own_await(stmts, returns, header)?;
+        if class.is_some() && name.sym == Sym::ITER {
+            self.end_own_iterator(stmts, &params, returns);
+        }
         let (is_async, talks) = self.waiting_remarks(yields);
         let is_passed = params.last().is_some_and(|param| param.given == Given::All);
         let sees_call = is_passed && self.end_passed(stmts, exprs)?;
@@ -2452,10 +2456,9 @@ impl<'a> Parser<'a> {
     /// tests that can tell `None` apart.
     fn guard(&mut self, (from, to): (ExprId, ExprId), test: ExprId, holds: bool) {
         let tells = match self.tree[test] {
-            Expr::Compare(CompareOp::Is | CompareOp::IsNot, ..) => true,
             Expr::Compare(op, ..) => {
                 use CompareOp::*;
-                self.tree.has_kinds && matches!(op, Eq | Ne | In | NotIn)
+                matches!(op, Is | IsNot | Eq | Ne | In | NotIn)
             }
             Expr::Name(_)
             | Expr::Attribute { .. }
