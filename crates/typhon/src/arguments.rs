@@ -8,6 +8,7 @@ Usage:
   typhon build <file.py>       Make the fastest program LLVM can, as one file to ship
   typhon check <path>...       Find problems in files and folders, and fix them
   typhon why [question]        What a line costs, how a function can fail, what an error means
+  typhon update [version]      Replace this program with the newest version, or with another one
 
 `run` and `build` work out the types that nobody wrote, and start only if they find all of them.
 The file stays as it is. `check --fix` writes them into it.
@@ -58,6 +59,8 @@ pub enum Command {
         question: Option<String>,
         json: bool,
     },
+    /// The version, or the newest one.
+    Update(Option<String>),
 }
 
 /// What `typhon build` writes.
@@ -96,6 +99,7 @@ pub fn read(args: Vec<String>) -> Result<Command, String> {
         "build" => &["-o", "--strict", "--emit"],
         "check" => &["--fix", "--diff", "--strict", "--json"],
         "why" => &["--json"],
+        "update" => &[],
         help if is_help(help) => return Ok(Command::Help),
         file if file.ends_with(".py") => {
             return Err(format!("`{file}` is no command; `typhon run {file}` runs it"));
@@ -137,6 +141,7 @@ pub fn read(args: Vec<String>) -> Result<Command, String> {
             Ok(Command::Check { paths: others, change, strict, json })
         }
         ("why", 0 | 1) => Ok(Command::Why { question: others.pop(), json }),
+        ("update", 0 | 1) => Ok(Command::Update(others.pop())),
         _ => Err(format!("`typhon {command}` takes one at a time, and this is `{}`", others.join("` and `"))),
     }
 }
@@ -167,6 +172,8 @@ mod tests {
         assert_eq!(found("build -o a a.py"), Ok(build("a", Emit::Program)));
         assert_eq!(found("build a.py --emit asm"), Ok(build("", Emit::Assembly)));
         assert_eq!(found("why"), Ok(Command::Why { question: None, json: false }));
+        assert_eq!(found("update"), Ok(Command::Update(None)));
+        assert_eq!(found("update 0.1.1"), Ok(Command::Update(Some("0.1.1".into()))));
     }
 
     #[test]
@@ -183,6 +190,9 @@ mod tests {
             assert!(found(line).is_err(), "{line}");
         }
         for line in ["check --fast a.py", "why --strict a.py", "why a.py b.py", "a.py", "test"] {
+            assert!(found(line).is_err(), "{line}");
+        }
+        for line in ["update --version 0.1.1", "update 0.1.0 0.1.1"] {
             assert!(found(line).is_err(), "{line}");
         }
     }

@@ -7,6 +7,9 @@
 # environment change that: `TYPHON_VERSION=0.1.1` selects a version, and `TYPHON_INSTALL_DIR` a
 # folder.
 #
+# `typhon update` has this file inside of it and runs it too. It sets `TYPHON_INSTALLED` to its own
+# version, so that nothing happens if that is the newest one.
+#
 # Everything is in functions, and the last line calls them. So nothing happens if the download of
 # this file is cut off.
 
@@ -44,15 +47,17 @@ find_target() {
 
 # Downloads a file. Returns 1 if there is none at this address.
 download() {
-    # Only the tests download without encryption.
-    case $1 in https:*) allowed="=https" ;; *) allowed="=http,https" ;; esac
+    # Only the tests download without encryption, and from this computer.
+    case $1 in http://127.0.0.1:*) allowed="=http" ;; *) allowed="=https" ;; esac
+    # `~/.curlrc` may set a proxy, but not switch off the check of who answers.
     # With `--retry`, some versions of curl succeed even if the file isn't there.
-    if status=$(curl --proto "$allowed" --retry 3 -fsSL -w '%{http_code}' -o "$2" "$1" 2>"$temporary/problem") &&
+    if status=$(curl --no-insecure --no-include --proto "$allowed" --connect-timeout 20 --speed-limit 1 --speed-time 30 \
+        --retry 3 --retry-max-time 60 -fsSL -w '%{http_code}' -o "$2" "$1" 2>"$temporary/problem") &&
         [ "$status" = 200 ]; then
         return 0
     fi
     [ "$status" = 404 ] || fail "can't download $1
-$(cat "$temporary/problem")"
+$(head -n 1 "$temporary/problem")"
     return 1
 }
 
@@ -92,14 +97,17 @@ path_line() {
 }
 
 main() {
-    command -v curl >/dev/null || fail "\`curl\` is missing."
-    command -v tar >/dev/null || fail "\`tar\` is missing."
+    for tool in curl tar; do
+        command -v "$tool" >/dev/null || fail "\`$tool\` is missing; your system's packages have it."
+    done
     folder=${TYPHON_INSTALL_DIR:-${HOME:?"has to be set, or TYPHON_INSTALL_DIR"}/.local/bin}
     wanted=${TYPHON_VERSION:-}
     wanted=${wanted#v}
+    installed=${TYPHON_INSTALLED:-}
+    case $wanted in *[!0-9A-Za-z.+-]*) fail "\`$wanted\` is no version. All versions are at $PROJECT/releases" ;; esac
     find_target
 
-    temporary=$(mktemp -d)
+    temporary=$(mktemp -d) || fail "can't make a temporary folder"
     new=''
     trap 'rm -rf "$temporary" ${new:+"$new"}' EXIT
     trap 'exit 1' HUP INT TERM
@@ -109,11 +117,31 @@ main() {
     download "$from/SHA256SUMS" "$temporary/sums" || no_release
     expected='' archive=''
     while read -r sum name; do
-        case $name in typhon-*-"$target".tar.gz) expected=$sum archive=$name ;; esac
+        case $name in typhon-[0-9]*-"$target".tar.gz) expected=$sum archive=$name ;; esac
     done <"$temporary/sums"
     [ -n "$archive" ] || fail "this release has nothing for $target."
     version=${archive#typhon-}
     version=${version%-"$target".tar.gz}
+
+    if [ "$version" = "$installed" ]; then
+        if [ -n "$wanted" ]; then
+            echo "Typhon $version is installed already"
+        else
+            echo "Typhon $version is the newest version"
+        fi
+        return
+    fi
+    if [ -n "$installed" ] && [ -z "$wanted" ]; then
+        older=$(printf '%s\n' "$installed" "$version" | sort -t . -k 1,1n -k 2,2n -k 3,3n | head -n 1)
+        # A version like 0.2.0-rc.1 comes before 0.2.0.
+        if [ "$older" = "$version" ] && [ "$version" != "${installed%%-*}" ]; then
+            echo "Typhon $installed stays, because the newest release is $version"
+            return
+        fi
+    fi
+    if [ -e "$folder" ] && [ ! -w "$folder" ]; then
+        fail "can't write into $folder${installed:+. Run this again with \`sudo\`}"
+    fi
 
     echo "Downloading Typhon $version for $target"
     download "$RELEASES/download/v$version/$archive" "$temporary/$archive" || fail "$archive is missing in the release."
@@ -124,7 +152,7 @@ main() {
 and should be
     $expected"
     fi
-    tar -xzf "$temporary/$archive" -C "$temporary"
+    tar -xzf "$temporary/$archive" -C "$temporary" || fail "can't unpack the download"
 
     # The new program is put next to the old one, and has to start there. Then it replaces the old
     # one in a single step, which doesn't disturb a Typhon that is running.
@@ -137,9 +165,13 @@ and should be
         fail "Typhon doesn't start on this system, so nothing was installed. On Linux it needs glibc 2.35 or newer.
 $problem"
     fi
-    mv -f "$new" "$folder/typhon"
+    mv -f "$new" "$folder/typhon" || fail "can't replace $folder/typhon"
     new=''
 
+    if [ -n "$installed" ]; then
+        echo "Updated Typhon $installed to $version"
+        return
+    fi
     echo "Installed $folder/typhon"
     echo
     case ":${PATH:-}:" in

@@ -3,7 +3,8 @@
 #
 #     scripts/package.sh target/release/typhon aarch64-apple-darwin dist
 #
-# `install.sh` relies on the names in here.
+# `install.sh` relies on the names in here. They can't change, because every released Typhon has that
+# script inside of it for `typhon update`.
 
 set -eu
 

@@ -17,6 +17,7 @@ mod folders;
 mod modules;
 mod run;
 mod typing;
+mod update;
 mod why;
 
 use arguments::{Command, Emit, HELP};
@@ -57,6 +58,7 @@ fn main() -> ExitCode {
         Command::Check { paths, change, strict, json } => return check::check(&paths, change, strict, json),
         Command::Why { question: None, .. } => say!("{}", answers::guide(HELP)),
         Command::Why { question: Some(question), json } => return why::why(&question, json),
+        Command::Update(version) => return update::update(version),
     }
     ExitCode::SUCCESS
 }

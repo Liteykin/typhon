@@ -39,13 +39,24 @@ typhon run hello.py
 
 ## Update
 
-Run the first command again. To get a certain version:
+```sh
+typhon update
+```
+
+This replaces `typhon` with the newest version. `typhon update 0.2.0` gets a certain one, which can
+also be an older one. If anything goes wrong, the version that you have stays.
+
+Typhon 0.1.1 and older don't have this command. There, run the first command of this page again. It
+takes a certain version too:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.sh | TYPHON_VERSION=0.1.1 sh
 ```
 
 `TYPHON_INSTALL_DIR` picks another folder in the same way.
+
+If you built Typhon [from source](#from-source), run `git pull` and then
+`cargo install --locked --path crates/typhon` in its folder.
 
 ## Uninstall
 
@@ -96,8 +107,9 @@ version, or `TYPHON_PYTHON` has to say where it is. They also need `clang`.
 
 ## Check a download
 
-The installer compares every download with its SHA-256 in the release. If you have GitHub's `gh`,
-you can also see that an archive was really built from this project:
+The installer compares every download with its SHA-256 in the release. That finds a damaged file, but
+not one that somebody has exchanged together with its SHA-256. GitHub's `gh` finds that too: it says
+whether an archive was really built from this project.
 
 ```sh
 gh attestation verify typhon-*.tar.gz --repo Liteykin/typhon

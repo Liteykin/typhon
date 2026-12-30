@@ -292,7 +292,7 @@ The third one needs care. LLVM can replace a loop with a formula, and be done wi
 
 ## 7. The tool
 
-Four commands, and `typhon help`:
+`typhon help` lists the commands:
 
 | Command | What it does |
 |---|---|
@@ -300,6 +300,7 @@ Four commands, and `typhon help`:
 | `typhon build app.py` | Makes the fastest program it can, in one file. `--emit ir` and `--emit asm` show what becomes of it |
 | `typhon check app/` | Types and rules, for files and folders. `--fix` writes missing types and changes that can't break anything, `--diff` only shows them |
 | `typhon why app.py:12` | What a line costs, what is proven and why the rest isn't. It also takes a function (`app.py:area`) or an error (`E0201`), and without a question it prints all rules on one page |
+| `typhon update` | Replaces Typhon with the newest version, or with the one that is named. The script that installs Typhon is a part of the program, and does this too |
 
 **Errors come in two lengths.** People get the short version above. `--json` has the whole chain of reasoning, with
 edits that a program can apply.
@@ -319,6 +320,7 @@ editor with the same code.
 |---|---|---|
 | **Libraries** | None | |
 | **Tool** | `clang` 18 or newer, for `typhon build` only | It is LLVM's optimizer and a linker in one |
+| **Script** | `sh` with `curl` and `tar`, for `typhon update` only | It installs Typhon anyway, and Typhon needs no HTTPS of its own |
 
 Everything is Typhon's own, written with Rust's standard library: parser, checker, error messages, JSON, hashing, the
 code generator and the linker for `typhon run`, big numbers, printing and reading floats, Unicode, files. Compiled programs don't even

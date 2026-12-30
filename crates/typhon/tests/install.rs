@@ -1,4 +1,4 @@
-//! Runs `scripts/install.sh` against a release on a local server.
+//! Runs `scripts/install.sh` and `typhon update` against releases on a local server.
 //!
 //! The archive of the release comes from `scripts/package.sh`, like that of a real one. Each test
 //! has a server, a home folder, and commands that replace those of the system.
@@ -6,7 +6,7 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// The root folder of the project.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 const SCRIPT: &str = include_str!("../../../scripts/install.sh");
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
 /// Stands for an installed Typhon.
@@ -32,8 +33,11 @@ struct Place {
 impl Place {
     fn new(name: &str) -> Place {
         let folder = std::env::temp_dir().join(format!("typhon-install-{}-{name}", std::process::id()));
-        for part in ["home", "releases", "commands"] {
+        for part in ["home", "releases", "commands", "project/docs"] {
             fs::create_dir_all(folder.join(part)).expect("it can be made");
+        }
+        for file in ["Cargo.lock", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "docs/third-party.md"] {
+            fs::copy(Path::new(ROOT).join(file), folder.join("project").join(file)).expect("it can be copied");
         }
         let folder = folder.canonicalize().expect("it exists");
         let (address, asked) = serve(folder.join("releases"));
@@ -50,6 +54,17 @@ impl Place {
         write_program(&self.typhon(), OLD);
     }
 
+    /// Puts this Typhon where the script installs it. Returns its path.
+    fn keep_this(&self) -> PathBuf {
+        self.keep_old();
+        // Linux doesn't start a program while a process has it open for writing, and that includes
+        // the processes that other tests start at this moment. So another program writes it.
+        let mut copy = Command::new("cp");
+        copy.arg(env!("CARGO_BIN_EXE_typhon")).arg(self.typhon());
+        assert!(copy.status().expect("it starts").success());
+        self.typhon()
+    }
+
     /// Replaces a command of the system. `$1` is its first argument.
     fn command(&self, name: &str, script: &str) {
         write_program(&self.folder.join("commands").join(name), &format!("#!/bin/sh\n{script}\n"));
@@ -57,15 +72,23 @@ impl Place {
 
     /// Makes a release from a program in a text. Returns its archive.
     fn publish(&self, program: &str, target: &str) -> PathBuf {
-        let file = self.folder.join("program");
-        write_program(&file, program);
-        self.publish_file(&file, target)
+        self.publish_version(VERSION, program, target)
     }
 
-    fn publish_file(&self, program: &Path, target: &str) -> PathBuf {
-        let folder = self.folder.join("releases/download").join(concat!("v", env!("CARGO_PKG_VERSION")));
-        let mut package = Command::new("scripts/package.sh");
-        let made = package.arg(program).arg(target).arg(&folder).current_dir(ROOT).output().expect("it starts");
+    fn publish_version(&self, version: &str, program: &str, target: &str) -> PathBuf {
+        let file = self.folder.join("program");
+        write_program(&file, program);
+        self.publish_file(version, &file, target)
+    }
+
+    /// The release that is made last counts as the newest.
+    fn publish_file(&self, version: &str, program: &Path, target: &str) -> PathBuf {
+        let folder = self.folder.join("releases/download").join(format!("v{version}"));
+        let project = self.folder.join("project");
+        let manifest = include_str!("../../../Cargo.toml").replacen(VERSION, version, 1);
+        fs::write(project.join("Cargo.toml"), manifest).expect("it can be written");
+        let mut package = Command::new(Path::new(ROOT).join("scripts/package.sh"));
+        let made = package.arg(program).arg(target).arg(&folder).current_dir(project).output().expect("it starts");
         assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
         let mut sum = Command::new("sh");
         sum.args([
@@ -78,15 +101,27 @@ impl Place {
 
     /// Runs a script like `curl … | sh` does. Returns its status and its output.
     fn run(&self, script: &str, variables: &[(&str, &str)]) -> (Option<i32>, String) {
-        let mut shell = Command::new("sh");
-        shell.env_clear().env("HOME", self.folder.join("home")).env("SHELL", "/bin/zsh");
-        shell.env("PATH", format!("{}/commands:{SYSTEM_PATH}", self.folder.display()));
-        shell.env("TYPHON_RELEASES", &self.address).envs(variables.iter().copied());
-        shell.current_dir(&self.folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut shell = shell.spawn().expect("there is a shell");
+        self.finish(Command::new("sh"), script, variables)
+    }
+
+    /// Runs `typhon update` of the Typhon in a file. Returns its status and its output.
+    fn update(&self, typhon: &Path, args: &[&str], variables: &[(&str, &str)]) -> (Option<i32>, String) {
+        let mut command = Command::new(typhon);
+        command.arg("update").args(args);
+        self.finish(command, "", variables)
+    }
+
+    fn finish(&self, mut command: Command, input: &str, variables: &[(&str, &str)]) -> (Option<i32>, String) {
+        // Measuring the coverage needs this one.
+        let counters = std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE");
+        command.env_clear().envs(counters).env("HOME", self.folder.join("home")).env("SHELL", "/bin/zsh");
+        command.env("PATH", format!("{}/commands:{SYSTEM_PATH}", self.folder.display()));
+        command.env("TYPHON_RELEASES", &self.address).envs(variables.iter().copied());
+        command.current_dir(&self.folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut process = command.spawn().expect("it is there");
         // A shell that stops early doesn't read the rest.
-        let _ = shell.stdin.take().expect("it was just set up").write_all(script.as_bytes());
-        let result = shell.wait_with_output().expect("it ends");
+        let _ = process.stdin.take().expect("it was just set up").write_all(input.as_bytes());
+        let result = process.wait_with_output().expect("it ends");
         (result.status.code(), String::from_utf8([result.stdout, result.stderr].concat()).expect("it is text"))
     }
 
@@ -97,11 +132,16 @@ impl Place {
         text
     }
 
-    /// Expects a failure that leaves everything as it was.
+    /// Expects that the script fails and leaves everything as it was.
     fn refuses(&self, variables: &[(&str, &str)], reason: &str) {
+        self.fails(1, reason, || self.run(SCRIPT, variables));
+    }
+
+    /// Expects a failure that leaves everything as it was.
+    fn fails(&self, status: i32, reason: &str, run: impl FnOnce() -> (Option<i32>, String)) {
         let before = (self.files(), fs::read(self.typhon()).ok());
-        let (code, text) = self.run(SCRIPT, variables);
-        assert_eq!(code, Some(1), "{text}");
+        let (code, text) = run();
+        assert_eq!(code, Some(status), "{text}");
         assert!(text.contains("error: ") && text.contains(reason), "{text}");
         assert!(before == (self.files(), fs::read(self.typhon()).ok()), "{text}");
     }
@@ -160,7 +200,7 @@ fn target() -> String {
 #[test]
 fn installs_the_program() {
     let place = Place::new("fresh");
-    place.publish_file(Path::new(env!("CARGO_BIN_EXE_typhon")), &target());
+    place.publish_file(VERSION, Path::new(env!("CARGO_BIN_EXE_typhon")), &target());
     let text = place.installs(&[]);
     assert!(text.contains("/.local/bin:$PATH\"' >> ~/.zshrc"), "{text}");
     assert!(text.ends_with("typhon run hello.py\n"), "{text}");
@@ -268,4 +308,133 @@ fn does_nothing_when_cut_off() {
         place.run(&SCRIPT[..end], &[]);
     }
     assert_eq!((place.asked.load(Ordering::Relaxed), place.files()), (0, vec![]));
+}
+
+#[test]
+fn updates_itself() {
+    let place = Place::new("itself");
+    let typhon = place.keep_this();
+    fs::set_permissions(&typhon, fs::Permissions::from_mode(0o700)).expect("it is ours");
+    let link = place.folder.join("link");
+    symlink(&typhon, &link).expect("it is new");
+    place.publish_version("99.0.0", NEW, &target());
+
+    let (code, text) = place.update(&link, &[], &[]);
+    let lines = format!("Downloading Typhon 99.0.0 for {}\nUpdated Typhon {VERSION} to 99.0.0\n", target());
+    assert_eq!((code, text), (Some(0), lines));
+    assert_eq!(fs::read_to_string(&typhon).expect("it is there"), NEW);
+    assert_eq!(fs::metadata(&typhon).expect("it is there").permissions().mode() & 0o777, 0o700);
+    assert_eq!((fs::read_link(link).ok(), place.files()), (Some(typhon.clone()), vec![typhon]));
+}
+
+#[test]
+fn updates_to_a_version() {
+    let place = Place::new("version");
+    let typhon = place.keep_this();
+    place.publish_version("0.0.1", OLD, &target());
+    place.publish(NEW, &target());
+    place.fails(2, "there is no Typhon 9.9.9", || place.update(&typhon, &["9.9.9"], &[]));
+    for wrong in ["../v0.0.1", "0.0.1 ", "{0,1}", "$(id)"] {
+        place.fails(2, "is no version", || place.update(&typhon, &[wrong], &[]));
+    }
+    let (code, text) = place.update(&typhon, &[VERSION], &[]);
+    assert_eq!((code, text), (Some(0), format!("Typhon {VERSION} is installed already\n")));
+
+    let (code, text) = place.update(&typhon, &["v0.0.1"], &[]);
+    assert_eq!(code, Some(0), "{text}");
+    assert_eq!(fs::read_to_string(&typhon).expect("it is there"), OLD);
+}
+
+#[test]
+fn updates_only_to_a_newer_version() {
+    let place = Place::new("newer");
+    let typhon = place.keep_this();
+    place.publish(NEW, &target());
+    // A version in the environment is for the installer.
+    let (code, text) = place.update(&typhon, &[], &[("TYPHON_VERSION", "0.0.1")]);
+    assert_eq!((code, text), (Some(0), format!("Typhon {VERSION} is the newest version\n")));
+    place.publish_version("0.0.1", OLD, &target());
+    let (code, text) = place.update(&typhon, &[], &[]);
+    assert_eq!((code, text), (Some(0), format!("Typhon {VERSION} stays, because the newest release is 0.0.1\n")));
+    // Both only looked at the checksums.
+    assert_eq!(place.asked.load(Ordering::Relaxed), 2);
+
+    place.publish_version("0.10.0", OLD, &target());
+    for (installed, answer) in [
+        ("0.9.0", "Updated Typhon 0.9.0 to 0.10.0"),
+        ("0.11.0", "Typhon 0.11.0 stays"),
+        ("0.10.0-rc.1", "Updated Typhon 0.10.0-rc.1 to 0.10.0"),
+        ("0.11.0-rc.1", "Typhon 0.11.0-rc.1 stays"),
+    ] {
+        let text = place.installs(&[("TYPHON_INSTALLED", installed)]);
+        assert!(text.contains(answer), "{text}");
+    }
+}
+
+#[test]
+fn settings_and_other_archives_change_nothing() {
+    let place = Place::new("settings");
+    let typhon = place.keep_this();
+    let archive = place.publish_version("99.0.0", NEW, &target());
+    let latest = place.folder.join("releases/latest/download/SHA256SUMS");
+    let sums = fs::read_to_string(&latest).expect("it is there");
+    let name = archive.file_name().and_then(|name| name.to_str()).expect("it is text");
+    // Another program of the same release comes after it.
+    let other = sums.replace(name, &name.replacen("typhon-", "typhon-tool-", 1));
+    fs::write(latest, sums + &other).expect("it can be written");
+    // This would write the headers of the answer into the file.
+    fs::write(place.folder.join(".curlrc"), "include\n").expect("it can be written");
+    let settings = [("CURL_HOME", place.folder.to_str().expect("it is text"))];
+    let (code, text) = place.update(&typhon, &[], &settings);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.ends_with(&format!("Updated Typhon {VERSION} to 99.0.0\n")), "{text}");
+}
+
+#[test]
+fn keeps_itself_if_an_update_fails() {
+    let place = Place::new("fails");
+    let typhon = place.keep_this();
+    let archive = place.publish_version("99.0.0", NEW, &target());
+    let folder = typhon.parent().expect("it has one");
+    let allow = |mode| fs::set_permissions(folder, fs::Permissions::from_mode(mode)).expect("it is ours");
+    allow(0o555);
+    // An administrator may write there all the same.
+    if fs::write(folder.join("try"), "").is_err() {
+        place.fails(2, "can't write into", || place.update(&typhon, &[], &[]));
+    }
+    allow(0o755);
+
+    let mut bytes = fs::read(&archive).expect("it is there");
+    *bytes.last_mut().expect("it isn't empty") ^= 1;
+    fs::write(&archive, bytes).expect("it can be written");
+    place.fails(2, "the download is damaged", || place.update(&typhon, &[], &[]));
+
+    let nowhere = [("TYPHON_RELEASES", "http://127.0.0.1:1")];
+    place.fails(2, "can't download http://127.0.0.1:1/", || place.update(&typhon, &[], &nowhere));
+    let commands = place.folder.join("commands");
+    let path = [("PATH", commands.to_str().expect("it is text"))];
+    place.fails(2, "can't update Typhon: `sh`: ", || place.update(&typhon, &[], &path));
+    symlink("/bin/sh", commands.join("sh")).expect("it is new");
+    place.fails(2, "`curl` is missing", || place.update(&typhon, &[], &path));
+}
+
+#[test]
+fn updates_only_what_is_its_own() {
+    let place = Place::new("own");
+    // Without a release, a mistake in here can't replace the program that all tests use.
+    let built = Path::new(env!("CARGO_BIN_EXE_typhon"));
+    place.fails(2, "was built with `cargo`", || place.update(built, &[], &[]));
+
+    let typhon = place.keep_this();
+    let list = place.folder.join("home/.local/.crates.toml");
+    let entry = |name: &str| format!("[v1]\n\"{name} 0.1.1 (path+file:///code)\" = [\"{name}\"]\n");
+    fs::write(&list, entry("typhon")).expect("it can be written");
+    place.fails(2, "was built with `cargo`", || place.update(&typhon, &[], &[]));
+    fs::write(&list, entry("typhoon")).expect("it can be written");
+    place.fails(2, "there is no release", || place.update(&typhon, &[], &[]));
+
+    let other = typhon.with_file_name("typhon-old");
+    fs::rename(typhon, &other).expect("it is there");
+    place.fails(2, "has another name than `typhon`", || place.update(&other, &[], &[]));
+    place.fails(2, "`typhon update` has no `--now`", || place.update(&other, &["--now"], &[]));
 }

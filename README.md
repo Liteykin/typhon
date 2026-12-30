@@ -36,7 +36,8 @@ $ typhon run points.py
 - **Types for free.** Scripts without types run too: Typhon works the types out, and starts if it finds all of them.
   `typhon check --fix` writes them into the file.
 - **No external dependencies.** Not a single crate from outside: everything from the parser to the code generator is
-  Typhon's own. Only `typhon build` calls a tool of your system, which is `clang` with its LLVM.
+  Typhon's own. Only `typhon build` and `typhon update` call tools of your system: `clang` with its LLVM, and `curl`,
+  `tar` and the like.
 - **Small.** One file to install and no runtime. A finished "hello" takes 34 KB.
 
 > Typhon is young. The language is there, but much of the standard library isn't yet, and it doesn't use packages from
@@ -60,6 +61,7 @@ source.
 | `typhon build app.py` | Makes the fastest program that LLVM can, as one file to ship |
 | `typhon check app.py` | Finds problems. `--fix` also writes types and safe changes, `--diff` only shows them |
 | `typhon why app.py:12` | What a line, a function or an error code means, and what it costs |
+| `typhon update` | Replaces itself with the newest version |
 
 `typhon check --strict` and `typhon build --strict` accept nothing that could go wrong unseen: every number has to fit,
 every index has to exist, and every exception has to be caught.
