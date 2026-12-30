@@ -24,6 +24,7 @@ mod programs;
 mod stops;
 mod typing;
 
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -82,16 +83,27 @@ fn all_files(folder: &str) -> Vec<PathBuf> {
     found
 }
 
-/// Tests in a folder, which are all of them, or with the environment variable `PART=2/3` every third
-/// one, from the second one on. So several computers can share the work.
+/// The tests in a folder that have to run here. These are all of them, unless the environment has one of these:
+///
+/// - `ONLY="tests/typing tests/programs/lists"` has the folders to test
+/// - `PART=2/3` is for the second of three computers that share the work
 fn files(folder: &str) -> Vec<PathBuf> {
-    let found = all_files(folder);
-    let Ok(part) = std::env::var("PART") else { return found };
-    let numbers = part.split_once('/').and_then(|(part, all)| Some((part.parse().ok()?, all.parse().ok()?)));
-    let Some((part @ 1.., all)) = numbers.filter(|(part, all): &(usize, usize)| part <= all) else {
-        panic!("`PART` has to be like 2/3, and this is {part}")
-    };
-    found.into_iter().skip(part - 1).step_by(all).collect()
+    let mut found = all_files(folder);
+    if let Some(only) = std::env::var("ONLY").ok().filter(|only| !only.is_empty()) {
+        let only: Vec<&str> = only.split(' ').collect();
+        assert!(only.iter().all(|folder| Path::new(ROOT).join(folder).is_dir()), "not all of these exist: {only:?}");
+        found.retain(|file| only.iter().any(|folder| file.starts_with(folder)));
+    }
+    if let Ok(part) = std::env::var("PART") {
+        let numbers = part.split_once('/').and_then(|(part, all)| Some((part.parse().ok()?, all.parse().ok()?)));
+        let Some((part @ 1.., all)) = numbers.filter(|(part, all): &(u64, u64)| part <= all) else {
+            panic!("`PART` has to be like 2/3, and this is {part}")
+        };
+        // Only the name decides, so a new test doesn't move the others to another computer.
+        let hasher = BuildHasherDefault::<DefaultHasher>::default();
+        found.retain(|file| hasher.hash_one(file.to_str()) % all == part - 1);
+    }
+    found
 }
 
 fn add_files(folder: &Path, found: &mut Vec<PathBuf>) {
