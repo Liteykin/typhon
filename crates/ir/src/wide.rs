@@ -275,20 +275,31 @@ pub fn widen(before: &Function, exits: &Exits, outlook: &Outlook) -> (Function, 
         let of_block = &pieces[first_piece[block] as usize..first_piece[block + 1] as usize];
         first_piece[block] + of_block.partition_point(|piece| piece.end <= v.0).min(of_block.len() - 1) as u32
     };
+    // An operation and the test for its failure can be in two pieces. Then the first one tests, and
+    // passes the answer on.
+    let tests_early = |v: Val| match f.op(v) {
+        Op::Failed(of) if live[v.0 as usize] => Some(of).filter(|&of| piece_of(of) != piece_of(v)),
+        _ => None,
+    };
+    let made_in = |v: Val| piece_of(tests_early(v).unwrap_or(v));
     let mut uses = vec![];
     for (index, piece) in pieces.iter().enumerate() {
         let mut each = |v: Val| {
-            if matters(&f, v) && piece_of(v) != index as u32 {
+            if matters(&f, v) && made_in(v) != index as u32 {
                 uses.push((v, index as u32));
             }
         };
-        let body = (piece.first..piece.end).filter(|v| live[*v as usize]).map(Val);
-        body.for_each(|v| uses_when_wide(&f, v, outlook, &mut each));
+        for v in (piece.first..piece.end).filter(|v| live[*v as usize]).map(Val) {
+            match tests_early(v) {
+                Some(_) => each(v),
+                None => uses_when_wide(&f, v, outlook, &mut each),
+            }
+        }
         if index as u32 + 1 == first_piece[piece.block.0 as usize + 1] {
             uses_at_end(&f, f.block(piece.block).end, &live, each);
         }
     }
-    let needed = needed_from_outside(pieces.len(), uses, piece_of, |piece, open| {
+    let needed = needed_from_outside(pieces.len(), uses, made_in, |piece, open| {
         let block = pieces[piece as usize].block;
         if piece > first_piece[block.0 as usize] {
             return open.push(piece - 1);
@@ -297,6 +308,9 @@ pub fn widen(before: &Function, exits: &Exits, outlook: &Outlook) -> (Function, 
     });
 
     let tested = f.tested(&live);
+    let all = (0..f.ops.len() as u32).map(Val);
+    let mut early: Vec<_> = all.filter_map(|test| Some((tests_early(test)?, test))).collect();
+    early.sort_unstable();
     let mut widen = Widen {
         to: Rebuild::new(&f),
         ranges: &ranges,
@@ -308,8 +322,9 @@ pub fn widen(before: &Function, exits: &Exits, outlook: &Outlook) -> (Function, 
         known: vec![],
         catches: tested.contains(&true),
         tested,
+        early,
         has_failed: None,
-        start: (0, 0),
+        start: 0,
     };
     widen.enter(exits);
     let mut numbers = vec![Block(0); pieces.len()];
@@ -363,10 +378,12 @@ struct Widen<'f> {
     tested: Vec<bool>,
     /// Whether any operation is tested.
     catches: bool,
+    /// The operations whose test is in a later piece, and that test.
+    early: Vec<(Val, Val)>,
     /// The answer for the last tested operation, if it is known already.
     has_failed: Option<Val>,
-    /// The first operation of the current piece, and the first one that was made for it.
-    start: (u32, u32),
+    /// The first operation that was made for the current piece.
+    start: u32,
 }
 
 impl<'f> Widen<'f> {
@@ -420,14 +437,10 @@ impl<'f> Widen<'f> {
         if let Some(known) = self.has_failed.take() {
             return known;
         }
-        let (first, ops) = self.start;
-        let copies = (ops..self.to.new.ops.len() as u32).rev().map(Val);
+        let copies = (self.start..self.to.new.ops.len() as u32).rev().map(Val);
         let is_copy = |new: &Val| self.to.from[new.0 as usize] == old && self.to.new.can_raise(*new);
         match copies.into_iter().find(is_copy) {
             Some(new) => self.failed(new),
-            // This version can start right after the operation. The context still has the answer,
-            // and the operand of `Failed` doesn't matter.
-            None if old.0 < first => self.failed(Val(0)),
             None => self.to.emit(Op::Bool(false), Type::Bool),
         }
     }
@@ -576,9 +589,13 @@ impl<'f> Widen<'f> {
             } else if exit.after && v == exit.at {
                 self.to.emit(Op::Taken(RESULT), f.ty(v))
             } else {
-                let place = exits.needs(exit).iter().position(|&n| n == v);
-                let place = place.unwrap_or_else(|| panic!("%{} isn't there after %{}\n\n{f}", v.0, exit.at.0));
-                self.to.emit(Op::Taken(place as u32), f.ty(v))
+                match exits.needs(exit).iter().position(|&n| n == v) {
+                    Some(place) => self.to.emit(Op::Taken(place as u32), f.ty(v)),
+                    // The fast version hasn't tested this yet. The context still has the answer, and
+                    // the operand doesn't matter.
+                    None if matches!(f.op(v), Op::Failed(_)) => self.failed(Val(0)),
+                    None => panic!("%{} isn't there after %{}\n\n{f}", v.0, exit.at.0),
+                }
             };
             args.push(self.in_form(taken, self.ty(v), self.ranges.anywhere(v)));
         }
@@ -595,7 +612,7 @@ impl<'f> Widen<'f> {
         let f = self.to.old;
         self.forget();
         let here = self.to.start(Block(0));
-        self.start = (piece.first, self.to.new.ops.len() as u32);
+        self.start = self.to.new.ops.len() as u32;
         let is_first = index as u32 == self.first_piece[piece.block.0 as usize];
         if is_first {
             for param in f.params(piece.block).filter(|p| self.live[p.0 as usize]) {
@@ -606,8 +623,18 @@ impl<'f> Widen<'f> {
             self.enter_param(v);
         }
         for v in (piece.first..piece.end).map(Val).filter(|v| self.live[v.0 as usize]) {
+            // An earlier piece may have passed this test on.
+            if self.values[v.0 as usize].is_some() {
+                continue;
+            }
             self.to.now = v;
             self.op(v);
+            let mut next = self.early.partition_point(|early| early.0 < v);
+            while let Some(&(_, test)) = self.early.get(next).filter(|early| early.0 == v) {
+                let failed = self.test_failure(v);
+                self.know(test, failed);
+                next += 1;
+            }
         }
         if index as u32 + 1 < self.first_piece[piece.block.0 as usize + 1] {
             let args = self.needed[index + 1].iter().map(|&v| self.get(v)).collect::<Vec<_>>();

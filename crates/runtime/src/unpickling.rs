@@ -538,7 +538,7 @@ impl<'d> Maker<'_, 'd, '_> {
             }
             Form::Union(_) | Form::Class(_) | Form::Other => return Err(self.other(node, form)),
         };
-        let place = enter(cx, place, (0, Some(exact)));
+        let place = enter(cx, place, exact);
         match (&self.nodes[node], &self.forms[form]) {
             (&Node::Bool(value), Form::Bool) => place.put_bool(value),
             (&Node::Float(value), Form::Float) => place.put_float(value),
@@ -684,7 +684,7 @@ impl<'d> Maker<'_, 'd, '_> {
         let (Form::Class(class), Form::Object(exact, _)) = (&self.forms[class], &self.forms[form]) else {
             unreachable!("the compiler wrote a class")
         };
-        let place = enter(cx, place, (0, Some(*exact)));
+        let place = enter(cx, place, *exact);
         if let Some(&(known, _)) = self.made.get(&node) {
             put(cx, place, known.keep());
             return Ok(());

@@ -37,6 +37,9 @@ def percent() -> None:
     count = numbers.randrange(4)
     text = "".join([place("") + numbers.choice(("", " ", "x", "é")) for _ in range(count)])
     args = tuple([value() for _ in range(count + numbers.choice((0, 0, 0, 1, text.count("*"))))])
+    # A `*` takes its width from them, and nobody has the memory for some of those.
+    if "*" in text and any(isinstance(arg, int) and arg > 10**5 for arg in args):
+        return
     record = logging.LogRecord("name", 20, "path", 1, text, args, None)
     try:
         print(repr(text), args, repr(record.getMessage()) if args else "")

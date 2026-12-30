@@ -1477,6 +1477,21 @@ impl<'t> Checker<'t, '_> {
         (fits && self.out.types[id.index()] == same).then_some(all)
     }
 
+    /// In `(1, "a", None)`, what isn't there is one of the others. Which one makes no difference to
+    /// a loop, which gets an `int | str | None`.
+    fn name_what_is_missing(&mut self, id: ExprId, tuple: Ty) {
+        let parts = self.out.known.parts(tuple).unwrap_or_default().to_vec();
+        let Some(&other) = parts.iter().find(|&&ty| ty != Ty::None) else { return };
+        if self.clues.is_some() || !parts.contains(&Ty::None) {
+            return;
+        }
+        let known = &mut self.out.known;
+        let other = known.widened(other);
+        let other = known.maybe(other);
+        let named = known.tuple_of(parts.into_iter().map(|ty| if ty == Ty::None { other } else { ty }).collect());
+        self.adopt(id, named);
+    }
+
     /// Checks what a list gets from something else that a loop can go over.
     pub(crate) fn more_items(&mut self, more: ExprId, item: Ty) {
         let found = self.items(more);
@@ -1497,7 +1512,9 @@ impl<'t> Checker<'t, '_> {
         };
         if let Ty::Tuple(_) = tuple {
             // In `(1, None)`, the other part says what isn't there.
-            self.common_part(id, tuple);
+            if self.common_part(id, tuple).is_none() {
+                self.name_what_is_missing(id, tuple);
+            }
         }
         if matches!(self.plain_type(tuple), Ty::Str | Ty::Tuple(_)) || self.is_based(tuple) {
             self.plain_for(id, &[Sym::ITER]);

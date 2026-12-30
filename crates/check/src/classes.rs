@@ -1871,7 +1871,9 @@ impl<'t> Checker<'t, '_> {
             return None;
         };
         let (Ty::Class(own) | Ty::Type(own) | Ty::ClassOf(own)) = object else { return None };
-        self.out.known.is_below(own, class).then_some(class)
+        // Another object can be of a class below, where something else comes after `class`.
+        let is_sure = self.is_own_object(args[1].value, own) || !self.out.known.copied.has(own.into());
+        self.out.known.in_line(own, class).filter(|_| is_sure)
     }
 
     /// Whether `super()` finds what a class has, rather than an object.

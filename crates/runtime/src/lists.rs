@@ -751,8 +751,13 @@ impl List {
         if items.shape.has_links() {
             // Objects that are in both must not be freed in between.
             new.keep();
-            for place in places.clone() {
-                items.part(place, 1).objects().for_each(|object| _ = lose(cx, object));
+            // What is lost last goes away first. That is the end of a slice without a step, the lowest
+            // place of one with a step that is removed, and else the start of the slice.
+            let is_reversed = step > 1 || step < 0 && !only_out;
+            for index in 0..count {
+                let index = if is_reversed { count - 1 - index } else { index } as i64;
+                let item = items.part((first as i64 + index * step) as usize, 1);
+                item.objects().for_each(|object| _ = lose(cx, object));
             }
         }
         if step == 1 {

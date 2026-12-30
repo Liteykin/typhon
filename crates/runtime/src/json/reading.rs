@@ -9,7 +9,7 @@ use crate::values::{NewPlace, Opened};
 use crate::word::{self, Word};
 use crate::{Context, exports, limbs, maps};
 use alloc::{format, string::String, vec, vec::Vec};
-use typhon_abi::{Failure, Layout, Shape, Type};
+use typhon_abi::{Failure, Shape, Type};
 
 /// Python's messages, in the order of `json.py`.
 #[derive(Clone, Copy)]
@@ -237,31 +237,15 @@ fn after(wanted: &[u8], at: usize) -> usize {
     }
 }
 
-/// The letter for a type, as in [`Reader::wanted`].
-fn kind_of(cx: &mut Context, ty: Type) -> u8 {
-    match ty {
-        Type::Float => b'f',
-        Type::Bool => b'b',
-        Type::Ref(Shape(shape)) => match cx.shapes()[shape as usize].layout {
-            Layout::Text => b's',
-            Layout::Dict(..) => b'{',
-            _ => b'[',
-        },
-        _ => b'i',
-    }
-}
-
-/// Goes to the part of a new place that is for this kind of value, and marks it as the one in use.
-/// For a list or a dictionary, `exact` is its type. Before that, everything there is 0, which is
-/// `None`.
-pub fn enter(cx: &mut Context, mut place: NewPlace, (kind, exact): (u8, Option<Type>)) -> NewPlace {
+/// Goes to the part of a new place that is for a value of this type, and marks it as the one in use.
+/// Before that, everything there is 0, which is `None`.
+pub fn enter(cx: &mut Context, mut place: NewPlace, wanted: Type) -> NewPlace {
     loop {
         place = match place.open(cx) {
             Opened::Plain(place) => return place,
             Opened::Sure(place) => place,
             Opened::OneOf(union) => {
-                let mut types = union.types(cx);
-                let index = types.position(|ty| exact.map_or_else(|| kind_of(cx, ty) == kind, |exact| ty == exact));
+                let index = union.types(cx).position(|ty| ty == wanted);
                 union.choose(cx, index.expect("the compiler gave the same types to both"))
             }
         };
@@ -503,11 +487,14 @@ impl Reader<'_> {
         if kind == b'n' {
             return Ok(());
         }
-        let exact = match kind {
-            b'[' | b'{' => Some(Type::Ref(Shape(digits(self.wanted, wanted + 1).0 as u16))),
-            _ => None,
+        let ty = match kind {
+            b'i' => Type::Int,
+            b'f' => Type::Float,
+            b'b' => Type::Bool,
+            b's' => Type::Text,
+            _ => Type::Ref(Shape(digits(self.wanted, wanted + 1).0 as u16)),
         };
-        let place = enter(cx, place, (kind, exact));
+        let place = enter(cx, place, ty);
         let written = &self.text[start..self.at];
         match kind {
             b's' => {
