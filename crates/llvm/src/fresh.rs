@@ -2,9 +2,13 @@
 //!
 //! Most objects get the memory of one that went away. A few instructions take it from the free
 //! pieces of the right size or put it back there, because the class says what the size is and what
-//! else the object owns. There is one function for each, and LLVM decides where it pays off to
-//! repeat its code. Everything else is left to the runtime: an object with a mark, one of another
-//! class, the last owner of a list, and memory that was never used.
+//! else the object owns. There is one function for each. Everything else is left to the runtime: an
+//! object with a mark, one of another class, the last owner of a list, and memory that was never
+//! used.
+//!
+//! LLVM repeats the code that lets go of an object where that pays off. But making one stays a
+//! call: only its result is known to be apart from all other objects, and a loop that changes the
+//! object can keep it in registers because of that.
 
 use crate::module::Constants;
 use std::fmt::Write;
@@ -41,7 +45,7 @@ impl Constants<'_> {
             };
             let _ = write!(
                 self.functions,
-                "define internal fastcc noalias align 16 dereferenceable({size}) ptr @new{number}() #0 {{
+                "define internal fastcc noalias align 16 dereferenceable({size}) ptr @new{number}() noinline #0 {{
   %first = load ptr, ptr {pieces}
   {test}
   br i1 %asks, label %slow, label %fresh{number}, !prof !0
@@ -88,7 +92,10 @@ slow:
             // The only mark of a text says that it is a part of the program.
             let marked = if is_text { "done" } else { "other" };
             let dead = match pieces {
-                _ if is_text => Some(dead_text()),
+                _ if is_text => {
+                    self.functions += &end_text();
+                    Some(format!("dead{number}:\n  call fastcc void @end_text(ptr %o)\n  br label %done\n"))
+                }
                 Some(pieces) => Some(self.dead(number, pieces)),
                 None => None,
             };
@@ -99,9 +106,7 @@ slow:
                 ),
                 None => "br label %more".into(),
             };
-            let dead = dead.map_or(String::new(), |dead| {
-                dead + "  store ptr %next, ptr %o\n  store ptr %o, ptr %pieces\n  br label %done\n"
-            });
+            let dead = dead.unwrap_or_default();
             let note = self.memory_note(place::HEADER);
             let _ = write!(
                 self.functions,
@@ -134,7 +139,7 @@ done:
         Some(format!("@drop{number}"))
     }
 
-    /// The code that takes an object apart and looks up where its memory goes.
+    /// The code that takes an object apart and gives its memory back.
     fn dead(&mut self, number: u16, pieces: usize) -> String {
         let mut code = format!("dead{number}:\n");
         let links = &self.objects.shapes()[number as usize].links;
@@ -155,22 +160,24 @@ done:
         let _ = write!(
             code,
             "  {BARRIER}
-  %pieces = getelementptr i8, ptr {pieces}, i64 0
-  %next = load ptr, ptr %pieces
+  %next = load ptr, ptr {pieces}
+  store ptr %next, ptr %o
+  store ptr %o, ptr {pieces}
+  br label %done
 "
         );
         code
     }
 }
 
-/// The same for a text. Its size is only known when the program runs, and the runtime can remember
-/// where its characters are.
-fn dead_text() -> String {
+/// The function that does the same for a text. Its size is only known when the program runs, and the
+/// runtime can remember where its characters are. That is too much code to repeat it everywhere.
+fn end_text() -> String {
     let pieces = context(free_pieces(0).expect("this is small"));
     format!(
-        "dead{number}:
+        "define internal fastcc void @end_text(ptr %o) noinline #0 {{
   {BARRIER}
-  %known = load ptr, ptr {run}
+  %known = load volatile ptr, ptr {run}
   %is_known = icmp eq ptr %known, %o
   %at = getelementptr i8, ptr %o, i64 {ROOM}
   %room = load i32, ptr %at
@@ -182,8 +189,15 @@ small:
   %index = lshr i32 %size, {shift}
   %pieces = getelementptr ptr, ptr {pieces}, i32 %index
   %next = load ptr, ptr %pieces
+  store ptr %next, ptr %o
+  store ptr %o, ptr %pieces
+  ret void
+other:
+  call void @typhon_Drop(ptr @typhon_context, ptr %o)
+  ret void
+}}
+
 ",
-        number = Shape::TEXT.0,
         run = context(LAST_RUN + RUN[0]),
         most = LARGEST_PIECE - BYTES as usize,
         round = BYTES as usize + PIECE - 1,

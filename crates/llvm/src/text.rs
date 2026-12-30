@@ -35,8 +35,8 @@ impl Translator<'_, '_> {
         let [fast, other, near, slow, after] = labels;
         self.line(format_args!("br i1 {is_ascii}, label %{fast}, label %{other}, !prof !1"));
         self.start(other);
-        // Other calls of the routine change this, although it is said to only read. So nothing here
-        // may move, and the numbers belong together.
+        // Routines that are said to only read change this. So nothing here may move, and the numbers
+        // belong together.
         let [known, first, count, shift] = RUN.map(|part| {
             let at = LAST_RUN + part;
             self.value(format_args!("load volatile i64, ptr getelementptr (i8, ptr @typhon_context, i64 {at})"))
