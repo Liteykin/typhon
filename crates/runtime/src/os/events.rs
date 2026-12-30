@@ -2,7 +2,6 @@
 
 use alloc::{vec, vec::Vec};
 use core::ffi::{c_int, c_ulong};
-use core::ptr;
 
 /// Something to read has come.
 const READ: i64 = 1;
@@ -11,6 +10,8 @@ const WRITE: i64 = 2;
 
 #[cfg(target_os = "macos")]
 pub mod queue {
+    use core::ptr;
+
     use super::*;
 
     #[derive(Clone, Copy)]
