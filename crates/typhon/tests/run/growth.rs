@@ -2,6 +2,7 @@
 //! They count instructions and bytes, so it doesn't matter how fast the computer is.
 
 use super::*;
+use std::io::Write;
 
 /// How many times the program has its repeated parts.
 const TIMES: [usize; 3] = [50, 200, 800];
@@ -31,35 +32,38 @@ fn repeated(text: &str, times: usize) -> String {
 
 /// What one more part costs in a large program, compared with a smaller one.
 fn growth(costs: [u64; 3]) -> f64 {
+    assert!(costs.is_sorted_by(|less, more| less < more), "more parts don't cost more: {costs:?}");
     let each = |from: usize| (costs[from + 1] - costs[from]) as f64 / (TIMES[from + 1] - TIMES[from]) as f64;
     each(1) / each(0)
 }
 
-/// The instructions that a command needed, if the system counts them. Virtual computers often don't.
-fn instructions(command: &Command) -> Option<u64> {
-    let mut counted = if cfg!(target_os = "macos") {
-        let mut time = Command::new("/usr/bin/time");
-        time.arg("-l");
-        time
-    } else {
-        let mut perf = Command::new("perf");
-        perf.args(["stat", "-e", "instructions:u"]);
-        perf
-    };
-    counted.arg(command.get_program()).args(command.get_args()).env("TYPHON_CACHE_DIR", "/dev/null");
-    let done = counted.current_dir(ROOT).output().ok()?;
-    let text = String::from_utf8_lossy(&done.stderr).into_owned();
-    let line = text.lines().find(|line| line.contains("instructions"))?;
-    let count: String = line.trim().chars().take_while(|c| !c.is_whitespace()).filter(char::is_ascii_digit).collect();
-    let count = count.parse().ok().filter(|&count| count > 0)?;
-    assert!(done.status.success(), "{text}");
-    Some(count)
+/// Prints the fewest instructions that a command needs in a few runs, or 0 if nothing counts them.
+/// The first run of a new program costs more, and so does one while the computer has a lot to do.
+const COUNT: &str = "
+import sys
+sys.path.insert(0, 'tests/bench')
+from measure import measure
+print(int(measure(sys.argv[1:])[1].get('ran', 0)))
+";
+
+fn instructions(command: &Command) -> u64 {
+    let mut counted = python();
+    counted.args(["-c", COUNT]).arg(command.get_program()).args(command.get_args());
+    let done = run(counted.env("TYPHON_CACHE_DIR", "/dev/null"));
+    assert_eq!(done.code, Some(0), "{}{}", done.out, done.err);
+    done.out.trim().parse().unwrap_or_else(|_| panic!("this isn't a number: {}", done.out))
 }
 
+/// Virtual computers often don't count instructions. With `COUNTS` in the environment, this fails
+/// there, and otherwise it says so.
 #[test]
 fn checking_grows_with_the_program() {
-    // The first start of a new program counts more, because the system looks at it.
-    assert_eq!(run(typhon().arg("--version")).code, Some(0));
+    if instructions(typhon().arg("--version")) == 0 {
+        assert!(std::env::var_os("COUNTS").is_none(), "nothing counts instructions here");
+        // Cargo hides what a test prints if it passes, but not what it writes itself.
+        let skipped = "checking_grows_with_the_program is skipped, because nothing counts instructions here";
+        return writeln!(std::io::stderr(), "{skipped}").expect("there is a place for messages");
+    }
     each(files("tests/growth"), |file| {
         let text = std::fs::read_to_string(Path::new(ROOT).join(file)).expect("it is readable");
         let program = Temporary::of("growth", file);
@@ -67,10 +71,7 @@ fn checking_grows_with_the_program() {
             program.write(&repeated(&text, times));
             instructions(typhon().arg("check").arg(&program.0))
         });
-        let [Some(small), Some(medium), Some(large)] = costs else {
-            return eprintln!("{}: nothing counts instructions here", file.display());
-        };
-        let growth = growth([small, medium, large]);
+        let growth = growth(costs);
         assert!(growth < MOST, "{}: a part costs {growth:.2} times as much in a large program", file.display());
     });
 }

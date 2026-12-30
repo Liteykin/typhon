@@ -10,6 +10,9 @@ class Row:
 rows = [
     # Repeated:
     Row("row 0"),
+    Row("another row 0"),
+    Row("a third row 0"),
+    Row("the last row 0"),
     # Once:
 ]
 print(len(rows))

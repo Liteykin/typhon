@@ -120,6 +120,11 @@ jobs:
           rustc --edition 2024 -O tests/support/clang.rs -o "$RUNNER_TEMP/clang/clang"
           printf '%s\n' "CLANG=$(command -v clang)" "KEPT=$kept" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/clang" >> "$GITHUB_PATH"
+      # Of these computers, only those with ARM64 and Linux can count the instructions of a program.
+      - if: matrix.os == 'ubuntu-26.04-arm'
+        run: |
+          sudo sysctl kernel.perf_event_paranoid=2
+          echo COUNTS=1 >> "$GITHUB_ENV"
       - run: cargo test ${{ needs.changes.outputs.crates }} --locked
         env:
           PART: ${{ matrix.part }}/3

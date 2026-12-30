@@ -9,7 +9,7 @@ use crate::live::{Edges, homes, live_with_loops, needed_from_outside};
 use crate::own::{Hold, Holds, own, taken_by, uses_of, uses_of_end};
 use crate::{Block, End, Function, Op, Routine, Target, Type, Unary, Val};
 use std::collections::HashMap;
-use typhon_base::Set;
+use typhon_base::{QuickMap, QuickSet, Set};
 
 /// What can happen to the objects of a program.
 #[derive(Default)]
@@ -206,6 +206,7 @@ impl<'f> Loans<'f> {
                 .for_each(|&v| gone.add_all(&self.lost_with(v)));
             self.find_unsafe(&stay, &gone, found);
         }
+        let mut after = Needed::new(self, after);
 
         let body: Vec<Val> = f.body(block).filter(|v| self.live[v.0 as usize]).collect();
         for &v in body.iter().rev() {
@@ -256,29 +257,25 @@ impl<'f> Loans<'f> {
                 self.find_unsafe(&used, &gone, found);
             }
             // Then comes what isn't needed after the operation.
-            let dies = |u: &&Val| self.is_owned(**u) && !after.contains(u) && !taken.contains(u);
+            let dies = |u: &&Val| self.is_owned(**u) && !after.all.contains(u) && !taken.contains(u);
             used.iter().filter(dies).for_each(|&u| gone.add_all(&self.lost_with(u)));
-            if self.is_owned(v) && !after.contains(&v) {
+            if self.is_owned(v) && !after.all.contains(&v) {
                 gone.add_all(&self.lost_with(v));
             }
             if let Op::Runtime(Routine::TextAdd | Routine::TextPush, _) = op
-                && let Some(&grown) = taken.first().filter(|grown| !after.contains(grown))
+                && let Some(&grown) = taken.first().filter(|grown| !after.all.contains(grown))
             {
-                let picks = |v: &&Val| self.of[v.0 as usize] == Hold::Loan && self.picks(**v, grown);
-                found.extend(after.iter().filter(picks));
+                found.extend(after.picked.iter().filter(|v| after.all.contains(v) && self.picks(**v, grown)));
             }
-            self.find_unsafe(&after, &gone, found);
-            after.retain(|&u| u != v);
-            used.into_iter().for_each(|u| {
-                if !after.contains(&u) {
-                    after.push(u);
-                }
-            });
+            after.find_unsafe(self, &gone, found);
+            after.all.remove(&v);
+            used.into_iter().for_each(|u| after.add(self, u));
         }
         let mut gone = Set::default();
-        let unused = |p: &Val| self.live[p.0 as usize] && f.ty(*p).is_ref() && self.is_owned(*p) && !after.contains(p);
+        let unused =
+            |p: &Val| self.live[p.0 as usize] && f.ty(*p).is_ref() && self.is_owned(*p) && !after.all.contains(p);
         f.params(block).filter(unused).for_each(|p| gone.add_all(self.reach(p)));
-        self.find_unsafe(&after, &gone, found);
+        after.find_unsafe(self, &gone, found);
     }
 
     /// Whether `v` can be `other` itself, because a condition picked it.
@@ -295,11 +292,49 @@ impl<'f> Loans<'f> {
     }
 
     fn is_unsafe(&self, v: Val, gone: &Set) -> bool {
-        let is_gone = |shape: u32| match self.shapes.kinds.get(&shape) {
-            Some(kinds) => gone.has(shape) || kinds.meets(gone),
-            None => gone.has(shape),
-        };
-        self.of[v.0 as usize] == Hold::Loan && is_gone(self.shape(v))
+        self.of[v.0 as usize] == Hold::Loan && self.is_gone(self.shape(v), gone)
+    }
+
+    fn is_gone(&self, shape: u32, gone: &Set) -> bool {
+        gone.has(shape) || self.shapes.kinds.get(&shape).is_some_and(|kinds| kinds.meets(gone))
+    }
+}
+
+/// The objects that are still needed after a point in a block.
+#[derive(Default)]
+struct Needed {
+    all: QuickSet<Val>,
+    /// The loans among them by their shape, until one is found to be unsafe. Those that aren't in
+    /// `all` any more don't count.
+    loans: QuickMap<u32, Vec<Val>>,
+    /// The loans that a condition picked.
+    picked: Vec<Val>,
+}
+
+impl Needed {
+    fn new(loans: &Loans, objects: Vec<Val>) -> Needed {
+        let mut needed = Needed::default();
+        objects.into_iter().for_each(|v| needed.add(loans, v));
+        needed
+    }
+
+    fn add(&mut self, loans: &Loans, v: Val) {
+        if self.all.insert(v) && loans.of[v.0 as usize] == Hold::Loan {
+            self.loans.entry(loans.shape(v)).or_default().push(v);
+            if let Op::Select(..) = loans.f.op(v) {
+                self.picked.push(v);
+            }
+        }
+    }
+
+    /// Finds the loans that end when objects with these shapes go away.
+    fn find_unsafe(&mut self, loans: &Loans, gone: &Set, found: &mut Vec<Val>) {
+        if gone.is_empty() {
+            return;
+        }
+        for (_, each) in self.loans.iter_mut().filter(|(shape, _)| loans.is_gone(**shape, gone)) {
+            found.extend(each.drain(..).filter(|v| self.all.contains(v)));
+        }
     }
 }
 

@@ -32,6 +32,7 @@ These variables change what a run of the suite does:
 | `TYPHON_PYTHON` | The CPython to compare with |
 | `ONLY="tests/typing tests/programs/lists"` | Only the test programs in these folders |
 | `PART=2/3` | The second of three parts, for computers that share the work |
+| `COUNTS=1` | The test of `growth/` fails where nothing counts instructions. Otherwise it only says so |
 
 Some builds of CPython have only the slow `decimal`, which words its errors in other ways. GitHub's for Linux are among
 them. With such a build, `library/decimals.py` isn't compared.

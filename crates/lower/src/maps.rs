@@ -403,7 +403,8 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         let spread = |entry: &[ExprId; 2]| if let Expr::Spread(more) = tree[entry[0]] { Some(more) } else { None };
         let entries = items.as_chunks().0;
         let room = if entries.iter().any(|entry| spread(entry).is_some()) { 0 } else { entries.len() as i64 };
-        // CPython makes a dictionary for this many entries, and adds it to the one before.
+        // CPython makes a dictionary for this many entries, and adds it to the one before. Here, all of them go
+        // directly into the first one, so the keys of a later group meet the earlier ones sooner than there.
         let most = AT_ONCE / 2 + 2;
         let runs = entries.chunk_by(|a, b| spread(a).is_none() && spread(b).is_none());
         let mut map = None;
