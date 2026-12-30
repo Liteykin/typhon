@@ -45,6 +45,9 @@ perf(lower)!: keep small tuples in registers
 The part in brackets is optional. It is a crate, such as `syntax`, `check` or `runtime`, or a topic, such as `library`.
 A `!` marks a change after which existing programs need a change too.
 
+The first sentence of the text says what the change does for somebody who uses Typhon. Every release lists its pull
+requests with their titles and these sentences.
+
 ## Who worked on it
 
 The text of the pull request ends with a line for you:
@@ -64,8 +67,10 @@ AI is welcome, under three conditions:
 
 ## A new version
 
-A pull request with the title `chore: release 0.2.0` raises the version in `Cargo.toml`. It also builds and tests what
-people will download, on every system. Once it is merged and CI is green on `main`, a tag publishes that commit:
+A pull request with the title `chore: release 0.2.0` raises the version in `Cargo.toml`. Its text says what is new, and
+becomes the beginning of the release's notes. The list of all pull requests since the last release follows by itself, and
+`python3 scripts/notes.py HEAD` shows it. The pull request also builds and tests what people will download, on every
+system. Once it is merged and CI is green on `main`, a tag publishes that commit:
 
 ```bash
 git tag v0.2.0 origin/main && git push origin v0.2.0
