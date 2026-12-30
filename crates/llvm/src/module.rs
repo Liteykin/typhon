@@ -1,6 +1,7 @@
 //! The parts of a module around its functions: constants, variables, and the way out after an
 //! error.
 
+use crate::fresh::Fresh;
 use crate::function::{Translator, Version, doubts, taken};
 use crate::known::Lists;
 use std::collections::HashMap;
@@ -9,7 +10,7 @@ use typhon_base::{Source, Span};
 use typhon_check::Locals;
 use typhon_ir::facts::{Body, facts};
 use typhon_ir::{Block, Failure, Function, Outlook, Routine, Type, Val, exits, layout, widen};
-use typhon_runtime::LARGE;
+use typhon_runtime::{LARGE, Objects};
 use typhon_syntax::entry;
 
 /// Stops a program where a number isn't in the range that was proven, see [`doubts`]. The numbers
@@ -116,6 +117,9 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
     let mut constants = Constants {
         program,
         source,
+        objects: Objects::new(program.layouts().to_vec()),
+        fresh: Fresh::default(),
+        functions: String::new(),
         out: String::new(),
         known: HashMap::new(),
         count: 0,
@@ -191,7 +195,7 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
         let _ = writeln!(out, "@g{index} = internal global {} {}", name(ty), zero(ty));
     }
     let register = if cfg!(target_arch = "aarch64") { "sp" } else { "rsp" };
-    out = out + "\n" + &constants.out + "\n" + &functions + END;
+    out = out + "\n" + &constants.out + "\n" + &constants.functions + &functions + END;
     let _ = writeln!(out, "!2 = !{{!\"{register}\"}}");
     for (index, note) in constants.notes.iter().enumerate() {
         let number = FIRST_NOTE + 2 * index;
@@ -279,6 +283,11 @@ fn zero(ty: Type) -> &'static str {
 pub struct Constants<'p> {
     program: &'p typhon_lower::Program<'p, 'p>,
     source: &'p Source,
+    /// What the runtime will know about the program's objects.
+    pub objects: Objects,
+    pub fresh: Fresh,
+    /// The functions that aren't part of the program.
+    pub functions: String,
     out: String,
     known: HashMap<String, u32>,
     count: u32,

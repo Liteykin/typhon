@@ -27,7 +27,7 @@ pub type Native = arm::Arm;
 #[cfg(target_arch = "x86_64")]
 pub type Native = intel::Intel;
 
-pub use select::Version;
+pub use select::{Look, Version};
 pub use write::compile;
 
 /// The machine code of a function, before it has an address.

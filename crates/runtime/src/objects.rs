@@ -12,11 +12,11 @@ use crate::large;
 use crate::lists::Start;
 use crate::maps::Map;
 use crate::text::Text;
-use crate::{Context, exports, hooks};
+use crate::{Context, exports, free_pieces, hooks};
 use alloc::{vec, vec::Vec};
 use core::cell::{Cell, OnceCell};
 use core::ptr::null_mut;
-use typhon_abi::layout::{self, Equality};
+use typhon_abi::layout::{self, Equality, NOTED, OWNERS, SHAPE};
 use typhon_abi::{Hook, Layout, Type};
 
 /// The start of everything that counts its owners: their number in the lowest 40 bits, then flags,
@@ -25,9 +25,6 @@ use typhon_abi::{Hook, Layout, Type};
 pub struct Header(u64);
 
 const OWNER: u64 = 1;
-const OWNERS: u64 = (1 << 40) - 1;
-/// Its address is in the list of noted objects.
-const NOTED: u64 = 1 << 40;
 /// It has no owner any more, and only exists because it is noted.
 const EMPTY: u64 = 1 << 41;
 /// During the search for cycles: the owners among the objects around it were subtracted.
@@ -42,7 +39,6 @@ const FOREVER: u64 = layout::FOREVER;
 const HAS_FILE: u64 = 1 << 46;
 /// It has ints that need more than 64 bits. See `large.rs`.
 const HAS_LARGE: u64 = 1 << 47;
-const SHAPE: u32 = 48;
 
 impl Header {
     /// The headers of a new text, and of one that is never freed.
@@ -199,12 +195,12 @@ impl Ref {
 
 /// A place in an object or in an item of a list that has the address of another object.
 #[derive(Clone, Copy)]
-struct Link {
+pub struct Link {
     /// The offset from the start of the object or of the item.
-    at: usize,
-    shape: usize,
+    pub at: usize,
+    pub shape: usize,
     /// Whether this can be a part of a cycle.
-    in_circle: bool,
+    pub in_circle: bool,
 }
 
 /// The properties of all objects of a class, or of all lists of a type.
@@ -212,15 +208,15 @@ pub struct Shape {
     pub layout: Layout,
     /// The size of an object, or of an item for a list.
     pub size: usize,
-    links: Vec<Link>,
+    pub links: Vec<Link>,
     /// How much memory a new object needs, without the items of a list.
-    bytes: usize,
+    pub bytes: usize,
     /// Whether it is a list, or anything else that starts like one.
     has_items: bool,
     /// The offsets of the ints in an item, in an entry, or in the attributes of an object.
     ints: Vec<usize>,
     /// Whether an object can end up owning itself.
-    in_circle: bool,
+    pub in_circle: bool,
     /// For a union: each of its types, and the offset of its place in the value.
     pub members: Vec<(Type, usize)>,
     pub keys: Option<KeyType>,
@@ -259,6 +255,12 @@ impl Shape {
 
     pub fn is_dict(&self) -> bool {
         matches!(self.layout, Layout::Dict(..))
+    }
+
+    /// The offset in the context of the free pieces of memory for an object. `None` if it also
+    /// gets other memory, or is too large.
+    pub fn pieces(&self) -> Option<usize> {
+        free_pieces(self.bytes).filter(|_| !self.has_items && !matches!(self.layout, Layout::Text))
     }
 
     /// The type of the keys.
@@ -391,9 +393,8 @@ pub struct Objects {
 }
 
 impl Objects {
-    /// The number of shapes.
-    pub fn shapes(&self) -> usize {
-        self.shapes.len()
+    pub fn shapes(&self) -> &[Shape] {
+        &self.shapes
     }
 
     pub fn new(layouts: Vec<Layout>) -> Objects {
@@ -650,8 +651,7 @@ impl Context {
 /// Nothing may be read before it is written.
 #[inline]
 pub unsafe fn make(cx: &mut Context, number: usize) -> Ref {
-    let objects = cx.objects();
-    if objects.noted.len() >= objects.limit {
+    if cx.wants_search != 0 {
         find_circles(cx);
     }
     let size = cx.shapes()[number].bytes;
@@ -665,6 +665,15 @@ pub unsafe fn make(cx: &mut Context, number: usize) -> Ref {
         object.cast::<Header>().write(Header((number as u64) << SHAPE | OWNER));
     }
     Ref(object.cast())
+}
+
+/// Implements the routine `Ready`.
+pub fn ready(cx: &mut Context, number: usize) -> Ref {
+    if cx.wants_search != 0 {
+        find_circles(cx);
+    }
+    let size = cx.shapes()[number].bytes;
+    Ref(cx.heap.ready(size).cast())
 }
 
 /// The start of an object, if it is a list, a dictionary or a set.
@@ -721,6 +730,12 @@ pub fn drop_object(cx: &mut Context, object: Ref) {
     }
 }
 
+/// Implements the routine `Dropped`.
+pub fn dropped(cx: &mut Context, mut object: Ref) {
+    *object.header() += OWNER;
+    drop_object(cx, object);
+}
+
 /// Removes an owner. Returns whether [`empty`] has to be called afterwards.
 pub fn lose(cx: &mut Context, object: Ref) -> bool {
     if cx.ends.is_some() {
@@ -752,8 +767,7 @@ fn lose_here<'s>(cx: &mut Context, mut object: Ref) -> Option<&'s Shape> {
     let shape = &cx.shapes()[object.shape_number()];
     if rest & OWNERS != 0 {
         if shape.in_circle && !object.has(NOTED) {
-            object.set(NOTED);
-            cx.objects().noted.push(object);
+            note(cx, object);
         }
         return None;
     }
@@ -762,6 +776,23 @@ fn lose_here<'s>(cx: &mut Context, mut object: Ref) -> Option<&'s Shape> {
         return None;
     }
     Some(shape)
+}
+
+/// Notes an object that can be in a circle and has lost an owner.
+fn note(cx: &mut Context, object: Ref) {
+    object.set(NOTED);
+    cx.objects().noted.push(object);
+    let limit = cx.objects().limit;
+    search_after(cx, limit);
+}
+
+/// Sets how many objects can be noted before the next search for cycles, and returns what it was.
+fn search_after(cx: &mut Context, limit: usize) -> usize {
+    let objects = cx.objects();
+    let is_time = objects.noted.len() >= limit;
+    let before = core::mem::replace(&mut objects.limit, limit);
+    cx.wants_search = is_time.into();
+    before
 }
 
 /// Frees all objects that have lost their last owner. What an object does when it goes away can use
@@ -846,9 +877,10 @@ pub fn hold_for(cx: &mut Context, all: &[Ref], run: impl FnOnce(&mut Context)) {
     all.iter().for_each(|&(mut object)| *object.header() += OWNER);
     // What else goes away and the search for cycles have to wait.
     let open = core::mem::take(&mut cx.objects().open);
-    let limit = core::mem::replace(&mut cx.objects().limit, usize::MAX);
+    let limit = search_after(cx, usize::MAX);
     run(cx);
-    (cx.objects().limit, cx.objects().open) = (limit, open);
+    search_after(cx, limit);
+    cx.objects().open = open;
     all.iter().for_each(|&(mut object)| *object.header() -= OWNER);
 }
 
@@ -859,8 +891,7 @@ pub fn note_again(cx: &mut Context, dead: &[Ref]) {
     for &object in dead {
         let links = shapes[object.shape_number()].links(object, true);
         links.filter(|link| !link.has(FOREVER)).for_each(|mut link| *link.header() += OWNER);
-        object.set(NOTED);
-        cx.objects().noted.push(object);
+        note(cx, object);
     }
 }
 
@@ -1011,5 +1042,5 @@ pub fn find_circles(cx: &mut Context) {
         give_back(cx, &shapes[object.shape_number()], object);
     }
     empty(cx);
-    cx.objects().limit = if cfg!(debug_assertions) { FEW } else { FEW.max(count) };
+    search_after(cx, if cfg!(debug_assertions) { FEW } else { FEW.max(count) });
 }

@@ -167,6 +167,11 @@ impl Program<'_, '_> {
             .any(|hooked| !matches!(hooked.hook, Hook::Tell | Hook::End | Hook::Del | Hook::Weak | Hook::Last))
     }
 
+    /// Whether something happens when an object goes away.
+    pub(crate) fn acts_at_ends(&self) -> bool {
+        self.hooks.iter().any(|hooked| matches!(hooked.hook, Hook::End | Hook::Del | Hook::Weak | Hook::Last))
+    }
+
     /// Whether the runtime can find objects with an answer in a value.
     pub(crate) fn can_ask(&self, hook: Hook, ty: Type) -> bool {
         self.hooks.iter().any(|hooked| hooked.hook == hook && self.can_reach(hooked, ty))

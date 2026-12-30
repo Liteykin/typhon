@@ -8,7 +8,7 @@ use super::check;
 use super::flow::{Flow, arguments};
 use super::moves::{self, class_of};
 use super::registers::{Allocated, allocate, bit, each};
-use super::select::Selector;
+use super::select::{Look, Selector};
 use super::{Callee, Class, Code, Cond, Constant, Data, Frame, Inst, Machine, NONE, Place, Register, Selected, Set};
 use super::{ROUTINE_FAILED, Sides, Size, Test, Version, Written};
 use std::collections::BTreeMap;
@@ -16,13 +16,13 @@ use typhon_ir::{End, Failure, Function, Op, RESULT, Routine, START, Type, layout
 use typhon_runtime::{ENTER, FAILED, HAND_OVER, POINT, STACK_RESERVE, TAKEN, routine};
 
 /// Compiles one version of a function.
-pub fn compile<M: Machine>(f: &Function, version: Version) -> Written {
+pub fn compile<M: Machine>(f: &Function, version: Version, looks: &[Look]) -> Written {
     let live = match version {
         Version::Fast { exits, .. } => &exits.live,
         Version::Wide { .. } => &typhon_ir::live(f),
     };
     let (reached, cold) = paths(f, live);
-    let mut code = Selector::<M>::new(f, version, live, &cold).run(&reached);
+    let mut code = Selector::<M>::new(f, version, looks, live, &cold).run(&reached);
     let flow = Flow::new::<M>(&code, &cold);
     let allocated = allocate::<M>(&mut code, &flow);
     if cfg!(debug_assertions) {

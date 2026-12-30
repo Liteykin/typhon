@@ -97,10 +97,15 @@ mod views;
 #[allow(unsafe_code)]
 mod word;
 
-pub use context::{Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, LAST_RUN, POINT, TAKEN, WHOLES, routine};
+pub use context::{
+    Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, LAST_RUN, POINT, TAKEN, WANTS_SEARCH, WHOLES,
+};
+pub use context::{free_pieces, routine};
 pub use errors::{Told, parts_of};
+pub use heap::{LARGEST as LARGEST_PIECE, STEP as PIECE};
 pub use machine::{Machine, STACK_RESERVE, Stop, Versions, Wide};
 pub use memory::Code;
+pub use objects::{Link, Objects, Shape};
 #[cfg(unix)]
 pub use os::processes::geteuid;
 pub use standalone::STACK_BIT;

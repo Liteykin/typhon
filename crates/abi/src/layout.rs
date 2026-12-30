@@ -20,6 +20,13 @@ pub const ROOM: u32 = 12;
 pub const BYTES: u32 = 24;
 /// A bit in the header of an object that is part of the code: its owners aren't counted.
 pub const FOREVER: u64 = 1 << 45;
+/// The bits in a header that count the owners.
+pub const OWNERS: u64 = (1 << 40) - 1;
+/// A bit in the header of an object that lost an owner and can be in a circle: its address is in the
+/// list of noted objects.
+pub const NOTED: u64 = 1 << 40;
+/// Where the number of the shape starts in a header.
+pub const SHAPE: i64 = 48;
 
 /// The offsets of what the runtime needs from an exception, in the order of `builtins.py`: what
 /// `str` gives, what `repr` writes between the parentheses or `None`, `__cause__`, `__context__`,
@@ -51,7 +58,7 @@ pub fn literal(text: &str) -> Vec<u8> {
 
 /// The only object of a shape without any parts, as a part of the code.
 pub fn whole(shape: Shape) -> u64 {
-    FOREVER | u64::from(shape.0) << 48 | 1
+    FOREVER | u64::from(shape.0) << SHAPE | 1
 }
 
 /// A value with more parts than this is on the heap, like any other object.

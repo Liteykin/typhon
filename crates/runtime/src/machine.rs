@@ -102,7 +102,7 @@ impl Machine {
         memory.protect(GUARD, PROT_NONE);
         let mut machine = Machine { memory, globals, wholes: vec![] };
         machine.context().prepare(layouts);
-        let shapes = machine.context().objects.as_ref().map_or(0, |objects| objects.shapes());
+        let shapes = machine.context().objects.as_ref().map_or(0, |objects| objects.shapes().len());
         machine.wholes = (0..shapes as u16).map(|shape| layout::whole(Shape(shape))).collect();
         machine.context().wholes = machine.wholes.as_ptr().expose_provenance();
         machine.context().fill_in_routines();

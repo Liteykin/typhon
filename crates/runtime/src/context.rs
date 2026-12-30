@@ -52,6 +52,8 @@ pub struct Context {
     /// Isn't 0 while objects have large numbers, and is never a small word then. See
     /// [`crate::large`].
     pub(crate) large: u64,
+    /// Isn't 0 when it is time to search for objects that only own each other.
+    pub(crate) wants_search: u64,
     pub(crate) heap: Heap,
     /// The characters that were looked at last, in a text that isn't only ASCII.
     pub(crate) run: Run,
@@ -109,12 +111,21 @@ pub const TAKEN: usize = offset_of!(Context, taken);
 pub const POINT: usize = offset_of!(Context, point);
 /// The offset of the number that isn't 0 while objects have large numbers.
 pub const LARGE: usize = offset_of!(Context, large);
+/// The offset of the number that isn't 0 when the next object that can be in a circle has to come
+/// from [`Routine::New`].
+pub const WANTS_SEARCH: usize = offset_of!(Context, wants_search);
 /// The offset of the characters that were looked at last. See [`crate::RUN`].
 pub const LAST_RUN: usize = offset_of!(Context, run);
 /// The offset of the further parts of a result.
 pub const EXTRA: usize = offset_of!(Context, extra);
 /// The offset of the program's module variables, 8 bytes each.
 pub const GLOBALS: usize = size_of::<Context>();
+
+/// The offset of the address of the first free piece of memory for objects of this size, which
+/// starts with the address of the next one. There are none for large objects.
+pub fn free_pieces(size: usize) -> Option<usize> {
+    Some(offset_of!(Context, heap) + Heap::place_of_free(size)?)
+}
 
 /// The offset of the address of a routine.
 pub fn routine(routine: Routine) -> usize {
@@ -157,6 +168,7 @@ impl Context {
             taken: [0; MOST_TAKEN + 1],
             point: 0,
             large: 0,
+            wants_search: 0,
             heap: Heap::new(),
             run: Run::NONE,
             result: Word::ZERO,

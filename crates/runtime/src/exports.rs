@@ -238,8 +238,10 @@ exports! {
     WordMore = large::more(part: usize, word: Word) -> i64;
 
     NewEmpty = objects::new_empty(shape: usize) -> Ref;
+    Ready = objects::ready(shape: usize) -> Ref;
     Keep = objects::keep(object: Ref);
     Drop = objects::drop_object(object: Ref);
+    Dropped = objects::dropped(object: Ref);
 
     JsonWrite = json::write(list: Ref, how: i64, indent: Text, comma: Text, colon: Text, classes: Text) -> Ref;
     JsonRest = json::rest() -> Ref;

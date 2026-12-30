@@ -44,7 +44,6 @@ mod values;
 mod waiting;
 mod zipped;
 
-pub use classes::SHAPE;
 use errors::Errors;
 use forms::Forms;
 pub use hooks::Hooked;

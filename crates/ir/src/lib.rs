@@ -366,6 +366,8 @@ pub struct Function {
     pub tables: Vec<Vec<u8>>,
     /// Whether routines can call methods of the program, see [`Routine::asks`].
     pub asks: bool,
+    /// Whether a part of the program can run when an object goes away.
+    pub ends: bool,
     /// Whether some of its code needs an object that the program never makes, such as one of an
     /// abstract class. What is proven about such code says nothing about the function.
     pub is_unused: bool,
@@ -406,6 +408,12 @@ impl Function {
     /// Whether an object can be a part of the code, where its owners aren't counted.
     pub fn can_be_code(&self, object: Val) -> bool {
         matches!(self.ty(object), Type::Text | Type::Object) || self.is_mixed(self.ty(object))
+    }
+
+    /// Whether an object comes from a place in memory. Then it often has more than one owner.
+    pub fn is_placed(&self, object: Val) -> bool {
+        let op = self.op(self.owner(object));
+        matches!(op, Op::Get(..) | Op::At(..) | Op::Load(_) | Op::Select(..) | Op::Unary(Unary::Moved, _))
     }
 
     /// Whether the objects of a type really have another shape.

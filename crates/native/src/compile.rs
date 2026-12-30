@@ -1,12 +1,13 @@
 //! Compiles every function that the program can reach.
 
 use crate::Program;
-use crate::code::{self, Native, Version};
+use crate::code::{self, Look, Native, Version};
 use crate::link::{self, Piece};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use typhon_check::Locals;
 use typhon_ir::{Exits, Function, Growth, Outlook, Ranges, Val, WIDE, exits, outlook, widen};
+use typhon_runtime::Objects;
 
 /// Each further thread is worth it for this many expressions, or for this many operations.
 const EXPRS_PER_THREAD: usize = 10_000;
@@ -66,6 +67,7 @@ pub fn compile(program: &typhon_lower::Program, old: Option<&Program>, options: 
     needed.sort_by_key(|&function| (std::cmp::Reverse(size(function)), function));
     let known: HashMap<u128, usize> = old.map(Program::known).unwrap_or_default();
 
+    let looks = &Look::all(&Objects::new(program.layouts().to_vec()));
     let work: usize = needed.iter().map(|&function| size(function)).sum();
     let threads = (work / OPS_PER_THREAD + 1).min(most).min(needed.len());
     let mut pieces = parallel(threads, needed.len(), || {
@@ -74,6 +76,7 @@ pub fn compile(program: &typhon_lower::Program, old: Option<&Program>, options: 
             let function = needed[index];
             let ir = bodies.version(function);
             let mut hasher = ir.fingerprint(&program.signatures);
+            Look::of(ir, looks).for_each(|look| hasher.add(look));
             let mut found = Exits::default();
             if function < WIDE {
                 let body = bodies.of(function);
@@ -96,7 +99,7 @@ pub fn compile(program: &typhon_lower::Program, old: Option<&Program>, options: 
                 },
                 false => Version::Wide { from: &bodies.wide_of(function - WIDE).expect("it was asked for").1 },
             };
-            Piece { function, fingerprint, written: code::compile::<Native>(ir, version) }
+            Piece { function, fingerprint, written: code::compile::<Native>(ir, version, looks) }
         }
     });
     pieces.sort_unstable_by_key(|piece| piece.function);

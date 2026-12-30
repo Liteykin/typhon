@@ -662,8 +662,7 @@ impl<'t, 'p> Translator<'t, 'p> {
         if which.notes_place() {
             let _ = write!(list, ", ptr {}", self.constants.entries(self.f, v));
         }
-        let returns = self.object_type(which, args).unwrap_or_else(|| name(which.returns()).into());
-        let target = format!("{returns} @typhon_{which:?}({list}){how}");
+        let target = format!("{} @typhon_{which:?}({list}){how}", name(which.returns()));
         let result = if which.returns() == Type::Nothing { String::new() } else { self.new_name() };
         let gives = if result.is_empty() { String::new() } else { format!("{result} = ") };
         if self.f.asks && which.asks() {
@@ -678,16 +677,6 @@ impl<'t, 'p> Translator<'t, 'p> {
             self.stop_if(&test, v, None);
         }
         result
-    }
-
-    /// The size of a new object as an attribute. Large objects get none, because the system could
-    /// take back their memory, and LLVM may read from such an object anywhere.
-    fn object_type(&self, which: Routine, args: &[String]) -> Option<String> {
-        let shape: usize = if which == Routine::New { args[0].parse().ok()? } else { return None };
-        let (layouts, mut parts) = (self.program.layouts(), vec![]);
-        layouts[shape].fields().into_iter().for_each(|ty| layout::parts(layouts, ty, &mut parts));
-        let size = layout::FIELDS as usize + 8 * parts.len();
-        (size <= 1024).then(|| format!("align 16 dereferenceable({size}) ptr"))
     }
 
     /// Whether the last routine or function has failed.
@@ -1205,6 +1194,17 @@ impl<'t, 'p> Translator<'t, 'p> {
                 let rounds = self.value(format_args!("add i64 {rounds}, 1"));
                 let any = self.value(format_args!("icmp slt i64 {low}, {high}"));
                 self.line(format_args!("%v{} = select i1 {any}, i64 {rounds}, i64 0", v.0));
+            }
+            Routine::New
+                if let Some(maker) = self.known(list[0]).and_then(|shape| self.constants.maker(shape as u16)) =>
+            {
+                self.line(format_args!("%v{} = call fastcc ptr {maker}()", v.0));
+            }
+            Routine::Drop
+                if let Some(loser) =
+                    self.constants.loser(self.f.ty(list[0]), self.f.is_placed(list[0]), self.f.ends) =>
+            {
+                self.line(format_args!("call fastcc void {loser}(ptr {})", args[0]));
             }
             Routine::Keep | Routine::Drop => {
                 self.count_owner(v, which, &args[0], self.f.can_be_code(list[0]));
