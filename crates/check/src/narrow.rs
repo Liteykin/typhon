@@ -398,6 +398,12 @@ impl Checker<'_, '_> {
 
     /// Notes what a value is after `isinstance`, or what it can't be if that said no.
     fn assume_class(&mut self, value: ExprId, classes: ExprId, holds: bool) {
+        // In `len(x) if isinstance(x, dict) else 0`, the test comes after what depends on it.
+        if classes.index() >= self.next
+            && let Some(now) = self.type_now(value)
+        {
+            self.find_stand_ins(now, classes);
+        }
         let wanted = self.tested_classes(classes);
         if !holds && matches!(self.out.types[classes.index()], Ty::ClassOf(_)) {
             // It can still be one of the class that this one is based on.
