@@ -20,8 +20,8 @@ def reduce[T](function: Callable[[T, T], T], iterable: Iterable[T], /) -> T:
         raise TypeError("reduce() of empty iterable with no initial value")
     return result
 
-def _no_version() -> None:
-    RefuseLater(False, "a `bool` or an enum member for the version of a function for `int` or `str` is not supported yet")
+def _no_version(is_fine: bool) -> None:
+    RefuseLater(is_fine, "passing a `bool` or another object of a class below to the version for a built-in class is not supported yet; add a version for its class")
 
 WRAPPER_ASSIGNMENTS = ("__module__", "__name__", "__qualname__", "__doc__", "__annotate__", "__type_params__")
 WRAPPER_UPDATES = ("__dict__",)

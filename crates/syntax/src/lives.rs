@@ -103,11 +103,16 @@ impl Tree<'_> {
         let reads_it = |f: &crate::Function| {
             let is_own = self.params[f.params.range()].iter().any(|param| param.name.sym == sym) || has_it(f.body);
             let exprs = &self.exprs[f.exprs.0 as usize..f.exprs.1 as usize];
-            !is_own && exprs.iter().any(|expr| matches!(expr, Expr::Name(name) if *name == sym))
+            !is_own && exprs.iter().any(|expr| expr.reads() == Some(sym))
         };
         inner.any(|inner| is_in(inner.taken))
             || self.stmts[own.0.0 as usize..own.1.0 as usize].iter().any(is_outer)
             || function.is_none() && self.functions.iter().any(reads_it)
+    }
+
+    /// The variable that has the name of this one in Python. Several can have the same.
+    pub fn first_life(&self, sym: Sym) -> Sym {
+        self.split.binary_search_by_key(&sym.0, |split| split.0.0).map_or(sym, |at| self.split[at].1)
     }
 
     /// Gives each variable behind a name a name of its own that looks the same.
@@ -116,6 +121,8 @@ impl Tree<'_> {
         let names: Vec<Sym> = lives.more.iter().map(|_| self.symbols.fresh(text)).collect();
         let after_type = names.iter().zip(&lives.more).filter(|&(_, &is_after)| is_after);
         self.after_type.extend(after_type.map(|(&name, _)| name));
+        let first = self.first_life(lives.sym);
+        self.split.extend(names.iter().map(|&name| (name, first)));
         for &(stmt, number) in &lives.stmts {
             let (StmtKind::Assign { target, .. }
             | StmtKind::AssignSame { target, .. }
@@ -128,7 +135,10 @@ impl Tree<'_> {
             target.sym = names[number - 1];
         }
         for &(id, number) in &lives.exprs {
-            self.exprs[id.index()] = Expr::Name(names[number - 1]);
+            let (Expr::Name(name) | Expr::Call { callee: name, .. }) = &mut self.exprs[id.index()] else {
+                unreachable!("nothing else reads a variable")
+            };
+            *name = names[number - 1];
         }
     }
 }
@@ -302,7 +312,7 @@ impl Walk<'_, '_> {
         let mut index = self.tree.first_of(value);
         while index <= value.index() {
             match self.tree.exprs[index] {
-                Expr::Name(sym) if sym == self.sym => self.reads.push((ExprId::new(index), now)),
+                expr if expr.reads() == Some(self.sym) => self.reads.push((ExprId::new(index), now)),
                 Expr::Skip(to) => index = to.index(),
                 Expr::Each { target, .. } | Expr::Bind { target, .. } => self.is_lost |= target.sym == self.sym,
                 _ => {}
@@ -341,7 +351,7 @@ impl Walk<'_, '_> {
             let mut others = tree.functions.iter().enumerate().filter(|&(f, _)| Some(f as u32) != function);
             others.any(|(_, f)| own.contains(&(f.exprs.0 as usize)) && ranges(f).contains(&index))
         };
-        let is_it = |index: &usize| matches!(tree.exprs[*index], Expr::Name(sym) if sym == self.sym);
+        let is_it = |index: &usize| tree.exprs[*index].reads() == Some(self.sym);
         let is_seen = |index: usize| self.reads.iter().any(|read| read.0.index() == index);
         own.clone().filter(is_it).all(|index| is_seen(index) || is_inside(index))
     }

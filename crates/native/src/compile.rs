@@ -49,14 +49,17 @@ pub fn compile(program: &typhon_lower::Program, old: Option<&Program>, options: 
     let mut place = vec![usize::MAX; program.signatures.len()];
     reachable.iter().enumerate().for_each(|(index, &function)| place[function as usize] = index);
     let growths: Vec<_> = reachable.iter().zip(&bodies).map(|(&function, body)| (function, &body.growth)).collect();
-    let hooks: Vec<u32> = program.hooks.iter().map(|hooked| hooked.function).collect();
-    let outlook = outlook(&growths, &hooks, place.len(), program.globals.len());
+    let outlook = outlook(&growths, &program.hook_functions(), place.len(), program.globals.len());
     let wide = parallel(if options.wide { threads } else { 1 }, reachable.len(), || {
         let (bodies, outlook) = (&bodies, &outlook);
         move |index| {
             let body: &Body = &bodies[index];
             let is_needed = options.wide && outlook.wide[reachable[index] as usize];
-            is_needed.then(|| widen(&body.before, &exits(&body.before, &body.ir, outlook), outlook))
+            let wide = is_needed.then(|| widen(&body.before, &exits(&body.before, &body.ir, outlook), outlook));
+            if let Some((wide, _)) = wide.as_ref().filter(|_| cfg!(debug_assertions)) {
+                typhon_ir::verify(wide, &program.signatures, program.layouts());
+            }
+            wide
         }
     });
     let bodies = Bodies { bodies, wide, place };

@@ -121,6 +121,8 @@ pub(crate) struct Open {
 /// Why the arguments of a call may not say enough.
 #[derive(Default)]
 struct Doubts {
+    /// Where the program asks for the function of the library that the call is in.
+    asked: Option<Span>,
     /// Whether one of them has a type that nobody knows.
     is_vague: bool,
     /// One that has nothing to do with the type of its parameter, and that type.
@@ -782,7 +784,7 @@ impl<'t> Checker<'t, '_> {
 
     /// Finds the one for the types that a call has, or notes what is open.
     fn finish_call(&mut self, open: Open) -> Result<Item, Ty> {
-        let Open { id, generic, mut found, doubts, method } = open;
+        let Open { id, generic, mut found, mut doubts, method } = open;
         let tree = self.tree;
         let of = &tree.generics[generic as usize];
         let is_library = matches!(of.item, Item::Function(function) if function < tree.prelude.functions);
@@ -808,6 +810,8 @@ impl<'t> Checker<'t, '_> {
         }
         let types: Option<Vec<Ty>> = found.iter().map(|found| found.1).collect();
         let Some(types) = types else {
+            let place = self.callee_span(id);
+            doubts.asked = Some(self.asked_at(place)).filter(|&asked| asked != place);
             self.open.push(Open { id, generic, found, doubts, method });
             return Err(Ty::Unknown);
         };
@@ -916,7 +920,9 @@ impl<'t> Checker<'t, '_> {
             let is_named = matches!(pair.found, Ty::BuiltIn(_) | Ty::Type(_)) && self.takes_function(pair.wanted);
             is_named || self.out.known.is_function(pair.found)
         });
-        for pair in &plain {
+        let (nothing, some): (Vec<&Pair>, Vec<&Pair>) =
+            plain.iter().partition(|pair| matches!(pair.found, Ty::Empty(_)));
+        for pair in some {
             self.find_in(pair.wanted, pair.found, pair.value, found);
         }
         // `Box(None)` is one for something that can also be `None`. Its place says for what.
@@ -955,11 +961,22 @@ impl<'t> Checker<'t, '_> {
                 lambdas.push((ty, pair.wanted));
             }
         }
+        // Something empty leaves it to the other arguments, if one of them says it.
+        let mut left = found.clone();
+        for pair in nothing {
+            if self.mentions_open(pair.wanted, found) {
+                self.find_in(pair.wanted, pair.found, pair.value, &mut left);
+            }
+        }
+        let is_open = |name: Sym| !nones.contains(&name) && !empty.iter().any(|empty| empty.0 == name);
+        for (found, left) in found.iter_mut().zip(left).filter(|(found, _)| is_open(found.0)) {
+            found.1 = found.1.or(left.1);
+        }
         let is_odd = |&(_, wanted, ty): &(ExprId, ExprId, Ty)| {
             self.out.known.is_complete(ty) && self.mentions_open(wanted, found)
         };
         let odd = known.into_iter().find(is_odd);
-        Doubts { is_vague, odd: odd.map(|odd| (odd.0, odd.1)), lambdas, nones, inside, empty }
+        Doubts { asked: None, is_vague, odd: odd.map(|odd| (odd.0, odd.1)), lambdas, nones, inside, empty }
     }
 
     fn takes_function(&self, ty: ExprId) -> bool {
@@ -1050,6 +1067,8 @@ impl<'t> Checker<'t, '_> {
                         let is_plain = known.kind(ty).is_some() || matches!(ty, Ty::Str | Ty::Each(_));
                         let item = match (known.same_parts(ty), value) {
                             (Some(part), _) => part,
+                            // `()` leaves it to the other arguments.
+                            _ if known.parts(ty).is_some_and(<[Ty]>::is_empty) => return,
                             // `("Ann", 3)` has items that are a `str` or an `int`.
                             _ if let Some(parts) = known.parts(ty).map(<[Ty]>::to_vec) => self.union_of(&parts),
                             (None, Some(value)) if is_plain || matches!(ty, Ty::Class(_)) => self.items(value),
@@ -1402,7 +1421,7 @@ impl<'t> Checker<'t, '_> {
                 let text = if self.source.is_built_in(declared) { text.trim_start_matches('_') } else { text };
                 let title = format!("`{name}` takes `{text}` here");
                 let label = format!("this is {}", self.a(self.out.types[value.index()]));
-                let problem = Diagnostic::new("E0201", title, tree.span(value), label);
+                let problem = Diagnostic::new("E0201", title, doubts.asked.unwrap_or(tree.span(value)), label);
                 let problem = self.explain_argument(value, problem);
                 self.report(problem.also(declared, "declared here"));
                 continue;
@@ -1441,7 +1460,7 @@ impl<'t> Checker<'t, '_> {
             let open: Vec<&str> = open.iter().map(String::as_str).collect();
             let are = if open.len() == 1 { "is" } else { "are" };
             let title = format!("nothing says what {} of `{name}` {are} here", typhon_base::listed(&open, "and"));
-            let problem = Diagnostic::new("E0204", title, self.callee_span(id), "");
+            let problem = Diagnostic::new("E0204", title, doubts.asked.unwrap_or(self.callee_span(id)), "");
             self.report(match of.item {
                 Item::Class(_) => {
                     let types = |ty: Option<Ty>| ty.map_or("int".to_string(), |ty| self.out.known.name(ty));

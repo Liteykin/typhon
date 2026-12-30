@@ -1,0 +1,37 @@
+error[E0901]: the parameter `prefix_chars` of `ArgumentParser` is not supported yet
+   --> tests/errors/library/parameters_later.py:10:25
+    |
+ 10 | argparse.ArgumentParser(prefix_chars="+")
+    |                         ^^^^^^^^^^^^
+
+error[E0901]: the parameter `wrapcol` of `b64encode` is not supported yet
+   --> tests/errors/library/parameters_later.py:11:27
+    |
+ 11 | base64.b64encode(b"text", wrapcol=76)
+    |                           ^^^^^^^
+
+error[E0901]: the parameter `allow_unnamed_section` of `ConfigParser` is not supported yet
+   --> tests/errors/library/parameters_later.py:12:27
+    |
+ 12 | configparser.ConfigParser(allow_unnamed_section=True)
+    |                           ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: the parameter `restkey` of `DictReader` is not supported yet
+   --> tests/errors/library/parameters_later.py:13:36
+    |
+ 13 | csv.DictReader(io.StringIO("a,b"), restkey="more")
+    |                                    ^^^^^^^
+
+error[E0901]: the parameter `dir_fd` of `mkdir` is not supported yet
+   --> tests/errors/library/parameters_later.py:14:20
+    |
+ 14 | os.mkdir("folder", dir_fd=3)
+    |                    ^^^^^^
+
+error[E0901]: the parameter `on_error` of `walk` is not supported yet
+   --> tests/errors/library/parameters_later.py:15:42
+    |
+ 15 | for place in pathlib.Path("folder").walk(on_error=None):
+    |                                          ^^^^^^^^
+
+6 errors in tests/errors/library/parameters_later.py

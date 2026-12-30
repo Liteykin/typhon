@@ -45,7 +45,7 @@ impl<'a> Parser<'a> {
         if self.in_library || self.partial != Some(callee) || args.len < 2 || has_functions || self.shown.is_some() {
             return false;
         }
-        let given = self.tree.args[args.range()].to_vec();
+        let (given, unused) = self.given_to_partial(args);
         if self.ends_open(&given) {
             return false;
         }
@@ -53,7 +53,7 @@ impl<'a> Parser<'a> {
         let Some(callee) = self.is_only_called(target, callee, given[0].value) else { return false };
 
         // The function isn't a value here, and nobody calls `partial`.
-        self.tree.exprs[given[0].value.index()] = Expr::Skip(ExprId::new(given[0].value.index() + 1));
+        self.skip_all(&unused);
         debug_assert_eq!(value.index(), self.tree.exprs.len() - 1);
         self.tree.exprs.pop();
         self.tree.expr_spans.pop();
@@ -71,6 +71,30 @@ impl<'a> Parser<'a> {
         let (file, function) = (self.file, self.function);
         self.partials.push(Partial { file, function, name: target.sym, callee, args: saved });
         true
+    }
+
+    /// The arguments of a call of `partial`, and which expressions have no use once these are known.
+    /// `partial(partial(function, a), b)` is `partial(function, a, b)`, as in Python.
+    fn given_to_partial(&self, args: List) -> (Vec<Arg>, Vec<ExprId>) {
+        let mut given = self.tree.args[args.range()].to_vec();
+        let mut unused = vec![];
+        while let Some(&Arg { value, name: None }) = given.first() {
+            unused.push(value);
+            let Expr::Call { callee, args } = self.tree[value] else { break };
+            let inner = &self.tree.args[args.range()];
+            let is_plain = |arg: &Arg| arg.name.is_none() && !self.is_open(self.tree[arg.value]);
+            if self.partial != Some(callee) || !inner.iter().all(is_plain) {
+                break;
+            }
+            given.splice(..1, inner.iter().copied());
+        }
+        (given, unused)
+    }
+
+    fn skip_all(&mut self, unused: &[ExprId]) {
+        for id in unused {
+            self.tree.exprs[id.index()] = Expr::Skip(ExprId::new(id.index() + 1));
+        }
     }
 
     /// Whether a value is `Placeholder`.
@@ -96,10 +120,28 @@ impl<'a> Parser<'a> {
         };
         let Expr::Name(callee) = self.tree[given.first()?.value] else { return None };
         // The parser looks at the arguments of these itself.
-        let is_special =
-            matches!(callee.builtin(), Some(Callable | Dict | IsInstance | Max | Min | Sorted | Super | Zip))
-                || matches!(self.tree.symbols.name(callee), "map" | "filter");
+        let is_special = match callee.builtin() {
+            Some(Callable | Dict | IsInstance | Super | Zip) => true,
+            Some(Max | Min | Sorted) => self.key_among(given).is_some(),
+            _ => matches!(self.tree.symbols.name(callee), "map" | "filter"),
+        };
         (!is_special && self.helper(callee).is_none() && !given.iter().any(is_spread)).then_some(callee)
+    }
+
+    /// Where one of these arguments is called `key`.
+    fn key_among(&self, given: &[Arg]) -> Option<Name> {
+        given.iter().filter_map(|arg| arg.name).find(|&name| self.tree.name(name) == "key")
+    }
+
+    /// `max` and the like ask a function for each argument, which has to know all of them.
+    fn needs_no_key(&self, callee: Option<Builtin>, saved: usize, given: &[Arg]) -> Result<()> {
+        match self.key_among(given) {
+            Some(key) if saved > 0 && matches!(callee, Some(Builtin::Max | Builtin::Min | Builtin::Sorted)) => {
+                let what = "`key` for a function that `partial` gave other arguments is";
+                unsupported(what, self.tree.name_span(key))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Returns the function behind a variable if nothing but calls mention the variable, and if the
@@ -177,6 +219,8 @@ impl<'a> Parser<'a> {
     /// The arguments of a call with those from before.
     pub(super) fn with_saved(&mut self, partial: usize, args: List, lo: u32) -> Result<List> {
         let saved = self.partials[partial].args.clone();
+        let given = self.tree.args[args.range()].to_vec();
+        self.needs_no_key(self.callee_of(partial).builtin(), saved.len(), &given)?;
         self.joined_args(&saved, args, lo)
     }
 
@@ -186,12 +230,13 @@ impl<'a> Parser<'a> {
         if self.in_library || self.partial != Some(callee.sym) || !self.is(Kind::OpenParen) {
             return Ok(None);
         }
-        let given = self.tree.args[args.range()].to_vec();
+        let (given, unused) = self.given_to_partial(args);
         let Some(function) = self.callee_of_partial(&given) else { return Ok(None) };
         let span = self.tree.span(given[0].value);
-        self.tree.exprs[given[0].value.index()] = Expr::Skip(ExprId::new(given[0].value.index() + 1));
+        self.skip_all(&unused);
         let more = self.arguments(None, function.builtin())?;
         let more: Vec<Arg> = self.tree.args[more.range()].to_vec();
+        self.needs_no_key(function.builtin(), given.len() - 1, &more)?;
         let is_first = |arg: &&Arg| arg.name.is_none();
         let is_named = |arg: &&Arg| arg.name.is_some();
         let is_new =

@@ -3,7 +3,7 @@
 use crate::Constant;
 use crate::build::{Builder, Join, UNSET};
 use typhon_base::{Source, Span};
-use typhon_check::{Place, Plain, Ty};
+use typhon_check::{Kind, Place, Plain, Ty};
 use typhon_ir::*;
 use typhon_syntax::{BinaryOp, Builtin, CompareOp, Expr, ExprId, Fit, Gives, Name, Sym, UnaryOp};
 
@@ -175,6 +175,10 @@ impl Builder<'_, '_, '_> {
             }
             Expr::Tuple(items) => {
                 let (ty, items) = (self.program.ty(id), &tree.items[items.range()]);
+                if self.program.checked.ty(id) == Ty::Empty(Kind::Tuple) {
+                    // It is only added to other tuples, where it makes no difference.
+                    return self.int(0);
+                }
                 if self.tuple_parts(ty).is_none() {
                     return self.literal(ty, items);
                 }
@@ -392,7 +396,7 @@ impl Builder<'_, '_, '_> {
                     return self.as_tested(id, value);
                 }
                 let whole = self.declared(id).map_or(self.program.ty(id), |ty| self.program.machine(Some(ty)));
-                let item = self.item_at(list, index, whole);
+                let item = self.item_at(list, (index, at), whole);
                 self.as_tested(id, item)
             }
             Expr::List(items) => self.literal(self.program.ty(id), &tree.items[items.range()]),
@@ -697,6 +701,12 @@ impl Builder<'_, '_, '_> {
         }
         let right = self.value(right);
         let parts = [left, right].map(|v| self.tuple_parts(self.f.ty(v)).map(|parts| parts.len() as u32));
+        let is_empty = |v: Val| op == BinaryOp::Add && self.f.ty(v) == Type::Int;
+        let parts = match parts {
+            [None, second @ Some(_)] if is_empty(left) => [Some(0), second],
+            [first @ Some(_), None] if is_empty(right) => [first, Some(0)],
+            parts => parts,
+        };
         if let [Some(first), Some(second)] = parts {
             let mut both: Vec<Val> = (0..first).map(|index| self.field(left, index)).collect();
             both.extend((0..second).map(|index| self.field(right, index)).collect::<Vec<_>>());

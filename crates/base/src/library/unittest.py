@@ -1,4 +1,4 @@
-# Later: BaseTestSuite FunctionTestCase IsolatedAsyncioTestCase TestLoader TestSuite TextTestResult TextTestRunner addModuleCleanup case defaultTestLoader doModuleCleanups enterModuleContext expectedFailure findTestCases getTestCaseNames installHandler loader makeSuite mock registerResult removeHandler removeResult result runner signals skip skipIf skipUnless suite util
+# Later: BaseTestSuite FunctionTestCase IsolatedAsyncioTestCase TestLoader TestSuite TextTestResult TextTestRunner addModuleCleanup case defaultTestLoader doModuleCleanups enterModuleContext expectedFailure findTestCases getTestCaseNames installHandler loader makeSuite mock registerResult removeHandler removeResult result runner signals skip skipIf skipUnless suite util assertSequenceEqual(seq_type) main(buffer) main(catchbreak) main(durations) main(tb_locals) main(testLoader) main(testRunner) main(warnings)
 # The tests themselves are a part of the program: `_unittest_tests` is made by the compiler.
 import difflib
 import os

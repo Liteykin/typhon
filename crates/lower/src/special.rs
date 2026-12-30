@@ -597,10 +597,16 @@ impl Builder<'_, '_, '_> {
                         let found = b.widen(found);
                         return Some(b.routine(Routine::HashGiven, &[found], Type::Int));
                     }
+                    let class = (found & !BY_PARTS) as u16;
+                    // The runtime goes through one that can contain another one like it, unless it is in registers.
+                    let is_object = matches!(b.f.ty(value), Type::Ref(_));
+                    if is_object && b.program.shapes.circles.has(known.root_shape(class).into()) {
+                        return Some(b.routine(Routine::HashObject, &[value], Type::Int));
+                    }
                     // Python does the same as for a tuple of the attributes.
-                    let class = &known.classes[(found & !BY_PARTS) as usize];
+                    let shape = b.program.shape_of_class(class);
+                    let class = &known.classes[class as usize];
                     let shown = &class.fields[..class.shown.unwrap_or(0) as usize];
-                    let shape = b.program.shape_of_class((found & !BY_PARTS) as u16);
                     Some(b.hash_of_parts(value, shape, shown.iter().filter_map(|f| f.ty).collect()))
                 });
                 found.expect("every path has a hash")

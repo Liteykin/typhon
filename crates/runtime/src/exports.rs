@@ -27,6 +27,9 @@ macro_rules! exports {
             #[allow(non_snake_case)]
             #[unsafe(export_name = concat!("typhon_", stringify!($routine)))]
             pub extern "C" fn $routine(cx: &mut Context $(, $name: $ty)*) $(-> $returns)? {
+                if const { Routine::$routine.finds_circles() } {
+                    objects::find_circles_if_many(cx);
+                }
                 $module::$function(cx $(, $name)*)
             }
         )*
@@ -321,6 +324,7 @@ exports! {
     WeakStage = ends::weak_stage() -> i64;
     LeaveBehind = ends::leave_behind(object: Ref);
     Collect = objects::collect();
+    FindCircles = objects::found_circles();
     IsLast = ends::is_last(object: Ref);
     HideInt = barriers::hide_int(value: i64) -> i64;
     HideFloat = barriers::hide_float(value: f64) -> f64;
@@ -470,6 +474,7 @@ exports! {
 /// No attribute may be read before it is written.
 #[unsafe(export_name = "typhon_New")]
 unsafe extern "C" fn new_object(cx: &mut Context, shape: usize) -> Ref {
+    objects::find_circles_if_many(cx);
     // SAFETY: the caller promises this.
     unsafe { objects::make(cx, shape) }
 }
@@ -480,6 +485,10 @@ unsafe extern "C" fn new_object(cx: &mut Context, shape: usize) -> Ref {
 /// No item may be read before it is written.
 #[unsafe(export_name = "typhon_ListNew")]
 unsafe extern "C" fn new_list(cx: &mut Context, shape: usize, length: i64) -> Ref {
+    // The end of an object could change what the items come from.
+    if objects::could_have_circles(cx) && cx.ends.is_none() {
+        objects::find_circles(cx);
+    }
     // SAFETY: the caller promises this.
     unsafe { lists::new(cx, shape, length) }
 }

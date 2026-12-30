@@ -5,7 +5,7 @@
 //! objects that it consists of, and each part gets a register of its own.
 
 use crate::rebuild::Rebuild;
-use crate::{Block, Counter, End, Function, Layout, List, Loop, Op, Slot, Target, Type, Unary, Val};
+use crate::{Block, Counter, End, Function, Layout, List, Loop, Op, Routine, Slot, Target, Type, Unary, Val};
 use typhon_abi::layout::parts;
 
 /// The parts of all types in a list, such as those of a function's parameters.
@@ -109,14 +109,31 @@ impl Split<'_> {
         types.into_iter().enumerate().map(|(index, ty)| each(&mut self.to, index as u32, ty)).collect()
     }
 
+    /// Keeps what does something at its end until here, because the whole value still has it. Python
+    /// lets go of the last part first.
+    fn stay(&mut self, parts: &[Val]) {
+        let ends =
+            |part: &Val| matches!(self.to.new.ty(*part), Type::Ref(shape) if self.to.old.ending.has(shape.0.into()));
+        let ending: Vec<Val> = parts.iter().copied().filter(ends).collect();
+        for part in ending.into_iter().rev() {
+            let args = self.to.list([part]);
+            self.to.emit(Op::Runtime(Routine::KeepOpen, args), Type::Nothing);
+        }
+    }
+
     fn op(&mut self, v: Val) -> Vec<Val> {
         let (f, ty) = (self.to.old, self.to.old.ty(v));
         let nothing = Type::Nothing;
         match f.op(v) {
-            Op::Group(list) => f.list(list).iter().flat_map(|&v| self.get(v)).copied().collect(),
+            Op::Group(list) => {
+                let all: Vec<Val> = f.list(list).iter().flat_map(|&v| self.get(v)).copied().collect();
+                self.stay(&all);
+                all
+            }
             Op::Field(whole, first) => {
-                let count = self.types(ty).len();
-                self.get(whole)[first as usize..][..count].to_vec()
+                let (count, all) = (self.types(ty).len(), self.get(whole).to_vec());
+                self.stay(&all);
+                all[first as usize..][..count].to_vec()
             }
             Op::Select(test, a, b) => {
                 let (test, a, b) = (self.get(test)[0], self.get(a).to_vec(), self.get(b).to_vec());

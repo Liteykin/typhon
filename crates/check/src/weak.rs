@@ -3,17 +3,14 @@
 use crate::walk::Checker;
 use crate::{Kind, Ty};
 use typhon_base::{Diagnostic, Set, Source, Span};
-use typhon_syntax::{ClassKind, Expr, ExprId, Item, Like, Name, Protocol};
+use typhon_syntax::{Class, ClassKind, Expr, ExprId, Item, Like, Name, Protocol};
 
 impl Checker<'_, '_> {
     /// Notes the classes of all objects that a weak reference in the program can lead to.
     pub(crate) fn note_weak(&mut self) {
         let Some(file) = self.source.files().iter().position(|file| file.module == "weakref") else { return };
-        let is_reference = |class: &typhon_syntax::Class| {
-            class.file as usize == file && class.generic.is_some() && self.tree.name(class.name) == "ReferenceType"
-        };
-        let Some(generic) = self.tree.classes.iter().find(|class| is_reference(class)).and_then(|class| class.generic)
-        else {
+        let mut references = self.tree.classes.iter().filter(|class| self.is_reference(class));
+        let Some(generic) = references.find_map(|class| class.generic) else {
             return;
         };
         let mut weak = Set::default();
@@ -40,6 +37,11 @@ impl Checker<'_, '_> {
                 ));
             }
         }
+    }
+
+    /// Whether this is the class of weak references, for one type or for all.
+    pub(crate) fn is_reference(&self, class: &Class) -> bool {
+        self.source.files()[class.file as usize].module == "weakref" && self.tree.name(class.name) == "ReferenceType"
     }
 
     /// Whether an object is a proxy, so that `object.name` means the object behind it. The next look

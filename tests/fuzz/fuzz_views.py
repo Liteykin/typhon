@@ -12,12 +12,13 @@ import collections
 import os
 import random
 import re
-import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+
+import limited
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TYPHON = os.environ.get("TYPHON", os.path.join(ROOT, "target/debug/typhon"))
@@ -238,7 +239,7 @@ class Writer:
 
 
 def run(command: list[str]) -> tuple[int, str, str]:
-    done = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    done = limited.run(command, 60)
     # Such a parameter is a list for Typhon, whatever the program passes.
     out = re.sub(r"\b(?:tuple|string|range object) index out of range", "list index out of range", done.stdout)
     return done.returncode, out, (done.stderr.strip().splitlines() or [""])[-1]
@@ -252,12 +253,12 @@ def compare(text: str, seed: int, build: bool) -> tuple[str, str]:
         python = run([sys.executable, path])
         typhon = run([TYPHON, "run", path])
         if typhon[0] == 2:
-            errors = subprocess.run([TYPHON, "check", path], capture_output=True, text=True).stderr
+            errors = limited.run([TYPHON, "check", path], 60).stderr
             titles = [line for line in errors.splitlines() if line.startswith("error[")]
             return "refused", titles[0] if titles else errors
         if build and typhon == python:
             out = os.path.join(folder, "program")
-            subprocess.run([TYPHON, "build", path, "-o", out], capture_output=True)
+            limited.run([TYPHON, "build", path, "-o", out], 60)
             typhon = run([out])
     if typhon == python:
         return "same", ""

@@ -3,7 +3,7 @@
 
 use crate::walk::Checker;
 use crate::{Special, Ty, Types};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use typhon_base::{Diagnostic, Source, Span};
 use typhon_syntax::{Expr, ExprId, Like, MethodKind, StmtId, StmtKind, Sym};
 
@@ -45,7 +45,7 @@ impl Types {
     }
 
     /// The same, with every type of functions on the way.
-    fn each_shown(&self, ty: Ty, name: Sym, mut each: impl FnMut(u16, bool), mut function: impl FnMut(Ty)) {
+    pub(crate) fn each_shown(&self, ty: Ty, name: Sym, mut each: impl FnMut(u16, bool), mut function: impl FnMut(Ty)) {
         let (mut open, mut seen, mut unions) = (vec![ty], vec![], vec![]);
         while let Some(ty) = open.pop() {
             match ty {
@@ -269,6 +269,11 @@ impl Checker<'_, '_> {
 
     /// Whether one of two values comes before the other.
     pub(crate) fn have_order(&self, a: Ty, b: Ty) -> bool {
+        self.have_order_in(a, b, &mut vec![])
+    }
+
+    /// The same inside of objects. Those of a class in `seen` have an order if everything else has one.
+    fn have_order_in(&self, a: Ty, b: Ty, seen: &mut Vec<u16>) -> bool {
         let known = &self.out.known;
         match (known.parts(a), known.parts(b)) {
             (Some(x), Some(y)) => {
@@ -276,17 +281,21 @@ impl Checker<'_, '_> {
                 let is_even = |(&a, &b): (&Ty, &Ty)| {
                     x.len() == y.len() || known.parts(a).map(<[_]>::len) == known.parts(b).map(<[_]>::len)
                 };
-                x.iter().zip(y).all(|(a, b)| is_even((a, b)) && self.have_order(*a, *b))
+                x.iter().zip(y).all(|(a, b)| is_even((a, b)) && self.have_order_in(*a, *b, seen))
             }
             (Some(parts), None) | (None, Some(parts)) => {
                 let row = if let Ty::Tuple(_) = a { b } else { a };
-                let is_like_it = |item| parts.iter().all(|&part| part == item) && self.have_order(item, item);
+                let is_like_it = |item| parts.iter().all(|&part| part == item) && self.have_order_in(item, item, seen);
                 known.is_tuple(row) && known.item(row).is_some_and(is_like_it)
             }
             _ => match (a, b) {
                 _ if self.are_bytes(a, b) => true,
-                (Ty::List(_), Ty::List(_)) if a == b => known.item(a).is_some_and(|item| self.have_order(item, item)),
+                (Ty::List(_), Ty::List(_)) if a == b => {
+                    known.item(a).is_some_and(|item| self.have_order_in(item, item, seen))
+                }
+                (Ty::Class(x), Ty::Class(y)) if x == y && seen.contains(&x) => true,
                 (Ty::Class(x), Ty::Class(y)) if x == y => {
+                    seen.push(x);
                     let class = &known.classes[x as usize];
                     // What a class below a named tuple adds has no part in it.
                     let count = class.shown.map_or(usize::MAX, |shown| shown as usize);
@@ -296,7 +305,7 @@ impl Checker<'_, '_> {
                         || known.special(a, Sym::GT).is_some()
                         || class.data.is_some_and(|data| data.order)
                             && (class.like == Like::Tuple || known.family(x).count() == 1)
-                            && fields.all(|ty| self.have_order(ty, ty))
+                            && fields.all(|ty| self.have_order_in(ty, ty, seen))
                 }
                 _ => [a, b].iter().all(|&ty| known.numbers_in(ty).is_some()) || (a, b) == (Ty::Str, Ty::Str),
             },
@@ -555,7 +564,8 @@ impl Checker<'_, '_> {
     /// While the runtime goes over a list and asks what is in there, nobody may change the
     /// list, or let go of an object that it just looks at.
     pub(crate) fn check_asked(&mut self) {
-        let mut problems: Vec<(Span, Ty, Sym)> = vec![];
+        let mut problems: Vec<(Span, Ty, Sym, Option<(u32, u32)>)> = vec![];
+        let name_of = |function: u32| self.tree.functions[function as usize].name;
         for &Asked { class, name, .. } in &self.out.asked {
             let known = &self.out.known;
             let holds = |ty: Ty| {
@@ -563,42 +573,95 @@ impl Checker<'_, '_> {
                 known.each_class(ty, |c| found |= known.root(c) == class);
                 found
             };
-            let mut open: Vec<u32> =
-                known.family(class).filter_map(|c| known.classes[c as usize].method(name)).collect();
+            let methods = known.family(class).filter_map(|c| known.classes[c as usize].method(name));
+            // Each function with the method that is asked, and the one that runs at the end of an object.
+            let mut open: Vec<(u32, u32, Option<u32>)> = methods.map(|method| (method, method, None)).collect();
             let mut seen = vec![];
-            while let Some(function) = open.pop() {
-                if seen.contains(&function) {
+            while let Some((function, asked, end)) = open.pop() {
+                if seen.contains(&(function, false)) || seen.contains(&(function, end.is_some())) {
                     continue;
                 }
-                seen.push(function);
-                open.extend(self.out.calls.calls(function));
-                for (span, ty) in self.changed_by(function) {
+                seen.push((function, end.is_some()));
+                // What the library changes at the end of an object are lists that only it knows.
+                let is_private = end.is_some() && self.is_library_code(function);
+                let changed = if is_private { vec![] } else { self.changed_by(function, end.is_some()) };
+                open.extend(self.out.calls.calls(function).iter().map(|&callee| (callee, asked, end)));
+                let ended = self.ended_by(function, &changed);
+                open.extend(ended.into_iter().map(|method| (method, asked, end.or(Some(method)))));
+                for (span, ty) in changed {
                     if holds(ty) && !problems.iter().any(|&(at, ..)| at == span) {
-                        problems.push((span, ty, name));
+                        problems.push((span, ty, name, end.map(|end| (asked, end))));
                     }
                 }
             }
         }
-        for (span, ty, name) in problems {
-            let name = self.tree.symbols.name(name);
-            let what = format!("changing {} while `{name}` can run is", self.a(ty));
-            self.report(Diagnostic::unsupported(&what, span));
+        for (span, ty, name, end) in problems {
+            let (list, name) = (self.a(ty), self.tree.symbols.name(name));
+            let Some((asked, end)) = end else {
+                let what = format!("changing {list} while `{name}` can run is");
+                self.report(Diagnostic::unsupported(&what, span));
+                continue;
+            };
+            let place = if name_of(end).sym == Sym::DEL { "in `__del__`" } else { "at the end of an object" };
+            let problem = Diagnostic::unsupported(&format!("changing {list} {place} while `{name}` can run is"), span);
+            let problem = problem.also(self.tree.name_span(name_of(asked)), "an object can end in here");
+            self.report(problem.help("change it before the object ends, in a method such as `close`"));
         }
     }
 
+    fn is_library_code(&self, function: u32) -> bool {
+        self.source.is_built_in(self.tree.name_span(self.tree.functions[function as usize].name))
+    }
+
+    /// Whether an expression can give an object that nobody else has. What a method gives was made in
+    /// there, or it was taken out of something that the method changes.
+    fn can_be_last(&self, id: ExprId) -> bool {
+        match self.tree[id] {
+            Expr::Name(_) | Expr::Attribute { .. } | Expr::Item { .. } => false,
+            Expr::IfElse { .. } | Expr::And(_) | Expr::Or(_) => false,
+            Expr::Method { name, args } => {
+                let object = self.out.types[self.tree.args[args.range()][0].value.index()];
+                let class = self.out.known.class_number(object);
+                let all = class.map(|class| self.out.known.implementations(self.tree, class, name));
+                all.is_none_or(|all| all.is_empty() || all.into_iter().any(|method| self.is_library_code(method)))
+            }
+            _ => true,
+        }
+    }
+
+    /// The methods that can run because a function lets go of an object. It got that from a call, or it
+    /// took it out of one of the places that it changes.
+    fn ended_by(&self, function: u32, changed: &[(Span, Ty)]) -> Vec<u32> {
+        let known = &self.out.known;
+        let code = &self.tree.functions[function as usize];
+        // What a weak reference finds has an owner somewhere else.
+        let is_weak = code.class.is_some_and(|class| self.is_reference(&self.tree.classes[class as usize]));
+        let all = (code.exprs.0..code.exprs.1).map(|id| ExprId::new(id as usize));
+        let new = all.filter(|&id| !is_weak && self.can_be_last(id));
+        let types = new.map(|id| self.out.types[id.index()]).filter(|ty| !ty.is_number());
+        let types: HashSet<Ty> = types.chain(changed.iter().map(|&(_, ty)| ty)).collect();
+        let mut found = vec![];
+        for ty in types {
+            known.each_class(ty, |class| found.extend(known.run_at_end_of(class)));
+        }
+        found
+    }
+
     /// The lists and attributes that a function changes, by their types. Not those that only
-    /// this function knows.
-    fn changed_by(&self, function: u32) -> Vec<(Span, Ty)> {
+    /// this function knows, and neither the attributes of an object that begins or ends here.
+    fn changed_by(&self, function: u32, at_end: bool) -> Vec<(Span, Ty)> {
         let (tree, types) = (self.tree, &self.out.types);
         let code = &tree.functions[function as usize];
-        let is_init = code.kind == MethodKind::Object
-            && code.class.is_some_and(|class| self.out.known.classes[class as usize].init == Some(function));
+        let class = code.class.filter(|_| code.kind == MethodKind::Object);
+        let is_alone = class
+            .map(|class| &self.out.known.classes[class as usize])
+            .is_some_and(|class| class.init == Some(function) || at_end && class.method(Sym::DEL) == Some(function));
         let itself = tree.params(code).first().map(|p| p.name.sym);
         let is_local = |id: ExprId| matches!(tree[id], Expr::Name(name) if self.is_fresh(function, name));
         let mut found = vec![];
         let mut place = |id: ExprId| match tree[id] {
             Expr::Attribute { object, name } => {
-                let is_own = is_init && matches!(tree[object], Expr::Name(name) if Some(name) == itself);
+                let is_own = is_alone && matches!(tree[object], Expr::Name(name) if Some(name) == itself);
                 let class = self.out.known.class(types[object.index()]);
                 let field = class.and_then(|class| class.fields.iter().find(|f| f.name.sym == name)?.ty);
                 found.extend(field.filter(|_| !is_own).map(|ty| (tree.span(id), ty)));

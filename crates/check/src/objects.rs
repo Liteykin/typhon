@@ -924,8 +924,15 @@ impl<'t> Checker<'t, '_> {
             self.wants_bytes_of_view(value);
             return true;
         }
+        let item = self.out.known.item(wanted).unwrap_or(Ty::Unknown);
         let known = &self.out.known;
-        let item = known.item(wanted).unwrap_or(Ty::Unknown);
+        let found = match found {
+            Ty::Tuple(_) | Ty::Empty(Kind::Tuple) => self.as_items(value, item),
+            // `(None,) * 3`
+            Ty::List(_) if known.is_tuple(found) && known.item(found) == Some(Ty::None) => self.as_items(value, item),
+            _ => found,
+        };
+        let known = &self.out.known;
         let items = match found {
             Ty::Str => vec![Ty::Str],
             Ty::Class(class) if known.range == Some(class) => vec![Ty::Int],
@@ -938,6 +945,18 @@ impl<'t> Checker<'t, '_> {
             self.report(Diagnostic::new("E0201", title, self.tree.span(value), format!("this is {}", self.a(found))));
         }
         true
+    }
+
+    /// Gives the parts of a tuple the type of the items that they become. In `(None, 1)`, that says
+    /// what isn't there.
+    fn as_items(&mut self, tuple: ExprId, item: Ty) -> Ty {
+        let known = &mut self.out.known;
+        let count = known.parts(self.out.types[tuple.index()]).map_or(0, <[Ty]>::len);
+        let (same, row) = (known.tuple_of(vec![item; count]), known.row_of(item));
+        if count == 0 || self.adopt(tuple, same).is_some() || self.out.types[tuple.index()] != same {
+            self.adopt(tuple, row);
+        }
+        self.out.types[tuple.index()]
     }
 
     fn only_shows_attributes(&mut self, span: Span) {
@@ -1444,6 +1463,9 @@ impl<'t> Checker<'t, '_> {
                 continue;
             };
             let ty = self.out.types[more.index()];
+            if ty == Ty::Empty(Kind::Tuple) {
+                continue;
+            }
             let Some(more) = self.out.known.parts(ty) else {
                 let items: Vec<_> = items.iter().map(|&i| (i, self.value_or_items(i))).collect();
                 let ty = self.agree(&items, "a tuple of any length needs parts of the same type");
@@ -1664,6 +1686,11 @@ impl<'t> Checker<'t, '_> {
     /// Decides what stays open in the type of a value that nothing else decides, such as
     /// the `[]` in `print([])`.
     pub(crate) fn settle(&mut self, id: ExprId) -> Ty {
+        self.settle_next_to(id, Ty::Str)
+    }
+
+    /// The same, where each `None` in it is compared with values of a type.
+    pub(crate) fn settle_next_to(&mut self, id: ExprId, other: Ty) -> Ty {
         let ty = self.out.types[id.index()];
         if let Ty::Lambda(_) = ty {
             self.adopt_lambda(id, Ty::Unknown);
@@ -1673,7 +1700,7 @@ impl<'t> Checker<'t, '_> {
         if !is_open || self.out.known.is_complete(ty) || self.clues.is_some() {
             return ty;
         }
-        let known = self.out.known.settled(ty);
+        let known = self.out.known.settled_next_to(ty, other);
         if self.adopt(id, known).is_some() {
             // It is a variable, and that is reported at the end of the function.
             return Ty::Unknown;

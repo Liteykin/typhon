@@ -72,7 +72,7 @@ impl Builder<'_, '_, '_> {
             Use::Class(class) => Some(self.construct(id, class, args)),
             Use::Builtin(Builtin::IsInstance) => Some(self.instance_test(args)),
             // Its base gets asked for the built-in type that it stands for.
-            Use::Builtin(Builtin::Super) => Some(self.vars[self.scope.base as usize]),
+            Use::Builtin(Builtin::Super) => Some(self.behind_super(id)),
             Use::Builtin(Builtin::Print) => {
                 self.print(args);
                 None

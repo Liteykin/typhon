@@ -1,0 +1,34 @@
+error[E0901]: an exception with the name of another one that is still needed, `error`, is not supported yet
+   --> tests/errors/exceptions/same_name_inside.py:10:27
+    |
+ 10 |         except OSError as error:
+    |                           ^^^^^
+ 11 |             print(error)
+ 12 |         print(error)
+    |               ----- this can be the other one
+    |
+help: give one of them another name, because Python forgets both after this `except`
+
+error[E0901]: an exception with the name of another one that is still needed, `error`, is not supported yet
+   --> tests/errors/exceptions/same_name_inside.py:23:31
+    |
+ 20 |             print(name, error)
+    |                         ----- this can be the other one
+...
+ 23 |             except OSError as error:
+    |                               ^^^^^
+    |
+help: give one of them another name, because Python forgets both after this `except`
+
+error[E0901]: an exception with the name of another one that is still needed, `error`, is not supported yet
+   --> tests/errors/exceptions/same_name_inside.py:34:28
+    |
+ 31 |         show = lambda: str(error)
+    |                            ----- this can be the other one
+...
+ 34 |         except* OSError as error:
+    |                            ^^^^^
+    |
+help: give one of them another name, because Python forgets both after this `except`
+
+3 errors in tests/errors/exceptions/same_name_inside.py

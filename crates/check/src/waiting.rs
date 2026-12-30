@@ -567,12 +567,16 @@ impl Checker<'_, '_> {
 }
 
 impl Types {
-    /// The methods that run when nobody needs an object any more.
+    /// The functions that run when nobody needs an object any more.
     pub(crate) fn run_at_ends(&self) -> impl Iterator<Item = u32> {
+        (0..self.classes.len()).flat_map(|class| self.run_at_end_of(class as u16))
+    }
+
+    /// The same for the objects of one class.
+    pub(crate) fn run_at_end_of(&self, class: u16) -> impl Iterator<Item = u32> {
         let names = [Sym::GIVE_UP, Sym::LET_GO, Sym::DEL];
-        let methods =
-            self.classes.iter().flat_map(move |class| names.into_iter().filter_map(|name| class.method(name)));
-        methods.chain(self.weak_end)
+        let methods = names.into_iter().filter_map(move |name| self.classes[class as usize].method(name));
+        methods.chain(self.weak_end.filter(|_| self.weak.has(class.into())))
     }
 
     /// Whether others can see when an object of a class goes away.

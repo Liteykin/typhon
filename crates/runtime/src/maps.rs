@@ -10,7 +10,7 @@ use crate::hooks::Plain;
 use crate::keys::{self, Kind};
 use crate::large;
 use crate::lists::{Items, Start};
-use crate::objects::{self, Ref, Shape, empty, lose, make};
+use crate::objects::{self, Ref, Shape, empty, empty_in_order, lose, make};
 use crate::text::{self, Text};
 use crate::values::{At, NewPlace, Parts, Place, Value};
 use crate::word::{Whole, Word};
@@ -1310,10 +1310,12 @@ pub fn clear(cx: &mut Context, object: Ref) {
     empty(cx);
 }
 
-/// Takes an owner from the objects in some entries. The caller has to call [`empty`] after that.
+/// Takes an owner from the objects in some entries. The caller has to call [`empty`] after that,
+/// which starts with what was lost last. That has to be the first key.
 fn lose_all(cx: &mut Context, shape: &Shape, map: &Map, places: core::ops::Range<usize>) {
-    for place in places {
-        for link in shape.item_links() {
+    for place in places.rev() {
+        let links = |of_value| shape.item_links().filter(move |&link| (link >= shape.size_of_key()) == of_value);
+        for link in links(true).chain(links(false)) {
             // SAFETY: the shape says that there is the address of an object, or null.
             let object = unsafe { map.at(shape, place).add(link).cast::<Ref>().read() };
             if !object.is_none() {
@@ -1391,7 +1393,7 @@ pub fn again(cx: &mut Context, set: Ref) -> Ref {
 pub fn merge(cx: &mut Context, object: Ref, more: Ref) {
     let result = merged(cx, object, more);
     answer(cx, result);
-    empty(cx);
+    empty_in_order(cx);
 }
 
 /// Adds all entries of `more` to `object`. The caller has to call [`empty`] after that.
@@ -1430,7 +1432,7 @@ fn merged(cx: &mut Context, object: Ref, more: Ref) -> Result<()> {
         };
         let map = open(cx, object).1;
         let (from, to, of_key) = (other.at(shape, from), map.at(shape, to), shape.size_of_key());
-        for link in shape.item_links().filter(|&link| link >= of_key) {
+        for link in shape.item_links().rev().filter(|&link| link >= of_key) {
             // SAFETY: both are entries of this shape.
             unsafe {
                 from.add(link).cast::<Ref>().read().keep();

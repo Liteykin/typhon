@@ -287,7 +287,8 @@ impl Checker<'_, '_> {
                 problem("has `__eq__`, but no `__hash__`")
             }
             _ if class.is_some_and(|class| class.method(Sym::HASH).is_some_and(|hash| known.unhashed.has(hash))) => {
-                problem("says `__hash__ = None`")
+                let is_made = class.is_some_and(|class| class.data.is_some_and(|data| data.frozen));
+                problem(if is_made { "has an attribute that could change later" } else { "says `__hash__ = None`" })
             }
             _ if class.is_some_and(|class| class.is_data()) => {
                 problem("could change later").help("`@dataclass(frozen=True)` makes sure that it doesn't")
@@ -310,11 +311,6 @@ impl Checker<'_, '_> {
         // Whoever looks for one that isn't written out can get any of the values.
         let is_written = self.out.known.record(dict).is_some() && self.key_text(key).is_some();
         if is_written { self.item_of_record(dict, key) } else { value }
-    }
-
-    /// Notes that the text of a key can be needed, for the `KeyError` if it isn't there.
-    fn can_lack_key(&mut self, id: ExprId, key: Ty) {
-        self.ask_part(id, key, Sym::REPR, true);
     }
 
     /// Checks a value that is looked for among keys or items. `None` can be looked for anywhere.
