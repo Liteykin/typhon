@@ -15,7 +15,7 @@ program it knows is on it, also those where Typhon loses.
 
 Rust is 1, and less is better. These are geometric means.
 
-**Realistic programs** (12)
+**Realistic programs** (12): [`chess`](../tests/speed/large/chess.py), [`documents`](../tests/speed/large/documents.py), [`interpreter`](../tests/speed/large/interpreter.py), [`learning`](../tests/speed/large/learning.py), [`logs`](../tests/speed/large/logs.py), [`markdown`](../tests/speed/large/markdown.py), [`orders`](../tests/speed/large/orders.py), [`packing`](../tests/speed/large/packing.py), [`patterns`](../tests/speed/large/patterns.py), [`rays`](../tests/speed/large/rays.py), [`routes`](../tests/speed/large/routes.py), [`sheet`](../tests/speed/large/sheet.py)
 
 |  | Time | Cycles | Instructions | Memory | File size |
 | --- | --: | --: | --: | --: | --: |
@@ -25,7 +25,7 @@ Rust is 1, and less is better. These are geometric means.
 | `typhon run`, with compiling | 1.55 | 1.65 | 2.06 | 3.70 | – |
 | CPython | 22.0 | 19.3 | 23.0 | 3.30 | – |
 
-**Small programs** (65)
+**Small programs** (65): one thing each, [all listed below](#small-programs)
 
 |  | Time | Cycles | Instructions | Memory | File size |
 | --- | --: | --: | --: | --: | --: |
@@ -50,7 +50,25 @@ Compiling one program, the median of all:
 
 ## Realistic programs
 
-Classes, texts, dictionaries and recursion, as real code mixes them.
+Each one does a whole job, and mixes classes, texts, dictionaries and recursion as everyday code does. They were
+written for this comparison, once in Python and once in Rust, and none is taken from an existing project.
+
+What each program does, and how long it takes:
+
+| Program |  | Rust | `typhon build` | `typhon run`, with compiling | CPython | CPython / `typhon build` |
+| --- | --- | --: | --: | --: | --: | --: |
+| `chess` [py](../tests/speed/large/chess.py) [rs](../tests/speed/large/chess.rs) | Counts the positions that a game of chess can reach from a few boards, by playing every legal move. | 68.7 ms | 86.4 ms | 207 ms | 7.94 s | **91.9** |
+| `documents` [py](../tests/speed/large/documents.py) [rs](../tests/speed/large/documents.rs) | A reader and a writer for JSON, tried on a large generated document. | 152 ms | 462 ms | 449 ms | 3.09 s | **6.69** |
+| `interpreter` [py](../tests/speed/large/interpreter.py) [rs](../tests/speed/large/interpreter.rs) | An interpreter for a small language: it reads a program into a tree, and walks the tree to run it. | 183 ms | 93.1 ms | 119 ms | 4.07 s | **43.7** |
+| `learning` [py](../tests/speed/large/learning.py) [rs](../tests/speed/large/learning.rs) | A small neural network that learns the shape of a ring, with values that know how they were computed. | 514 ms | 533 ms | 498 ms | 3.73 s | **7.00** |
+| `logs` [py](../tests/speed/large/logs.py) [rs](../tests/speed/large/logs.rs) | Reads the log of a web server, and collects what was asked for, how long it took and what went wrong. | 409 ms | 552 ms | 573 ms | 3.85 s | **6.97** |
+| `markdown` [py](../tests/speed/large/markdown.py) [rs](../tests/speed/large/markdown.rs) | Turns a subset of Markdown into HTML: headings, lists, quotes, code, tables, emphasis and links. | 248 ms | 345 ms | 327 ms | 4.64 s | **13.4** |
+| `orders` [py](../tests/speed/large/orders.py) [rs](../tests/speed/large/orders.rs) | A shop: takes orders, works out discounts, taxes and postage, keeps the stock, and reports what was sold. | 128 ms | 201 ms | 192 ms | 3.92 s | **19.4** |
+| `packing` [py](../tests/speed/large/packing.py) [rs](../tests/speed/large/packing.rs) | Packs data with LZ77 and Huffman codes into bits, and unpacks it again. | 81.3 ms | 150 ms | 158 ms | 3.82 s | **25.4** |
+| `patterns` [py](../tests/speed/large/patterns.py) [rs](../tests/speed/large/patterns.rs) | A small engine for regular expressions, which follows all ways through a pattern at the same time. | 266 ms | 235 ms | 295 ms | 3.80 s | **16.2** |
+| `rays` [py](../tests/speed/large/rays.py) [rs](../tests/speed/large/rays.rs) | Draws mirroring balls on a chequered floor, by following the light from the eye back to its source. | 32.3 ms | 33.8 ms | 44.3 ms | 2.57 s | **76.1** |
+| `routes` [py](../tests/speed/large/routes.py) [rs](../tests/speed/large/routes.rs) | Finds the best ways across a map with hills, forests, lakes and roads, once with Dijkstra and once with A*. | 224 ms | 305 ms | 432 ms | 2.59 s | **8.50** |
+| `sheet` [py](../tests/speed/large/sheet.py) [rs](../tests/speed/large/sheet.rs) | A spreadsheet: formulas over cells and ranges, where a change computes only the cells that depend on it. | 338 ms | 1.03 s | 761 ms | 3.37 s | **3.27** |
 
 `typhon build` / Rust:
 
@@ -69,26 +87,79 @@ Classes, texts, dictionaries and recursion, as real code mixes them.
 | `routes` | 305 ms / 224 ms = **1.36** | 967M / 737M = **1.31** | 3.6G / 1.4G = **2.65** | 8.0M / 5.5M = **1.44** | 269k / 319k = **0.84** |
 | `sheet` | 1.03 s / 338 ms = **3.05** | 2.7G / 1.1G = **2.42** | 13.7G / 4.0G = **3.42** | 2.4M / 2.7M = **0.89** | 419k / 352k = **1.19** |
 
-Time of all, and what each program does:
-
-| Program | Rust | `typhon build` | `typhon run`, with compiling | CPython | CPython / `typhon build` |  |
-| --- | --: | --: | --: | --: | --: | --- |
-| `chess` [py](../tests/speed/large/chess.py) [rs](../tests/speed/large/chess.rs) | 68.7 ms | 86.4 ms | 207 ms | 7.94 s | **91.9** | Counts the positions that a game of chess can reach from a few boards, by playing every legal move. |
-| `documents` [py](../tests/speed/large/documents.py) [rs](../tests/speed/large/documents.rs) | 152 ms | 462 ms | 449 ms | 3.09 s | **6.69** | A reader and a writer for JSON, tried on a large generated document. |
-| `interpreter` [py](../tests/speed/large/interpreter.py) [rs](../tests/speed/large/interpreter.rs) | 183 ms | 93.1 ms | 119 ms | 4.07 s | **43.7** | An interpreter for a small language: it reads a program into a tree, and walks the tree to run it. |
-| `learning` [py](../tests/speed/large/learning.py) [rs](../tests/speed/large/learning.rs) | 514 ms | 533 ms | 498 ms | 3.73 s | **7.00** | A small neural network that learns the shape of a ring, with values that know how they were computed. |
-| `logs` [py](../tests/speed/large/logs.py) [rs](../tests/speed/large/logs.rs) | 409 ms | 552 ms | 573 ms | 3.85 s | **6.97** | Reads the log of a web server, and collects what was asked for, how long it took and what went wrong. |
-| `markdown` [py](../tests/speed/large/markdown.py) [rs](../tests/speed/large/markdown.rs) | 248 ms | 345 ms | 327 ms | 4.64 s | **13.4** | Turns a subset of Markdown into HTML: headings, lists, quotes, code, tables, emphasis and links. |
-| `orders` [py](../tests/speed/large/orders.py) [rs](../tests/speed/large/orders.rs) | 128 ms | 201 ms | 192 ms | 3.92 s | **19.4** | A shop: takes orders, works out discounts, taxes and postage, keeps the stock, and reports what was sold. |
-| `packing` [py](../tests/speed/large/packing.py) [rs](../tests/speed/large/packing.rs) | 81.3 ms | 150 ms | 158 ms | 3.82 s | **25.4** | Packs data with LZ77 and Huffman codes into bits, and unpacks it again. |
-| `patterns` [py](../tests/speed/large/patterns.py) [rs](../tests/speed/large/patterns.rs) | 266 ms | 235 ms | 295 ms | 3.80 s | **16.2** | A small engine for regular expressions, which follows all ways through a pattern at the same time. |
-| `rays` [py](../tests/speed/large/rays.py) [rs](../tests/speed/large/rays.rs) | 32.3 ms | 33.8 ms | 44.3 ms | 2.57 s | **76.1** | Draws mirroring balls on a chequered floor, by following the light from the eye back to its source. |
-| `routes` [py](../tests/speed/large/routes.py) [rs](../tests/speed/large/routes.rs) | 224 ms | 305 ms | 432 ms | 2.59 s | **8.50** | Finds the best ways across a map with hills, forests, lakes and roads, once with Dijkstra and once with A*. |
-| `sheet` [py](../tests/speed/large/sheet.py) [rs](../tests/speed/large/sheet.rs) | 338 ms | 1.03 s | 761 ms | 3.37 s | **3.27** | A spreadsheet: formulas over cells and ranges, where a change computes only the cells that depend on it. |
-
 ## Small programs
 
 Each one is about a single thing, so they show what is fast and what isn't.
+
+What each program does, and how long it takes:
+
+| Program |  | Rust | `typhon build` | `typhon run`, with compiling | CPython | CPython / `typhon build` |
+| --- | --- | --: | --: | --: | --: | --: |
+| `ackermann` [py](../tests/speed/small/ackermann.py) [rs](../tests/speed/small/ackermann.rs) | Calls that go very deep and do almost nothing else. | 140 ms | 60.5 ms | 79.0 ms | 1.86 s | **30.7** |
+| `append` [py](../tests/speed/small/append.py) [rs](../tests/speed/small/append.rs) | Fills an empty list again and again. | 49.2 ms | 35.0 ms | 59.6 ms | 1.58 s | **45.2** |
+| `circles` [py](../tests/speed/small/circles.py) [rs](../tests/speed/small/circles.rs) | Pairs of objects that own each other: only a search for circles can give them back. | 143 ms | 125 ms | 135 ms | 1.35 s | **10.8** |
+| `closures` [py](../tests/speed/small/closures.py) [rs](../tests/speed/small/closures.rs) | Functions that remember something, called in a hot loop without knowing which one it is. | 15.4 ms | 15.4 ms | 24.6 ms | 1.08 s | **69.9** |
+| `collatz` [py](../tests/speed/small/collatz.py) [rs](../tests/speed/small/collatz.rs) | Which number needs the most steps to get to 1 when it is halved, or tripled plus one. | 40.9 ms | 43.4 ms | 57.1 ms | 1.99 s | **45.8** |
+| `concat` [py](../tests/speed/small/concat.py) [rs](../tests/speed/small/concat.rs) | A text of two million letters that grows bit by bit. | 22.8 ms | 24.9 ms | 90.0 ms | 1.12 s | **44.9** |
+| `count` [py](../tests/speed/small/count.py) [rs](../tests/speed/small/count.rs) | Counts words in a dictionary. | 17.6 ms | 10.8 ms | 20.9 ms | 102 ms | **9.45** |
+| `dijkstra` [py](../tests/speed/small/dijkstra.py) [rs](../tests/speed/small/dijkstra.rs) | The shortest ways through a graph, with a heap of tuples in a list. | 78.2 ms | 76.3 ms | 115 ms | 1.76 s | **23.0** |
+| `distance` [py](../tests/speed/small/distance.py) [rs](../tests/speed/small/distance.rs) | How many letters to change to get from one text to another, with a single row of the table. | 11.8 ms | 13.1 ms | 27.0 ms | 562 ms | **43.0** |
+| `dot` [py](../tests/speed/small/dot.py) [rs](../tests/speed/small/dot.rs) | The product of two vectors. | 47.5 ms | 49.2 ms | 55.5 ms | 1.32 s | **26.9** |
+| `edits` [py](../tests/speed/small/edits.py) [rs](../tests/speed/small/edits.rs) | How many letters to change to get from one text to another, with a table of lists. | 38.5 ms | 37.1 ms | 48.7 ms | 1.02 s | **27.6** |
+| `errors` [py](../tests/speed/small/errors.py) [rs](../tests/speed/small/errors.rs) | Exceptions that are raised and caught often, with a text and an attribute of their own. | 9.3 ms | 9.7 ms | 15.1 ms | 663 ms | **68.6** |
+| `fib` [py](../tests/speed/small/fib.py) [rs](../tests/speed/small/fib.rs) | The numbers of Fibonacci with two calls each: how much a call costs. | 29.6 ms | 19.4 ms | 31.6 ms | 712 ms | **36.6** |
+| `filter` [py](../tests/speed/small/filter.py) [rs](../tests/speed/small/filter.rs) | A comprehension that takes some items of a list. | 17.0 ms | 22.7 ms | 33.1 ms | 271 ms | **11.9** |
+| `flood` [py](../tests/speed/small/flood.py) [rs](../tests/speed/small/flood.rs) | How far each place of a field is from a corner, with a `deque` of the places to go on from. | 19.5 ms | 20.1 ms | 69.4 ms | 1.17 s | **58.2** |
+| `format` [py](../tests/speed/small/format.py) [rs](../tests/speed/small/format.rs) | Numbers in three formats in an f-string. | 192 ms | 200 ms | 258 ms | 565 ms | **2.83** |
+| `gcd` [py](../tests/speed/small/gcd.py) [rs](../tests/speed/small/gcd.rs) | The greatest common divisor by dividing again and again. | 23.4 ms | 26.4 ms | 32.5 ms | 225 ms | **8.56** |
+| `groups` [py](../tests/speed/small/groups.py) [rs](../tests/speed/small/groups.rs) | Lists in a dictionary, made by `setdefault`. | 16.7 ms | 13.1 ms | 16.0 ms | 97.7 ms | **7.44** |
+| `harmonic` [py](../tests/speed/small/harmonic.py) [rs](../tests/speed/small/harmonic.rs) | Adds up 1 / 1, 1 / 2, 1 / 3 and so on. | 21.6 ms | 22.3 ms | 28.0 ms | 785 ms | **35.2** |
+| `hashes` [py](../tests/speed/small/hashes.py) [rs](../tests/speed/small/hashes.rs) | Hashes and random numbers: masks, shifts and products that nearly fill a register. | 43.3 ms | 43.3 ms | 66.1 ms | 7.21 s | **167** |
+| `hello` [py](../tests/speed/small/hello.py) [rs](../tests/speed/small/hello.rs) | Prints one line: how long it takes to start. | 3.0 ms | 2.7 ms | 9.7 ms | 16.3 ms | **6.06** |
+| `histogram` [py](../tests/speed/small/histogram.py) [rs](../tests/speed/small/histogram.rs) | Counts numbers in a dictionary with keys all over the place. | 31.6 ms | 24.3 ms | 32.3 ms | 549 ms | **22.6** |
+| `insertion` [py](../tests/speed/small/insertion.py) [rs](../tests/speed/small/insertion.rs) | Sorts a list by moving each number down to its place. | 18.5 ms | 15.0 ms | 20.2 ms | 3.50 s | **233** |
+| `knapsack` [py](../tests/speed/small/knapsack.py) [rs](../tests/speed/small/knapsack.rs) | What fits into a bag, with a table that each thing changes. | 31.0 ms | 26.9 ms | 72.2 ms | 2.60 s | **96.6** |
+| `letters` [py](../tests/speed/small/letters.py) [rs](../tests/speed/small/letters.rs) | Texts letter by letter: turned around, compared, replaced and searched. | 54.9 ms | 32.5 ms | 58.0 ms | 206 ms | **6.35** |
+| `life` [py](../tests/speed/small/life.py) [rs](../tests/speed/small/life.rs) | Conway's game of life on a field without borders: sets and dictionaries of tuples. | 27.9 ms | 27.1 ms | 33.7 ms | 112 ms | **4.12** |
+| `lines` [py](../tests/speed/small/lines.py) [rs](../tests/speed/small/lines.rs) | Writes a text file and reads it line by line. | 144 ms | 142 ms | 131 ms | 357 ms | **2.51** |
+| `linked` [py](../tests/speed/small/linked.py) [rs](../tests/speed/small/linked.rs) | Builds a linked list and turns it around. | 55.9 ms | 34.3 ms | 47.5 ms | 556 ms | **16.2** |
+| `lookups` [py](../tests/speed/small/lookups.py) [rs](../tests/speed/small/lookups.rs) | Failures of Python itself, caught in a loop: a missing key, a bad number, a far index. | 17.4 ms | 12.1 ms | 20.3 ms | 1.53 s | **126** |
+| `machine` [py](../tests/speed/small/machine.py) [rs](../tests/speed/small/machine.rs) | A small interpreter: a chain of comparisons for each step, and a stack in a list. | 49.0 ms | 44.8 ms | 65.8 ms | 3.90 s | **87.1** |
+| `mandel` [py](../tests/speed/small/mandel.py) [rs](../tests/speed/small/mandel.rs) | How fast each point of the Mandelbrot set escapes. | 18.2 ms | 18.7 ms | 23.2 ms | 357 ms | **19.0** |
+| `mapped` [py](../tests/speed/small/mapped.py) [rs](../tests/speed/small/mapped.rs) | `map`, `filter`, `sorted` with a key and `sum`, one after the other. | 37.2 ms | 29.3 ms | 90.0 ms | 2.66 s | **90.7** |
+| `matmul` [py](../tests/speed/small/matmul.py) [rs](../tests/speed/small/matmul.rs) | Multiplies two matrices that are lists of lists. | 21.3 ms | 8.4 ms | 35.5 ms | 856 ms | **102** |
+| `members` [py](../tests/speed/small/members.py) [rs](../tests/speed/small/members.rs) | What two sets have in common, and whether a number is in them. | 86.6 ms | 32.3 ms | 37.5 ms | 79.4 ms | **2.46** |
+| `money` [py](../tests/speed/small/money.py) [rs](../tests/speed/small/money.rs) | Lines with amounts of money, joined into one text. | 106 ms | 99.9 ms | 136 ms | 301 ms | **3.01** |
+| `names` [py](../tests/speed/small/names.py) [rs](../tests/speed/small/names.rs) | Makes and sorts many texts. | 113 ms | 48.2 ms | 55.6 ms | 253 ms | **5.25** |
+| `nbody` [py](../tests/speed/small/nbody.py) [rs](../tests/speed/small/nbody.rs) | Planets that attract each other: arithmetic with attributes of objects. | 15.4 ms | 17.5 ms | 39.9 ms | 2.07 s | **119** |
+| `newton` [py](../tests/speed/small/newton.py) [rs](../tests/speed/small/newton.rs) | Square roots by better and better guesses. | 8.7 ms | 18.1 ms | 33.8 ms | 362 ms | **20.0** |
+| `parse` [py](../tests/speed/small/parse.py) [rs](../tests/speed/small/parse.rs) | Splits a text at its commas and reads the numbers. | 39.2 ms | 43.0 ms | 48.5 ms | 267 ms | **6.20** |
+| `particles` [py](../tests/speed/small/particles.py) [rs](../tests/speed/small/particles.rs) | Data classes with vectors in them, made anew in each step. | 7.5 ms | 4.3 ms | 11.7 ms | 789 ms | **185** |
+| `paths` [py](../tests/speed/small/paths.py) [rs](../tests/speed/small/paths.rs) | The shortest way through a field with walls, with tuples as keys of a dictionary. | 9.0 ms | 7.8 ms | 15.0 ms | 38.2 ms | **4.91** |
+| `pipeline` [py](../tests/speed/small/pipeline.py) [rs](../tests/speed/small/pipeline.rs) | Generators that feed each other, which only exist while the program is written. | 24.6 ms | 28.6 ms | 45.2 ms | 2.67 s | **93.2** |
+| `points` [py](../tests/speed/small/points.py) [rs](../tests/speed/small/points.rs) | Many small objects that are made, changed, compared and thrown away. | 36.8 ms | 23.8 ms | 32.3 ms | 439 ms | **18.5** |
+| `power` [py](../tests/speed/small/power.py) [rs](../tests/speed/small/power.rs) | Powers modulo a prime number, by squaring. | 15.8 ms | 21.0 ms | 25.1 ms | 545 ms | **26.0** |
+| `primes` [py](../tests/speed/small/primes.py) [rs](../tests/speed/small/primes.rs) | Finds primes by trying all divisors. | 17.0 ms | 18.0 ms | 24.7 ms | 402 ms | **22.4** |
+| `print_floats` [py](../tests/speed/small/print_floats.py) [rs](../tests/speed/small/print_floats.rs) | Prints many floats. | 26.0 ms | 18.1 ms | 26.0 ms | 174 ms | **9.61** |
+| `print_ints` [py](../tests/speed/small/print_ints.py) [rs](../tests/speed/small/print_ints.rs) | Prints many whole numbers. | 47.5 ms | 17.8 ms | 23.4 ms | 422 ms | **23.7** |
+| `quicksort` [py](../tests/speed/small/quicksort.py) [rs](../tests/speed/small/quicksort.rs) | Sorts a list with Quicksort, written by hand. | 65.9 ms | 69.7 ms | 96.2 ms | 1.32 s | **19.0** |
+| `raising` [py](../tests/speed/small/raising.py) [rs](../tests/speed/small/raising.rs) | An exception with a message that is made each time, and passes through some functions. | 22.7 ms | 12.2 ms | 19.7 ms | 2.60 s | **214** |
+| `records` [py](../tests/speed/small/records.py) [rs](../tests/speed/small/records.rs) | Sorts records by a key with two parts, and by one that is a text. | 73.4 ms | 46.7 ms | 59.0 ms | 548 ms | **11.7** |
+| `rows` [py](../tests/speed/small/rows.py) [rs](../tests/speed/small/rows.rs) | Reads a table from text, changes it, and writes it again. | 92.4 ms | 78.0 ms | 68.2 ms | 390 ms | **4.99** |
+| `search` [py](../tests/speed/small/search.py) [rs](../tests/speed/small/search.rs) | Looks for numbers in a sorted list by halving it. | 94.7 ms | 79.4 ms | 133 ms | 7.27 s | **91.6** |
+| `shapes` [py](../tests/speed/small/shapes.py) [rs](../tests/speed/small/shapes.rs) | A small class hierarchy, and calls that depend on the class of each object. | 14.7 ms | 10.6 ms | 23.0 ms | 637 ms | **60.0** |
+| `shout` [py](../tests/speed/small/shout.py) [rs](../tests/speed/small/shout.rs) | Builds a text in capitals, letter by letter. | 44.6 ms | 29.1 ms | 104 ms | 2.34 s | **80.3** |
+| `sieve` [py](../tests/speed/small/sieve.py) [rs](../tests/speed/small/sieve.rs) | The sieve of Eratosthenes, a list with a bool for each number. | 35.0 ms | 32.0 ms | 37.0 ms | 1.26 s | **39.3** |
+| `sort` [py](../tests/speed/small/sort.py) [rs](../tests/speed/small/sort.rs) | `sorted` of random numbers. | 36.7 ms | 32.5 ms | 35.3 ms | 519 ms | **16.0** |
+| `split` [py](../tests/speed/small/split.py) [rs](../tests/speed/small/split.rs) | Splits a text into words and joins them again. | 81.2 ms | 70.4 ms | 76.0 ms | 693 ms | **9.84** |
+| `stack` [py](../tests/speed/small/stack.py) [rs](../tests/speed/small/stack.rs) | A stack in a class, with a method for each step. | 29.0 ms | 33.5 ms | 57.0 ms | 14 s | **405** |
+| `stencil` [py](../tests/speed/small/stencil.py) [rs](../tests/speed/small/stencil.rs) | The mean of each item and its neighbours, over and over. | 19.0 ms | 21.7 ms | 52.3 ms | 12 s | **547** |
+| `total` [py](../tests/speed/small/total.py) [rs](../tests/speed/small/total.rs) | Adds up a list. | 10.8 ms | 15.2 ms | 59.4 ms | 5.25 s | **345** |
+| `tree` [py](../tests/speed/small/tree.py) [rs](../tests/speed/small/tree.rs) | Builds a binary tree and counts its nodes. | 62.8 ms | 41.6 ms | 50.7 ms | 1.28 s | **30.7** |
+| `two_sum` [py](../tests/speed/small/two_sum.py) [rs](../tests/speed/small/two_sum.rs) | Pairs with a certain sum, found with a dictionary. | 115 ms | 88.7 ms | 100 ms | 551 ms | **6.22** |
+| `unique` [py](../tests/speed/small/unique.py) [rs](../tests/speed/small/unique.rs) | Finds what comes more than once, with sets of numbers and of texts. | 154 ms | 81.5 ms | 112 ms | 207 ms | **2.54** |
+| `vowels` [py](../tests/speed/small/vowels.py) [rs](../tests/speed/small/vowels.rs) | Counts the vowels of a text with `in`. | 121 ms | 64.0 ms | 152 ms | 1.96 s | **30.6** |
+| `waiting` [py](../tests/speed/small/waiting.py) [rs](../tests/speed/small/waiting.rs) | A queue that a `deque` keeps: numbers come in at one end and leave at the other. | 35.9 ms | 53.7 ms | 69.9 ms | 2.04 s | **38.0** |
 
 `typhon build` / Rust:
 
@@ -159,76 +230,6 @@ Each one is about a single thing, so they show what is fast and what isn't.
 | `unique` | 81.5 ms / 154 ms = **0.53** | 244M / 488M = **0.50** | 1.1G / 1.6G = **0.69** | 8.2M / 8.2M = **1.00** | 184k / 319k = **0.58** |
 | `vowels` | 64.0 ms / 121 ms = **0.53** | 189M / 348M = **0.54** | 965M / 1.3G = **0.75** | 5.7M / 5.6M = **1.01** | 101k / 302k = **0.33** |
 | `waiting` | 53.7 ms / 35.9 ms = **1.50** | 159M / 110M = **1.45** | 800M / 619M = **1.29** | 1.3M / 1.1M = **1.10** | 135k / 302k = **0.45** |
-
-Time of all, and what each program does:
-
-| Program | Rust | `typhon build` | `typhon run`, with compiling | CPython | CPython / `typhon build` |  |
-| --- | --: | --: | --: | --: | --: | --- |
-| `ackermann` [py](../tests/speed/small/ackermann.py) [rs](../tests/speed/small/ackermann.rs) | 140 ms | 60.5 ms | 79.0 ms | 1.86 s | **30.7** | Calls that go very deep and do almost nothing else. |
-| `append` [py](../tests/speed/small/append.py) [rs](../tests/speed/small/append.rs) | 49.2 ms | 35.0 ms | 59.6 ms | 1.58 s | **45.2** | Fills an empty list again and again. |
-| `circles` [py](../tests/speed/small/circles.py) [rs](../tests/speed/small/circles.rs) | 143 ms | 125 ms | 135 ms | 1.35 s | **10.8** | Pairs of objects that own each other: only a search for circles can give them back. |
-| `closures` [py](../tests/speed/small/closures.py) [rs](../tests/speed/small/closures.rs) | 15.4 ms | 15.4 ms | 24.6 ms | 1.08 s | **69.9** | Functions that remember something, called in a hot loop without knowing which one it is. |
-| `collatz` [py](../tests/speed/small/collatz.py) [rs](../tests/speed/small/collatz.rs) | 40.9 ms | 43.4 ms | 57.1 ms | 1.99 s | **45.8** | Which number needs the most steps to get to 1 when it is halved, or tripled plus one. |
-| `concat` [py](../tests/speed/small/concat.py) [rs](../tests/speed/small/concat.rs) | 22.8 ms | 24.9 ms | 90.0 ms | 1.12 s | **44.9** | A text of two million letters that grows bit by bit. |
-| `count` [py](../tests/speed/small/count.py) [rs](../tests/speed/small/count.rs) | 17.6 ms | 10.8 ms | 20.9 ms | 102 ms | **9.45** | Counts words in a dictionary. |
-| `dijkstra` [py](../tests/speed/small/dijkstra.py) [rs](../tests/speed/small/dijkstra.rs) | 78.2 ms | 76.3 ms | 115 ms | 1.76 s | **23.0** | The shortest ways through a graph, with a heap of tuples in a list. |
-| `distance` [py](../tests/speed/small/distance.py) [rs](../tests/speed/small/distance.rs) | 11.8 ms | 13.1 ms | 27.0 ms | 562 ms | **43.0** | How many letters to change to get from one text to another, with a single row of the table. |
-| `dot` [py](../tests/speed/small/dot.py) [rs](../tests/speed/small/dot.rs) | 47.5 ms | 49.2 ms | 55.5 ms | 1.32 s | **26.9** | The product of two vectors. |
-| `edits` [py](../tests/speed/small/edits.py) [rs](../tests/speed/small/edits.rs) | 38.5 ms | 37.1 ms | 48.7 ms | 1.02 s | **27.6** | How many letters to change to get from one text to another, with a table of lists. |
-| `errors` [py](../tests/speed/small/errors.py) [rs](../tests/speed/small/errors.rs) | 9.3 ms | 9.7 ms | 15.1 ms | 663 ms | **68.6** | Exceptions that are raised and caught often, with a text and an attribute of their own. |
-| `fib` [py](../tests/speed/small/fib.py) [rs](../tests/speed/small/fib.rs) | 29.6 ms | 19.4 ms | 31.6 ms | 712 ms | **36.6** | The numbers of Fibonacci with two calls each: how much a call costs. |
-| `filter` [py](../tests/speed/small/filter.py) [rs](../tests/speed/small/filter.rs) | 17.0 ms | 22.7 ms | 33.1 ms | 271 ms | **11.9** | A comprehension that takes some items of a list. |
-| `flood` [py](../tests/speed/small/flood.py) [rs](../tests/speed/small/flood.rs) | 19.5 ms | 20.1 ms | 69.4 ms | 1.17 s | **58.2** | How far each place of a field is from a corner, with a `deque` of the places to go on from. |
-| `format` [py](../tests/speed/small/format.py) [rs](../tests/speed/small/format.rs) | 192 ms | 200 ms | 258 ms | 565 ms | **2.83** | Numbers in three formats in an f-string. |
-| `gcd` [py](../tests/speed/small/gcd.py) [rs](../tests/speed/small/gcd.rs) | 23.4 ms | 26.4 ms | 32.5 ms | 225 ms | **8.56** | The greatest common divisor by dividing again and again. |
-| `groups` [py](../tests/speed/small/groups.py) [rs](../tests/speed/small/groups.rs) | 16.7 ms | 13.1 ms | 16.0 ms | 97.7 ms | **7.44** | Lists in a dictionary, made by `setdefault`. |
-| `harmonic` [py](../tests/speed/small/harmonic.py) [rs](../tests/speed/small/harmonic.rs) | 21.6 ms | 22.3 ms | 28.0 ms | 785 ms | **35.2** | Adds up 1 / 1, 1 / 2, 1 / 3 and so on. |
-| `hashes` [py](../tests/speed/small/hashes.py) [rs](../tests/speed/small/hashes.rs) | 43.3 ms | 43.3 ms | 66.1 ms | 7.21 s | **167** | Hashes and random numbers: masks, shifts and products that nearly fill a register. |
-| `hello` [py](../tests/speed/small/hello.py) [rs](../tests/speed/small/hello.rs) | 3.0 ms | 2.7 ms | 9.7 ms | 16.3 ms | **6.06** | Prints one line: how long it takes to start. |
-| `histogram` [py](../tests/speed/small/histogram.py) [rs](../tests/speed/small/histogram.rs) | 31.6 ms | 24.3 ms | 32.3 ms | 549 ms | **22.6** | Counts numbers in a dictionary with keys all over the place. |
-| `insertion` [py](../tests/speed/small/insertion.py) [rs](../tests/speed/small/insertion.rs) | 18.5 ms | 15.0 ms | 20.2 ms | 3.50 s | **233** | Sorts a list by moving each number down to its place. |
-| `knapsack` [py](../tests/speed/small/knapsack.py) [rs](../tests/speed/small/knapsack.rs) | 31.0 ms | 26.9 ms | 72.2 ms | 2.60 s | **96.6** | What fits into a bag, with a table that each thing changes. |
-| `letters` [py](../tests/speed/small/letters.py) [rs](../tests/speed/small/letters.rs) | 54.9 ms | 32.5 ms | 58.0 ms | 206 ms | **6.35** | Texts letter by letter: turned around, compared, replaced and searched. |
-| `life` [py](../tests/speed/small/life.py) [rs](../tests/speed/small/life.rs) | 27.9 ms | 27.1 ms | 33.7 ms | 112 ms | **4.12** | Conway's game of life on a field without borders: sets and dictionaries of tuples. |
-| `lines` [py](../tests/speed/small/lines.py) [rs](../tests/speed/small/lines.rs) | 144 ms | 142 ms | 131 ms | 357 ms | **2.51** | Writes a text file and reads it line by line. |
-| `linked` [py](../tests/speed/small/linked.py) [rs](../tests/speed/small/linked.rs) | 55.9 ms | 34.3 ms | 47.5 ms | 556 ms | **16.2** | Builds a linked list and turns it around. |
-| `lookups` [py](../tests/speed/small/lookups.py) [rs](../tests/speed/small/lookups.rs) | 17.4 ms | 12.1 ms | 20.3 ms | 1.53 s | **126** | Failures of Python itself, caught in a loop: a missing key, a bad number, a far index. |
-| `machine` [py](../tests/speed/small/machine.py) [rs](../tests/speed/small/machine.rs) | 49.0 ms | 44.8 ms | 65.8 ms | 3.90 s | **87.1** | A small interpreter: a chain of comparisons for each step, and a stack in a list. |
-| `mandel` [py](../tests/speed/small/mandel.py) [rs](../tests/speed/small/mandel.rs) | 18.2 ms | 18.7 ms | 23.2 ms | 357 ms | **19.0** | How fast each point of the Mandelbrot set escapes. |
-| `mapped` [py](../tests/speed/small/mapped.py) [rs](../tests/speed/small/mapped.rs) | 37.2 ms | 29.3 ms | 90.0 ms | 2.66 s | **90.7** | `map`, `filter`, `sorted` with a key and `sum`, one after the other. |
-| `matmul` [py](../tests/speed/small/matmul.py) [rs](../tests/speed/small/matmul.rs) | 21.3 ms | 8.4 ms | 35.5 ms | 856 ms | **102** | Multiplies two matrices that are lists of lists. |
-| `members` [py](../tests/speed/small/members.py) [rs](../tests/speed/small/members.rs) | 86.6 ms | 32.3 ms | 37.5 ms | 79.4 ms | **2.46** | What two sets have in common, and whether a number is in them. |
-| `money` [py](../tests/speed/small/money.py) [rs](../tests/speed/small/money.rs) | 106 ms | 99.9 ms | 136 ms | 301 ms | **3.01** | Lines with amounts of money, joined into one text. |
-| `names` [py](../tests/speed/small/names.py) [rs](../tests/speed/small/names.rs) | 113 ms | 48.2 ms | 55.6 ms | 253 ms | **5.25** | Makes and sorts many texts. |
-| `nbody` [py](../tests/speed/small/nbody.py) [rs](../tests/speed/small/nbody.rs) | 15.4 ms | 17.5 ms | 39.9 ms | 2.07 s | **119** | Planets that attract each other: arithmetic with attributes of objects. |
-| `newton` [py](../tests/speed/small/newton.py) [rs](../tests/speed/small/newton.rs) | 8.7 ms | 18.1 ms | 33.8 ms | 362 ms | **20.0** | Square roots by better and better guesses. |
-| `parse` [py](../tests/speed/small/parse.py) [rs](../tests/speed/small/parse.rs) | 39.2 ms | 43.0 ms | 48.5 ms | 267 ms | **6.20** | Splits a text at its commas and reads the numbers. |
-| `particles` [py](../tests/speed/small/particles.py) [rs](../tests/speed/small/particles.rs) | 7.5 ms | 4.3 ms | 11.7 ms | 789 ms | **185** | Data classes with vectors in them, made anew in each step. |
-| `paths` [py](../tests/speed/small/paths.py) [rs](../tests/speed/small/paths.rs) | 9.0 ms | 7.8 ms | 15.0 ms | 38.2 ms | **4.91** | The shortest way through a field with walls, with tuples as keys of a dictionary. |
-| `pipeline` [py](../tests/speed/small/pipeline.py) [rs](../tests/speed/small/pipeline.rs) | 24.6 ms | 28.6 ms | 45.2 ms | 2.67 s | **93.2** | Generators that feed each other, which only exist while the program is written. |
-| `points` [py](../tests/speed/small/points.py) [rs](../tests/speed/small/points.rs) | 36.8 ms | 23.8 ms | 32.3 ms | 439 ms | **18.5** | Many small objects that are made, changed, compared and thrown away. |
-| `power` [py](../tests/speed/small/power.py) [rs](../tests/speed/small/power.rs) | 15.8 ms | 21.0 ms | 25.1 ms | 545 ms | **26.0** | Powers modulo a prime number, by squaring. |
-| `primes` [py](../tests/speed/small/primes.py) [rs](../tests/speed/small/primes.rs) | 17.0 ms | 18.0 ms | 24.7 ms | 402 ms | **22.4** | Finds primes by trying all divisors. |
-| `print_floats` [py](../tests/speed/small/print_floats.py) [rs](../tests/speed/small/print_floats.rs) | 26.0 ms | 18.1 ms | 26.0 ms | 174 ms | **9.61** | Prints many floats. |
-| `print_ints` [py](../tests/speed/small/print_ints.py) [rs](../tests/speed/small/print_ints.rs) | 47.5 ms | 17.8 ms | 23.4 ms | 422 ms | **23.7** | Prints many whole numbers. |
-| `quicksort` [py](../tests/speed/small/quicksort.py) [rs](../tests/speed/small/quicksort.rs) | 65.9 ms | 69.7 ms | 96.2 ms | 1.32 s | **19.0** | Sorts a list with Quicksort, written by hand. |
-| `raising` [py](../tests/speed/small/raising.py) [rs](../tests/speed/small/raising.rs) | 22.7 ms | 12.2 ms | 19.7 ms | 2.60 s | **214** | An exception with a message that is made each time, and passes through some functions. |
-| `records` [py](../tests/speed/small/records.py) [rs](../tests/speed/small/records.rs) | 73.4 ms | 46.7 ms | 59.0 ms | 548 ms | **11.7** | Sorts records by a key with two parts, and by one that is a text. |
-| `rows` [py](../tests/speed/small/rows.py) [rs](../tests/speed/small/rows.rs) | 92.4 ms | 78.0 ms | 68.2 ms | 390 ms | **4.99** | Reads a table from text, changes it, and writes it again. |
-| `search` [py](../tests/speed/small/search.py) [rs](../tests/speed/small/search.rs) | 94.7 ms | 79.4 ms | 133 ms | 7.27 s | **91.6** | Looks for numbers in a sorted list by halving it. |
-| `shapes` [py](../tests/speed/small/shapes.py) [rs](../tests/speed/small/shapes.rs) | 14.7 ms | 10.6 ms | 23.0 ms | 637 ms | **60.0** | A small class hierarchy, and calls that depend on the class of each object. |
-| `shout` [py](../tests/speed/small/shout.py) [rs](../tests/speed/small/shout.rs) | 44.6 ms | 29.1 ms | 104 ms | 2.34 s | **80.3** | Builds a text in capitals, letter by letter. |
-| `sieve` [py](../tests/speed/small/sieve.py) [rs](../tests/speed/small/sieve.rs) | 35.0 ms | 32.0 ms | 37.0 ms | 1.26 s | **39.3** | The sieve of Eratosthenes, a list with a bool for each number. |
-| `sort` [py](../tests/speed/small/sort.py) [rs](../tests/speed/small/sort.rs) | 36.7 ms | 32.5 ms | 35.3 ms | 519 ms | **16.0** | `sorted` of random numbers. |
-| `split` [py](../tests/speed/small/split.py) [rs](../tests/speed/small/split.rs) | 81.2 ms | 70.4 ms | 76.0 ms | 693 ms | **9.84** | Splits a text into words and joins them again. |
-| `stack` [py](../tests/speed/small/stack.py) [rs](../tests/speed/small/stack.rs) | 29.0 ms | 33.5 ms | 57.0 ms | 14 s | **405** | A stack in a class, with a method for each step. |
-| `stencil` [py](../tests/speed/small/stencil.py) [rs](../tests/speed/small/stencil.rs) | 19.0 ms | 21.7 ms | 52.3 ms | 12 s | **547** | The mean of each item and its neighbours, over and over. |
-| `total` [py](../tests/speed/small/total.py) [rs](../tests/speed/small/total.rs) | 10.8 ms | 15.2 ms | 59.4 ms | 5.25 s | **345** | Adds up a list. |
-| `tree` [py](../tests/speed/small/tree.py) [rs](../tests/speed/small/tree.rs) | 62.8 ms | 41.6 ms | 50.7 ms | 1.28 s | **30.7** | Builds a binary tree and counts its nodes. |
-| `two_sum` [py](../tests/speed/small/two_sum.py) [rs](../tests/speed/small/two_sum.rs) | 115 ms | 88.7 ms | 100 ms | 551 ms | **6.22** | Pairs with a certain sum, found with a dictionary. |
-| `unique` [py](../tests/speed/small/unique.py) [rs](../tests/speed/small/unique.rs) | 154 ms | 81.5 ms | 112 ms | 207 ms | **2.54** | Finds what comes more than once, with sets of numbers and of texts. |
-| `vowels` [py](../tests/speed/small/vowels.py) [rs](../tests/speed/small/vowels.rs) | 121 ms | 64.0 ms | 152 ms | 1.96 s | **30.6** | Counts the vowels of a text with `in`. |
-| `waiting` [py](../tests/speed/small/waiting.py) [rs](../tests/speed/small/waiting.rs) | 35.9 ms | 53.7 ms | 69.9 ms | 2.04 s | **38.0** | A queue that a `deque` keeps: numbers come in at one end and leave at the other. |
 
 ## How it is measured
 

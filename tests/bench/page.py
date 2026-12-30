@@ -14,7 +14,11 @@ from bench.report import mean, short
 type All = dict[Case, dict[str, Numbers]]
 
 FOLDERS = {
-    "large": ("Realistic programs", "Classes, texts, dictionaries and recursion, as real code mixes them."),
+    "large": (
+        "Realistic programs",
+        """Each one does a whole job, and mixes classes, texts, dictionaries and recursion as everyday code does. They were
+written for this comparison, once in Python and once in Rust, and none is taken from an existing project.""",
+    ),
     "small": ("Small programs", "Each one is about a single thing, so they show what is fast and what isn't."),
 }
 MEASURES = {"time": "Time", "cycles": "Cycles", "ran": "Instructions", "memory": "Memory", "size": "File size"}
@@ -58,19 +62,26 @@ def against_rust(measure: str, numbers: dict[str, Numbers]) -> str:
 
 
 def tables(found: All) -> str:
-    text = "`typhon build` / Rust:\n\n"
-    text += row(["Program", *MEASURES.values()]) + row(["---", *["--:"] * len(MEASURES)])
-    for case, numbers in found.items():
-        text += row([f"`{case.name}`", *(against_rust(measure, numbers) for measure in MEASURES)])
-    text += "\nTime of all, and what each program does:\n\n"
+    text = "What each program does, and how long it takes:\n\n"
     kinds = ["rust", "build", "run", "python"]
-    text += row(["Program", *(KINDS[kind].title for kind in kinds), "CPython / `typhon build`", ""])
-    text += row(["---", *["--:"] * (len(kinds) + 1), "---"])
+    text += row(["Program", "", *(KINDS[kind].title for kind in kinds), "CPython / `typhon build`"])
+    text += row(["---", "---", *["--:"] * (len(kinds) + 1)])
     for case, numbers in found.items():
         name = f"`{case.name}` [py](../{case.python.relative_to(ROOT)}) [rs](../{case.rust.relative_to(ROOT)})"
         factor = numbers["python"]["time"] / numbers["build"]["time"]
-        text += row([name, *(seconds(numbers[kind]["time"]) for kind in kinds), f"**{times(factor)}**", case.about])
+        text += row([name, case.about, *(seconds(numbers[kind]["time"]) for kind in kinds), f"**{times(factor)}**"])
+    text += "\n`typhon build` / Rust:\n\n"
+    text += row(["Program", *MEASURES.values()]) + row(["---", *["--:"] * len(MEASURES)])
+    for case, numbers in found.items():
+        text += row([f"`{case.name}`", *(against_rust(measure, numbers) for measure in MEASURES)])
     return text
+
+
+def names(found: All) -> str:
+    """The programs of a folder in one line, or a link to them where they are too many."""
+    if len(found) > 20:
+        return "one thing each, [all listed below](#small-programs)"
+    return ", ".join(f"[`{case.name}`](../{case.python.relative_to(ROOT)})" for case in found)
 
 
 def compiling(found: All) -> str:
@@ -111,7 +122,7 @@ Rust is 1, and less is better. These are geometric means.
     folders = {folder: {case: all for case, all in found.items() if case.folder == folder} for folder in FOLDERS}
     for folder, (title, _) in FOLDERS.items():
         if folders[folder]:
-            text += f"**{title}** ({len(folders[folder])})\n\n{summary(folders[folder])}\n"
+            text += f"**{title}** ({len(folders[folder])}): {names(folders[folder])}\n\n{summary(folders[folder])}\n"
     text += f"""`typhon build` needs over 5 % more {work} than Rust in {len(slower)} of {len(found)} programs, most in
 {", ".join(slower[:8])}.
 
