@@ -48,11 +48,41 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// `pickle.loads(data)` makes objects of all classes that the value for its place can have inside,
+    /// even if nothing else in the program does.
+    pub(crate) fn makes_pickled(&mut self, ty: Ty) {
+        for ty in self.inside_pickle(ty) {
+            if let Ty::Class(class) = ty
+                && self.out.known.missing(self.tree, class).is_none()
+            {
+                self.out.made.insert(class.into());
+            }
+        }
+    }
+
     /// Looks at everything that such a value can have inside.
     pub(crate) fn check_pickled(&mut self, ty: Ty, span: Span) {
-        let (mut open, mut unions, mut seen) = (vec![ty], vec![], vec![]);
+        for ty in self.inside_pickle(ty) {
+            let (what, help) = match ty {
+                Ty::Class(class) if !self.can_be_pickled(class) => (
+                    format!("{} in a pickle is", self.a(ty)),
+                    "that works for objects of your own classes without methods such as `__reduce__`, for lists, \
+                     tuples, dictionaries, sets, texts, bytes, numbers, bools and `None`",
+                ),
+                Ty::Function(_) => {
+                    ("a function in a pickle is".into(), "keep its name there, and look the function up by that")
+                }
+                _ => continue,
+            };
+            return self.report(Diagnostic::unsupported(&what, span).help(help));
+        }
+    }
+
+    /// The types of everything that is in such a value, with each class that an object there can have.
+    fn inside_pickle(&self, ty: Ty) -> Vec<Ty> {
+        let known = &self.out.known;
+        let (mut open, mut unions, mut classes, mut all) = (vec![ty], vec![], vec![], vec![]);
         while let Some(ty) = open.pop() {
-            let known = &self.out.known;
             match ty {
                 // The runtime looks at what is there.
                 Ty::Maybe(_) | Ty::Union(_) if known.anything(ty).is_some() => {}
@@ -60,30 +90,21 @@ impl Checker<'_, '_> {
                 Ty::List(_) | Ty::Set(_) => open.extend(known.item(ty)),
                 Ty::Tuple(_) => open.extend(known.parts(ty).into_iter().flatten()),
                 Ty::Dict(_) => open.extend(known.entry(ty).map(<[Ty; 2]>::from).into_iter().flatten()),
-                Ty::Class(class) if seen.contains(&class) => {}
-                Ty::Class(class) => {
-                    seen.push(class);
+                Ty::Class(class) if !classes.contains(&class) => {
                     let family = known.alternatives(ty).into_iter().filter_map(|ty| known.class_number(ty));
-                    let family: Vec<u16> = family.flat_map(|class| known.family(class)).collect();
-                    if let Some(&odd) = family.iter().find(|&&class| !self.can_be_pickled(class)) {
-                        let what = format!("{} in a pickle is", self.a(Ty::Class(odd)));
-                        let problem = Diagnostic::unsupported(&what, span);
-                        return self.report(problem.help(
-                            "that works for objects of your own classes without methods such as `__reduce__`, for \
-                             lists, tuples, dictionaries, sets, texts, bytes, numbers, bools and `None`",
-                        ));
+                    for class in family.flat_map(|class| known.family(class)) {
+                        if !classes.contains(&class) {
+                            classes.push(class);
+                            all.push(Ty::Class(class));
+                            open.extend(known.classes[class as usize].fields.iter().filter_map(|field| field.ty));
+                        }
                     }
-                    let fields = family.iter().flat_map(|&class| &known.classes[class as usize].fields);
-                    open.extend(fields.filter_map(|field| field.ty));
-                    seen.extend(family);
                 }
-                Ty::Function(_) => {
-                    let problem = Diagnostic::unsupported("a function in a pickle is", span);
-                    return self.report(problem.help("keep its name there, and look the function up by that"));
-                }
+                Ty::Function(_) => all.push(ty),
                 _ => {}
             }
         }
+        all
     }
 
     /// Whether the objects of a class are nothing but their attributes, or a `frozenset`.

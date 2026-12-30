@@ -91,8 +91,7 @@ impl Checker<'_, '_> {
         for (class, names) in self.attributes_of(ty).unwrap_or_default() {
             let is_space = |&class: &u16| self.is_namespace(class) || self.is_parsed(Ty::Class(class));
             if let Some(space) = self.bases_of(class).find(is_space) {
-                let file = self.source.file_of(self.tree.classes[space as usize].name.at);
-                let all = self.function_of_file(file, "_attributes_of");
+                let all = self.function_of_file(self.file_of_space(space), "_attributes_of");
                 body.push(Do::If(self.test_for(ty, class), vec![Do::Return(Say::Call(all, vec![OBJECT]))]));
                 continue;
             }

@@ -394,8 +394,10 @@ impl<'c, 'a> Program<'c, 'a> {
             for class in (0..self.tree.prelude.classes as u16).filter(|&class| !self.is_made(class)) {
                 if let Layout::Class { name, fields, .. } = &mut all[self.shape_of_class(class).0 as usize] {
                     *name = String::new();
-                    // The first class tells the runtime what more all of them have.
-                    if class != Types::EXCEPTION || fields.len() == exception::COUNT {
+                    // The first class tells the runtime what more all of them have. A plain value has a
+                    // place in other objects, even if there never is one.
+                    let is_inside = matches!(self.machine(Some(Ty::Class(class))), Type::Value(_));
+                    if !is_inside && (class != Types::EXCEPTION || fields.len() == exception::COUNT) {
                         *fields = vec![];
                     }
                 }

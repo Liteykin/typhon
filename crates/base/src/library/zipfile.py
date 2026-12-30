@@ -1,4 +1,4 @@
-# Later: CompleteDirs LZMACompressor Path PyZipFile sizeCentralDir sizeEndCentDir sizeEndCentDir64 sizeEndCentDir64Locator sizeFileHeader stringCentralDir stringEndArchive stringEndArchive64 stringEndArchive64Locator stringFileHeader structCentralDir structEndArchive structEndArchive64 structEndArchive64Locator structFileHeader main ZipInfo.FileHeader ZipExtFile.detach ZipExtFile.readinto ZipExtFile.readinto1 ZipExtFile(close_fileobj) ZipExtFile(fileobj) ZipExtFile(mode) ZipExtFile(pwd) ZipExtFile(zipinfo) read(n) readline(limit) seek(offset)
+# Later: CompleteDirs LZMACompressor PyZipFile main ZipInfo.FileHeader ZipExtFile(close_fileobj) ZipExtFile(fileobj) ZipExtFile(mode) ZipExtFile(pwd) ZipExtFile(zipinfo) read(n) readline(limit) seek(offset)
 # Archives in the format of ZIP.
 import os
 import sys
@@ -36,6 +36,19 @@ BZIP2_VERSION = 46
 LZMA_VERSION = 63
 ZSTANDARD_VERSION = 63
 MAX_EXTRACT_VERSION = 63
+
+# The parts of an archive: how `struct` reads each, how long it is and how it starts.
+structFileHeader = "<4s2B4HL2L2H"
+structCentralDir = "<4s4B4HL2L5H2L"
+structEndArchive = b"<4s4H2LH"
+structEndArchive64 = "<4sQ2H2L4Q"
+structEndArchive64Locator = "<4sLQL"
+sizeFileHeader, sizeCentralDir, sizeEndCentDir, sizeEndCentDir64, sizeEndCentDir64Locator = 30, 46, 22, 56, 20
+stringFileHeader = b"PK\3\4"
+stringCentralDir = b"PK\1\2"
+stringEndArchive = b"PK\5\6"
+stringEndArchive64 = b"PK\6\6"
+stringEndArchive64Locator = b"PK\6\7"
 
 compressor_names = {
     0: "store", 1: "shrink", 2: "reduce", 3: "reduce", 4: "reduce", 5: "reduce", 6: "implode", 7: "tokenize",
@@ -566,6 +579,8 @@ class ZipFile:
         self._can_seek = True
         self._is_writing = False
         self._is_changed = False
+        self._has_folders = False
+        self._names: dict[str, bool] = {}
         if metadata_encoding and mode != "r":
             raise ValueError("metadata_encoding is only supported for reading files")
         if isinstance(file, str):
@@ -695,15 +710,39 @@ class ZipFile:
 
     def __repr__(self) -> str:
         if self._shared is None:
-            return "<zipfile.ZipFile [closed]>"
+            return f"<{self._class_name()} [closed]>"
         file = self._shared.file
         shown = f"file=<_io.{type(file).__name__} object at {id(file):#x}>"
         if self.filename is not None:
             shown = f"filename={self.filename!r}"
-        return f"<zipfile.ZipFile {shown} mode={self.mode!r}>"
+        return f"<{self._class_name()} {shown} mode={self.mode!r}>"
+
+    # Python changes the class of an archive that a `Path` was made of.
+    def _class_name(self) -> str:
+        if not self._has_folders:
+            return "zipfile.ZipFile"
+        return "zipfile._path.FastLookup" if self.mode == "r" else "zipfile._path.CompleteDirs"
+
+    # From now on all folders have names, also those that are only a part of other names.
+    def _add_folders(self) -> None:
+        self._has_folders = True
 
     def namelist(self) -> list[str]:
-        return [info.filename for info in self.filelist]
+        names = [info.filename for info in self.filelist]
+        if self._has_folders:
+            names += [name for name in self._all_names() if name not in self.NameToInfo]
+        return names
+
+    def _all_names(self) -> dict[str, bool]:
+        if not self._names or self.mode != "r":
+            names = {info.filename: True for info in self.filelist}
+            for name in list(names):
+                folder = os.path.dirname(name.rstrip("/"))
+                while folder.rstrip("/"):
+                    names.setdefault(folder + "/", True)
+                    folder = os.path.dirname(folder)
+            self._names = names
+        return self._names
 
     def infolist(self) -> list[ZipInfo]:
         return self.filelist
@@ -711,6 +750,8 @@ class ZipFile:
     def getinfo(self, name: str) -> ZipInfo:
         info = self.NameToInfo.get(name)
         if info is None:
+            if self._has_folders and name.endswith("/") and name in self._all_names():
+                return ZipInfo(name)
             raise KeyError(f"There is no item named {name!r} in the archive")
         return info
 
@@ -1020,3 +1061,5 @@ def is_zipfile(filename: StrPath | BufferedIOBase) -> bool:
         return is_one
     except (OSError, BadZipFile):
         return False
+
+from zipfile._path import Path  # if named

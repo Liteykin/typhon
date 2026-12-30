@@ -1,0 +1,27 @@
+error[E0901]: `pattern` of a `Template` is not supported yet
+   --> tests/errors/library/attributes_kept_by_the_library.py:11:16
+    |
+ 11 | print(Template.pattern)
+    |                ^^^^^^^
+
+error[E0901]: `pattern` of a `Template` is not supported yet
+   --> tests/errors/library/attributes_kept_by_the_library.py:12:14
+    |
+ 12 | print(Dotted.pattern, Dotted("$a").flags)
+    |              ^^^^^^^
+
+error[E0901]: `flags` of a `Template` is not supported yet
+   --> tests/errors/library/attributes_kept_by_the_library.py:12:36
+    |
+ 12 | print(Dotted.pattern, Dotted("$a").flags)
+    |                                    ^^^^^
+
+error[E0901]: `__name__` of this function is not supported yet
+   --> tests/errors/library/attributes_kept_by_the_library.py:13:23
+    |
+ 13 | print(getpass.getpass.__name__)
+    |                       ^^^^^^^^
+    |
+help: it works for most classes and functions
+
+4 errors in tests/errors/library/attributes_kept_by_the_library.py

@@ -38,6 +38,13 @@ class _Slot:
     def whatever(self) -> Any:
         raise NotImplementedError("this version can't give the value of any argument")
 
+    # These two are for `optparse`: what the help shows for a default, and a default that is a text.
+    def as_default(self) -> str | None:
+        return None
+
+    def as_text(self) -> str | None:
+        return None
+
 class _Held[B](_Slot):
     def __init__(self, value: B | None) -> None:
         self.value = value
@@ -50,6 +57,13 @@ class _Held[B](_Slot):
 
     def whatever(self) -> Any:
         return self.value
+
+    def as_default(self) -> str | None:
+        return None if self.value is None else str(self.value)
+
+    def as_text(self) -> str | None:
+        value = self.value
+        return value if isinstance(value, str) else None
 
 class Namespace:
     def __init__(self) -> None:
@@ -76,7 +90,7 @@ class Namespace:
 
     def _find(self, name: str) -> _Slot:
         if name not in self._all:
-            raise AttributeError(f"'Namespace' object has no attribute '{name}'")
+            raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
         return self._all[name]
 
     @property

@@ -6,15 +6,17 @@
 
 use crate::errors::{Exception, Kind};
 use crate::files::Stream;
+use crate::hashes::passwords;
 use crate::lists::List;
 use crate::objects::Ref;
 use crate::text::Text;
 use crate::unicode::letters;
 use crate::word::Word;
 use crate::{
-    Context, barriers, bytes, calls, codecs, contents, context, copies, ends, errors, events, files, floats, format,
-    hashes, json, keys, languages, large, lists, machine, maps, math, numbers, objects, options, packed, patterns,
-    pickling, pretty, records, signals, sockets, sorting, system, text, texts, unpickling, views, word,
+    Context, barriers, bytes, bzip, calls, checksums, codecs, contents, context, copies, deflated, ends, errors,
+    events, files, floats, format, hashes, json, keys, languages, large, lists, lzma, machine, maps, math, memos,
+    numbers, objects, options, packed, patterns, pickling, pretty, printable, quoted, records, shared, shortened,
+    signals, sockets, sorting, system, text, texts, unpickling, views, word, zstd,
 };
 use typhon_abi::Routine;
 
@@ -254,11 +256,25 @@ exports! {
     JsonRead = json::read(text: Text, list: Ref, wanted: Text) -> i64;
     JsonParts = json::parts(text: Text, start: i64, is_strict: i64, kinds: List, texts: List) -> i64;
 
-    PickleWrite = pickling::write(list: List, protocol: i64, types: Text) -> Ref;
-    PickleRead = unpickling::read(data: List, into: List, types: Text) -> Ref;
+    PickleWrite = pickling::write(list: List, protocol: i64, memo: i64, types: Text) -> Ref;
+    PickleRead = unpickling::read(data: List, into: List, memo: i64, types: Text) -> Ref;
+    PickleStarts = memos::starts() -> i64;
+    PickleEnds = memos::ends(memo: i64);
+
+    SharedStarts = shared::starts(size: i64, allow: i64, flags: i64, file: i64, offset: i64) -> i64;
+    SharedEnds = shared::ends(number: i64);
+    SharedPart = shared::part(number: i64, from: i64, to: i64) -> Ref;
+    SharedByte = shared::byte(number: i64, at: i64) -> i64;
+    SharedPut = shared::put(number: i64, at: i64, data: List);
+    SharedPutByte = shared::put_byte(number: i64, at: i64, byte: i64);
+    SharedShift = shared::shift(number: i64, to: i64, from: i64, end: i64);
+    SharedFind = shared::find(number: i64, part: List, from: i64, to: i64, is_last: i64) -> i64;
+    SharedSave = shared::save(number: i64, from: i64, to: i64, how: i64) -> i64;
+    SharedAdvise = shared::advise(number: i64, from: i64, to: i64, what: i64) -> i64;
 
     BytesOf = bytes::of_text(text: Text, is_utf8: i64) -> Ref;
     BytesText = bytes::to_text(data: List, start: i64, end: i64, is_utf8: i64) -> Ref;
+    BytesTaken = bytes::taken(data: List) -> Ref;
     BytesFault = bytes::fault(data: List, start: i64) -> i64;
     CodecNumber = codecs::encoding(name: Text) -> i64;
     CodecEncode = codecs::encode(text: Text, codec: i64, errors: Text) -> Ref;
@@ -270,9 +286,61 @@ exports! {
     BytesFind = bytes::find(data: List, part: List, start: i64, end: i64, is_last: i64) -> i64;
 
     PrettyWrite = pretty::write(list: Ref, step: i64, width: i64, depth: i64, how: i64, classes: Text) -> Ref;
+    ShortWrite = shortened::write(list: Ref, limits: Text, fill: Text, indent: Text) -> Ref;
 
-    DigestTake = hashes::take(kind: i64, to: List, data: List, is_new: i64);
-    DigestEnd = hashes::end(kind: i64, of: List) -> Ref;
+    Checksum = checksums::checksum(kind: i64, data: List, now: i64) -> i64;
+    LettersOf = printable::encode(data: List, alphabet: List, is_padded: i64) -> Ref;
+    LettersHex = printable::hex(data: List) -> Ref;
+    LettersQuote = quoted::write(data: List, wanted: i64) -> Ref;
+    LettersUnquote = quoted::read(data: List, is_header: i64) -> Ref;
+    LettersOfAscii = printable::encode_ascii85(data: List, alphabet: List, folds: i64) -> Ref;
+    LettersPlaces = printable::places(alphabet: List, is_long: i64) -> Ref;
+    LettersRead = printable::decode(base: i64, data: List, from: i64, places: List, to: List, at: i64) -> i64;
+    LettersReadHex = printable::decode_hex(data: List, from: i64, to: List, at: i64) -> i64;
+    LettersWrap = printable::wrap(text: List, first: i64, width: i64, end: i64) -> Ref;
+    DigestStart = hashes::start(kind: i64, to: List, parameters: List);
+    DigestMd5 = hashes::md5(kind: i64, state: List, data: List, result: List);
+    DigestSha1 = hashes::sha1(kind: i64, state: List, data: List, result: List);
+    DigestSha256 = hashes::sha256(kind: i64, state: List, data: List, result: List);
+    DigestSha512 = hashes::sha512(kind: i64, state: List, data: List, result: List);
+    DigestSha3 = hashes::sha3(kind: i64, state: List, data: List, result: List);
+    DigestBlake2b = hashes::blake2b(kind: i64, state: List, data: List, result: List);
+    DigestBlake2s = hashes::blake2s(kind: i64, state: List, data: List, result: List);
+    DigestRipemd160 = hashes::ripemd160(kind: i64, state: List, data: List, result: List);
+    DigestSm3 = hashes::sm3(kind: i64, state: List, data: List, result: List);
+    DigestMd5Sha1 = hashes::md5_sha1(kind: i64, state: List, data: List, result: List);
+    DigestStretch = passwords::stretch(kind: i64, sized: i64, secret: List, salt: List, rounds: i64, size: i64) -> Ref;
+    DigestFill = passwords::scrypt(secret: List, salt: List, count: i64, blocks: i64, lanes: i64, size: i64) -> Ref;
+
+    BzipRuns = bzip::runs(numbers: List, data: List, block: List, most: i64, is_last: i64) -> i64;
+    BzipTurn = bzip::turn(block: List, room: List) -> i64;
+    BzipFront = bzip::front(block: List, symbols: List, uses: List);
+    BzipKinds = bzip::kinds(symbols: List, sizes: List, kinds: List, uses: List);
+    BzipWrite = bzip::write(numbers: List, symbols: List, kinds: List, codes: List, out: List);
+    BzipTable = bzip::table(sizes: List, tables: List, which: i64);
+    BzipSymbols = bzip::symbols(
+        numbers: List, input: List, kinds: List, tables: List, recent: List, block: List
+    ) -> i64;
+    BzipOutput = bzip::output(numbers: List, block: List, out: List, most: i64);
+    DeflateTable = deflated::table(sizes: List, alphabet: i64, first_bits: i64, table: List) -> i64;
+    DeflateSymbols = deflated::symbols(numbers: List, data: List, out: List, letters: List, distances: List) -> i64;
+    DeflateLongest = deflated::longest(
+        window: List, before: List, start: i64, at: i64, best: i64, limits: i64
+    ) -> i64;
+    DeflateUses = deflated::uses(symbols: List, uses: List);
+    DeflateWrite = deflated::write(numbers: List, symbols: List, codes: List, out: List);
+    LzmaSize = lzma::size(settings: List, expected: i64) -> i64;
+    LzmaWrite = lzma::write(state: List, settings: List, data: List, expected: i64, is_last: i64) -> Ref;
+    LzmaHead = lzma::head() -> i64;
+    LzmaRead = lzma::read(numbers: List, state: List, data: List, end: i64, until: i64, may_end: i64) -> i64;
+    LzmaDelta = lzma::delta(data: List, before: List, is_back: i64) -> Ref;
+    ZstdSize = zstd::size(settings: List) -> i64;
+    ZstdStart = zstd::start(state: List, tables: List) -> i64;
+    ZstdRead = zstd::read(state: List, data: List, from: i64, end: i64, at: i64, most: i64) -> i64;
+    ZstdSum = zstd::sum(state: List, data: List) -> i64;
+    ZstdLearn = zstd::learn(state: List, settings: List, data: List, repeats: List);
+    ZstdWrite = zstd::write(state: List, settings: List, data: List, mode: i64) -> Ref;
+    ZstdPackedSum = zstd::packed_sum(state: List) -> i64;
 
     StructRead = packed::read(data: List, at: i64, size: i64, is_signed: i64, is_little: i64) -> i64;
     StructReadFloat = packed::read_float(data: List, at: i64, size: i64, is_little: i64) -> f64;
@@ -386,7 +454,7 @@ exports! {
     OsLink = system::link_target(path: Text) -> Ref;
     OsAccess = system::access_to(path: Text, mode: i64) -> bool;
     OsCopy = system::copy_file(from: Text, to: Text);
-    OsTimes = system::set_times(path: Text, read: i64, changed: i64);
+    OsTimes = system::set_times(path: Text, read: i64, changed: i64, follows: i64);
     OsStat = system::details(path: Text, follows: i64) -> Ref;
     OsStatOpen = system::details_of_open(file: i64) -> Ref;
     OsOwner = system::set_owner(path: Text, user: i64, group: i64, follows: i64);

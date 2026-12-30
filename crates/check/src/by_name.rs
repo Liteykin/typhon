@@ -790,6 +790,13 @@ impl Checker<'_, '_> {
                     let test = OBJECT.is_a(self.out.known.classes[class as usize].name.sym);
                     (names.into_iter().map(String::from).collect(), test)
                 }
+                // Hardly any value is one of these, so the program only stops if it gets there.
+                Ty::Class(class) if self.out.known.is_any(object) && self.classes_of(ty).is_none() => {
+                    let what = format!("asking {} for an attribute by its name", self.a(ty));
+                    let test = OBJECT.is_a(self.out.known.classes[class as usize].name.sym);
+                    body.push(Do::If(test, vec![self.refuse_by_name(&what)]));
+                    continue;
+                }
                 Ty::Class(_) => {
                     for class in self.classes_of(ty).ok_or_else(|| self.unnamed(ty, span))? {
                         let known = &self.out.known.classes[class as usize];

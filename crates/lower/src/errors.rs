@@ -224,11 +224,18 @@ impl Program<'_, '_> {
     /// The classes that an `except` waits for.
     pub fn handled_by(&self, code: StmtId) -> Vec<u16> {
         let StmtKind::Except { classes, .. } = self.tree[code].kind else { unreachable!("this is a handler") };
-        classes.map_or(vec![Types::EXCEPTION], |classes| self.classes_in(classes))
+        classes.map_or(vec![Types::EXCEPTION], |classes| self.classes_of(&self.tree.handled(classes)))
     }
 
     /// One class, or several between parentheses.
     pub fn classes_in(&self, classes: ExprId) -> Vec<u16> {
+        match self.tree[classes] {
+            Expr::Tuple(items) => self.classes_of(&self.tree.items[items.range()]),
+            _ => self.classes_of(&[classes]),
+        }
+    }
+
+    fn classes_of(&self, names: &[ExprId]) -> Vec<u16> {
         let (tree, checked) = (self.tree, self.checked);
         let class_of = |&id: &ExprId| match tree[id] {
             Expr::Name(sym) => match checked.scope.get(sym) {
@@ -237,10 +244,7 @@ impl Program<'_, '_> {
             },
             _ => unreachable!("the checker only allows names"),
         };
-        match tree[classes] {
-            Expr::Tuple(items) => tree.items[items.range()].iter().map(class_of).collect(),
-            _ => vec![class_of(&classes)],
-        }
+        names.iter().map(class_of).collect()
     }
 
     /// Whether the library makes the text of these errors, and passes it behind their arguments.

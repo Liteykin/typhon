@@ -1,9 +1,10 @@
-# Later: translate glob(dir_fd) iglob(dir_fd)
+# Later: glob(dir_fd) iglob(dir_fd)
 # All files whose paths fit a pattern.
-from fnmatch import _fits, _pieces
+from fnmatch import _fits, _pieces, _translate
 from os import OsNames
 from os.path import isdir, join, lexists, split
-from typing import Iterator, StrPath
+from re import escape as _escaped
+from typing import Iterator, Sequence, StrPath
 
 def glob(pathname: str, *, root_dir: StrPath | None = None, recursive: bool = False,
          include_hidden: bool = False) -> list[str]:
@@ -72,3 +73,31 @@ def _names(folder: str, only_folders: bool, hidden: bool) -> list[str]:
     is_wanted = lambda name: name[0] == "d" or name[0] in "l?" and isdir(_join(folder, name[1:]))
     return [name[1:] for name in names.split("\0")
             if name and (hidden or name[1] != ".") and (not only_folders or is_wanted(name))]
+
+# A regular expression for a pattern. `seps` are the letters between the parts of a path.
+def translate(pat: str, *, recursive: bool = False, include_hidden: bool = False,
+              seps: Sequence[str] | None = None) -> str:
+    letters = list(seps) if seps else ["/"]
+    escaped = "".join([_escaped(letter) for letter in letters])
+    any_sep = f"[{escaped}]" if len(letters) > 1 else escaped
+    other = f"[^{escaped}]"
+    last = f"{other}+" if include_hidden else f"[^{escaped}.]{other}*"
+    between = f"(?:.+{any_sep})?" if include_hidden else f"(?:{last}{any_sep})*"
+    result = ""
+    for letter in letters[1:]:
+        pat = pat.replace(letter, letters[0])
+    parts = pat.split(letters[0])
+    for at, part in enumerate(parts):
+        is_last = at == len(parts) - 1
+        if part == "*":
+            result += last if is_last else last + any_sep
+        elif recursive and part == "**":
+            if is_last:
+                result += ".*" if include_hidden else f"{between}(?:{last})?"
+            elif parts[at + 1] != "**":
+                result += between
+        else:
+            if part and not include_hidden and part[0] in "*?":
+                result += "(?!\\.)"
+            result += "".join(_translate(part, f"{other}*", other)[0]) + ("" if is_last else any_sep)
+    return f"(?s:{result})\\z"

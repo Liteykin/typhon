@@ -57,3 +57,22 @@ fn code_grows_with_the_program() {
         assert!((10..limit).contains(&size), "{name}: {size} lines");
     }
 }
+
+/// A program only gets the parts of the library that it uses, however much more the modules have
+/// that it imports. Half a limit more than there is now means that something leads to other parts.
+#[test]
+fn unused_parts_of_the_library_cost_nothing() {
+    for (name, text, limit) in [
+        ("imports", "import base64, csv, hashlib, hmac, json, re, string, textwrap\nprint(1)\n", 20),
+        ("capwords", "import string\nprint(string.capwords(\"a b\"))\n", 200),
+        ("flag", "import re\nprint(re.I == re.M)\n", 1600),
+        ("md5", "import hashlib\nprint(hashlib.md5(b\"a\").hexdigest())\n", 3000),
+        ("b64encode", "import base64\nprint(base64.b64encode(b\"a\"))\n", 3000),
+        ("token_hex", "import secrets\nprint(len(secrets.token_hex(4)))\n", 3200),
+    ] {
+        let file = Temporary::new(name);
+        file.write(text);
+        let size = run(typhon().args(["build", "--emit", "ir"]).arg(&file.0)).out.lines().count();
+        assert!((1..limit).contains(&size), "{name}: {size} lines");
+    }
+}

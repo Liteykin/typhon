@@ -187,7 +187,9 @@ impl Checker<'_, '_> {
                 continue;
             }
             let before = self.problems.len();
+            self.is_picked = true;
             self.construct(id, of, args);
+            self.is_picked = false;
             if u32::from(of) < self.tree.prelude.classes && of != class && self.problems.len() > before {
                 // Hardly anybody means it, so the program only stops if it gets there.
                 self.problems.truncate(before);

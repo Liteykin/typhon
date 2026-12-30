@@ -1258,3 +1258,17 @@ class _MadeFile(BufferedIOBase):
     def seekable(self) -> bool:
         self._check()
         return self._is_reading
+
+    def read1(self, size: int = -1, /) -> bytes:
+        self._check_reads("read1")
+        if size == 0 or not self._has():
+            return b""
+        start = self._at
+        self._at = len(self._data) if size < 0 else min(start + size, len(self._data))
+        self._place += self._at - start
+        return self._data[start:self._at]
+
+    # What is there already, or the next part of it.
+    def peek(self, size: int = 0, /) -> bytes:
+        self._check_reads("peek")
+        return self._data[self._at:] if self._has() else b""

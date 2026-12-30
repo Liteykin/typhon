@@ -1,4 +1,4 @@
-# Later: isreadable isrecursive saferepr
+# Later: PrettyPrinter.format
 # The runtime walks through the value, and the compiler says which classes there are.
 from io import TextIOBase
 
@@ -13,8 +13,19 @@ def pformat[T](object: T, indent: int = 1, width: int = 80, depth: int | None = 
     RefuseValue(width != 0, "width must be != 0")
     RefuseValue(not (compact and expand), "compact and expand are incompatible")
     RefuseLater(not expand, "`expand=True` is not supported yet")
-    RefuseLater(not underscore_numbers, "`underscore_numbers=True` is not supported yet")
-    return PrettyWrite([object], indent, width, depth or -1, compact + 2 * sort_dicts, "")
+    return PrettyWrite([object], indent, width, depth or -1, compact + 2 * sort_dicts + 8 * underscore_numbers, "")
+
+# Wide enough for every value to be in one line.
+_WIDEST = 1 << 62
+
+def saferepr[T](object: T) -> str:
+    return PrettyWrite([object], 1, _WIDEST, -1, 2, "")
+
+def isreadable[T](object: T) -> bool:
+    return PrettyWrite([object], 1, _WIDEST, -1, 6, "") == "r"
+
+def isrecursive[T](object: T) -> bool:
+    return PrettyWrite([object], 1, _WIDEST, -1, 6, "") == "c"
 
 def pprint[T](object: T, stream: TextIOBase | None = None, indent: int = 1, width: int = 80, depth: int | None = None,
               *, compact: bool = False, expand: bool = False, sort_dicts: bool = True,
@@ -45,6 +56,12 @@ class PrettyPrinter:
         self._depth = depth
         self._stream = stream
         self._how = (compact, expand, sort_dicts, underscore_numbers)
+
+    def isreadable[T](self, object: T) -> bool:
+        return isreadable(object)
+
+    def isrecursive[T](self, object: T) -> bool:
+        return isrecursive(object)
 
     def pformat[T](self, object: T) -> str:
         compact, expand, sort_dicts, underscore_numbers = self._how

@@ -1,0 +1,53 @@
+error[E0304]: `B` has the same value as `A`
+  --> tests/errors/enums/checks_of_members.py:9:5
+   |
+ 8 |     A = 1
+   |     - the first one
+ 9 |     B = 1
+   |     ^
+   |
+help: `@unique` allows each value only once
+
+error[E0304]: `Gap` leaves out 2, 3, 4, 5
+   --> tests/errors/enums/checks_of_members.py:13:7
+    |
+ 13 | class Gap(Enum):
+    |       ^^^
+    |
+help: `CONTINUOUS` allows no gap between the smallest and the largest
+
+error[E0304]: `Bits` leaves out 2, 4
+   --> tests/errors/enums/checks_of_members.py:19:7
+    |
+ 19 | class Bits(Flag):
+    |       ^^^^
+    |
+help: `CONTINUOUS` allows no gap between the smallest and the largest
+
+error[E0304]: `B` has a bit that no other member has
+   --> tests/errors/enums/checks_of_members.py:27:5
+    |
+ 27 |     B = 6
+    |     ^
+    |
+help: `NAMED_FLAGS` allows only bits with a name
+
+error[E0901]: `@verify` for a value that isn't a plain number is not supported yet
+   --> tests/errors/enums/checks_of_members.py:31:7
+    |
+ 31 | class Words(Enum):
+    |       ^^^^^
+
+error[E0102]: expected `UNIQUE`, `CONTINUOUS` or `NAMED_FLAGS`, found a number
+   --> tests/errors/enums/checks_of_members.py:36:9
+    |
+ 36 | @verify(1)
+    |         ^
+
+error[E0102]: `@unique` and `@verify` are only for an enum
+   --> tests/errors/enums/checks_of_members.py:42:7
+    |
+ 42 | class Plain:
+    |       ^^^^^
+
+7 errors in tests/errors/enums/checks_of_members.py

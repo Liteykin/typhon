@@ -2,7 +2,7 @@
 //! and `__doc__`.
 
 use crate::tree::{Arg, Class, ClassKind, ExprId, Like, Name, StmtKind, Tree};
-use crate::{Expr, Gives, Sym};
+use crate::{Expr, Function, Gives, Sym};
 use typhon_base::Source;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -167,6 +167,7 @@ impl Tree<'_> {
         let is_python = Source::is_library(code.file as usize);
         match what {
             _ if is_python && code.inner.is_some() => self.about_made(function, what),
+            Detail::Name if is_python && code.class.is_none() => self.made_as(code),
             Detail::Name => Fact::Text(self.name(code.name).into()),
             Detail::Doc if is_python => Fact::Unknown,
             Detail::Doc => self.written_doc(code.name).map_or(Fact::Nothing, Fact::Text),
@@ -175,6 +176,28 @@ impl Tree<'_> {
             Detail::Module => Fact::Text(self.module_of(code.file).into()),
             Detail::Qualified => self.qualified_function(function).map_or(Fact::Unknown, Fact::Text),
         }
+    }
+
+    /// The name of a function of the library, which Python made some of under another one.
+    fn made_as(&self, function: &Function) -> Fact {
+        let name = self.name(function.name);
+        Fact::Text(match (self.module_of(function.file), name) {
+            ("bisect", "bisect" | "insort") => format!("{name}_right"),
+            ("calendar", "calendar") => "formatyear".into(),
+            ("calendar", "firstweekday") => "getfirstweekday".into(),
+            ("calendar", "month" | "week" | "weekheader") => format!("format{name}"),
+            ("calendar", "monthcalendar") => "monthdayscalendar".into(),
+            ("calendar", "prcal") => "pryear".into(),
+            // It depends on the system.
+            ("getpass", "getpass") => return Fact::Unknown,
+            ("gettext", "Catalog") => "translation".into(),
+            ("hashlib", "new") => "__hash_new".into(),
+            ("hashlib", _) if name.starts_with("md5") || name.starts_with("sha") => format!("openssl_{name}"),
+            ("keyword", "iskeyword" | "issoftkeyword") => "__contains__".into(),
+            ("re", "match") => "prefixmatch".into(),
+            ("secrets", "randbits") => "getrandbits".into(),
+            _ => name.into(),
+        })
     }
 
     /// Python has an object of some class where a function of the library returns another one.

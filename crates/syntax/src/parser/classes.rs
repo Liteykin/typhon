@@ -1,6 +1,7 @@
 //! Classes with all that can stand above and inside of them.
 
 use super::data::Options;
+use super::enums::Checks;
 use super::flags::Boundary;
 use super::operators::{self, Operator};
 use super::overloads::Overload;
@@ -91,6 +92,8 @@ pub(super) enum Helper {
     /// `STRICT` and the like, and the class that has them.
     Boundary(Boundary),
     Boundaries,
+    /// `EJECT`, which would make something else than a flag.
+    Eject,
     NamedTuple,
     /// `namedtuple`, which makes such a class.
     NewNamedTuple,
@@ -108,6 +111,18 @@ pub(super) enum Helper {
     Auto,
     /// `@unique`
     Unique,
+    /// `@verify`
+    Verify,
+    /// `member(...)` or `nonmember(...)`, which say whether something in an enum is a member.
+    Member(bool),
+    /// `property` of `enum`, which is like the one that is built in.
+    Property,
+    /// `ReprEnum`: the members look like the number or the text that they are.
+    ReprEnum,
+    /// `@update_abstractmethods`, which has nothing to do here.
+    Updated,
+    /// `@abstractclassmethod` and the like, which are two decorators in one.
+    AbstractKind(MethodKind),
     /// `@singledispatch` or `@singledispatchmethod`
     Dispatch {
         is_method: bool,
@@ -161,6 +176,11 @@ pub(super) fn helper(module: &str, name: &str) -> Option<Helper> {
         ("abc", "ABC") => Helper::Base,
         ("abc", "ABCMeta") => Helper::Meta,
         ("abc", "abstractmethod") => Helper::Abstract,
+        ("abc", "abstractclassmethod") => Helper::AbstractKind(MethodKind::Class),
+        ("abc", "abstractstaticmethod") => Helper::AbstractKind(MethodKind::Static),
+        ("abc", "abstractproperty") => Helper::AbstractKind(MethodKind::Property),
+        ("abc", "get_cache_token") => Helper::Elsewhere("builtins.checks", "get_cache_token"),
+        ("abc", "update_abstractmethods") => Helper::Updated,
         ("typing", "override") => Helper::Override,
         ("functools", "cached_property") => Helper::Cached,
         ("warnings", "deprecated") => Helper::Deprecated,
@@ -274,7 +294,19 @@ pub(super) fn helper(module: &str, name: &str) -> Option<Helper> {
         ("enum", "CONFORM") => Helper::Boundary(Boundary::Conform),
         ("enum", "KEEP") => Helper::Boundary(Boundary::Keep),
         ("enum", "auto") => Helper::Auto,
+        ("enum", "EJECT") => Helper::Eject,
+        ("enum", "ReprEnum") => Helper::ReprEnum,
         ("enum", "unique") => Helper::Unique,
+        ("enum", "verify") => Helper::Verify,
+        ("enum", "member") => Helper::Member(true),
+        ("enum", "nonmember") => Helper::Member(false),
+        ("enum", "property") => Helper::Property,
+        ("enum", "EnumCheck") => Helper::Elsewhere("builtins.checks", "EnumCheck"),
+        ("enum", "UNIQUE") => Helper::Elsewhere("builtins.checks", "UNIQUE"),
+        ("enum", "CONTINUOUS") => Helper::Elsewhere("builtins.checks", "CONTINUOUS"),
+        ("enum", "NAMED_FLAGS") => Helper::Elsewhere("builtins.checks", "NAMED_FLAGS"),
+        ("enum", "bin") => Helper::Elsewhere("builtins.checks", "bin"),
+        ("enum", "show_flag_values") => Helper::Elsewhere("builtins.checks", "show_flag_values"),
         ("functools", "singledispatch") => Helper::Dispatch { is_method: false },
         ("functools", "singledispatchmethod") => Helper::Dispatch { is_method: true },
         ("functools", "partialmethod") => Helper::PartialMethod,
@@ -320,7 +352,8 @@ pub(super) struct Above<'a> {
     pub version: Option<Sym>,
     /// `@deprecated(...)`, without the `@`.
     pub deprecated: Option<Span>,
-    is_unique: bool,
+    /// `@unique` and `@verify(...)`
+    checks: Checks,
     /// `@total_ordering`
     is_ordered: bool,
     /// The function has this name, whatever is written there.
@@ -339,6 +372,8 @@ struct Bases {
     types: Option<ExprId>,
     /// It is an enum.
     like: Option<Like>,
+    /// It has the base `ReprEnum`.
+    counts: bool,
     /// It is a `Flag` or an `IntFlag`.
     boundary: Option<Boundary>,
     /// The type of all values, if a base says it.
@@ -705,7 +740,15 @@ impl<'a> Parser<'a> {
                 (Some(Helper::Overload), _) => above.is_overload = true,
                 (Some(Helper::Manager), _) => above.remarks.is_manager = true,
                 (Some(Helper::AsyncManager), _) => above.remarks.is_async_manager = true,
-                (Some(Helper::Unique), _) if !in_class => above.is_unique = true,
+                (Some(Helper::Unique), _) if !in_class => above.checks.is_unique = true,
+                (Some(Helper::Verify), _) if !in_class => self.verified(&mut above.checks)?,
+                (Some(Helper::Updated), _) if self.is(Kind::Newline) => {}
+                (Some(Helper::AbstractKind(kind)), _) if in_class => {
+                    above.remarks.is_abstract = true;
+                    above.kind = kind;
+                }
+                (Some(Helper::Property), _) if in_class => above.kind = MethodKind::Property,
+                (Some(Helper::Member(false)), _) if in_class => {}
                 (Some(Helper::Ordering), _) if !in_class => above.is_ordered = true,
                 (Some(Helper::Wraps), _) if !in_class => {
                     self.expect(Kind::OpenParen)?;
@@ -920,7 +963,7 @@ impl<'a> Parser<'a> {
         self.type_parameters()?;
         let bases = self.base_class(&generic)?;
         let Bases { first: base, types: base_types, like, boundary, value_type, .. } = bases;
-        let Bases { is_tuple, call, total, is_protocol, decorates, mut options, .. } = bases;
+        let Bases { is_tuple, call, total, is_protocol, decorates, mut options, counts, .. } = bases;
         if total.is_some() && (like.is_some() || is_tuple || is_protocol || above.data.is_some()) {
             return unsupported("a `TypedDict` that is something else too is", self.tree.name_span(name));
         }
@@ -931,10 +974,13 @@ impl<'a> Parser<'a> {
         if above.is_checkable && !is_protocol {
             return fail("`@runtime_checkable` is only for a protocol", self.tree.name_span(name), "");
         }
-        if above.is_unique && like.is_none() {
-            return fail("`@unique` is only for an enum", self.tree.name_span(name), "");
+        if above.checks != Checks::default() && like.is_none() {
+            return fail("`@unique` and `@verify` are only for an enum", self.tree.name_span(name), "");
         }
-        self.members = like.map(|like| Members::new(like, value_type, boundary, above.is_unique));
+        self.members = like.map(|like| Members::new(like, value_type, boundary, above.checks));
+        if let Some(members) = &mut self.members {
+            members.counts = counts;
+        }
         self.base = base;
         let is_test = !self.in_library && self.is_for_tests(base)?;
         self.in_tests = is_test || self.set_up.contains(&name.at);
@@ -1194,6 +1240,22 @@ impl<'a> Parser<'a> {
             } else if let Some(Helper::Enum(like)) = helper {
                 self.is_enum_like(own, like, name, &mut found)?;
                 self.add_kind(own, helper, first.lo, &mut found);
+            } else if helper == Some(Helper::ReprEnum) {
+                let like = match self.type_before_enum(own, &mut found) {
+                    Some(Builtin::Int) => Like::Int { is_plain: true },
+                    Some(Builtin::Str) => Like::Text { is_plain: true },
+                    None if found.first.is_none() => {
+                        let (title, why) = ("this always raises `TypeError`", "it needs a type before it");
+                        let problem = Diagnostic::new("E0402", title, self.tree.name_span(name), why);
+                        return Err(Box::new(problem.help("write `int` or `str` before it, or use `Enum`")));
+                    }
+                    _ => {
+                        let what = "`ReprEnum` with something else than `int` or `str` before it is";
+                        return unsupported(what, self.tree.name_span(name));
+                    }
+                };
+                (found.like, found.counts) = (Some(like), true);
+                self.add_kind(own, Some(Helper::Enum(Like::Nothing)), first.lo, &mut found);
             } else if let Some(Helper::Flag(like)) = helper {
                 if self.type_before_enum(own, &mut found).is_some() {
                     return unsupported("another base of a flag is", self.tree.name_span(name));
@@ -1363,7 +1425,7 @@ impl<'a> Parser<'a> {
             return Err(Box::new(problem.also(self.tree.name_span(same), "the first one")));
         }
         self.check_replaces(name, None)?;
-        if self.members.is_some() && self.is(Kind::Assign) {
+        if self.members.is_some() && self.is(Kind::Assign) && !self.is_no_member() {
             return self.enum_member(name);
         }
         let (mut is_shared, mut is_of_class, mut is_passed) = (true, false, false);
@@ -1401,6 +1463,9 @@ impl<'a> Parser<'a> {
         } else if self.eat(Kind::Assign) {
             if ty.is_none() && self.is(Kind::Name) && self.helper(self.tok.sym) == Some(Helper::PartialMethod) {
                 return self.partial_method(name);
+            }
+            if self.members.is_some() && ty.is_none() {
+                self.advance();
             }
             let ty = ty.or_else(|| self.declared_by_base(name.sym));
             return self.shared_value(name, ty);

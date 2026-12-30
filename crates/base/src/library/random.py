@@ -3,8 +3,8 @@
 from math import acos, exp, floor, inf, lgamma, log, log2, pi, sqrt
 from typing import Iterable, Sequence, final
 
-def DigestEnd(kind: int, of: bytearray) -> bytes: ...
-def DigestTake[B: (bytes, bytearray)](kind: int, to: bytearray, data: B, is_new: int) -> None: ...
+def DigestSha512(kind: int, state: bytearray, data: bytes, result: bytearray) -> None: ...
+def DigestStart(kind: int, to: bytearray, parameters: bytes) -> None: ...
 def FloatRoot(x: float) -> float: ...
 def IntBits(x: int) -> int: ...
 def MathCos(x: float) -> float: ...
@@ -59,11 +59,12 @@ def _seed_of_bytes(a: bytes, codes: list[int], version: int) -> int:
         for code in codes:
             x = ((1000003 * x) ^ code) & 0xFFFF_FFFF_FFFF_FFFF
         return x ^ len(codes)
-    state = bytearray(200)
+    state = bytearray(208)
     # The 5 is SHA-512.
-    DigestTake(5, state, b"", 1)
-    DigestTake(5, state, a, 0)
-    return int.from_bytes(a + DigestEnd(5, state))
+    DigestStart(5, state, b"")
+    digest = bytearray(64)
+    DigestSha512(5, state, a, digest)
+    return int.from_bytes(a + digest)
 
 def _any_seed() -> int:
     return OsRandom() & 0xFFFF_FFFF_FFFF_FFFF

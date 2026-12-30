@@ -20,7 +20,7 @@ def OsProcess() -> int: ...
 def OsProcessors() -> int: ...
 def OsStat(path: str, follows: int) -> str: ...
 def OsStatOpen(file: int) -> str: ...
-def OsTimes(path: str, read: int, changed: int) -> None: ...
+def OsTimes(path: str, read: int, changed: int, follows: int) -> None: ...
 def OsTerminal(file: int) -> int: ...
 def LastFailure() -> int: ...
 def SystemCall(what: int, first: int, second: int) -> int: ...
@@ -195,15 +195,16 @@ def _owner(number: int, what: str) -> int:
 def mkfifo(path: StrPath, mode: int = 0o666) -> None:
     OsChange(path, 9, mode)
 
-def utime(path: StrPath, times: tuple[float, float] | None = None, *, ns: tuple[int, int] | None = None) -> None:
+def utime(path: StrPath, times: tuple[float, float] | None = None, *, ns: tuple[int, int] | None = None,
+          follow_symlinks: bool = True) -> None:
     if times is not None and ns is not None:
         raise ValueError("utime: you may specify either 'times' or 'ns' but not both")
     if times is not None:
-        OsTimes(path, _nanoseconds(times[0]), _nanoseconds(times[1]))
+        OsTimes(path, _nanoseconds(times[0]), _nanoseconds(times[1]), int(follow_symlinks))
     elif ns is not None:
-        OsTimes(path, ns[0], ns[1])
+        OsTimes(path, ns[0], ns[1], int(follow_symlinks))
     else:
-        OsChange(path, 5, 0)
+        OsChange(path, 5, int(not follow_symlinks))
 
 def _nanoseconds(seconds: float) -> int:
     whole = int(seconds)

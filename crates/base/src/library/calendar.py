@@ -1,9 +1,10 @@
-# Later: LocaleTextCalendar LocaleHTMLCalendar different_locale main January February
+# Later: main January February
 # Calendars as numbers, as text and as HTML.
 from builtins.moments import _DAYS, _MONTHS, _SHORT_DAYS, _SHORT_MONTHS
 from time import struct_time
 from datetime import date
 from enum import IntEnum
+from locale import LC_TIME, setlocale
 from typing import Iterable, Iterator, Sequence
 
 def TimeText(format: str, seconds: int, is_local: int) -> str: ...
@@ -386,3 +387,49 @@ def _seconds_of(parts: tuple[int, ...]) -> int:
     year, month, day, hour, minute, second = parts
     days = date(year, month, 1).toordinal() - 719163 + day - 1
     return ((days * 24 + hour) * 60 + minute) * 60 + second
+
+class different_locale:
+    def __init__(self, locale: str) -> None:
+        self.locale = locale
+        self.oldlocale: str | None = None
+
+    def __enter__(self) -> None:
+        self.oldlocale = setlocale(LC_TIME)
+        setlocale(LC_TIME, self.locale)
+
+    def __exit__(self, *args: object) -> None:
+        setlocale(LC_TIME, self.oldlocale)
+
+# The one of the program, or that of the user if nobody chose one.
+def _usual_locale() -> str:
+    locale = setlocale(LC_TIME)
+    if locale == "C":
+        with different_locale(""):
+            locale = setlocale(LC_TIME)
+    return locale
+
+class LocaleTextCalendar(TextCalendar):
+    def __init__(self, firstweekday: int = 0, locale: str | None = None) -> None:
+        super().__init__(firstweekday)
+        self.locale = _usual_locale() if locale is None else locale
+
+    def formatweekday(self, day: int, width: int) -> str:
+        with different_locale(self.locale):
+            return super().formatweekday(day, width)
+
+    def formatmonthname(self, theyear: int, themonth: int, width: int, withyear: bool = True) -> str:
+        with different_locale(self.locale):
+            return super().formatmonthname(theyear, themonth, width, withyear)
+
+class LocaleHTMLCalendar(HTMLCalendar):
+    def __init__(self, firstweekday: int = 0, locale: str | None = None) -> None:
+        super().__init__(firstweekday)
+        self.locale = _usual_locale() if locale is None else locale
+
+    def formatweekday(self, day: int) -> str:
+        with different_locale(self.locale):
+            return super().formatweekday(day)
+
+    def formatmonthname(self, theyear: int, themonth: int, withyear: bool = True) -> str:
+        with different_locale(self.locale):
+            return super().formatmonthname(theyear, themonth, withyear)

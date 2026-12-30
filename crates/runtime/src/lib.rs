@@ -22,7 +22,10 @@ extern crate std;
 mod addresses;
 mod barriers;
 mod bytes;
+mod bzip;
 mod calls;
+#[allow(unsafe_code)]
+mod checksums;
 #[allow(unsafe_code)]
 mod clib;
 mod codecs;
@@ -30,6 +33,7 @@ mod contents;
 #[allow(unsafe_code)]
 mod context;
 mod copies;
+mod deflated;
 mod digits;
 mod ends;
 #[allow(unsafe_code)]
@@ -55,6 +59,8 @@ mod limbs;
 #[allow(unsafe_code)]
 mod lists;
 #[allow(unsafe_code)]
+mod lzma;
+#[allow(unsafe_code)]
 mod machine;
 #[allow(unsafe_code)]
 mod maps;
@@ -63,6 +69,7 @@ mod marks;
 mod math;
 #[allow(unsafe_code)]
 mod memory;
+mod memos;
 mod numbers;
 #[allow(unsafe_code)]
 mod objects;
@@ -74,11 +81,20 @@ mod patterns;
 mod pickling;
 #[allow(unsafe_code)]
 mod places;
+#[allow(unsafe_code)]
+mod plain;
 mod pretty;
+mod printable;
+mod processor;
+mod quoted;
 mod records;
 #[allow(unsafe_code)]
 mod room;
+mod rotations;
+mod shared;
+mod shortened;
 mod signals;
+mod slots;
 mod sockets;
 #[allow(unsafe_code)]
 mod sorting;
@@ -96,6 +112,8 @@ mod values;
 mod views;
 #[allow(unsafe_code)]
 mod word;
+#[allow(unsafe_code)]
+mod zstd;
 
 pub use context::{Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, POINT, TAKEN, WHOLES, routine};
 pub use errors::{Told, parts_of};

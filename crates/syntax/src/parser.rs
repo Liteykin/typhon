@@ -261,6 +261,8 @@ struct Parser<'a> {
     versions: Vec<Vec<(Sym, Sym)>>,
     /// The parts of each file of the library that the program needs, if anybody has looked.
     needed: Vec<Vec<(Span, Vec<Span>)>>,
+    /// The files of the library that the program itself imports.
+    imported: Vec<usize>,
     /// What every exception has and the program doesn't look at.
     unseen: Vec<Span>,
     /// The names of the exceptions that are handled around this point, and what they stand for.
@@ -287,7 +289,7 @@ struct Parser<'a> {
     /// The functions of `struct` that have a format, if the program needs them.
     packers: Vec<Sym>,
     /// The functions `timeit` and `repeat` of the library, if the program needs them.
-    timers: Option<[Sym; 2]>,
+    timers: Option<[Sym; 3]>,
     /// `warnings.warn`, if the program needs it.
     warner: Option<Sym>,
     /// Where the function that is being read has the place of its caller, if it warns about that.
@@ -526,6 +528,7 @@ impl<'a> Parser<'a> {
             last_defined: None,
             versions: vec![],
             needed: vec![],
+            imported: vec![],
             unseen: vec![],
             renamed: vec![],
             passed: vec![],
@@ -3282,6 +3285,9 @@ impl<'a> Parser<'a> {
         }
         if let Some(put) = self.puts_arguments(callee.sym) {
             return self.filled_space(callee, put);
+        }
+        if let Some(option) = self.makes_option(callee)? {
+            return Ok(option);
         }
         let first = self.items.len();
         let partial = self.partial_of(callee.sym);

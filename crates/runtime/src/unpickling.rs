@@ -3,6 +3,7 @@
 
 use crate::json::enter;
 use crate::lists::{self, List};
+use crate::memos::{self, Kept};
 use crate::objects::{self, Ref};
 use crate::pickling::{Form, forms};
 use crate::room::Room;
@@ -60,21 +61,37 @@ struct Reader<'d> {
     /// How large the stack was at each open bracket.
     marks: Vec<usize>,
     memo: BTreeMap<usize, usize>,
+    /// What an `Unpickler` has from earlier pickles.
+    earlier: &'d BTreeMap<usize, Kept>,
+    /// How many places both have.
+    count: usize,
 }
 
 /// Reads a value into a list for one. Returns `.` and how many bytes that took, or a letter for
 /// what is wrong, and a message.
-pub fn read(cx: &mut Context, data: List, list: List, types: Text) -> Ref {
+pub fn read(cx: &mut Context, data: List, list: List, number: i64, types: Text) -> Ref {
     let data = data.bytes(cx);
-    let mut reader = Reader { data, at: 0, nodes: vec![], stack: vec![], marks: vec![], memo: BTreeMap::new() };
+    let mut kept = memos::take(cx, number);
+    let earlier = &kept.read;
+    let count = earlier.len();
+    let mut reader =
+        Reader { data, at: 0, nodes: vec![], stack: vec![], marks: vec![], memo: BTreeMap::new(), earlier, count };
     let result = reader.all().and_then(|node| {
         let mut maker =
             Maker { nodes: &reader.nodes, forms: forms(types.str()), made: BTreeMap::new(), fits: BTreeMap::new() };
         let place = lists::blank(cx, list).ok_or(Stop::Failure(Failure::OutOfMemory))?;
         maker.fill(cx, node, 0, place, 0)
     });
+    let size = reader.at;
+    if number > 0 {
+        // A pickle that ends too early is read again from its start.
+        let new = reader.memo.iter().filter(|_| result.is_ok()).map(|(&place, &node)| (place, reader.kept(node)));
+        let new: Vec<(usize, Kept)> = new.collect();
+        kept.read.extend(new);
+        memos::give(cx, number, kept);
+    }
     let answer = match result {
-        Ok(()) => format!(".{}", reader.at),
+        Ok(()) => format!(".{size}"),
         Err(Stop::End) => "E".into(),
         Err(Stop::Cut) => "T".into(),
         Err(Stop::Wrong(message)) => format!("U{message}"),
@@ -138,6 +155,14 @@ impl<'d> Reader<'d> {
         let top = self.pop()?;
         self.stack.push(top);
         Ok(top)
+    }
+
+    /// Gives a number to what is on top.
+    fn remember(&mut self, place: usize) -> Read<()> {
+        let top = self.top()?;
+        let is_new = self.memo.insert(place, top).is_none() && !self.earlier.contains_key(&place);
+        self.count += usize::from(is_new);
+        Ok(())
     }
 
     fn string(&mut self, size: usize) -> Read<()> {
@@ -268,19 +293,26 @@ impl<'d> Reader<'d> {
                     self.extend(items)?;
                 }
                 0x94 => {
-                    let top = self.top()?;
-                    self.memo.insert(self.memo.len(), top);
+                    self.remember(self.count)?;
                 }
                 b'p'..=b'r' => {
                     let place = self.place(letter, (b'q', b'r'))?;
-                    let top = self.top()?;
-                    self.memo.insert(place, top);
+                    self.remember(place)?;
                 }
                 b'h' | b'j' | b'g' => {
                     let place = self.place(letter, (b'h', b'j'))?;
-                    let message = || Stop::Wrong(format!("Memo value not found at index {place}"));
-                    let found = *self.memo.get(&place).ok_or_else(message)?;
-                    self.stack.push(found);
+                    match (self.memo.get(&place), self.earlier.get(&place)) {
+                        (Some(&found), _) => self.stack.push(found),
+                        (None, Some(Kept::Text(text))) => self.push(Node::Text(text)),
+                        (None, Some(Kept::Bytes(bytes))) => self.push(Node::Bytes(bytes.clone())),
+                        (None, Some(Kept::Global(module, name))) => {
+                            self.push(Node::Global(module.clone(), name.clone()));
+                        }
+                        (None, Some(Kept::Object)) => {
+                            return Err(Stop::NotYet("an object from an earlier pickle".into()));
+                        }
+                        (None, None) => return Err(Stop::Wrong(format!("Memo value not found at index {place}"))),
+                    }
                 }
                 b'c' => {
                     let (module, name) = (self.line()?, self.line()?);
@@ -323,6 +355,16 @@ impl<'d> Reader<'d> {
                     return Err(Stop::Wrong(format!("invalid load key, {shown}.")));
                 }
             }
+        }
+    }
+
+    /// What the next pickle can use of this one.
+    fn kept(&self, node: usize) -> Kept {
+        match &self.nodes[node] {
+            Node::Text(text) => Kept::Text((*text).into()),
+            Node::Bytes(bytes) => Kept::Bytes(bytes.clone()),
+            Node::Global(module, name) => Kept::Global(module.clone(), name.clone()),
+            _ => Kept::Object,
         }
     }
 
@@ -460,7 +502,7 @@ impl<'d> Maker<'_, 'd, '_> {
             (Node::List(items), &Form::List(_, item))
             | (Node::Tuple(items), &Form::Row(_, item))
             | (Node::Set(items), &Form::Set(_, item)) => items.iter().map(|&node| (node, item)).collect::<Vec<_>>(),
-            (Node::Frozen(items), &Form::Frozen(_, set)) => {
+            (Node::Frozen(items), &Form::Frozen(_, _, set)) => {
                 let Form::Set(_, item) = self.forms[set] else { unreachable!("the compiler wrote a set") };
                 items.iter().map(|&node| (node, item)).collect()
             }
@@ -527,7 +569,7 @@ impl<'d> Maker<'_, 'd, '_> {
             &(Form::Bytes(shape) | Form::ByteArray(shape) | Form::List(shape, _) | Form::Row(shape, _)) => {
                 Type::Ref(Shape(shape as u16))
             }
-            &(Form::Dict(shape, ..) | Form::Set(shape, _) | Form::Frozen(shape, _)) => Type::Ref(Shape(shape as u16)),
+            &(Form::Dict(shape, ..) | Form::Set(shape, _) | Form::Frozen(shape, ..)) => Type::Ref(Shape(shape as u16)),
             Form::Object(_, classes) => {
                 let &Node::Object(class, ..) = &self.nodes[node] else { return Err(self.other(node, form)) };
                 let Some(class) = self.class_of(class, classes) else { return Err(self.other(node, form)) };
@@ -580,7 +622,7 @@ impl<'d> Maker<'_, 'd, '_> {
         let shape = match self.forms[form] {
             Form::Text => 0,
             Form::Bytes(shape) | Form::ByteArray(shape) | Form::List(shape, _) | Form::Row(shape, _) => shape,
-            Form::Dict(shape, ..) | Form::Set(shape, _) | Form::Frozen(shape, _) => shape,
+            Form::Dict(shape, ..) | Form::Set(shape, _) | Form::Frozen(_, shape, _) => shape,
             _ => return Err(self.other(node, form)),
         };
         if let Some(&(known, of)) = self.made.get(&node) {
@@ -611,7 +653,7 @@ impl<'d> Maker<'_, 'd, '_> {
                 let items = items.clone();
                 return self.set(cx, (node, shape, item), &items, depth);
             }
-            (Node::Frozen(items), &Form::Frozen(_, set)) => {
+            (Node::Frozen(items), &Form::Frozen(_, _, set)) => {
                 let Form::Set(inner, item) = self.forms[set] else { unreachable!("the compiler wrote a set") };
                 let items = items.clone();
                 let new = objects::new_empty(cx, shape);
@@ -774,7 +816,7 @@ impl<'d> Maker<'_, 'd, '_> {
             Form::Tuple(_, items) => format!("tuple[{}]", all(items, ", ")),
             &Form::Dict(_, key, value) => format!("dict[{}, {}]", name(key), name(value)),
             &Form::Set(_, item) => format!("set[{}]", name(item)),
-            &Form::Frozen(_, set) => format!("frozen{}", name(set)),
+            &Form::Frozen(_, _, set) => format!("frozen{}", name(set)),
             Form::Union(items) | Form::Object(_, items) => all(items, " | "),
             Form::Class(class) => class.name.into(),
             Form::Other => "something else".into(),

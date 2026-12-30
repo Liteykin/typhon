@@ -17,6 +17,7 @@ pub mod languages;
 pub mod logs;
 pub mod processes;
 pub mod records;
+pub mod shared;
 pub mod signals;
 pub mod sockets;
 
@@ -58,6 +59,8 @@ mod system {
     pub const TIMES: [usize; 3] = [32, 48, 64];
     /// The number for paths that are relative to the current folder.
     pub const HERE: c_int = -2;
+    /// For what is about a link itself, and not about its target.
+    pub const LINK_ITSELF: c_int = 0x20;
     /// The offset of the name in an entry of a folder.
     pub const NAME: usize = 21;
     pub const TERMINAL_SIZE: c_ulong = 0x4008_7468;
@@ -147,6 +150,7 @@ mod system {
     pub const NUMBERS: [(usize, usize); 7] = [(TYPE, 4), (8, 8), (0, 8), LINKS, (USER, 4), (USER + 4, 4), (48, 8)];
     pub const TIMES: [usize; 3] = [72, 88, 104];
     pub const HERE: c_int = -100;
+    pub const LINK_ITSELF: c_int = 0x100;
     pub const NAME: usize = 19;
     pub const TERMINAL_SIZE: c_ulong = 0x5413;
 
@@ -463,9 +467,10 @@ pub fn size_of_terminal(file: c_int) -> Option<[u16; 2]> {
     (result == 0).then_some([size[0], size[1]])
 }
 
-/// Sets when a file was last read and changed. Without `times`, both are the current time.
-pub fn set_times(path: &CStr, times: Option<&[Moment; 2]>) -> c_int {
-    utimensat(HERE, path.into(), times, 0)
+/// Sets when a file was last read and changed, or the link itself if the path is one and `follows`
+/// is `false`. Without `times`, both are the current time.
+pub fn set_times(path: &CStr, times: Option<&[Moment; 2]>, follows: bool) -> c_int {
+    utimensat(HERE, path.into(), times, if follows { 0 } else { LINK_ITSELF })
 }
 
 /// The current folder.
@@ -636,6 +641,15 @@ pub fn process() -> i64 {
 /// The number of processors.
 pub fn processors() -> i64 {
     sysconf(PROCESSORS)
+}
+
+/// What the processor can do, as the bits that Linux has for it.
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+pub fn processor() -> u64 {
+    unsafe extern "C" {
+        safe fn getauxval(name: c_ulong) -> c_ulong;
+    }
+    getauxval(16)
 }
 
 /// A number of the system, such as how many files a process can have.

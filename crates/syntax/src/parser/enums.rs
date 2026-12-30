@@ -18,15 +18,27 @@ pub(super) struct Member {
     pub known: Option<i64>,
 }
 
+/// What `@unique` and `@verify(...)` ask of the members.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) struct Checks {
+    pub is_unique: bool,
+    /// No number between the smallest and the largest is left out.
+    pub is_continuous: bool,
+    /// Each bit of a member with several has a name.
+    pub has_names: bool,
+}
+
 /// An enum whose members are being read.
 pub(super) struct Members {
     pub like: Like,
     /// The type that all values have, if somebody wrote it down.
     ty: Option<ExprId>,
     pub all: Vec<Member>,
-    pub is_unique: bool,
+    pub checks: Checks,
     /// It is a `Flag` or an `IntFlag`.
     pub boundary: Option<Boundary>,
+    /// `ReprEnum` is a base: `auto()` counts, even if the members are texts.
+    pub counts: bool,
 }
 
 /// An enum that is complete, and the functions of it that nobody can mention.
@@ -137,8 +149,8 @@ impl Members {
         self.ty
     }
 
-    pub fn new(like: Like, ty: Option<ExprId>, boundary: Option<Boundary>, is_unique: bool) -> Members {
-        Members { like, ty, all: vec![], is_unique, boundary }
+    pub fn new(like: Like, ty: Option<ExprId>, boundary: Option<Boundary>, checks: Checks) -> Members {
+        Members { like, ty, all: vec![], checks, boundary, counts: false }
     }
 
     /// Whether nothing says yet what the values are.
@@ -257,6 +269,11 @@ impl<'a> Parser<'a> {
             return unsupported(&format!("`{text}` in an enum is"), self.tree.name_span(name));
         }
         self.advance();
+        let is_marked = self.helper(self.tok.sym) == Some(Helper::Member(true)) && self.ahead.kind == Kind::OpenParen;
+        if is_marked {
+            self.advance();
+            self.advance();
+        }
         let lo = self.tok.lo;
         let from = self.tree.exprs.len() as u32;
         let value = if self.is(Kind::Name) && self.ahead.kind == Kind::OpenParen && self.is_auto(self.tok.sym) {
@@ -264,11 +281,90 @@ impl<'a> Parser<'a> {
             self.advance();
             self.expect(Kind::CloseParen)?;
             self.next_value(name, lo)?
+        } else if is_marked {
+            self.expression()?
         } else {
             self.expression_list()?
         };
+        if is_marked {
+            self.expect(Kind::CloseParen)?;
+        }
         self.keep_member(name, value, from)?;
         self.end_of_member()
+    }
+
+    /// Whether `= nonmember(...)` follows.
+    pub(super) fn is_no_member(&self) -> bool {
+        self.ahead.kind == Kind::Name && self.helper(self.ahead.sym) == Some(Helper::Member(false))
+    }
+
+    /// `@verify(UNIQUE, CONTINUOUS)`, from the bracket on.
+    pub(super) fn verified(&mut self, checks: &mut Checks) -> Result<()> {
+        let file = self.source.module("builtins.checks").expect("the library has it");
+        let [unique, continuous, named] =
+            ["UNIQUE", "CONTINUOUS", "NAMED_FLAGS"].map(|name| self.of_library(file, name));
+        self.expect(Kind::OpenParen)?;
+        while !self.eat(Kind::CloseParen) {
+            let first = self.tok;
+            let name = self.name("`UNIQUE`, `CONTINUOUS` or `NAMED_FLAGS`")?;
+            let found = self.of_module(first)?;
+            let mut check = if self.last == first.hi { self.meaning(name.sym) } else { found.sym };
+            if self.eat(Kind::Dot) {
+                let member = self.advance();
+                check = self.of_library(file, self.tree.symbols.name(member.sym));
+            }
+            match check {
+                check if check == unique => checks.is_unique = true,
+                check if check == continuous => checks.is_continuous = true,
+                check if check == named => checks.has_names = true,
+                _ => return unsupported("this argument of `verify` is", Span::new(first.lo, self.last)),
+            }
+            if !self.eat(Kind::Comma) && !self.is(Kind::CloseParen) {
+                return self.unexpected("`)`");
+            }
+        }
+        Ok(())
+    }
+
+    /// What `@verify(CONTINUOUS, NAMED_FLAGS)` asks for.
+    fn check_members(&self, class: Name, members: &Members) -> Result<()> {
+        let Checks { is_continuous, has_names, .. } = members.checks;
+        if !is_continuous && !has_names {
+            return Ok(());
+        }
+        let is_flag = members.boundary.is_some();
+        let value_of = |member: &Member| match member.known {
+            Some(value) => Some(value),
+            None => self.flag_value(member.value).and_then(|value| i64::try_from(value).ok()),
+        };
+        let Some(values) = members.all.iter().map(value_of).collect::<Option<Vec<i64>>>() else {
+            return unsupported("`@verify` for a value that isn't a plain number is", self.tree.name_span(class));
+        };
+        let is_named = |value: i64| values.contains(&value);
+        let missing = if is_flag {
+            let single = values.iter().filter(|value| value.count_ones() == 1 && **value > 0);
+            let (low, high) = single.fold((i64::MAX, 0), |(low, high), &value| (low.min(value), high.max(value)));
+            let bits = (0..63).map(|bit| 1 << bit);
+            bits.filter(|&bit| is_continuous && low < bit && bit < high && !is_named(bit)).take(4).collect::<Vec<i64>>()
+        } else {
+            let (low, high) = (values.iter().min(), values.iter().max());
+            let between = low.zip(high).map_or(1..1, |(&low, &high)| low.saturating_add(1)..high);
+            between.filter(|&value| is_continuous && !is_named(value)).take(4).collect()
+        };
+        if !missing.is_empty() {
+            let shown: Vec<String> = missing.iter().map(|value| format!("{value}")).collect();
+            let title = format!("`{}` leaves out {}", self.tree.name(class), shown.join(", "));
+            let problem = Diagnostic::new("E0304", title, self.tree.name_span(class), "");
+            return Err(Box::new(problem.help("`CONTINUOUS` allows no gap between the smallest and the largest")));
+        }
+        let has_unnamed = |value: i64| (0..63).any(|bit| value >> bit & 1 == 1 && !is_named(1 << bit));
+        let odd = members.all.iter().zip(&values).find(|(_, value)| has_names && is_flag && has_unnamed(**value));
+        if let Some((member, _)) = odd {
+            let title = format!("`{}` has a bit that no other member has", self.tree.name(member.name));
+            let problem = Diagnostic::new("E0304", title, self.tree.name_span(member.name), "");
+            return Err(Box::new(problem.help("`NAMED_FLAGS` allows only bits with a name")));
+        }
+        Ok(())
     }
 
     /// What `auto()` stands for, which starts at `lo`.
@@ -280,7 +376,7 @@ impl<'a> Parser<'a> {
         let before: Vec<ExprId> = members.all.iter().map(|member| member.written).collect();
         match members.like {
             _ if members.boundary.is_some() => self.next_flag(lo),
-            Like::Text { is_plain: true } => {
+            Like::Text { is_plain: true } if !members.counts => {
                 let text = self.tree.name(name).to_lowercase();
                 Ok(self.text(text.into(), lo))
             }
@@ -304,7 +400,7 @@ impl<'a> Parser<'a> {
         // Another name for a member whose value has to be computed is a variable.
         let is_kept = |member: &Member| matches!((self.tree[member.value], self.tree[value]), (Expr::Name(a), Expr::Name(b)) if a == b);
         let same = same.or_else(|| members.all.iter().position(is_kept));
-        if let Some(same) = same.filter(|_| members.is_unique) {
+        if let Some(same) = same.filter(|_| members.checks.is_unique) {
             return Err(self.not_unique(name, members.all[same].name));
         }
         let (value, written) = match same {
@@ -646,6 +742,7 @@ impl<'a> Parser<'a> {
             Missing { takes, gives: self.given_by_missing(class.sym, function.returns) }
         });
         let usual_methods = self.usual_methods(first, above, &members)?;
+        self.check_members(class, &members)?;
         if members.all.is_empty() {
             if self.init.take().is_some() {
                 return unsupported("`__init__` in an enum without members is", self.tree.name_span(class));

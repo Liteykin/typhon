@@ -1,0 +1,33 @@
+error[E0901]: making a new shelf is not supported yet
+  --> tests/errors/library/new_databases.py:5:6
+   |
+ 5 | with shelve.open("things") as shelf:
+   |      ^^^^^^^^^^^^^^^^^^^^^
+   |
+help: use `shelve.Shelf(dbm.dumb.open(...))`, or the flag "w" for a shelf that is there
+
+error[E0901]: making a new shelf is not supported yet
+  --> tests/errors/library/new_databases.py:7:1
+   |
+ 7 | shelve.open("things", "n")
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: use `shelve.Shelf(dbm.dumb.open(...))`, or the flag "w" for a shelf that is there
+
+error[E0901]: making a new shelf is not supported yet
+  --> tests/errors/library/new_databases.py:8:1
+   |
+ 8 | shelve.open("things", flag="c", writeback=True)
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: use `shelve.Shelf(dbm.dumb.open(...))`, or the flag "w" for a shelf that is there
+
+error[E0901]: making a new database is not supported yet
+  --> tests/errors/library/new_databases.py:9:1
+   |
+ 9 | dbm.open("names", "c")
+   | ^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: use `dbm.dumb.open`, or the flag "w" for a database that is there
+
+4 errors in tests/errors/library/new_databases.py

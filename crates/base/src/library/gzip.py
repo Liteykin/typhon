@@ -1,4 +1,4 @@
-# Later: FCOMMENT FEXTRA FHCRC FNAME FTEXT READ READ_BUFFER_SIZE WRITE GzipFile.peek GzipFile.read1 GzipFile.readinto GzipFile.readinto1 GzipFile.detach GzipFile.myfileobj main
+# Later: GzipFile.myfileobj main
 # Files in the format of `gzip`: a header, data without anything around it, and a checksum.
 import binascii
 import os
@@ -9,6 +9,11 @@ from time import time
 from typing import Literal, StrPath
 
 def RefuseLater(allowed: bool, text: str) -> None: ...
+
+FTEXT, FHCRC, FEXTRA, FNAME, FCOMMENT = 1, 2, 4, 8, 16
+READ = "rb"
+WRITE = "wb"
+READ_BUFFER_SIZE = 131072
 
 class BadGzipFile(OSError):
     __module__ = "gzip"
@@ -177,6 +182,22 @@ class GzipFile(_MadeFile):
         self._check_reads("readline")
         return super().readline(size)
 
+    def readinto(self, buffer: bytearray, /) -> int:
+        self._check_reads("readinto")
+        return super().readinto(buffer)
+
+    def readinto(self, buffer: memoryview, /) -> int:
+        self._check_reads("readinto")
+        return super().readinto(buffer)
+
+    def readinto1(self, buffer: bytearray, /) -> int:
+        self._check_reads("readinto1")
+        return super().readinto1(buffer)
+
+    def readinto1(self, buffer: memoryview, /) -> int:
+        self._check_reads("readinto1")
+        return super().readinto1(buffer)
+
     def write(self, data: bytes | bytearray) -> int:
         self._check()
         if self._writer is None:
@@ -224,12 +245,14 @@ class GzipFile(_MadeFile):
     def close(self) -> None:
         if self._is_closed:
             return
-        if self._writer is not None:
-            self._file.write(self._writer.flush())
-            self._file.write(self._crc.to_bytes(4, "little") + (self._size & 0xFFFFFFFF).to_bytes(4, "little"))
-        self._is_closed = True
-        if self._is_own:
-            self._file.close()
+        try:
+            if self._writer is not None:
+                self._file.write(self._writer.flush())
+                self._file.write(self._crc.to_bytes(4, "little") + (self._size & 0xFFFFFFFF).to_bytes(4, "little"))
+        finally:
+            self._is_closed = True
+            if self._is_own:
+                self._file.close()
 
     # This runs when nobody needs the file any more.
     def _give_up(self) -> None:

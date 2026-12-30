@@ -67,6 +67,26 @@ pub enum Filler {
 }
 
 impl Tree<'_> {
+    /// The classes after `except`. A name for several of them stands for what the only statement
+    /// that sets it says.
+    pub fn handled(&self, classes: ExprId) -> Vec<ExprId> {
+        let several = match self[classes] {
+            Expr::Name(name) => self.only_set(name).map_or(classes, |(_, value)| value),
+            _ => classes,
+        };
+        match self[several] {
+            Expr::Tuple(items) => self.items[items.range()].to_vec(),
+            _ => vec![classes],
+        }
+    }
+
+    /// Where a single statement sets a name, and to what.
+    pub fn only_set(&self, name: Sym) -> Option<(Name, ExprId)> {
+        let mut all = self.stmts.iter().filter_map(|stmt| stmt.kind.sets()).filter(|set| set.0.sym == name);
+        let (place, value) = all.next().filter(|_| all.next().is_none())?;
+        Some((place, value?))
+    }
+
     /// What stands in the parentheses of a call.
     pub fn given_in(&self, call: ExprId) -> &[Arg] {
         match self[call] {
