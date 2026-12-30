@@ -258,7 +258,8 @@ def format_string(f: str, val: Any, grouping: bool = False, monetary: bool = Fal
 
 def currency(val: float, symbol: bool = True, grouping: bool = False, international: bool = False) -> str:
     digits = LocaleNumber(0 if international else 1, "", "")
-    if digits == CHAR_MAX:
+    # Python asks for this number, whatever `CHAR_MAX` is.
+    if digits == 127:
         raise ValueError("Currency formatting is not possible using the 'C' locale.")
     shown = _with_signs(f"{abs(val):.{digits}f}", grouping, True)
     is_negative = val < 0
