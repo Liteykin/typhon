@@ -1,0 +1,25 @@
+error[E0204]: nothing says what `T` of `deque` is here
+  --> tests/errors/classes/open_attributes.py:8:24
+   |
+ 8 |         self.waiting = deque()
+   |                        ^^^^^
+   |
+help: for example, `deque[int](...)`
+
+error[E0204]: nothing says what `K` of `defaultdict` is here
+  --> tests/errors/classes/open_attributes.py:9:23
+   |
+ 9 |         self.counts = defaultdict(int)
+   |                       ^^^^^^^^^^^
+   |
+help: for example, `defaultdict[int, int](...)`
+
+error[E0204]: nothing says what `T` of `Counter` is here
+   --> tests/errors/classes/open_attributes.py:10:24
+    |
+ 10 |         self.letters = Counter()
+    |                        ^^^^^^^
+    |
+help: for example, `Counter[int](...)`
+
+3 errors in tests/errors/classes/open_attributes.py

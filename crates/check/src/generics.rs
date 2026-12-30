@@ -1219,10 +1219,15 @@ impl<'t> Checker<'t, '_> {
     pub(crate) fn close(&mut self, id: ExprId, whole: Ty) {
         let Some(place) = self.open.iter().position(|open| open.id == id) else { return };
         if self.out.known.sure(whole) == Ty::Unknown {
+            let is_early = self.needs_another_look();
+            if !is_early && self.clues.is_none() && self.problems.is_empty() {
+                // `self.waiting = deque()`: nothing is wrong with the place, it just doesn't say more.
+                return;
+            }
             // What is wrong with the place says enough. If its type only isn't there yet, the
             // functions between the brackets have to wait for it too.
             let open = self.open.swap_remove(place);
-            if self.needs_another_look() {
+            if is_early {
                 open.doubts.lambdas.iter().for_each(|&(ty, _)| self.lessons.forget(ty));
             }
             return;
