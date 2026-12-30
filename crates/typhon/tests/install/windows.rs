@@ -112,13 +112,28 @@ fn takes_the_place_of_one_that_runs() {
 fn takes_a_version_and_a_folder() {
     let place = Place::new("choice");
     place.publish(VERSION);
-    let folder = place.folder.join("a folder [1]");
+    let folder = place.folder.join("somebody's folder [1]");
     let version = concat!("v", env!("CARGO_PKG_VERSION"));
     let chosen = [("TYPHON_VERSION", version), ("TYPHON_INSTALL_DIR", folder.to_str().expect("it is text"))];
     let (code, text) = place.run(&chosen);
     assert_eq!((code, place.files()), (Some(0), vec![]), "{text}");
     assert!(folder.join("typhon.exe").exists(), "{text}");
     place.refuses(&[("TYPHON_VERSION", "9.9.9")], "there is no Typhon 9.9.9");
+
+    // The line that it shows for the search path, with another place for that.
+    let line = text.lines().find(|line| line.contains("Set-ItemProperty")).expect("it shows one");
+    let key = format!(r"HKCU:\Software\typhon-test-{}", std::process::id());
+    let line = line.replace(r"HKCU:\Environment", &key);
+    let (_, text) = place.shell(
+        &format!(
+            r"$null = New-Item {key}; Set-ItemProperty {key} Path '%USERPROFILE%\bin' -Type ExpandString; {line}
+              $entry = Get-Item {key}; $entry.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+              $entry.GetValueKind('Path'); Remove-Item {key}"
+        ),
+        &[],
+    );
+    let start = text.strip_suffix(";%USERPROFILE%\\bin\r\nExpandString\r\n").expect(&text);
+    assert!(start.ends_with(r"\somebody's folder [1]"), "{text}");
 }
 
 #[test]
@@ -135,6 +150,26 @@ fn refuses_what_is_damaged() {
     fs::write(&text, "no program").expect("it can be written");
     place.publish_file(VERSION, &text, &target());
     place.refuses(&[], "Typhon doesn't start on this system");
+}
+
+/// Another program can look at the new file in the moment when it should take the place of the old one.
+#[test]
+fn keeps_the_old_one_until_the_new_one_is_there() {
+    let place = Place::new("taken");
+    place.publish(VERSION);
+    place.keep_this();
+    for failing in [1, 2] {
+        let commands = format!(
+            r"$global:moves = 0
+              function Move-Item {{
+                  $global:moves++
+                  if ($global:moves -eq {failing}) {{ throw 'it is in use' }}
+                  Microsoft.PowerShell.Management\Move-Item @args
+              }}
+              Invoke-Expression $script; exit $LASTEXITCODE"
+        );
+        place.fails(1, "it is in use", || place.shell(&commands, &[]));
+    }
 }
 
 #[test]
@@ -164,7 +199,9 @@ fn updates_itself() {
     let place = Place::new("itself");
     let typhon = place.keep_this();
     place.publish("99.0.0");
-    let (code, text) = place.update(&typhon, &[], &[]);
+    // A newer PowerShell leaves its modules here for the programs that it starts.
+    let modules = [("PSModulePath", r"C:\Program Files\PowerShell\7\Modules")];
+    let (code, text) = place.update(&typhon, &[], &modules);
     let lines = format!("Downloading Typhon 99.0.0 for {}\r\nUpdated Typhon {VERSION} to 99.0.0\r\n", target());
     assert_eq!((code, text), (Some(0), lines));
     assert!(place.has_new());

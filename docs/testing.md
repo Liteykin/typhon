@@ -7,6 +7,7 @@ CPython 3.15 decides what is right: nearly every test runs there, too, and has t
 | `programs/` | Prints the same and succeeds, with `typhon run` and `typhon build` |
 | `failures/` | Ends with the same exception and traceback |
 | `files/`, `folders/`, `unittest/` | The same with files and input, with `PYTHONPATH`, and as a report of `unittest` |
+| `console/` | The same at a console of Windows, where Ctrl+C stops what waits |
 | `errors/` | `typhon check` refuses it with the message in the `.txt` file |
 | `strict/` | What strict mode accepts, and what it refuses |
 | `typing/`, `fixing/` | The changes of `typhon check --fix` are those in the `.txt` file |

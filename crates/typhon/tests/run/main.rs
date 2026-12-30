@@ -4,6 +4,7 @@
 //! - `failures/`  must raise the same exception at the same place
 //! - `files/`     must behave the same with arguments and the input in the `.in` file, and leave
 //!   the same files behind
+//! - `console/`   must behave the same at a console of Windows, with the keys in the `.in` file
 //! - `unittest/`  must report the same
 //! - `options/`   must do the same with a variable for Python
 //! - `folders/`   must find the same modules in `PYTHONPATH`
@@ -21,6 +22,8 @@
 
 mod building;
 mod caching;
+#[cfg(windows)]
+mod consoles;
 mod messages;
 mod programs;
 mod stops;
