@@ -247,13 +247,13 @@ impl File {
     fn bytes_of_line(&mut self, limit: usize) -> Result<usize> {
         let mut looked = 0;
         loop {
-            let found = self.bytes(looked + 1)?;
+            let is_end = self.bytes(looked + 1)? == looked;
             let ready = &self.input[self.seen..];
             if let Some(end) = find_byte(&ready[looked..], b'\n') {
                 return Ok(limit.min(looked + end + 1));
             }
             looked = ready.len();
-            if found < looked.max(1) || looked >= limit {
+            if is_end || looked >= limit {
                 return Ok(limit.min(looked));
             }
         }

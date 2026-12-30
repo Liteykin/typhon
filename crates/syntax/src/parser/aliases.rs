@@ -404,11 +404,7 @@ impl<'a> Parser<'a> {
             let (Some(only), None) = (sets.next(), sets.next()) else { continue };
             let StmtKind::Assign { value, .. } = self.tree.stmts[only].kind else { continue };
             self.name_its_class(name, only, value);
-            let is_used = self.tree.exprs.iter().any(|expr| match *expr {
-                Expr::Name(sym) | Expr::Call { callee: sym, .. } => sym == name,
-                _ => false,
-            });
-            if !is_used {
+            if !self.tree.exprs.iter().any(|expr| expr.reads() == Some(name)) {
                 self.tree.stmts[only].kind = StmtKind::Pass;
                 self.tree.exprs[value.index()] = Expr::NoneValue;
             }
@@ -428,8 +424,7 @@ impl<'a> Parser<'a> {
         if !tree.classes.iter().any(is_it) || !always_runs {
             return;
         }
-        let is_it = |expr: &Expr| matches!(*expr, Expr::Name(sym) | Expr::Call { callee: sym, .. } if sym == name);
-        let uses: Vec<usize> = (0..tree.exprs.len()).filter(|&at| is_it(&tree.exprs[at])).collect();
+        let uses: Vec<usize> = (0..tree.exprs.len()).filter(|&at| tree.exprs[at].reads() == Some(name)).collect();
         // A file is in the tree where it is imported first, which is also when it runs.
         if !uses.iter().all(|&at| at > value.index()) || !self.locals(|sym| sym == name).is_empty() {
             return;

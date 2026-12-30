@@ -2,7 +2,7 @@
 
 use super::processes::{addresses, execve};
 use super::records::LARGEST;
-use super::{Path, fail_with, last_error};
+use super::{MOST_AT_ONCE, Path, fail_with, last_error};
 use alloc::{ffi::CString, vec, vec::Vec};
 use core::ffi::{CStr, c_char, c_int, c_long, c_uint, c_void};
 use core::ptr;
@@ -112,8 +112,8 @@ pub fn act(what: i64, text: &CStr, data: &[u8], numbers: [i64; 4]) -> i64 {
         22 => tcsetpgrp(a, b),
         23 => initgroups(path, a),
         24 => return send(numbers),
-        // SAFETY: the pointer and the size describe the bytes.
-        25 => return unsafe { pwrite(a, data.as_ptr().cast(), data.len(), numbers[1]) as i64 },
+        // SAFETY: there are at least so many bytes behind the pointer.
+        25 => return unsafe { pwrite(a, data.as_ptr().cast(), data.len().min(MOST_AT_ONCE), numbers[1]) as i64 },
         // SAFETY: the data has this many numbers of groups, and the system copies them from there.
         26 => unsafe { setgroups((data.len() / 4) as c_int, data.as_ptr().cast()) },
         #[cfg(target_os = "macos")]

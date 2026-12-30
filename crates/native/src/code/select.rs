@@ -638,6 +638,16 @@ impl<'t, M: Machine> Selector<'t, M> {
         self.emit(Code::Leave(asked.test, exit), NONE, [asked.args[0], asked.args[1], NONE, NONE], asked.number);
     }
 
+    /// After a routine that can put large numbers into objects, the function goes on in its wide
+    /// version if there are any.
+    fn leave_if_large(&mut self) {
+        if self.can_leave() {
+            let large = self.large();
+            let leaves = self.is_zero(large).opposite();
+            self.leave_if(leaves);
+        }
+    }
+
     /// The lowest number stands for a larger one that is in the context.
     fn leave_if_lowest(&mut self, value: Value) {
         let asked = self.is_lowest(value);
@@ -984,25 +994,22 @@ impl<'t, M: Machine> Selector<'t, M> {
                 let work = self.new_int();
                 self.emit(code, work, [args[0], NONE, NONE, NONE], 0);
             }
-            Routine::New if self.make(list, &args, to) => {}
-            Routine::Drop if self.lose(list[0], &args) => {}
+            Routine::New if self.make(list, &args, to) => self.leave_if_large(),
+            Routine::Drop if self.lose(list[0], &args) => self.leave_if_large(),
             Routine::Drop => {
                 self.out.needs_stack |= !self.is_cold;
                 let skips_none = !self.is_some(list[0]);
                 let stops = self.stops(which);
                 let call = Call { skips_none, stops, ..self.new_call(Callee::Routine(which), &args, NONE) };
                 self.emit_call(call);
+                self.leave_if_large();
             }
             Routine::ForgetNote => self.store_context(Size::Word, FAILED, NONE),
             // Only LLVM has to be kept from leaving something out.
             Routine::KeepOpen => {}
             _ => {
                 self.runtime(which, &args, to);
-                if self.can_leave() {
-                    let large = self.large();
-                    let leaves = self.is_zero(large).opposite();
-                    self.leave_if(leaves);
-                }
+                self.leave_if_large();
             }
         }
     }

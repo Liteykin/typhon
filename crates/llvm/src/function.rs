@@ -611,9 +611,11 @@ impl<'t, 'p> Translator<'t, 'p> {
 
     /// The function also goes on in its wide version if objects have large numbers after a call.
     fn leave_if_large(&mut self, v: Val) {
-        let large = self.large();
-        let test = self.value(format_args!("icmp ne i64 {large}, 0"));
-        self.leave_if(&test, v);
+        if self.can_leave(v) {
+            let large = self.large();
+            let test = self.value(format_args!("icmp ne i64 {large}, 0"));
+            self.leave_if(&test, v);
+        }
     }
 
     /// The lowest number stands for a larger one that is in the context.
@@ -1206,16 +1208,22 @@ impl<'t, 'p> Translator<'t, 'p> {
                     && let Some(maker) = self.known(list[0]).and_then(|shape| self.constants.maker(shape as u16)) =>
             {
                 self.line(format_args!("%v{} = call fastcc ptr {maker}()", v.0));
+                self.leave_if_large(v);
             }
             Routine::Drop
                 if !self.runs_once()
-                    && let Some(loser) =
-                        self.constants.loser(self.f.ty(list[0]), self.f.is_placed(list[0]), self.f.ends) =>
+                    && let Some(loser) = self.constants.loser(
+                        self.f.ty(list[0]),
+                        self.f.is_placed(list[0]),
+                        self.program.acts_at_ends(),
+                    ) =>
             {
                 self.line(format_args!("call fastcc void {loser}(ptr {})", args[0]));
+                self.leave_if_large(v);
             }
             Routine::Keep | Routine::Drop => {
                 self.count_owner(v, which, &args[0], self.f.can_be_code(list[0]));
+                self.leave_if_large(v);
             }
             Routine::KeepOpen => {}
             Routine::KeepInt => self.keep("i64", &args[0]),
@@ -1238,9 +1246,7 @@ impl<'t, 'p> Translator<'t, 'p> {
             _ => {
                 let result = self.runtime(v, which, &args);
                 self.same(v, &result);
-                if self.can_leave(v) {
-                    self.leave_if_large(v);
-                }
+                self.leave_if_large(v);
             }
         }
     }

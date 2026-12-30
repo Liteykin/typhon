@@ -1,0 +1,23 @@
+error[E0901]: changing a `dict[Key, int]` in `__del__` while `__eq__` can run is not supported yet
+   --> tests/errors/special_methods/ends_while_comparing.py:7:13
+    |
+  7 |             numbers[Key(1000 + n)] = n
+    |             ^^^^^^^^^^^^^^^^^^^^^^
+...
+ 22 |     def __eq__(self, other: object) -> bool:
+    |         ------ an object can end in here
+    |
+help: change it before the object ends, in a method such as `close`
+
+error[E0901]: changing a `dict[int, Copied]` in `__del__` while `__repr__` can run is not supported yet
+   --> tests/errors/special_methods/ends_while_comparing.py:58:9
+    |
+ 54 |     def __repr__(self) -> str:
+    |         -------- an object can end in here
+...
+ 58 |         self.known.pop(self.n, None)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: change it before the object ends, in a method such as `close`
+
+2 errors in tests/errors/special_methods/ends_while_comparing.py

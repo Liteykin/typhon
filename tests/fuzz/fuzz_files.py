@@ -11,6 +11,8 @@ import sys
 import tempfile
 import time
 
+from limited import run
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TYPHON = os.environ.get("TYPHON", os.path.join(ROOT, "target/release/typhon"))
 PROGRAM = os.path.join(ROOT, "tests/files/operations.py")
@@ -55,7 +57,7 @@ def plain(out: str) -> str:
 
 def outcome(command: list[str], script: str) -> tuple[str, str, int, dict[str, bytes]]:
     with tempfile.TemporaryDirectory() as folder:
-        result = subprocess.run(command, input=script.encode(), capture_output=True, cwd=folder, timeout=60)
+        result = run(command, 60, script.encode(), text=False, cwd=folder)
         files = {name: open(os.path.join(folder, name), "rb").read() for name in sorted(os.listdir(folder))}
     return plain(result.stdout.decode()), result.stderr.decode(), result.returncode, files
 

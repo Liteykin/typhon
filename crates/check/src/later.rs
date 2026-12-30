@@ -5,6 +5,7 @@
 
 use crate::walk::Checker;
 use crate::{Kind, Ty, Types};
+use std::cell::Cell;
 use typhon_base::Diagnostic;
 use typhon_syntax::{Arg, Expr, ExprId, Sym, Tree};
 
@@ -24,13 +25,34 @@ impl Types {
 impl Checker<'_, '_> {
     /// The message of an `assert`, which its exception gets.
     pub(crate) fn failed_assertion(&mut self, message: ExprId) {
+        self.raises_with(Sym::ASSERTION_ERROR, message);
+    }
+
+    /// Notes that the text of a key can be needed, for the `KeyError` if it isn't there.
+    pub(crate) fn can_lack_key(&mut self, id: ExprId, key: Ty) {
+        self.ask_part(id, key, Sym::REPR, true);
+        let known = &self.out.known;
+        let has_none = Cell::new(known.is_function(key));
+        let is_silent = |class: u16, is_own: bool| !is_own && known.classes[class as usize].shown.is_none();
+        let each = |class, is_own| has_none.set(has_none.get() || is_silent(class, is_own));
+        known.each_shown(key, Sym::REPR, each, |_| has_none.set(true));
+        if !has_none.get() && self.can_look_different(id) {
+            self.out.open_keys.insert(id);
+            self.raises_with(Sym::KEY_ERROR, id);
+        } else {
+            self.out.open_keys.remove(&id);
+        }
+    }
+
+    /// Notes that a built-in exception can get this value, and that somebody can catch it.
+    fn raises_with(&mut self, name: Sym, value: ExprId) {
         let classes = &self.tree.classes[..self.tree.prelude.classes as usize];
-        let class = classes.iter().position(|class| class.name.sym == Sym::ASSERTION_ERROR);
+        let class = classes.iter().position(|class| class.name.sym == name);
         if let Some(class) = class.filter(|_| self.out.known.has_exceptions) {
-            let args = [Arg { name: None, value: message }];
+            let args = [Arg { name: None, value }];
             self.shown_arguments(&args);
             self.kept_arguments(class as u16, &args);
-            self.shown_later(message, class as u16, &args);
+            self.shown_later(value, class as u16, &args);
         }
     }
 

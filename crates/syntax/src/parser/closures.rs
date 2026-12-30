@@ -551,7 +551,7 @@ impl<'a> Parser<'a> {
         let mut used: Vec<(Name, bool)> = mine.outer.iter().map(|&name| (name, true)).collect();
         let inside = self.tree.functions[function as usize].exprs;
         self.each_expr(function, |at, expr, span| {
-            if let Expr::Name(sym) | Expr::Call { callee: sym, .. } = expr
+            if let Some(sym) = expr.reads()
                 && !mine.own.contains_key(&sym)
                 && !mine.global.contains(&sym)
                 && round_with(rounds, sym, (at, at), inside).is_none()

@@ -98,7 +98,7 @@ impl<'f> Loans<'f> {
         for op in &f.ops {
             // The result is a loan of the same object, and only the result keeps the object alive.
             if let Op::Select(_, a, b) = *op {
-                (new[a.0 as usize], new[b.0 as usize]) = (false, false);
+                [a, b].into_iter().for_each(|v| new[f.owner(v).0 as usize] = false);
             }
         }
         Loans { f, live, shapes, of: of.collect(), new, needed, throws }
@@ -244,9 +244,7 @@ impl<'f> Loans<'f> {
                     gone.add_all(&self.shapes.raised);
                 }
             }
-            if let Op::Runtime(routine, _) = op
-                && routine.asks()
-            {
+            if matches!(op, Op::Runtime(routine, _) if routine.asks()) || f.can_end(v) {
                 gone.add_all(&self.shapes.asked);
             }
             // Taking over a text doesn't change the text itself, so only other loans can become

@@ -1,0 +1,15 @@
+error[E0203]: a `Plain` can't be a key
+   --> tests/errors/data_classes/frozen_as_keys.py:17:8
+    |
+ 17 | print({Plain([]): 1})
+    |        ^^^^^^^^^ the `list[str]` in it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: a `Counted` can't be a key
+   --> tests/errors/data_classes/frozen_as_keys.py:18:8
+    |
+ 18 | print({Counted([])})
+    |        ^^^^^^^^^^^ it has `__eq__`, but no `__hash__`
+
+2 errors in tests/errors/data_classes/frozen_as_keys.py

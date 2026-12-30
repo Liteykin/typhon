@@ -1,0 +1,45 @@
+error[E0202]: `a` is a `Callable[[int], int]`, so it can't become a `Callable[[int], str]`
+   --> tests/errors/functions/names_of_other_functions.py:15:9
+    |
+ 13 |     a = more
+    |         ---- it starts as a `Callable[[int], int]` here
+ 14 |     if is_text:
+ 15 |         a = drawn
+    |         ^ this makes it a `Callable[[int], str]`
+    |
+help: use a second variable, or start with `a: Callable[[int], int] | Callable[[int], str] = ...`
+
+error[E0202]: `b` is a `Callable[[int], int]`, so it can't become a `Callable[[int], str]`
+   --> tests/errors/functions/names_of_other_functions.py:23:9
+    |
+ 20 |     b = more
+    |         ---- it starts as a `Callable[[int], int]` here
+...
+ 23 |         b = drawn
+    |         ^ this makes it a `Callable[[int], str]`
+    |
+help: use a second variable, or start with `b: Callable[[int], int] | Callable[[int], str] = ...`
+
+error[E0202]: `c` is a `Callable[[int], int]`, so it can't become a `Callable[[int], str]`
+   --> tests/errors/functions/names_of_other_functions.py:33:5
+    |
+ 27 |     c = more
+    |         ---- it starts as a `Callable[[int], int]` here
+...
+ 33 |     c = drawn
+    |     ^ this makes it a `Callable[[int], str]`
+    |
+help: use a second variable, or start with `c: Callable[[int], int] | Callable[[int], str] = ...`
+
+error[E0202]: `shared` is a `Callable[[int], int]`, so it can't become a `Callable[[int], str]`
+   --> tests/errors/functions/names_of_other_functions.py:45:1
+    |
+ 37 | shared = more
+    |          ---- it starts as a `Callable[[int], int]` here
+...
+ 45 | shared = drawn
+    | ^^^^^^ this makes it a `Callable[[int], str]`
+    |
+help: use a second variable, or start with `shared: Callable[[int], int] | Callable[[int], str] = ...`
+
+4 errors in tests/errors/functions/names_of_other_functions.py

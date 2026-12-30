@@ -145,3 +145,8 @@ try:
     ENTRY.unpack(b"")
 except struct.error as problem:
     print(problem)
+for data in (b"\x01", b"\x01\x02"):
+    try:
+        print(struct.unpack("<H", data))
+    except (ValueError, struct.error) as error:
+        print(type(error).__name__, error)

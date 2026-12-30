@@ -135,7 +135,8 @@ impl Parser<'_> {
             return args;
         };
         let is_name = |id: ExprId, sym: Option<Sym>| matches!(self.tree[id], Expr::Name(name) if Some(name) == sym);
-        if !is_name(class, self.class_name) || !is_name(object, self.own_object.map(|own| own.name)) {
+        let own = self.own_object.filter(|_| !self.in_inner).map(|own| own.name);
+        if !is_name(class, self.class_name) || !is_name(object, own) {
             return args;
         }
         self.tree.exprs[class.index()] = Expr::NoneValue;

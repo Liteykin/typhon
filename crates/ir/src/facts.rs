@@ -15,7 +15,7 @@
 use crate::ranges::{endless_ranges, ranges_given};
 use crate::regions::{ANYWHERE, Cells, Does, Regions, does};
 use crate::wide::{Growth, Outlook, SMALL, outlook};
-use crate::{Function, Layout, Op, Part, Range, Ranges, Routine, Signature, Type, Val};
+use crate::{Function, Hook, Layout, Op, Part, Range, Ranges, Routine, Signature, Type, Val};
 use typhon_abi::layout::FIELDS;
 use typhon_base::Set;
 
@@ -39,7 +39,7 @@ const LARGE_STEPS: u8 = 8;
 const MOST_LOOKS: usize = 12;
 
 struct Facts<'p> {
-    hooks: &'p [u32],
+    hooks: &'p [(Hook, u32)],
     globals: usize,
     regions: Regions,
     cells: Vec<Cells>,
@@ -68,7 +68,7 @@ struct Facts<'p> {
 pub fn facts(
     functions: Vec<(u32, Function)>,
     module: u32,
-    hooks: &[u32],
+    hooks: &[(Hook, u32)],
     signatures: &[Signature],
     globals: usize,
     layouts: &[Layout],
@@ -106,7 +106,7 @@ pub fn facts(
         facts.add(facts.regions.global(global), Range::one(0));
     }
     facts.reach(module);
-    hooks.iter().for_each(|&hook| facts.reach(hook));
+    hooks.iter().for_each(|hook| facts.reach(hook.1));
     let looked = facts.settle(&all);
     let mut bodies = vec![];
     for ((number, before), looked) in functions.into_iter().zip(looked) {
@@ -179,18 +179,22 @@ fn limits(functions: &[(u32, &Function)]) -> Vec<i64> {
     limits
 }
 
+/// The functions that an operation can call to ask or to tell the program something.
+fn asked<'f>(f: &'f Function, v: Val, hooks: &'f [(Hook, u32)]) -> impl Iterator<Item = u32> + 'f {
+    hooks.iter().filter(move |hook| f.can_ask(v, hook.0)).map(|hook| hook.1)
+}
+
 /// The module variables that can be read before they are set. They are zero until then.
-fn read_early(functions: &[(u32, &Function)], module: u32, hooks: &[u32], count: usize) -> Vec<u32> {
+fn read_early(functions: &[(u32, &Function)], module: u32, hooks: &[(Hook, u32)], count: usize) -> Vec<u32> {
     // What each function reads, together with those that it calls.
     let mut loads = vec![Set::default(); count];
     let mut calls = vec![vec![]; count];
     for &(number, f) in functions {
-        for op in &f.ops {
-            match *op {
+        for v in (0..f.ops.len() as u32).map(Val) {
+            match f.op(v) {
                 Op::Load(global) => loads[number as usize].insert(global),
                 Op::Call(callee, _) => calls[number as usize].push(callee),
-                Op::Runtime(routine, _) if f.asks && routine.asks() => calls[number as usize].extend(hooks),
-                _ => {}
+                _ => calls[number as usize].extend(asked(f, v, hooks)),
             }
         }
         calls[number as usize].sort_unstable();
@@ -229,10 +233,7 @@ fn read_early(functions: &[(u32, &Function)], module: u32, hooks: &[u32], count:
                 }
                 Op::Store(global, _) => now.insert(global),
                 Op::Call(callee, _) => read(&now, &loads[callee as usize]),
-                Op::Runtime(routine, _) if f.asks && routine.asks() => {
-                    hooks.iter().for_each(|&hook| read(&now, &loads[hook as usize]));
-                }
-                _ => {}
+                _ => asked(f, v, hooks).for_each(|hook| read(&now, &loads[hook as usize])),
             }
         }
         set[block.0 as usize] = now;

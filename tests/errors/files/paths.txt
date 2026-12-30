@@ -149,15 +149,12 @@ error[E0203]: `with` doesn't work for a `Path`
     |
 help: its class needs the methods `__enter__` and `__exit__`
 
-error[E0901]: keeping what `glob` returns is not supported yet
+error[E0201]: expected a `list[str]`, found an `Iterator[Path]`
    --> tests/errors/files/paths.py:44:20
     |
  44 | paths: list[str] = Path("a").glob("*")
-    |                    ^^^^^^^^^^^^^^^^^^^
-    |
-help: go over it in a loop, or make a list of it: `list(glob(...))`
-    |
- 44 | paths: list[str] = list(Path("a").glob("*"))
-    |                    +++++                   +
+    | -----              ^^^^^^^^^^^^^^^^^^^ this is an `Iterator[Path]`
+    | |
+    | declared here
 
 20 errors in tests/errors/files/paths.py

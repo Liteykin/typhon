@@ -13,7 +13,7 @@ impl Parser<'_> {
         }
         self.advance();
         self.unhashed = true;
-        self.end_of_line()?;
+        self.end_of_member()?;
         Ok(true)
     }
 
@@ -26,6 +26,23 @@ impl Parser<'_> {
         if !(std::mem::take(&mut self.unhashed) || is_lost) || has(Sym::HASH) || self.in_library || self.in_protocol {
             return Ok(());
         }
+        self.write_no_hash(class, self.tree.name_of_class(class).to_string())
+    }
+
+    /// The first type among these whose values have no hash, because they can change.
+    pub(super) fn without_hash(&self, mut types: impl Iterator<Item = ExprId>) -> Option<&'static str> {
+        types.find_map(|ty| {
+            let name = if let Expr::Item { object, .. } = self.tree[ty] { object } else { ty };
+            let Expr::Name(name) = self.tree[name] else { return None };
+            [Builtin::List, Builtin::Dict, Builtin::Set, Builtin::ByteArray]
+                .into_iter()
+                .find(|&builtin| name == Sym::of(builtin))
+                .map(Builtin::name)
+        })
+    }
+
+    /// A `__hash__` that raises what Python does for a value of the type `what`.
+    pub(super) fn write_no_hash(&mut self, class: Name, what: String) -> Result<()> {
         self.need_prelude()?;
         let at = class.at;
         let made = self.start_made(Sym::HASH, at);
@@ -34,7 +51,7 @@ impl Parser<'_> {
         let returns = self.add(Expr::Name(Sym::of(Builtin::Int)), at);
         let exprs = self.tree.exprs.len() as u32;
         let id = self.open();
-        let text = self.text(format!("unhashable type: '{}'", self.tree.name_of_class(class)).into(), at);
+        let text = self.text(format!("unhashable type: '{what}'").into(), at);
         let error = self.call_with(Sym::TYPE_ERROR, &[text], at);
         self.close(id, StmtKind::Raise { value: Some(error), cause: None });
         self.tree.stmt_spans[id.0 as usize] = self.tree.name_span(class);

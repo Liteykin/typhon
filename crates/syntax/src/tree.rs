@@ -320,6 +320,14 @@ pub enum Way {
 }
 
 impl Expr {
+    /// The name whose value it reads: `name`, or what `name(...)` calls.
+    pub fn reads(self) -> Option<Sym> {
+        match self {
+            Expr::Name(name) | Expr::Call { callee: name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
     /// The same expression, if its parts have moved.
     pub(crate) fn moved(self, to: impl Fn(ExprId) -> ExprId) -> Expr {
         match self {
@@ -1050,6 +1058,8 @@ pub struct Tree<'a> {
     pub either: Vec<Sym>,
     /// Variables with the name of one before them that has a type. It would count for them too.
     pub after_type: Vec<Sym>,
+    /// Variables that are a single one in Python, each with the first of them. In order.
+    pub split: Vec<(Sym, Sym)>,
     /// For the name of a property that code can set, the name of the methods that do that.
     pub setters: Vec<(Sym, Sym)>,
     /// The same for the methods that delete one.

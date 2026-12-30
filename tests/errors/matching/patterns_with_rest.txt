@@ -15,4 +15,10 @@ help: turn it into text
  23 |             return str(n) + "x"
     |                    ~~~~~~
 
-2 errors in tests/errors/matching/patterns_with_rest.py
+error[E0901]: `**` in a pattern for dictionaries of several types is not supported yet
+   --> tests/errors/matching/patterns_with_rest.py:32:25
+    |
+ 32 |         case {"a": 1, **others}:
+    |                         ^^^^^^
+
+3 errors in tests/errors/matching/patterns_with_rest.py

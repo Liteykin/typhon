@@ -1,0 +1,13 @@
+error[E0901]: `key` for a function that `partial` gave other arguments is not supported yet
+  --> tests/errors/functions/partial_with_a_key.py:6:32
+   |
+ 6 | print(partial(max, "a")("bbb", key=len))
+   |                                ^^^
+
+error[E0901]: `key` for a function that `partial` gave other arguments is not supported yet
+  --> tests/errors/functions/partial_with_a_key.py:7:30
+   |
+ 7 | print(partial(sorted, words)(key=len))
+   |                              ^^^
+
+2 errors in tests/errors/functions/partial_with_a_key.py

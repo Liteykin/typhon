@@ -150,6 +150,6 @@ impl<'a> Parser<'a> {
         let number = made.number;
         self.end_made(made, &params, placeholder, exprs, Some(MethodKind::Object));
         self.tree.functions[number as usize].returns = returns;
-        self.end_of_line()
+        self.end_of_member()
     }
 }

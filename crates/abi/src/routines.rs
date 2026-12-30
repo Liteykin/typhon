@@ -255,6 +255,9 @@ routines! {
     IsLast(Object) -> Nothing Acts;
     /// Frees all objects that only own each other.
     Collect() -> Nothing Acts;
+    /// Does the same if there could be many of them. In a program with a `__del__`, `ListNew` leaves
+    /// that to the compiler, because it can change what the items come from.
+    FindCircles() -> Nothing Acts;
     /// Gives a new list another shape. A tuple of any length is a list that prints differently.
     ListBecome(Object, Int) -> Nothing Acts;
     /// Moves the items of a list into a new one for as long as it is being sorted.
@@ -725,6 +728,32 @@ impl Routine {
         matches!(
             self,
             MapPlaceInt | MapPlaceRaw | MapPlaceText | MapPlaceParts | MapPlaceObject | MapPlaceWord | MapPlaceWords
+        )
+    }
+
+    /// Whether it starts with a search for objects that only own each other, if there could be many.
+    /// Their end can run any code of the program, which is why no routine searches later: it could
+    /// have looked at something that this code changes.
+    pub const fn finds_circles(self) -> bool {
+        use Routine::*;
+        matches!(
+            self,
+            New | NewEmpty
+                | Ready
+                | NewError
+                | ListCopy
+                | ListConcat
+                | ListRepeat
+                | ListSlice
+                | MapNew
+                | MapCopy
+                | SetCombine
+                | ObjectCopy
+                | ObjectDeepCopy
+                | JsonRead
+                | PickleRead
+                | Collect
+                | FindCircles
         )
     }
 

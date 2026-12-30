@@ -1,4 +1,4 @@
-# Later: a2b_ascii85 a2b_base32 a2b_base85 b2a_ascii85 b2a_base32 b2a_base85
+# Later: a2b_ascii85 a2b_base32 a2b_base85 b2a_ascii85 b2a_base32 b2a_base85 a2b_hex(ignorechars) b2a_base64(alphabet) b2a_base64(wrapcol) unhexlify(ignorechars)
 from typing import final
 
 @final

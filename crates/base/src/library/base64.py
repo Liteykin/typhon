@@ -1,4 +1,4 @@
-# Later: a85decode a85encode b32hexdecode b32hexencode b85decode b85encode decode encode z85decode z85encode
+# Later: a85decode a85encode b32hexdecode b32hexencode b85decode b85encode decode encode z85decode z85encode b16decode(ignorechars) b16encode(wrapcol) b32decode(canonical) b32decode(ignorechars) b32decode(padded) b32encode(wrapcol) b64decode(canonical) b64decode(ignorechars) b64encode(wrapcol)
 from binascii import Error, _BASE64, _from_text, _in_base64, _of_base64, _places, hexlify, unhexlify
 
 def RefuseLater(allowed: bool, text: str) -> None: ...

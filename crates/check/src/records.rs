@@ -50,18 +50,21 @@ impl Types {
 }
 
 impl<'t> Checker<'t, '_> {
-    /// `**rest` in a pattern for a `TypedDict`: what is left would have a type that nobody wrote.
-    pub(crate) fn is_rest_of_record(&mut self, callee: Sym, args: &[Arg]) -> bool {
-        if self.out.known.records.is_empty() || self.tree.symbols.name(callee) != "_without" {
+    /// `**rest` in a pattern for a `TypedDict`, where what is left would have a type that nobody
+    /// wrote, or for dictionaries of several types.
+    pub(crate) fn is_rest_of_others(&mut self, callee: Sym, args: &[Arg]) -> bool {
+        if self.tree.symbols.name(callee) != "_without" {
             return false;
         }
-        let whole = self.out.types[args[0].value.index()];
-        let has_record = self.out.known.choices(whole).iter().any(|&ty| self.out.known.is_record(ty));
-        if has_record {
-            let what = "`**` in a pattern for a `TypedDict` is";
-            self.report(Diagnostic::unsupported(what, self.tree.span(args[0].value)));
-        }
-        has_record
+        let known = &self.out.known;
+        let choices = known.choices(self.out.types[args[0].value.index()]);
+        let what = match choices.iter().filter(|&&ty| matches!(ty, Ty::Dict(_))).count() {
+            _ if choices.iter().any(|&ty| known.is_record(ty)) => "`**` in a pattern for a `TypedDict` is",
+            0 | 1 => return false,
+            _ => "`**` in a pattern for dictionaries of several types is",
+        };
+        self.report(Diagnostic::unsupported(what, self.tree.span(args[0].value)));
+        true
     }
 
     /// The type of the dictionaries that such a class describes. It is there before the types

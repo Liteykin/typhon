@@ -29,11 +29,11 @@ impl<'f> Rebuild<'f> {
             texts: old.texts.clone(),
             tables: old.tables.clone(),
             asks: old.asks,
-            ends: old.ends,
             is_unused: old.is_unused,
             resized: old.resized.clone(),
             mixed: old.mixed.clone(),
             ending: old.ending.clone(),
+            ends: old.ends.clone(),
             is_hook: old.is_hook,
             ..Function::default()
         };

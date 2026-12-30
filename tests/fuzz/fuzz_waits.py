@@ -12,13 +12,13 @@ Time limits are short, and a debug build can miss them. `TYPHON` names the build
 import os
 import random
 import re
-import subprocess
 import sys
 import tempfile
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
+import limited
 from fuzz_views import TYPHON
 
 START = '''import asyncio
@@ -394,10 +394,7 @@ class Writer:
 
 
 def run(command: list[str]) -> tuple[int, str, str]:
-    try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=30)
-    except subprocess.TimeoutExpired:
-        return -1, "", "it never ends"
+    done = limited.run(command, 30)
     # Python says at any time that nobody looked at the exception of a task.
     if done.returncode > 1:
         return done.returncode, done.stdout, done.stderr.strip().splitlines()[-1]
@@ -411,7 +408,7 @@ def compare(text: str, seed: int, build: bool) -> tuple[str, str]:
         with open(path, "w") as file:
             file.write(text)
         ways = [[TYPHON, "run", path]]
-        if build and not subprocess.run([TYPHON, "build", path, "-o", out], capture_output=True).returncode:
+        if build and not limited.run([TYPHON, "build", path, "-o", out], 60).returncode:
             ways.append([out])
         # Tasks can overtake each other on a machine that does a lot else.
         seen = []
@@ -421,7 +418,7 @@ def compare(text: str, seed: int, build: bool) -> tuple[str, str]:
             if not odd:
                 return "same", ""
             if odd[0][0] == 2:
-                errors = subprocess.run([TYPHON, "check", path], capture_output=True, text=True).stderr
+                errors = limited.run([TYPHON, "check", path], 30).stderr
                 titles = [line for line in errors.splitlines() if line.startswith("error[")]
                 return "refused", titles[0] if titles else errors
             if odd[0][0] == 3 and python[1].startswith(odd[0][1]):

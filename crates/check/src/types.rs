@@ -857,30 +857,35 @@ impl Types {
 
     /// The type for something whose items nobody knows, because there are none.
     pub(crate) fn settled(&mut self, ty: Ty) -> Ty {
+        // A text can be a key too, like `None`.
+        self.settled_next_to(ty, Ty::Str)
+    }
+
+    /// The same, where each `None` in it stands next to values of a type.
+    pub(crate) fn settled_next_to(&mut self, ty: Ty, other: Ty) -> Ty {
         match ty {
             Ty::Empty(kind @ (Kind::List | Kind::Tuple)) => self.sequence_of(Ty::Int, kind),
             Ty::Empty(Kind::Dict) => self.dict_of(Ty::Int, Ty::Int),
             Ty::Empty(Kind::Set) => self.set_of(Ty::Int),
-            // A text can be a key too, like `None`.
-            Ty::None => self.maybe(Ty::Str),
+            Ty::None => self.maybe(other),
             Ty::List(number) => {
                 let (item, kind) = self.lists[number as usize];
-                let item = self.settled(item);
+                let item = self.settled_next_to(item, other);
                 self.sequence_of(item, kind)
             }
             Ty::Set(_) => {
                 let item = self.item(ty).unwrap_or(Ty::Int);
-                let item = self.settled(item);
+                let item = self.settled_next_to(item, other);
                 self.set_of(item)
             }
             Ty::Dict(_) if !self.is_record(ty) => {
                 let (key, value) = self.entry(ty).unwrap_or((Ty::Int, Ty::Int));
-                let (key, value) = (self.settled(key), self.settled(value));
+                let (key, value) = (self.settled_next_to(key, other), self.settled(value));
                 self.dict_of(key, value)
             }
             Ty::Tuple(_) => {
                 let parts = self.parts(ty).unwrap_or_default().to_vec();
-                let parts = parts.into_iter().map(|ty| self.settled(ty)).collect();
+                let parts = parts.into_iter().map(|ty| self.settled_next_to(ty, other)).collect();
                 self.tuple_of(parts)
             }
             ty => ty,

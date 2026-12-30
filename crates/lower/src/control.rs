@@ -230,15 +230,18 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     pub fn set_in(&mut self, first: StmtId, end: StmtId) -> Vec<u32> {
         let program = self.program;
         let sets = program.own_statements(first, end).filter_map(|id| program.tree[id].kind.sets());
-        let mut names: Vec<Name> = sets.map(|(name, _)| name).collect();
-        if program.ends && names.iter().any(|&name| program.tree.name(name) == "_") {
-            names.extend(self.throwaways());
-        }
-        let mut slots: Vec<u32> = names.into_iter().filter_map(|name| self.slot(name)).collect();
+        let names: Vec<Name> = sets.map(|(name, _)| name).collect();
+        let mut slots = self.slots_of(&names);
         if let Some(consumer) = self.consumer_in(&program.tree.stmts[first.0 as usize..end.0 as usize]) {
             slots.extend(&consumer.slots);
         }
         self.distinct(slots.into_iter())
+    }
+
+    /// Where these variables are, and all that change together with them.
+    fn slots_of(&self, names: &[Name]) -> Vec<u32> {
+        let others = names.iter().flat_map(|&name| self.namesakes(name));
+        names.iter().copied().chain(others).filter_map(|name| self.slot(name)).collect()
     }
 
     /// The loop whose code runs in these statements, if they have a `yield`.
@@ -530,7 +533,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             return;
         }
         let delete = |b: &mut Self, list: Val| match b.is_map(list) {
-            true => b.delete_key(list, index, true),
+            true => b.delete_key(list, index, Some(at)),
             false => b.delete(list, index),
         };
         if !self.is_union(list) {
@@ -858,21 +861,11 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             Repeat::Count { target, .. } | Repeat::Items { target, .. } => Some(target),
             _ => None,
         };
-        // The loop's own variable gets a new value in every round, so it isn't carried along.
-        let own = target.and_then(|t| self.slot(t));
-        let mut anywhere = anywhere;
-        if let Some(own) = own
-            && !anywhere.contains(&own)
-        {
-            anywhere.push(own);
-        }
-        let mut carried: Vec<u32> = changed.iter().copied().filter(|&s| self.vars[s as usize] != UNSET).collect();
-        if let Some(own) = own
-            && self.vars[own as usize] != UNSET
-            && !carried.contains(&own)
-        {
-            carried.push(own);
-        }
+        // The loop's own variable gets a new value in every round.
+        let own = target.map_or(vec![], |target| self.slots_of(&[target]));
+        let anywhere = self.distinct(anywhere.into_iter().chain(own.iter().copied()));
+        let carried = self.distinct(changed.into_iter().chain(own));
+        let carried: Vec<u32> = carried.into_iter().filter(|&s| self.vars[s as usize] != UNSET).collect();
 
         let fresh: Vec<u32> = anywhere.iter().copied().filter(|&s| self.vars[s as usize] == UNSET).collect();
 
@@ -1139,7 +1132,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         changes: &Mutations,
         (body, other, end): (StmtId, StmtId, StmtId),
     ) {
-        let own = self.slot(target);
+        let own = self.slots_of(&[target]);
         let changed: Vec<u32> = self.set_in(body, other).into_iter().chain(own).collect();
         let changed = self.distinct(changed.into_iter());
         let anywhere: Vec<u32> = changed.iter().copied().chain(self.set_in(other, end)).collect();

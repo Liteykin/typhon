@@ -294,7 +294,6 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         builder.f.name = program.name(written).to_string();
         builder.f.returns = program.whole.signatures[function as usize].returns;
         builder.f.asks = program.asks();
-        builder.f.ends = program.acts_at_ends();
         if program.ends {
             builder.changed.add_all(&program.objects.asked.changes);
         }

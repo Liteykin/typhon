@@ -1847,6 +1847,12 @@ impl<'t> Checker<'t, '_> {
     /// `super()`
     pub(crate) fn super_of(&mut self, id: ExprId, args: &[Arg]) -> Ty {
         let current = self.current.map(|f| &self.tree.functions[f as usize]);
+        if let Some(inner) = current.and_then(|f| f.inner)
+            && args.is_empty()
+        {
+            self.super_in_inner(id, inner.outer);
+            return Ty::Unknown;
+        }
         match current.and_then(|f| Some((f.class?, f.kind))) {
             Some((class, MethodKind::Object | MethodKind::Property | MethodKind::Class))
                 if args.is_empty() && (self.has_one_order(class as u16) || self.keeps_own_object()) =>
@@ -1864,6 +1870,23 @@ impl<'t> Checker<'t, '_> {
                 Ty::Unknown
             }
         }
+    }
+
+    /// Reports `super()` in a function inside of another one, which has no object of its own.
+    fn super_in_inner(&mut self, id: ExprId, mut outer: Option<u32>) {
+        let tree = self.tree;
+        while let Some(inner) = outer.and_then(|outer| tree.functions[outer as usize].inner) {
+            outer = inner.outer;
+        }
+        let method = outer.map(|outer| &tree.functions[outer as usize]);
+        let class = method.and_then(|code| code.class).map(|class| tree.name(tree.classes[class as usize].name));
+        let own = method.and_then(|code| tree.params(code).first()).map(|param| tree.name(param.name));
+        let title = "`super` needs a class and an object in a function that isn't a method";
+        let problem = Diagnostic::new("E0205", title, tree.span(id), "");
+        self.report(match (class, own) {
+            (Some(class), Some(own)) => problem.help(format!("write `super({class}, {own})`")),
+            _ => problem,
+        });
     }
 
     /// The class in `super(Class, object)`.

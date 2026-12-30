@@ -1,0 +1,23 @@
+error[E0205]: `super` needs a class and an object in a function that isn't a method
+   --> tests/errors/several_bases/super_in_inner.py:12:20
+    |
+ 12 |             return super().who()
+    |                    ^^^^^^^
+    |
+help: write `super(B, self)`
+
+error[E0205]: `super` needs a class and an object in a function that isn't a method
+   --> tests/errors/several_bases/super_in_inner.py:14:29
+    |
+ 14 |         by_lambda = lambda: super().who()
+    |                             ^^^^^^^
+    |
+help: write `super(B, self)`
+
+error[E0205]: `super` needs a class and an object in a function that isn't a method
+   --> tests/errors/several_bases/super_in_inner.py:19:25
+    |
+ 19 |     by_lambda = lambda: super().who()
+    |                         ^^^^^^^
+
+3 errors in tests/errors/several_bases/super_in_inner.py

@@ -5,7 +5,7 @@
 //! by names, since functions that come later have no types yet. If a method runs unnoticed,
 //! compiled code still finds the wrong type and stops.
 
-use crate::narrow::{Fact, Step, What};
+use crate::narrow::{Fact, Step};
 use crate::walk::Checker;
 use crate::{Ty, Use};
 use std::collections::{HashMap, HashSet};
@@ -356,7 +356,7 @@ impl Changes {
 }
 
 impl Checker<'_, '_> {
-    /// Forgets which types shared variables and attributes have, if this call can change them.
+    /// Forgets what tests said about shared variables and attributes, if this call can change them.
     #[cold]
     pub(crate) fn forget_called(&mut self, call: ExprId) {
         self.forget_if(|checker, changes, names| {
@@ -428,14 +428,14 @@ impl Checker<'_, '_> {
         calls.clone()
     }
 
-    /// Forgets the types of what an expression can change, if there is one that can.
+    /// Forgets what tests said about everything that an expression can change, if there is one that can.
     fn forget_if(&mut self, mut who: impl FnMut(&Self, &mut Changes, &[Step]) -> Option<ExprId>) {
-        let is_type = |fact: &Fact| matches!(fact.what, What::Is(_));
+        let is_it = |fact: &Fact| fact.what.ends_with_calls();
         let mut paths: Vec<u32> = vec![];
-        let types_in =
-            |facts: &[Fact]| facts.iter().filter(|fact| is_type(fact)).map(|fact| fact.path).collect::<Vec<_>>();
-        self.facts_around().for_each(|facts| paths.extend(types_in(facts)));
-        paths.extend(types_in(&self.flow.facts));
+        let ending_in =
+            |facts: &[Fact]| facts.iter().filter(|fact| is_it(fact)).map(|fact| fact.path).collect::<Vec<_>>();
+        self.facts_around().for_each(|facts| paths.extend(ending_in(facts)));
+        paths.extend(ending_in(&self.flow.facts));
         paths.sort_unstable();
         paths.dedup();
         for path in paths {
@@ -447,7 +447,7 @@ impl Checker<'_, '_> {
             let call = who(self, &mut changes, &names);
             self.changes = Some(changes);
             if let Some(call) = call {
-                let stays = |fact: &Fact| fact.path != path || !is_type(fact);
+                let stays = |fact: &Fact| fact.path != path || !is_it(fact);
                 self.facts_around().for_each(|facts| facts.retain(stays));
                 self.flow.facts.retain(stays);
                 self.flow.ended.push((path, call));
@@ -474,7 +474,7 @@ impl Checker<'_, '_> {
     /// before its next round.
     #[cold]
     pub(crate) fn forget_called_until(&mut self, end: StmtId) {
-        if !self.flow.facts.iter().any(|fact| matches!(fact.what, What::Is(_))) {
+        if !self.flow.facts.iter().any(|fact| fact.what.ends_with_calls()) {
             return;
         }
         let last = StmtId(end.0 - 1);
@@ -495,7 +495,7 @@ impl Checker<'_, '_> {
     }
 
     /// Whether other code can set something too.
-    fn is_shared(&self, step: Step) -> bool {
+    pub(crate) fn is_shared(&self, step: Step) -> bool {
         let Step::Variable(name) = step else { return true };
         match self.locals.resolve(&self.out.scope, name) {
             // One without an entry has no value yet.

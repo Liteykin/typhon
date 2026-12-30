@@ -162,14 +162,12 @@ impl Program<'_, '_> {
 
     /// Whether routines can ask something. Exceptions are only asked when the program stops.
     pub(crate) fn asks(&self) -> bool {
-        self.hooks
-            .iter()
-            .any(|hooked| !matches!(hooked.hook, Hook::Tell | Hook::End | Hook::Del | Hook::Weak | Hook::Last))
+        self.hooks.iter().any(|hooked| hooked.hook != Hook::Tell && !hooked.hook.is_end())
     }
 
     /// Whether something happens when an object goes away.
-    pub(crate) fn acts_at_ends(&self) -> bool {
-        self.hooks.iter().any(|hooked| matches!(hooked.hook, Hook::End | Hook::Del | Hook::Weak | Hook::Last))
+    pub fn acts_at_ends(&self) -> bool {
+        self.hooks.iter().any(|hooked| hooked.hook.is_end())
     }
 
     /// Whether the runtime can find objects with an answer in a value.

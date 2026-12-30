@@ -9,10 +9,11 @@ Python runs the program.
 import ast
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from limited import run
 
 TYPHON = os.environ.get("TYPHON", str(Path(__file__).resolve().parent.parent.parent / "target/release/typhon"))
 WORKED = 99
@@ -45,7 +46,7 @@ def watched(code: str, at: dict) -> str | None:
 
 def judge(file: Path) -> tuple[int, list[str]]:
     """The number of such reports about a program, and those that are wrong."""
-    answer = subprocess.run([TYPHON, "check", "--json", file], capture_output=True, text=True, timeout=60)
+    answer = run([TYPHON, "check", "--json", file], 60)
     claims = [problem for problem in json.loads(answer.stdout)["problems"] if problem["code"] == "E0402"]
     wrong = []
     for claim in claims:
@@ -57,15 +58,7 @@ def judge(file: Path) -> tuple[int, list[str]]:
         with tempfile.NamedTemporaryFile("w", suffix=".py") as copy:
             copy.write(code)
             copy.flush()
-            try:
-                result = subprocess.run(
-                    [sys.executable, "-W", "ignore", "-c", RUN, copy.name],
-                    capture_output=True,
-                    stdin=subprocess.DEVNULL,
-                    timeout=20,
-                )
-            except subprocess.TimeoutExpired:
-                continue
+            result = run([sys.executable, "-W", "ignore", "-c", RUN, copy.name], 20)
         if result.returncode == WORKED:
             wrong.append(f"this works: {where}")
     return len(claims), wrong

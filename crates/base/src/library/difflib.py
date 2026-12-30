@@ -1,4 +1,4 @@
-# Later: HtmlDiff diff_bytes
+# Later: HtmlDiff diff_bytes unified_diff(color)
 # What two sequences have in common, and what is different.
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import NamedTuple

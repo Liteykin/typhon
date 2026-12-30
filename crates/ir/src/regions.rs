@@ -13,7 +13,7 @@
 //! nothing is claimed.
 
 use crate::live::Edges;
-use crate::{Block, End, Function, Layout, Op, Part, Routine, Slot, Type, Unary, Val};
+use crate::{Block, End, Function, Hook, Layout, Op, Part, Routine, Slot, Type, Unary, Val};
 use std::collections::HashMap;
 
 /// The region of all objects that aren't tracked, and the cell of everything inside of them.
@@ -69,9 +69,8 @@ pub(crate) enum Does {
 pub(crate) fn does(routine: Routine) -> Does {
     use Routine::*;
     match routine {
-        Keep | Drop | KeepObject | Clean | NameOf | PrintObject | PrintLarge | Equal | InOrder | HashObject => {
-            Does::Nothing
-        }
+        Keep | Drop | KeepObject | Clean | FindCircles | NameOf | PrintObject | PrintLarge | Equal | InOrder
+        | HashObject => Does::Nothing,
         ListGrow | ListLast | ListReverse | ListSort | ListSortBy | ListSum | ListHasInt | ListHasWord
         | ListHasFloat | ListHasObject | ListBecome | TextJoin | BytesText | BytesFault | BytesFind => Does::Nothing,
         MapFindInt | MapFindRaw | MapFindText | MapFindParts | MapFindObject | MapFindOther | MapFindWord
@@ -137,7 +136,7 @@ impl Regions {
         functions: &[(u32, &Function)],
         params: impl Iterator<Item = usize>,
         globals: usize,
-        hooks: &[u32],
+        hooks: &[(Hook, u32)],
         layouts: &[Layout],
     ) -> (Regions, Vec<Cells>) {
         let mut all = Regions {
@@ -150,7 +149,7 @@ impl Regions {
         };
         all.params = params.map(|count| (0..count).map(|_| all.add()).collect()).collect();
         all.globals = (0..globals).map(|_| all.add()).collect();
-        for &hook in hooks {
+        for &(_, hook) in hooks {
             for index in 0..all.params[hook as usize].len() {
                 all.join(all.params[hook as usize][index], ANYWHERE);
             }

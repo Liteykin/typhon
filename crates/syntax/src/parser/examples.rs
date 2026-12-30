@@ -88,9 +88,7 @@ impl<'a> Parser<'a> {
         let first = self.shown.as_ref().map_or(0, |shown| shown.functions);
         let uses = |function: &Function| {
             let (from, to) = function.exprs;
-            self.tree.exprs[from as usize..to as usize]
-                .iter()
-                .any(|expr| matches!(*expr, Expr::Name(sym) | Expr::Call { callee: sym, .. } if sym == name.sym))
+            self.tree.exprs[from as usize..to as usize].iter().any(|expr| expr.reads() == Some(name.sym))
         };
         let is_used = self.tree.functions.iter().skip(first).any(uses);
         let Some(shown) = &mut self.shown else { return name };

@@ -366,8 +366,6 @@ pub struct Function {
     pub tables: Vec<Vec<u8>>,
     /// Whether routines can call methods of the program, see [`Routine::asks`].
     pub asks: bool,
-    /// Whether a part of the program can run when an object goes away.
-    pub ends: bool,
     /// Whether some of its code needs an object that the program never makes, such as one of an
     /// abstract class. What is proven about such code says nothing about the function.
     pub is_unused: bool,
@@ -379,6 +377,8 @@ pub struct Function {
     /// The shapes of objects that do something before they go away. As in Python, a function owns
     /// such an argument, so it can let go of it before it returns.
     pub ending: Arc<Set>,
+    /// What can be the end of such an object.
+    pub ends: Arc<Ends>,
     /// Whether the runtime calls it, and keeps all arguments.
     pub is_hook: bool,
     /// Where a function stops until it is called again: the block that returns, and the block where
@@ -393,6 +393,17 @@ pub const HOOK: u32 = u32::MAX;
 pub const GENERATOR: u32 = u32::MAX - 1;
 pub const LAMBDA: u32 = u32::MAX - 2;
 
+/// The ways in which an object with a `__del__` or a weak reference to it can go away.
+#[derive(Default)]
+pub struct Ends {
+    /// The shapes whose objects can take such an object along. An exception can have anything that a
+    /// variable had, so all of them belong to it.
+    pub shapes: Set,
+    /// Whether such an object can belong to a circle. Then it goes away in a search for circles,
+    /// which any new object can start.
+    pub in_circles: bool,
+}
+
 /// What a caller needs to know about a function.
 pub struct Signature {
     pub params: Vec<Type>,
@@ -403,6 +414,31 @@ impl Function {
     /// Whether a function owns its arguments of this type. Otherwise the caller keeps them.
     pub(crate) fn is_handed_over(&self, ty: Type) -> bool {
         matches!(ty, Type::Ref(shape) if self.ending.has(shape.0.into()))
+    }
+
+    /// Whether an operation can run the code that belongs to the end of an object.
+    pub fn can_end(&self, v: Val) -> bool {
+        let Op::Runtime(routine, args) = self.op(v) else { return false };
+        if self.ends.shapes == Set::default() || routine.only_computes() || routine.only_reads() {
+            return false;
+        }
+        let args = self.list(args);
+        let has_one = |a: &Val| matches!(self.ty(*a), Type::Ref(shape) if self.ends.shapes.has(shape.0.into()));
+        match routine {
+            Routine::Keep | Routine::KeepOpen | Routine::KeepObject => false,
+            Routine::Drop => has_one(&args[0]),
+            Routine::Forget => true,
+            _ => self.ends.in_circles && routine.finds_circles() || args.iter().any(has_one),
+        }
+    }
+
+    /// Whether an operation can call the function that answers this question.
+    pub(crate) fn can_ask(&self, v: Val, hook: Hook) -> bool {
+        match self.op(v) {
+            Op::Runtime(..) if hook.is_end() => self.can_end(v),
+            Op::Runtime(routine, _) => self.asks && routine.asks(),
+            _ => false,
+        }
     }
 
     /// Whether an object can be a part of the code, where its owners aren't counted.

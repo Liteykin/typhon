@@ -26,10 +26,14 @@ pub(crate) struct Fact {
 pub(crate) enum What {
     /// It isn't `None`.
     Something,
+    /// It was equal to something that isn't `None`.
+    Equal,
     /// It is `None`, because everything else was ruled out.
     Nothing,
     /// It has this type, or is `None` if nothing says that it isn't.
     Is(Ty),
+    /// It is an `object` or an `Any`, but not of this class.
+    IsNot(Ty),
     /// It is a `bool`, but not this one.
     NotBool(bool),
     /// It is a list, but doesn't have this many items.
@@ -43,6 +47,11 @@ pub(crate) enum What {
 }
 
 impl What {
+    /// A call that can change the value ends this.
+    pub fn ends_with_calls(self) -> bool {
+        matches!(self, What::Is(_) | What::Equal)
+    }
+
     /// Only the next `elif` or `case` can use this, before anything has the chance to change the
     /// value.
     fn is_fleeting(self) -> bool {
@@ -223,7 +232,7 @@ impl Checker<'_, '_> {
             let sure = known.sure(ty);
             match fact.what {
                 what if what.is_fleeting() => ty,
-                What::Fits(_) => ty,
+                What::Fits(_) | What::IsNot(_) => ty,
                 What::Is(new) if known.is_narrower(new, sure) => {
                     if sure != ty {
                         known.maybe(new)
@@ -273,6 +282,11 @@ impl Checker<'_, '_> {
         }
         if tree.has_kinds {
             self.assume_kind(test, holds);
+        }
+        if let Expr::Compare(op, left, right) = tree[test]
+            && matches!((op, holds), (CompareOp::Eq | CompareOp::In, true) | (CompareOp::Ne | CompareOp::NotIn, false))
+        {
+            self.assume_equal(left, right, matches!(op, CompareOp::In | CompareOp::NotIn));
         }
         match tree[test] {
             Expr::Unary(UnaryOp::Not, inner) => self.assume_facts(inner, !holds),
@@ -383,6 +397,49 @@ impl Checker<'_, '_> {
         self.assume_facts(test, holds);
     }
 
+    /// What is equal to a text or a number isn't `None`. An `__eq__` of the program could say something else.
+    fn assume_equal(&mut self, left: ExprId, right: ExprId, is_in: bool) {
+        let (Some(one), Some(other)) = (self.compared_type(left), self.compared_type(right)) else { return };
+        let known = &self.out.known;
+        let is_other = |&ty: &Ty| match ty {
+            Ty::Int | Ty::Float | Ty::Bool | Ty::Str => true,
+            Ty::List(_) | Ty::Tuple(_) | Ty::Dict(_) | Ty::Set(_) => true,
+            Ty::Class(_) => !known.any_special(ty, Sym::EQ),
+            _ => false,
+        };
+        let [is_left, is_right] = match is_in {
+            true => {
+                let mut items = known.parts(other).unwrap_or_default().to_vec();
+                items.extend(known.item(other));
+                [!items.is_empty() && items.iter().all(is_other), false]
+            }
+            false => [is_other(&other), is_other(&one)],
+        };
+        for (value, ty, holds) in [(left, one, is_left), (right, other, is_right)] {
+            if holds
+                && matches!(ty, Ty::Maybe(_))
+                && let Some(path) = self.path(value)
+            {
+                let is_shared = self.paths.steps(path).any(|step| self.is_shared(step));
+                self.flow.ended.retain(|ended| ended.0 != path);
+                self.flow.facts.push(Fact { path, what: if is_shared { What::Equal } else { What::Something } });
+            }
+        }
+    }
+
+    /// The type of one side of a test. In `x + 1 if x == 3 else 0`, the test comes after what depends on it.
+    fn compared_type(&mut self, value: ExprId) -> Option<Ty> {
+        match self.tree[value] {
+            Expr::Int(_) => Some(Ty::Int),
+            Expr::Float(_) => Some(Ty::Float),
+            Expr::Str(_) => Some(Ty::Str),
+            _ => match self.member(value) {
+                Some((class, _)) => Some(Ty::Class(class)),
+                None => self.type_now(value),
+            },
+        }
+    }
+
     /// A `bool` is an `int` for `isinstance`, but not after `type(value) is int`.
     fn assume_no_bool(&mut self, value: ExprId, class: ExprId) {
         let Some(path) = self.path(value).filter(|_| self.tested_classes(class) == [Ty::BuiltIn(Builtin::Int)]) else {
@@ -420,11 +477,14 @@ impl Checker<'_, '_> {
             return;
         }
         let now = self.type_now(value);
+        let path = self.path(value);
         if !holds && now.is_some_and(|ty| self.out.known.anything(ty).is_some()) {
             // It can still be anything else.
+            if let Some(path) = path {
+                self.flow.facts.extend(wanted.iter().map(|&ty| Fact { path, what: What::IsNot(ty) }));
+            }
             return;
         }
-        let path = self.path(value);
         if holds && let Some(class) = self.lacks_dictionaries(now, classes) {
             return self.know(value, Some(Ty::Class(class)));
         }
@@ -441,6 +501,9 @@ impl Checker<'_, '_> {
                 if left.is_empty() && matches!(now, Ty::Maybe(_)) {
                     self.flow.facts.extend(path.map(|path| Fact { path, what: What::Nothing }));
                 }
+                if holds && let Some(path) = path {
+                    left = self.without_excluded(path, left);
+                }
                 // An `object` can be all of them, but it has none of their attributes.
                 let is_news = left != before || self.out.known.anything(now).is_some();
                 Some(left).filter(|left| !left.is_empty() && is_news).map(|left| self.union_of(&left))
@@ -456,6 +519,19 @@ impl Checker<'_, '_> {
         if let (Some(ty), Some(path)) = (ty, path) {
             self.flow.facts.push(Fact { path, what: What::Is(ty) });
         }
+    }
+
+    /// Leaves out what earlier tests have excluded: after one for `bool`, an `int` is no `bool`.
+    fn without_excluded(&mut self, path: u32, types: Vec<Ty>) -> Vec<Ty> {
+        let facts = self.flow.facts.iter().filter(|fact| fact.path == path);
+        let excluded: Vec<Ty> =
+            facts.filter_map(|fact| if let What::IsNot(ty) = fact.what { Some(ty) } else { None }).collect();
+        if excluded.is_empty() || types.is_empty() {
+            return types;
+        }
+        let all = self.union_of(&types);
+        let left = self.out.known.split(all, &excluded, false);
+        if left.is_empty() { types } else { left }
     }
 
     /// Notes what a value of a union can't be after a pattern for several parts didn't fit.
