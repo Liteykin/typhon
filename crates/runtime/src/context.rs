@@ -8,7 +8,7 @@ use crate::hooks::Hooks;
 use crate::json::Unfinished;
 use crate::large::Larges;
 use crate::objects::{self, Objects, Ref};
-use crate::text::{Outer, Text, Texts};
+use crate::text::{Outer, Run, Text, Texts};
 use crate::word::{self, Word};
 use crate::{exports, os, patterns, text};
 use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
@@ -53,6 +53,8 @@ pub struct Context {
     /// [`crate::large`].
     pub(crate) large: u64,
     pub(crate) heap: Heap,
+    /// The characters that were looked at last, in a text that isn't only ASCII.
+    pub(crate) run: Run,
     /// A result that needs more than 64 bits, if there is one. See [`word::answer`].
     pub(crate) result: Word,
     pub(crate) has_result: bool,
@@ -107,6 +109,8 @@ pub const TAKEN: usize = offset_of!(Context, taken);
 pub const POINT: usize = offset_of!(Context, point);
 /// The offset of the number that isn't 0 while objects have large numbers.
 pub const LARGE: usize = offset_of!(Context, large);
+/// The offset of the characters that were looked at last. See [`crate::RUN`].
+pub const LAST_RUN: usize = offset_of!(Context, run);
 /// The offset of the further parts of a result.
 pub const EXTRA: usize = offset_of!(Context, extra);
 /// The offset of the program's module variables, 8 bytes each.
@@ -154,6 +158,7 @@ impl Context {
             point: 0,
             large: 0,
             heap: Heap::new(),
+            run: Run::NONE,
             result: Word::ZERO,
             has_result: false,
             larges: None,

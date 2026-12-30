@@ -3,6 +3,7 @@
 use crate::function::Translator;
 use crate::growing::Known;
 use typhon_ir::{Op, Part, Range, Routine, Val, layout, place};
+use typhon_runtime::{LAST_RUN, RUN};
 
 /// A few bytes to add to a text.
 struct Short {
@@ -19,7 +20,7 @@ impl Translator<'_, '_> {
     }
 
     /// The code point of a character. Almost every text is ASCII, and then each character is a
-    /// byte.
+    /// byte. In any other, most have ASCII characters next to them, and the runtime notes where.
     pub fn text_code(&mut self, v: Val, args: &[String]) {
         let (text, sizes) = (&args[0], self.constants.memory_note(place::SIZES));
         let (length_note, letters) =
@@ -30,19 +31,38 @@ impl Translator<'_, '_> {
         let at = self.field(text, layout::PARTS[Part::Length as usize]);
         let length = self.value(format_args!("load i64, ptr {at}, !tbaa !{length_note}"));
         let is_ascii = self.value(format_args!("icmp eq i64 {size}, {length}"));
-        let [fast, slow, after] = ["ascii", "unicode", "after"].map(|label| self.new_label(label));
-        self.line(format_args!("br i1 {is_ascii}, label %{fast}, label %{slow}, !prof !1"));
+        let labels = ["ascii", "unicode", "known", "look", "letter", "after"].map(|label| self.new_label(label));
+        let [fast, other, near, slow, letter, after] = labels;
+        self.line(format_args!("br i1 {is_ascii}, label %{fast}, label %{other}, !prof !1"));
+        self.start(other);
+        // Other calls of the routine change this, although it is said to only read. So nothing here
+        // may move, and the numbers belong together.
+        let [known, first, count, shift] = RUN.map(|part| {
+            let at = LAST_RUN + part;
+            self.value(format_args!("load volatile i64, ptr getelementptr (i8, ptr @typhon_context, i64 {at})"))
+        });
+        let address = self.value(format_args!("ptrtoint ptr {text} to i64"));
+        let is_same = self.value(format_args!("icmp eq i64 {known}, {address}"));
+        let index = self.value(format_args!("sub i64 {}, {first}", args[1]));
+        let is_near = self.value(format_args!("icmp ult i64 {index}, {count}"));
+        let is_known = self.value(format_args!("and i1 {is_same}, {is_near}"));
+        self.line(format_args!("br i1 {is_known}, label %{near}, label %{slow}, !prof !1"));
         self.start(slow.clone());
         let found = self.runtime(v, Routine::TextCode, args);
         self.line(format_args!("br label %{after}"));
+        self.start(near.clone());
+        self.line(format_args!("br label %{letter}"));
         self.start(fast.clone());
-        let bytes = self.field(text, layout::BYTES);
-        let at = self.value(format_args!("getelementptr inbounds i8, ptr {bytes}, i64 {}", args[1]));
+        self.line(format_args!("br label %{letter}"));
+        self.start(letter.clone());
+        let shift = self.value(format_args!("phi i64 [ {}, %{fast} ], [ {shift}, %{near} ]", layout::BYTES));
+        let start = self.value(format_args!("getelementptr inbounds i8, ptr {text}, i64 {shift}"));
+        let at = self.value(format_args!("getelementptr inbounds i8, ptr {start}, i64 {}", args[1]));
         let byte = self.value(format_args!("load i8, ptr {at}, !tbaa !{letters}"));
         let byte = self.value(format_args!("zext i8 {byte} to i64"));
         self.line(format_args!("br label %{after}"));
         self.start(after);
-        self.line(format_args!("%v{} = phi i64 [ {byte}, %{fast} ], [ {found}, %{slow} ]", v.0));
+        self.line(format_args!("%v{} = phi i64 [ {byte}, %{letter} ], [ {found}, %{slow} ]", v.0));
     }
 
     /// `text + more`, which takes over the text. If the text has no other owner and enough room, a
