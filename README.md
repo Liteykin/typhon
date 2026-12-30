@@ -61,6 +61,7 @@ from source. Windows on x86-64 and ARM64 comes with the next release, and works 
 | `typhon build app.py` | Makes the fastest program that LLVM can, as one file to ship |
 | `typhon check app.py` | Finds problems. `--fix` also writes types and safe changes, `--diff` only shows them |
 | `typhon why app.py:12` | What a line, a function or an error code means, and what it costs |
+| `typhon clean` | Deletes what was kept in the project to start faster |
 | `typhon update` | Replaces itself with the newest version |
 
 `typhon check --strict` and `typhon build --strict` accept nothing that could go wrong unseen: every number has to fit,

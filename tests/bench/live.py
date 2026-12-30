@@ -93,7 +93,7 @@ def measured(case: Case) -> dict[str, Value]:
 def entry_of(cases: list[Case]) -> Entry:
     """Measures these programs now."""
     # What Typhon needs to compile and run the smallest program.
-    start = once([TYPHON, "run", str(CASES / "small" / "hello.py")], is_cold=True)[1].get("ran")
+    start = once([TYPHON, "run", str(CASES / "small" / "hello.py")], cache="/dev/null")[1].get("ran")
     if not start:
         sys.exit("the processor doesn't count here; on Linux, `sudo sysctl kernel.perf_event_paranoid=2` may help")
     if not memory(["true"]):

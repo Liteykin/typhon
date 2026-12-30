@@ -109,6 +109,8 @@ pub use context::{Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, POIN
 pub use errors::{Told, parts_of};
 pub use machine::{Machine, Stop, Versions, Wide};
 pub use memory::Code;
+#[cfg(unix)]
+pub use os::processes::geteuid;
 pub use os::{FAULTS_NEED_STACK, STACK_RESERVE, complain};
 pub use standalone::STACK_BIT;
 pub use traceback::{Raised, Trace, exit_code, show};

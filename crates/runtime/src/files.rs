@@ -1336,8 +1336,9 @@ pub fn cut(cx: &mut Context, file: Stream, size: i64) -> i64 {
 /// Deletes a file as soon as it is closed or, without `with_close`, once its object is gone.
 pub fn delete_later(cx: &mut Context, file: Stream, path: Text, with_close: i64) {
     let path = CString::new(path.str()).expect("a file has this name");
+    let mut passing = Some(Box::new((path, with_close != 0)));
     cx.with_file(file.number(), |file| {
-        file.passing = Some(Box::new((path, with_close != 0)));
+        file.passing = passing.take();
         Ok(())
     });
 }
@@ -1359,7 +1360,7 @@ pub fn is_terminal(cx: &mut Context, file: Stream) -> i64 {
 }
 
 /// Runs `code` with a file. The message for a closed one has no full stop here, as in CPython.
-fn with_open(cx: &mut Context, file: Stream, code: impl FnOnce(&mut File) -> i64) -> i64 {
+fn with_open(cx: &mut Context, file: Stream, code: impl Fn(&mut File) -> i64) -> i64 {
     if file.number() < 0 {
         return cx.fail_as(Problem::value("I/O operation on closed file"));
     }

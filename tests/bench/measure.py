@@ -151,10 +151,10 @@ def counted(file: int) -> float:
     return float(count)
 
 
-def once(command: list[str], *, is_cold: bool = False, allowed: tuple[int, ...] = (0,)) -> tuple[str, Numbers]:
+def once(command: list[str], *, cache: str | None = None, allowed: tuple[int, ...] = (0,)) -> tuple[str, Numbers]:
     """Runs a program. Returns its output and its numbers. `work` is processor time, also that of programs it starts."""
-    with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile("w+") as out:
-        environment = os.environ | ({"TYPHON_CACHE_DIR": folder} if is_cold else {})
+    with tempfile.TemporaryFile("w+") as out:
+        environment = os.environ | ({"TYPHON_CACHE_DIR": cache} if cache else {})
         begin = time.perf_counter()
         process = subprocess.Popen(
             command if IS_MAC else [*WAITING, *command], stdin=subprocess.DEVNULL if IS_MAC else subprocess.PIPE,
@@ -200,11 +200,16 @@ def measure(
     number."""
     best: Numbers = {} if IS_MAC else memory(command)
     text, start = "", time.perf_counter()
+    folder = tempfile.TemporaryDirectory()
     for round in range(most):
         if round >= 2 and time.perf_counter() - start > 2:
             break
-        text, found = once(command, is_cold=is_cold, allowed=allowed)
+        # Only the key stays, which Typhon makes once for each user.
+        for result in Path(folder.name).glob("typhon/*.typhon"):
+            result.unlink()
+        text, found = once(command, cache=folder.name if is_cold else None, allowed=allowed)
         best |= {name: min(best.get(name, value), value) for name, value in found.items()}
+    folder.cleanup()
     return text, best
 
 

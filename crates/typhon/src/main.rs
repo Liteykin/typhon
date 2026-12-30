@@ -12,6 +12,7 @@ mod arguments;
 mod build;
 mod cache;
 mod check;
+mod clean;
 mod codes;
 mod folders;
 mod modules;
@@ -58,6 +59,7 @@ fn main() -> ExitCode {
         Command::Check { paths, change, strict, json } => return check::check(&paths, change, strict, json),
         Command::Why { question: None, .. } => say!("{}", answers::guide(HELP)),
         Command::Why { question: Some(question), json } => return why::why(&question, json),
+        Command::Clean { path, all } => return clean::clean(path.as_deref().unwrap_or("."), all),
         Command::Update(version) => return update::update(version),
     }
     ExitCode::SUCCESS
