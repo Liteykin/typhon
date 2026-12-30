@@ -44,7 +44,7 @@ def _failure(number: int, about: str = "", other_text: str = "") -> OSError:
         error = IsADirectoryError(message)
     elif number == 32:
         error = BrokenPipeError(message)
-    elif number > 34:
+    elif number > 34 or number == EAGAIN:
         error = _failure_of_system(number, message)
     elif about:
         error = OSError(message)

@@ -1,7 +1,7 @@
 //! Signals. One can come at any moment, so all that happens then is a note. The program looks for
 //! notes in its loops, and after each system function that a signal interrupted.
 
-use super::was_interrupted;
+use super::{INTERRUPTED, fail_with, was_interrupted};
 use core::ffi::{c_int, c_void};
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -45,6 +45,12 @@ pub fn until_signal(mut call: impl FnMut() -> isize) -> isize {
             return result;
         }
     }
+}
+
+/// The same for a function that waits. A signal that is already there comes first, because it doesn't
+/// end the waiting anymore.
+pub fn wait_until_signal(call: impl FnMut() -> isize) -> isize {
+    if has_come() { fail_with(INTERRUPTED) as isize } else { until_signal(call) }
 }
 
 /// Decides what a signal does: 0 for what it usually does, 1 for nothing, and 2 for a note. With 3,

@@ -23,7 +23,11 @@ cargo run -- run tests/programs/lists/sorting.py  # one test, to compare with `p
 BLESS=1 cargo test -p typhon --test run errors    # accepts new texts: read `git diff` before a commit
 ```
 
-`JOBS` is the number of programs that run at the same time, `TYPHON_PYTHON` the CPython to compare with.
+`JOBS` is the number of programs that run at the same time, `TYPHON_PYTHON` the CPython to compare with. With `PART=2/3`,
+only every third test program runs, from the second one on: that is how the computers of the pipeline share the work.
+
+Some builds of CPython have only the slow `decimal`, which words its errors in other ways. GitHub's for Linux are among
+them. With such a build, `library/decimals.py` isn't compared.
 
 ## Adding a test
 

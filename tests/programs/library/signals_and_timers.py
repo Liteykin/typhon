@@ -71,6 +71,14 @@ for how in ("loop", "sleep", "program", "recursion"):
     except TooLate as error:
         print(how, "is too late:", error)
 
+# A signal that comes while a program starts ends the waiting for it too.
+for wait in (0.0005, 0.001, 0.002, 0.004):
+    try:
+        signal.setitimer(signal.ITIMER_REAL, wait)
+        subprocess.run(["sleep", "1"])
+    except TooLate as error:
+        print("starting is too late:", error)
+
 # A sleep goes on after a signal, and a timer comes again.
 signal.signal(signal.SIGALRM, counter.tick)
 print(signal.setitimer(signal.ITIMER_REAL, 0.01, 0.01))

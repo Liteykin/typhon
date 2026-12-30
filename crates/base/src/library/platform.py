@@ -1,4 +1,5 @@
 # What computer and what system this is.
+import subprocess
 import sys
 from io import TextIOWrapper, open
 from builtins.system import SystemText
@@ -64,8 +65,13 @@ def machine() -> str:
     return uname().machine
 
 def processor() -> str:
-    RefuseLater(_IS_MAC, "asking for the processor is not supported on this system yet")
-    return "arm" if uname().machine == "arm64" else "i386"
+    if _IS_MAC:
+        return "arm" if uname().machine == "arm64" else "i386"
+    try:
+        name = subprocess.check_output(["uname", "-p"], stderr=subprocess.DEVNULL, text=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    return "" if name == "unknown" else name
 
 # What is given for the parts only counts if nothing is known about the program.
 def architecture(executable: str | None = None, bits: str = "", linkage: str = "") -> tuple[str, str]:
