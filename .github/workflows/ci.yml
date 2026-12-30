@@ -19,6 +19,25 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  # A pull request that changes only documentation needs no tests.
+  changes:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      docs-only: ${{ steps.diff.outputs.docs-only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      # For a pull request, HEAD is its merge into `main`, and HEAD^ is `main`.
+      - id: diff
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --quiet HEAD^ HEAD -- ':!docs' ':!*.md'; then
+            echo docs-only=true >> "$GITHUB_OUTPUT"
+          fi
+
   lint:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -31,6 +50,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked
 
   test:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -52,3 +73,19 @@ jobs:
       - run: cargo test --workspace --locked
         env:
           PART: ${{ matrix.part }}/3
+
+  # The one check that `main` requires, so `needs` has to name every other job.
+  # It always runs, because GitHub takes a skipped check for a passed one.
+  ci:
+    if: always()
+    needs: [changes, lint, test]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job has passed, or only the tests were skipped, for documentation
+        run: |
+          jq -e '(.changes.outputs["docs-only"] == "true") as $docs
+            | map_values(.result)
+            | ., (if $docs and .test == "skipped" then del(.test) end | all(. == "success"))' <<< "$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
