@@ -1,0 +1,26 @@
+error[E0303]: an `Ok` has no attribute `y`
+   --> tests/errors/enums/attributes_of_members.py:13:12
+    |
+  6 | class Ok(Enum):
+    |       -- defined here
+...
+ 13 | print(Ok.A.y)
+    |            ^
+
+error[E0901]: the dictionary with the attributes of an `Ok` is not supported yet
+   --> tests/errors/enums/attributes_of_members.py:14:12
+    |
+ 14 | print(vars(Ok.A))
+    |            ^^^^
+    |
+help: it works for objects of the classes in the program
+
+error[E0901]: the dictionary with the attributes of an `Ok` is not supported yet
+   --> tests/errors/enums/attributes_of_members.py:15:7
+    |
+ 15 | print(Ok.A.__dict__)
+    |       ^^^^
+    |
+help: it works for objects of the classes in the program
+
+3 errors in tests/errors/enums/attributes_of_members.py

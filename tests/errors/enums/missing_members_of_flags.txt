@@ -1,7 +1,10 @@
-error[E0901]: `_missing_` in an enum is not supported yet
-   --> tests/errors/enums/missing_members_of_flags.py:10:9
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/enums/missing_members_of_flags.py:6:7
     |
- 10 |     def _missing_(cls, value: object) -> "Bits":
-    |         ^^^^^^^^^
+  6 | class Perm(Flag):
+    |       ^^^^ this is an `int`
+...
+ 11 |     def _missing_(cls, value: str) -> "Perm":
+    |                               --- declared here
 
 1 error in tests/errors/enums/missing_members_of_flags.py

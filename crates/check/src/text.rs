@@ -285,6 +285,9 @@ impl Checker<'_, '_> {
         let ty = match ty {
             Ty::Class(class) if format.is_some() && how == Conversion::None => self.plain_to_format(value, class),
             Ty::Class(_) if matches!(how, Conversion::Whole | Conversion::Number) => self.plain(value),
+            Ty::Union(_) if format.is_some() && how == Conversion::None && self.formats_plain(ty) => {
+                self.plain_for(value, &[Sym::FORMAT])
+            }
             ty => ty,
         };
         let shown = match how {
@@ -348,6 +351,14 @@ impl Checker<'_, '_> {
             _ => return ty,
         };
         self.out.types[value.index()]
+    }
+
+    /// Whether a format takes the value of each member that is in a union.
+    fn formats_plain(&self, union: Ty) -> bool {
+        self.out.known.choices(union).into_iter().all(|ty| match ty {
+            Ty::Class(class) => self.tree.classes[class as usize].like.is_plain(),
+            _ => true,
+        })
     }
 
     /// `f"{color:>10}"` takes the text of a member, unless it looks like its value.

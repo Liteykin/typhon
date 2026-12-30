@@ -1519,7 +1519,8 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             return if is { found } else { self.emit(Op::Unary(Unary::Not, found), Type::Bool) };
         }
         let wanted = if self.is_map(list) { self.key_type(list) } else { self.item_type(list) };
-        if self.is_union(item) && self.choices(wanted).is_none() {
+        let is_asked = self.is_map(list) && self.asks_for_hash(self.f.ty(item));
+        if self.is_union(item) && self.choices(wanted).is_none() && !is_asked {
             let found = self.union_in(item, wanted, &mut |b, item| b.contains(item, list, true));
             return if is { found } else { self.not(found) };
         }

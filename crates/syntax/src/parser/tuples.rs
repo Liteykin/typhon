@@ -175,35 +175,46 @@ impl<'a> Parser<'a> {
         }
         while self.is(Kind::Str) {
             let token = self.advance();
-            let (written, value) = (self.lexer.text(token), self.lexer.text_value(token)?);
-            let odd = Span::new(token.lo, token.hi);
-            let quote = written.find(['"', '\'']).unwrap_or(0);
-            let inside = written[quote..].find(&*value).filter(|_| !matches!(self.tok.kind, Kind::Str | Kind::Format));
-            let Some(start) = inside.map(|start| quote + start) else {
-                return unsupported("this way to write the names of a named tuple is", odd);
-            };
-            let text = &written[start..start + value.len()];
-            let is_between = |c: char| end.is_none() && (c == ',' || c.is_whitespace());
-            let mut at = token.lo + start as u32;
-            for word in text.split(is_between) {
-                if !word.is_empty() || end.is_some() {
-                    let is_letter = |c: char| c == '_' || c.is_alphanumeric();
-                    if word.starts_with(|c: char| c.is_ascii_digit()) || word.is_empty() || !word.chars().all(is_letter)
-                    {
-                        return fail(format!("`{word}` can't be the name of a part"), odd, "");
-                    }
-                    all.push(Name { sym: self.tree.symbols.known(word), at });
-                }
-                // What is between two of them is a single byte, or a space of another alphabet.
-                at += word.len() as u32;
-                at += text[(at - token.lo) as usize - start..].chars().next().map_or(0, char::len_utf8) as u32;
-            }
+            all.extend(self.names_in(token, end.is_none(), "a part")?);
             if end.is_none() || !self.eat(Kind::Comma) {
                 break;
             }
         }
         if let Some(end) = end {
             self.expect(end)?;
+        }
+        Ok(all)
+    }
+
+    /// The name in a text, or all names if there can be several. Each one is where it stands in there.
+    pub(super) fn names_in(&mut self, token: Token, are_several: bool, what: &str) -> Result<Vec<Name>> {
+        let (written, value) = (self.lexer.text(token), self.lexer.text_value(token)?);
+        let odd = Span::new(token.lo, token.hi);
+        let quote = written.find(['"', '\'']).unwrap_or(0);
+        let inside = written[quote..].find(&*value).filter(|_| !matches!(self.tok.kind, Kind::Str | Kind::Format));
+        let Some(start) = inside.map(|start| quote + start) else {
+            return unsupported(&format!("this way to write the name of {what} is"), odd);
+        };
+        let text = &written[start..start + value.len()];
+        let is_between = |c: char| are_several && (c == ',' || c.is_whitespace());
+        let mut all = vec![];
+        let mut at = token.lo + start as u32;
+        for word in text.split(is_between) {
+            if !word.is_empty() || !are_several {
+                let is_letter = |c: char| c == '_' || c.is_alphanumeric();
+                if word.starts_with(|c: char| c.is_ascii_digit()) || word.is_empty() || !word.chars().all(is_letter) {
+                    let title = format!("`{word}` can't be the name of {what}");
+                    return if what == "a part" {
+                        fail(title, odd, "")
+                    } else {
+                        unsupported(&format!("`{word}` as the name of {what} is"), odd)
+                    };
+                }
+                all.push(Name { sym: self.tree.symbols.known(word), at });
+            }
+            // What is between two of them is a single byte, or a space of another alphabet.
+            at += word.len() as u32;
+            at += text[(at - token.lo) as usize - start..].chars().next().map_or(0, char::len_utf8) as u32;
         }
         Ok(all)
     }

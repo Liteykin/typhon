@@ -25,7 +25,9 @@ impl Builder<'_, '_, '_> {
 
     /// The value of an expression, which can still be an `Any` where its place wants something else.
     pub fn before_cast(&mut self, id: ExprId) -> Val {
-        let span = self.program.tree.span(id);
+        let tree = self.program.tree;
+        let shown = tree.shown.iter().find(|shown| shown.0 == id);
+        let span = shown.map_or_else(|| tree.span(id), |shown| shown.1);
         let value = self.at(span, |b| b.expression(id));
         let value = self.plain(id, value);
         let checked = self.program.checked;
@@ -1050,8 +1052,16 @@ impl Builder<'_, '_, '_> {
         if let Some(&version) = [&method].into_iter().chain(others).find(takes_it) {
             return self.ask_for_equality(version, object, other, |b| b.constant(Constant::Bool(false)));
         }
-        let is_like_one = !self.program.plain_types(ty).is_empty();
-        if self.program.checked.unsure.contains(&method) || is_like_one {
+        let checked = program.checked;
+        let class = program.tree.functions[method as usize].class.expect("it is a method") as u16;
+        if program.answer_for_others(class) == Some(false) {
+            return self.constant(Constant::Bool(false));
+        }
+        let is_like_one = !program.plain_types(ty).is_empty();
+        // Then the value that the object stands for would decide.
+        let is_left_open =
+            checked.declines.contains_key(&method) && checked.known.classes[class as usize].plain().is_some();
+        if checked.unsure.contains(&method) || is_like_one || is_left_open {
             let never = self.constant(Constant::Bool(false));
             self.check(never, Failure::OtherEqual);
         }
@@ -1195,7 +1205,7 @@ impl Builder<'_, '_, '_> {
         }
     }
 
-    fn arithmetic(&mut self, op: BinaryOp, left: Val, right: Val, negative_power: bool) -> Val {
+    pub fn arithmetic(&mut self, op: BinaryOp, left: Val, right: Val, negative_power: bool) -> Val {
         use BinaryOp::*;
         let types = (self.f.ty(left), self.f.ty(right));
         let plain = match op {

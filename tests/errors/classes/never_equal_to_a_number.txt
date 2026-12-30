@@ -1,0 +1,36 @@
+error[E0203]: an `Own` is never equal to an `int`
+   --> tests/errors/classes/never_equal_to_a_number.py:24:7
+    |
+ 24 | print(Own(1) in [1, 2])
+    |       ^^^^^^
+
+error[E0203]: an `int` is never equal to an `Own`
+   --> tests/errors/classes/never_equal_to_a_number.py:25:7
+    |
+ 25 | print(1 in [Own(1)])
+    |       ^
+
+error[E0203]: an `Own` is never equal to an `int`
+   --> tests/errors/classes/never_equal_to_a_number.py:26:7
+    |
+ 26 | print([1, 2].count(Own(1)))
+    |       ^^^^^^^^^^^^^^^^^^^^
+
+error[E0203]: a `Level` is never equal to an `int`
+   --> tests/errors/classes/never_equal_to_a_number.py:27:17
+    |
+ 27 | print(Level.LOW == 1)
+    |                 ^^
+    |
+help: compare its value
+    |
+ 27 | print(Level.LOW.value == 1)
+    |                ++++++
+
+error[E0203]: a `Level` is never equal to an `int`
+   --> tests/errors/classes/never_equal_to_a_number.py:28:7
+    |
+ 28 | print(Level.LOW in [1, 2])
+    |       ^^^^^^^^^
+
+5 errors in tests/errors/classes/never_equal_to_a_number.py

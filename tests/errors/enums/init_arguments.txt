@@ -1,0 +1,19 @@
+error[E0205]: this call to `Few` is missing `y`
+   --> tests/errors/enums/init_arguments.py:8:9
+    |
+  8 |     B = 3
+    |         ^
+  9 |
+ 10 |     def __init__(self, x: int, y: int) -> None:
+    |         -------- defined here
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/enums/init_arguments.py:16:9
+    |
+ 16 |     A = "a", 2
+    |         ^^^ this is a `str`
+ 17 |
+ 18 |     def __init__(self, x: int, y: int) -> None:
+    |                           --- declared here
+
+2 errors in tests/errors/enums/init_arguments.py

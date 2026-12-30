@@ -50,6 +50,13 @@ impl<'a> Parser<'a> {
         self.open_enums.iter().find(|open| open.class == class)
     }
 
+    /// Whether the enum that is being read has one without members above it.
+    pub(super) fn has_open_base(&self) -> bool {
+        let line = Bases::line(&self.tree, self.class.expect("an enum is being read"));
+        let mut above = line.iter().skip(1).filter_map(|&class| self.tree.classes.get(class as usize));
+        above.any(|class| self.open_enum(class.name.sym).is_some())
+    }
+
     /// The class that stands for `Enum` and the like where the program asks for one of them.
     pub(super) fn kind_of_enum(&mut self, helper: Option<Helper>) -> Option<Sym> {
         let name = match helper? {
@@ -190,7 +197,7 @@ impl<'a> Parser<'a> {
 
     /// Goes past a line or a method in a class. Returns the name of the method, and whether all
     /// enums below have to share it. What takes a `Self` has to take the members of all of them.
-    fn next_method(&mut self) -> Result<Option<(Sym, bool)>> {
+    pub(super) fn next_method(&mut self) -> Result<Option<(Sym, bool)>> {
         while self.is(Kind::At) {
             self.pass_line();
         }
@@ -210,7 +217,7 @@ impl<'a> Parser<'a> {
         Ok(Some((name, words(header.unwrap_or(text)).any(|word| word == "Self"))))
     }
 
-    fn pass_line(&mut self) {
+    pub(super) fn pass_line(&mut self) {
         while !matches!(self.advance().kind, Kind::Newline | Kind::End) {}
     }
 
@@ -275,7 +282,7 @@ impl<'a> Parser<'a> {
         let (like, boundary) = (members.like, members.boundary);
         let has_order = like != Like::Nothing && boundary.is_none() && !own.contains(&Sym::LT);
         if has_order {
-            self.order_by_value(class);
+            self.order_by_value(class, CompareOp::Lt, Sym::LT);
         }
         self.note_values(members, class)?;
         self.open_enums.push(Open {

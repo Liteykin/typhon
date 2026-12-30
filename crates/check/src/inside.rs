@@ -111,6 +111,9 @@ impl Types {
         if !class.of.is_empty() {
             return class.of.iter().all(|&class| self.has_hash(class, of, outer));
         }
+        if class.method(Sym::HASH).is_some_and(|hash| self.unhashed.has(hash)) {
+            return false;
+        }
         match (class.method(Sym::EQ), class.method(Sym::HASH)) {
             (Some(equal), Some(hash)) => match (of(equal), of(hash)) {
                 (Some(equal), Some(hash)) => self.is_below(hash as u16, equal as u16),
@@ -378,6 +381,10 @@ impl Checker<'_, '_> {
                 self.report_no_key(id, ty, hash);
                 continue;
             }
+            self.ask(id, ty, Sym::HASH);
+            self.ask(id, ty, Sym::EQ);
+        }
+        for (id, ty) in std::mem::take(&mut self.sought) {
             self.ask(id, ty, Sym::HASH);
             self.ask(id, ty, Sym::EQ);
         }

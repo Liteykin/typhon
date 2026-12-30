@@ -86,9 +86,13 @@ impl Checker<'_, '_> {
     }
 
     /// The type that the first branch is for. A test for a built-in type also finds the objects of
-    /// classes below it, so those come first.
+    /// classes below it and the members of an `IntEnum`, so those come first.
     fn first_to_test(&self, all: &[Ty]) -> Ty {
-        let is_below = |ty: &&Ty| matches!(**ty, Ty::Class(class) if self.out.known.built_in_base(class).is_some());
+        let known = &self.out.known;
+        let is_below = |ty: &&Ty| match **ty {
+            Ty::Class(class) => known.built_in_base(class).is_some() || known.classes[class as usize].is_value(),
+            _ => false,
+        };
         *all.iter().find(is_below).unwrap_or(&all[0])
     }
 
@@ -349,6 +353,10 @@ impl Checker<'_, '_> {
 
     fn can_operate(&self, op: BinaryOp, l: Ty, r: Ty) -> bool {
         let known = &self.out.known;
+        let plain = [(l, Side::Left), (r, Side::Right)].map(|(ty, side)| self.acts_as(ty, Sym::binary(op, side)));
+        if plain != [l, r] && self.can_operate(op, plain[0], plain[1]) {
+            return true;
+        }
         let is_number = |ty: Ty| ty.is_number() && (ty != Ty::Float || !op.is_of_bits());
         let is_listed = |ty: Ty| ty == Ty::Str || known.is_tuple(ty) || known.kind(ty).is_some_and(Kind::is_sequence);
         let is_count = |ty: Ty| matches!(ty, Ty::Int | Ty::Bool);
@@ -362,6 +370,14 @@ impl Checker<'_, '_> {
             BinaryOp::Or if let Ty::Dict(_) = l => l == r,
             _ => op.is_of_sets() && l == r && matches!(l, Ty::Set(_)),
         }
+    }
+
+    /// The number or the text that a member of an enum or an object below `int` and the like is for
+    /// an operator, if its class has no method of its own for that.
+    fn acts_as(&self, ty: Ty, name: Sym) -> Ty {
+        let plain = self.plain_type(ty);
+        let is_plain = plain.is_number() || plain == Ty::Str;
+        if is_plain && !self.has_own(ty, &[name]) { plain } else { ty }
     }
 
     /// Whether an object has a method that takes such a value.
@@ -388,7 +404,9 @@ impl Checker<'_, '_> {
     }
 
     fn can_compare(&self, op: CompareOp, l: Ty, r: Ty) -> bool {
-        l.is_number() && r.is_number()
+        let plain = [self.acts_as(l, Sym::comparison(op)), self.acts_as(r, Sym::comparison(op.turned()))];
+        plain != [l, r] && self.can_compare(op, plain[0], plain[1])
+            || l.is_number() && r.is_number()
             || self.has_for(l, Sym::comparison(op), r)
             || self.has_for(r, Sym::comparison(op.turned()), l)
             || !matches!((l, r), (Ty::Class(_), _) | (_, Ty::Class(_))) && self.have_order(l, r)
@@ -417,10 +435,13 @@ impl Checker<'_, '_> {
     /// `-value`, `abs(value)` and the like.
     pub(crate) fn split_number(&mut self, id: ExprId, act: Act, value: ExprId) -> Option<Ty> {
         let name = method_for(&act)?;
-        self.split(id, act, value, &[value], |checker, ty| match ty {
+        if let Ty::Union(_) = self.out.types[value.index()] {
+            self.plain_for(value, &[name]);
+        }
+        self.split(id, act, value, &[value], |checker, ty| match checker.acts_as(ty, name) {
             Ty::Str => matches!(name, Sym::INT | Sym::FLOAT),
             Ty::Float => name != Sym::INVERT,
-            _ => ty.is_number() || checker.out.known.special(ty, name).is_some(),
+            ty => ty.is_number() || checker.out.known.special(ty, name).is_some(),
         })
     }
 

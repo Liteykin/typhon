@@ -520,9 +520,11 @@ impl Checker<'_, '_> {
 
     /// One of them that a class doesn't have.
     pub(crate) fn lacks_name(&self, class: u16, protocol: u16) -> Option<Name> {
-        let class = &self.out.known.classes[class as usize];
+        let known = &self.out.known;
+        let class = &known.classes[class as usize];
         // Every object has a hash, unless something else makes it equal to others.
         let is_missing = |name: &Name| match name.sym {
+            Sym::HASH if class.method(Sym::HASH).is_some_and(|hash| known.unhashed.has(hash)) => true,
             Sym::HASH if class.has_equality() => !class.data.is_some_and(|data| data.frozen),
             Sym::HASH if class.method(Sym::EQ).is_none() && class.protocol == Protocol::No => false,
             name => class.member(name).is_none(),

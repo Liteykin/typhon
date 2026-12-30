@@ -3,7 +3,7 @@
 use crate::walk::Checker;
 use crate::{Kind, Ty, Types};
 use typhon_base::{Diagnostic, Source, Span};
-use typhon_syntax::{Arg, ClassKind, Like, Name, Sym};
+use typhon_syntax::{Arg, ClassKind, ExprId, Like, Name, Sym};
 
 /// What was written up to now, and where each type is that comes back.
 struct Form<'s> {
@@ -100,6 +100,21 @@ impl Checker<'_, '_> {
         Source::is_library(file) && self.source.files()[file].module == module
     }
 
+    /// Notes the members inside of a value that are written as the text or the number that they are.
+    pub(crate) fn note_written(&mut self, id: ExprId, ty: Ty) {
+        let mut found = vec![];
+        self.out.known.each_class(ty, |class| found.push(class));
+        found.retain(|&class| self.is_written_plain(class));
+        for class in found {
+            self.out.known.written.insert(class.into());
+            self.note_plain(id, class);
+        }
+    }
+
+    fn is_written_plain(&self, class: u16) -> bool {
+        self.tree.classes[class as usize].is_enum() && self.out.known.classes[class as usize].is_value()
+    }
+
     /// `json.dumps(value)`
     pub(crate) fn check_written(&mut self, ty: Ty, span: Span) {
         let (mut open, mut unions) = (vec![ty], vec![]);
@@ -122,7 +137,8 @@ impl Checker<'_, '_> {
                     let (key, value) = known.entry(ty).expect("it is a dictionary");
                     open.push(value);
                     let is_plain = |&ty: &Ty| {
-                        let ty = if self.is_based(ty) { self.plain_type(ty) } else { ty };
+                        let is_member = matches!(ty, Ty::Class(class) if self.is_written_plain(class));
+                        let ty = if is_member || self.is_based(ty) { self.plain_type(ty) } else { ty };
                         ty.is_number() || matches!(ty, Ty::Str | Ty::None)
                     };
                     if !known.alternatives(key).iter().all(is_plain) {
@@ -146,10 +162,7 @@ impl Checker<'_, '_> {
                     let problem = Diagnostic::unsupported(&format!("writing {} as JSON is", self.a(ty)), span);
                     return self.report(problem.help("`dict(...)` makes a dictionary of it, which works"));
                 }
-                Ty::Class(class) if self.tree.classes[class as usize].is_enum() => {
-                    let problem = Diagnostic::unsupported(&format!("writing {} as JSON is", self.a(ty)), span);
-                    return self.report(problem.help("its `value` works"));
-                }
+                Ty::Class(class) if self.is_written_plain(class) => {}
                 Ty::Class(class) if self.tree.classes[class as usize].like == Like::Tuple => {
                     open.extend(known.classes[class as usize].fields.iter().filter_map(|field| field.ty));
                 }
@@ -159,6 +172,7 @@ impl Checker<'_, '_> {
                     let help = match ty {
                         Ty::Set(_) => "`sorted(...)` makes a list of it",
                         Ty::List(_) => "`.hex()` or `.decode()` makes text of it",
+                        Ty::Class(class) if self.tree.classes[class as usize].is_enum() => "its `value` works",
                         _ => "that works for dictionaries, lists, tuples, texts, numbers, bools and `None`",
                     };
                     return self.report(problem.help(help));

@@ -122,6 +122,8 @@ impl<'a> Parser<'a> {
         tree.named.truncate(tree.named.partition_point(|id| id.index() < sizes.exprs));
         tree.recursive.retain(|known| known.1.index() < sizes.exprs);
         tree.same_methods.retain(|same| (same.0 as usize) < sizes.classes);
+        tree.set_by_init.retain(|set| (set.0 as usize) < sizes.functions);
+        tree.shown.retain(|shown| shown.0.index() < sizes.exprs);
         tree.expr_spans.truncate(sizes.exprs);
         tree.stmts.truncate(sizes.stmts);
         tree.stmt_spans.truncate(sizes.stmts);

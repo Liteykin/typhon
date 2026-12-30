@@ -318,6 +318,10 @@ pub struct Types {
     /// end.
     pub weak: Set,
     pub weak_end: Option<u32>,
+    /// The classes of enums whose members `json` writes as their value.
+    pub written: Set,
+    /// The `__hash__` of each class whose objects have none.
+    pub unhashed: Set,
     /// The classes whose objects are code that stopped, and what goes in and out of it.
     pub waits: crate::HashMap<u16, crate::Waits>,
     /// The unions that contain themselves, and what the program calls them.

@@ -1,0 +1,13 @@
+error[E0203]: an `A` can't be a key
+   --> tests/errors/classes/no_hash.py:14:12
+    |
+ 14 | print(hash(A()), len({B(): 1}))
+    |            ^^^ it says `__hash__ = None`
+
+error[E0203]: a `B` can't be a key
+   --> tests/errors/classes/no_hash.py:14:23
+    |
+ 14 | print(hash(A()), len({B(): 1}))
+    |                       ^^^ it says `__hash__ = None`
+
+2 errors in tests/errors/classes/no_hash.py

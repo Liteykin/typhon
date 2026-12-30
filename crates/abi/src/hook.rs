@@ -22,8 +22,8 @@ pub enum Hook {
     Plain,
     /// The same for a member that is a real number, which `repr` writes as a text.
     Real,
-    /// Whether the object's `==` has to know about operands that aren't objects. Only whether a
-    /// function answers matters, not what it returns.
+    /// Whether the object's `==` has a say in what it is equal to that isn't an object. The answer is
+    /// whether it can be equal to any such value.
     Others,
     /// Nobody needs the object any more. The answer means nothing.
     End,
@@ -71,6 +71,7 @@ impl Routine {
             | MapReserve | MapCopy | MapMerge | SetCombine | SetReduce | SetCompare => {
                 &[Hook::Hash, Hook::Equal, Hook::Number, Hook::Plain, Hook::Real, Hook::Others]
             }
+            JsonWrite => &[Hook::Number, Hook::Plain, Hook::Real],
             _ => &[],
         }
     }

@@ -30,6 +30,8 @@ mod commands;
 mod data;
 mod dispatched;
 mod enum_bases;
+mod enum_calls;
+mod enum_init;
 mod enums;
 mod examples;
 mod fields;
@@ -69,6 +71,7 @@ mod tests;
 mod timed;
 mod tracebacks;
 mod tuples;
+mod unhashed;
 mod updated;
 mod values;
 mod waiting;
@@ -237,6 +240,8 @@ struct Parser<'a> {
     /// Whether the program can say itself what `object.name` is, so that each call of a method
     /// needs a place for that.
     has_hooks: bool,
+    /// Whether some enum can have members that can be called, which needs a place in each call too.
+    calls_members: bool,
     /// Whether some object can ask for its name in a class.
     has_set_name: bool,
     /// Whether some object can be a `SimpleNamespace`.
@@ -347,6 +352,10 @@ struct Parser<'a> {
     type_params: Vec<TypeParam>,
     /// Those of the enum that is being read, and all that are complete.
     members: Option<Members>,
+    /// Whether the class that is being read says `__hash__ = None`.
+    unhashed: bool,
+    /// Its `__init__`, if it has one.
+    init: Option<enum_init::Init>,
     /// Whether that class is a protocol.
     in_protocol: bool,
     /// In a `TypedDict`, whether its keys have to be there.
@@ -502,6 +511,7 @@ impl<'a> Parser<'a> {
             has_prelude: false,
             in_library: false,
             has_hooks: false,
+            calls_members: false,
             has_set_name: false,
             has_spaces: false,
             needs: None,
@@ -560,6 +570,8 @@ impl<'a> Parser<'a> {
             in_header: false,
             type_params: vec![],
             members: None,
+            init: None,
+            unhashed: false,
             in_protocol: false,
             total: None,
             has_known: false,
@@ -619,6 +631,8 @@ impl<'a> Parser<'a> {
                 weak_methods: vec![],
                 has_proxies: false,
                 same_methods: vec![],
+                set_by_init: vec![],
+                shown: vec![],
                 finders: vec![],
                 members: vec![],
                 taken: vec![],
@@ -1656,6 +1670,9 @@ impl<'a> Parser<'a> {
                         if self.makes_data() {
                             return self.data_class(Name { sym: written, ..name });
                         }
+                        if self.makes_enum() {
+                            return self.enum_of_call(Name { sym: written, ..name });
+                        }
                     }
                     self.assignment(Target::Name(name), name.at)
                 }
@@ -2595,7 +2612,11 @@ impl<'a> Parser<'a> {
                 };
                 let sym = match self.asked_enum(self.helper(sym))? {
                     Some(_) if self.is(Kind::OpenParen) => {
-                        return unsupported("making an enum with a call is", Span::new(start.lo, self.last));
+                        let span = Span::new(start.lo, self.last);
+                        let problem = Diagnostic::unsupported("making an enum with a call here is", span);
+                        let help =
+                            "write `Color = Enum(\"Color\", \"RED GREEN\")` on a line of its own, outside of functions";
+                        return Err(Box::new(problem.help(help)));
                     }
                     Some(class) => class,
                     None => self.of_function(sym),
@@ -2719,7 +2740,7 @@ impl<'a> Parser<'a> {
                     let is_called = self.is(Kind::OpenParen) && name != Sym::DUNDER_CLASS;
                     // `self.__class__(...)` calls a value, and not a method.
                     value = if is_called {
-                        if (self.has_hooks || self.can_be_proxy(value)) && !self.in_library {
+                        if (self.has_hooks || self.can_be_proxy(value) || self.can_be_enum(value)) && !self.in_library {
                             self.add_slot(value);
                         }
                         let args = match name {
@@ -3199,6 +3220,11 @@ impl<'a> Parser<'a> {
             && !self.in_library
             && !self.in_type
             && !matches!(self.tree[value], Expr::Name(sym) if is_self(sym))
+    }
+
+    /// Whether this can be an enum whose members can be called, as in `Op.ADD(1, 2)`.
+    fn can_be_enum(&self, value: ExprId) -> bool {
+        self.calls_members && matches!(self.tree[value], Expr::Name(_))
     }
 
     /// Leaves a place after an object, for a call that the checker needs there.

@@ -85,6 +85,7 @@ pub(crate) const NO_FUNCTION: Function = Function {
         is_override: false,
         is_native: false,
         is_hidden: false,
+        is_unhashed: false,
         operator: None,
         is_refused: false,
         is_set_up: false,

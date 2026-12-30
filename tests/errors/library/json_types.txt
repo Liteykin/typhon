@@ -30,7 +30,7 @@ error[E0901]: writing a `Counter[str]` as JSON is not supported yet
     |
 help: `dict(...)` makes a dictionary of it, which works
 
-error[E0901]: writing a `Color` as JSON is not supported yet
+error[E0201]: a `Color` can't be written as JSON
    --> tests/errors/library/json_types.py:22:6
     |
  22 | json.dumps({"color": Color.RED})

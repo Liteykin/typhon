@@ -28,6 +28,8 @@ enum Own {
 #[derive(Clone, Copy)]
 pub(super) struct OwnObject {
     pub name: Sym,
+    /// The name as it is written. In an imported file, `name` is only used there.
+    written: Sym,
     class: Sym,
     /// How many names were hidden before the code of the method.
     hidden: usize,
@@ -194,7 +196,7 @@ impl<'a> Parser<'a> {
         let mut found = name;
         let mut class = match self.own_object {
             _ if !is_plain => name.sym,
-            Some(own) if own.name == name.sym && !self.files[self.file].hidden[own.hidden..].contains(&own.name) => {
+            Some(own) if own.written == name.sym && !self.files[self.file].hidden[own.hidden..].contains(&own.name) => {
                 own.class
             }
             _ if self.files[self.file].hidden.contains(&name.sym) => return name,
@@ -214,7 +216,11 @@ impl<'a> Parser<'a> {
     /// Notes what the first parameter of a method is, right before its code.
     pub(super) fn note_own_object(&mut self, name: Name) {
         let hidden = self.here().hidden.len();
-        self.own_object = self.class_name.map(|class| OwnObject { name: name.sym, class, hidden });
+        let written = match self.tree.nested.is_empty() {
+            true => name.sym,
+            false => self.tree.symbols.known(self.tree.name(name)),
+        };
+        self.own_object = self.class_name.map(|class| OwnObject { name: name.sym, written, class, hidden });
     }
 
     /// Whether a name leads to classes that are inside of another one.
@@ -222,7 +228,7 @@ impl<'a> Parser<'a> {
         let known = &self.files[self.file].known;
         let class = known.get(&name).copied().unwrap_or(name);
         !self.tree.nested.is_empty()
-            && (self.own_object.is_some_and(|own| own.name == name)
+            && (self.own_object.is_some_and(|own| own.written == name)
                 || self.tree.nested.iter().any(|nested| nested.around == class))
     }
 

@@ -1,0 +1,127 @@
+error[E0901]: an enum whose members are computed is not supported yet
+  --> tests/errors/enums/calls_not_supported.py:7:17
+   |
+ 7 | A1 = Enum("A1", names)
+   |                 ^^^^^
+   |
+help: write them down here, as in `"RED GREEN"`
+
+error[E0901]: a class with another name than its variable is not supported yet
+  --> tests/errors/enums/calls_not_supported.py:8:11
+   |
+ 8 | A2 = Enum("Other", "A B")
+   |           ^^^^^^^
+   |
+help: write `A2 = Enum("A2", ...)`
+
+error[E0304]: two members are named `A`
+  --> tests/errors/enums/calls_not_supported.py:9:20
+   |
+ 9 | A3 = Enum("A3", "A A")
+   |                  - ^
+   |                  |
+   |                  the first one
+
+error[E0901]: a member without a value next to others with one is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:10:25
+    |
+ 10 | A4 = Enum("A4", ["A", ("B", 2)])
+    |                         ^
+
+error[E0901]: `a-b` as the name of a member is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:11:17
+    |
+ 11 | A5 = Enum("A5", "a-b")
+    |                 ^^^^^
+
+error[E0901]: a member with the name `class` is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:12:18
+    |
+ 12 | A6 = Enum("A6", "class")
+    |                  ^^^^^
+
+error[E0901]: making an enum without members with a call is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:13:1
+    |
+ 13 | A7 = Enum("A7", "")
+    | ^^
+    |
+help: write `class A7(Enum):`
+
+error[E0901]: making an enum without members with a call is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:14:1
+    |
+ 14 | A8 = Enum("A8")
+    | ^^
+    |
+help: write `class A8(Enum):`
+
+error[E0901]: an enum whose members are computed is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:15:19
+    |
+ 15 | A9 = Enum("A9", [(n, n) for n in names])
+    |                   ^
+    |
+help: write them down here, as in `"RED GREEN"`
+
+error[E0901]: this argument for making an enum is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:16:31
+    |
+ 16 | B1 = Enum("B1", "A B", module="m")
+    |                               ^^^
+
+error[E0901]: this argument for making an enum is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:17:30
+    |
+ 17 | B2 = Enum("B2", "A B", start=len(sys.argv))
+    |                              ^^^
+
+error[E0901]: this argument for making an enum is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:18:22
+    |
+ 18 | B3 = Enum("B3", "A", "B")
+    |                      ^^^
+
+error[E0901]: a member with the name `_a` is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:19:18
+    |
+ 19 | B4 = Enum("B4", "_a")
+    |                  ^^
+
+error[E0901]: an enum with this type is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:20:34
+    |
+ 20 | B5 = Enum("B5", ["A", "B"], type=bytes)
+    |                                  ^^^^^
+
+error[E0901]: a class inside other code is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:24:5
+    |
+ 24 |     C = Enum("C", "A B")
+    |     ^
+
+error[E0901]: making an enum with a call here is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:27:7
+    |
+ 27 | print(Enum("D", "A B"))
+    |       ^^^^
+    |
+help: write `Color = Enum("Color", "RED GREEN")` on a line of its own, outside of functions
+
+error[E0901]: an enum whose members are computed is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:28:17
+    |
+ 28 | B6 = Enum("B6", f"A {names[0]}")
+    |                 ^^
+    |
+help: write them down here, as in `"RED GREEN"`
+
+error[E0901]: an enum whose members are computed is not supported yet
+   --> tests/errors/enums/calls_not_supported.py:29:17
+    |
+ 29 | B7 = Enum("B7", ("A"))
+    |                 ^^^^^
+    |
+help: write them down here, as in `"RED GREEN"`
+
+18 errors in tests/errors/enums/calls_not_supported.py

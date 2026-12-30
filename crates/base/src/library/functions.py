@@ -286,6 +286,33 @@ def _flag_whole(value: int, values: list[int], name: str, /) -> int:
         raise ValueError(f"<flag '{name}'>: no members with value {value ^ known}")
     return value
 
+# For a flag with its own `_missing_`: the values that Python knows, and what they become.
+def _flag_table(values: list[int], /) -> dict[int, int]:
+    return {value: value for value in values}
+
+def _flag_known(table: dict[int, int], value: object, /) -> int:
+    if isinstance(value, int):
+        return table.get(int(value), -1)
+    if isinstance(value, float) and value.is_integer():
+        return table.get(int(value), -1)
+    return -1
+
+def _flag_noted(table: dict[int, int], value: int, found: int, /) -> int:
+    table[value] = found
+    return found
+
+def _flag_number(value: object, name: str, /) -> int:
+    if isinstance(value, int):
+        return int(value)
+    raise ValueError(f"{value!r} is not a valid {name}")
+
+def _flag_found(table: dict[int, int], value: int, found: int, all: int, /) -> int:
+    table[found] = found
+    every = _flag_above(all) - 1
+    if ~every <= value < 0 and value & (every ^ all) == 0:
+        table[value] = found
+    return found
+
 def _flag_conform(value: int, all: int, single: int, /) -> int:
     if value >= 0:
         return value & all

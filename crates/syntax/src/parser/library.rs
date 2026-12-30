@@ -190,7 +190,7 @@ const OTHER_NAMES: &[(&str, &str)] = &[
     ("Flag", FLAGS),
     (".args", "_arguments"),
     ("Enum", "_told_apart"),
-    ("_missing_", "_no_member"),
+    ("_missing_", "_no_member _flag_table _flag_known _flag_noted _flag_number _flag_found"),
     ("__buffer__", "_buffer_of _bytes_of_buffer _bytearray_of_buffer"),
     ("Buffer", "_buffer_of _bytes_of_buffer _bytearray_of_buffer"),
 ];
@@ -378,6 +378,8 @@ impl Parser<'_> {
             || any_file_has(|text| values::has_any(text) || text.contains(".args") || values::asks_by_name(text));
         read.extend(has_any.then_some(Source::ANY));
         self.has_hooks = any_file_has(values::has_hooks);
+        self.calls_members =
+            any_file_has(|text| text.contains("__call__") && (text.contains("Enum") || text.contains("Flag")));
         self.tree.has_guards = any_file_has(|text| text.contains("TypeIs") || text.contains("TypeGuard"));
         self.has_set_name = any_file_has(|text| text.contains("__set_name__"));
         self.tree.has_proxies = any_file_has(|text| text.contains("weakref") && text.contains("proxy"));

@@ -39,14 +39,6 @@ class Whole(int, Flag):
     A = 1
 
 
-class Missing(Flag):
-    A = 1
-
-    @classmethod
-    def _missing_(cls, value: object) -> "Missing":
-        return cls.A
-
-
 class Other(Flag, limit=3):
     A = 1
 

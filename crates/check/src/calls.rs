@@ -146,6 +146,7 @@ impl Checker<'_, '_> {
             self.natives.push((at, of, native, self.current));
             match native {
                 Native::ReadJson => self.learn_from_json(of),
+                Native::WriteJson => self.note_written(id, of),
                 Native::WritePickle => self.learn_pickled(of),
                 Native::Pretty => {
                     self.can_show(id, of, true);
@@ -1084,7 +1085,8 @@ impl Checker<'_, '_> {
 
     /// `float(value)` and the like, for a value of a union.
     fn number_of_any(&mut self, id: ExprId, value: ExprId, builtin: Builtin) -> Ty {
-        let ty = self.out.types[value.index()];
+        let name = if builtin == Builtin::Round { Sym::ROUND } else { Sym::asked_by(builtin) };
+        let ty = self.plain_for(value, &[name]);
         let is_conversion = matches!(builtin, Builtin::Int | Builtin::Float);
         let works = move |known: &Types, ty: Ty| match builtin {
             Builtin::Len => ty == Ty::Str || known.is_container(ty) || known.special(ty, Sym::LEN).is_some(),
@@ -1119,7 +1121,9 @@ impl Checker<'_, '_> {
     fn numbers_of_members(&mut self, items: ExprId, item: Ty) -> Ty {
         let plain = self.plain_type(item);
         let Ty::Class(class) = item else { return item };
-        if !plain.is_number() || self.has_own(item, &[Sym::ADD, Sym::RIGHT_ADD]) {
+        // Nothing asks a member for its `__add__`, because the sum before it is a number.
+        let names = if self.is_based(item) { &[Sym::ADD, Sym::RIGHT_ADD][..] } else { &[Sym::RIGHT_ADD] };
+        if !plain.is_number() || self.has_own(item, names) {
             return item;
         }
         let Some(method) = self.plain_method(class) else { return item };

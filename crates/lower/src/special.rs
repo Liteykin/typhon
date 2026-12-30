@@ -336,13 +336,13 @@ impl Builder<'_, '_, '_> {
     fn in_turn(&mut self, special: Special, left: Val, right: Val) -> Val {
         let can_turn = special.can_turn || special.name.is_comparison();
         let Some((class, name)) = special.other.filter(|_| can_turn) else {
-            return self.attempt(special, left, right);
+            return self.attempt(special, left, right, false);
         };
         let of = special.can_turn.then_some(name);
         let test = self.is_first((class, right), (special.class, left), of);
         let turned =
             Special { is_swapped: true, other: Some((special.class, special.name)), ..Special::new(class, name) };
-        self.either(test, |b| b.attempt(turned, left, right), |b| b.attempt(special, left, right))
+        self.either(test, |b| b.attempt(turned, left, right, false), |b| b.attempt(special, left, right, false))
     }
 
     /// Whether the class of an object has the class of another one above it, which is why it is
@@ -375,7 +375,8 @@ impl Builder<'_, '_, '_> {
         answer.expect("every path has an answer")
     }
 
-    fn attempt(&mut self, special: Special, left: Val, right: Val) -> Val {
+    /// `is_second` tells that the other side has had its turn.
+    fn attempt(&mut self, special: Special, left: Val, right: Val, is_second: bool) -> Val {
         let (object, other) = if special.is_swapped { (right, left) } else { (left, right) };
         let found = self.ask(special.class, special.name, object, &[other]);
         if self.declining(special.class, special.name).is_none() {
@@ -392,9 +393,12 @@ impl Builder<'_, '_, '_> {
             |b| match special.other {
                 Some((class, name)) => {
                     let is_swapped = !special.is_swapped;
-                    b.attempt(Special { is_swapped, ..Special::new(class, name) }, left, right)
+                    b.attempt(Special { is_swapped, ..Special::new(class, name) }, left, right, true)
                 }
-                None => b.nobody_knows(special, left, right, wanted),
+                None => match b.by_built_in(special, (left, right), is_second, wanted) {
+                    Some(found) => found,
+                    None => b.nobody_knows(special, left, right, wanted),
+                },
             },
         )
     }

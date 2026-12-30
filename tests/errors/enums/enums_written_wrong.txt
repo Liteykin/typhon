@@ -22,28 +22,10 @@ error[E0204]: the type of the value of `A` isn't clear here
     |
 help: say what all values are at the start of the class, for example `_value_: int`
 
-error[E0102]: `b` of an enum needs a value
-   --> tests/errors/enums/enums_written_wrong.py:23:5
-    |
- 23 |     b: int
-    |     ^
-
 error[E0102]: `@unique` is only for an enum
-   --> tests/errors/enums/enums_written_wrong.py:27:7
+   --> tests/errors/enums/enums_written_wrong.py:22:7
     |
- 27 | class Plain:
+ 22 | class Plain:
     |       ^^^^^
 
-error[E0901]: `__init__` in an enum is not supported yet
-   --> tests/errors/enums/enums_written_wrong.py:34:9
-    |
- 34 |     def __init__(self, number: int) -> None:
-    |         ^^^^^^^^
-
-error[E0901]: `__add__` in an enum is not supported yet
-   --> tests/errors/enums/enums_written_wrong.py:41:9
-    |
- 41 |     def __add__(self, other: int) -> int:
-    |         ^^^^^^^
-
-7 errors in tests/errors/enums/enums_written_wrong.py
+4 errors in tests/errors/enums/enums_written_wrong.py

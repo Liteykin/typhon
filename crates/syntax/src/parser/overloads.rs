@@ -121,7 +121,13 @@ impl<'a> Parser<'a> {
         self.advance();
         let mut deep = 0;
         loop {
-            match self.advance().kind {
+            let last = self.last;
+            let kind = self.advance().kind;
+            // The end of a line or a block has no text, so `last` stays at the last statement.
+            if matches!(kind, Kind::Newline | Kind::Indent | Kind::Dedent) {
+                self.last = last;
+            }
+            match kind {
                 Kind::Newline if deep == 0 && !self.is(Kind::Indent) => return Ok(()),
                 Kind::Indent => deep += 1,
                 Kind::Dedent if deep == 1 => return Ok(()),

@@ -94,8 +94,9 @@ pub(crate) enum Need {
     /// An attribute with this name, and whether it is called.
     Member(Sym, bool),
     Format(Format),
-    /// Something that can be a key.
+    /// Something that can be a key, or an element of a set.
     Key,
+    Element,
     /// A whole number, or nothing.
     Bound,
 }
@@ -600,7 +601,8 @@ impl Checker<'_, '_> {
             Need::Items => (Some(list), "_no_items"),
             Need::Parts => (Some(list), "_no_parts"),
             Need::Length => (Some(list), "_no_length"),
-            Need::Key => (Some(Ty::Str), "_no_key"),
+            Need::Key => (Some(Ty::Str), "_not_a_key"),
+            Need::Element => (Some(Ty::Str), "_not_an_element"),
             Need::Bound => (Some(Ty::Int), "_no_bound"),
             Need::Format(_) => {
                 ([Ty::Str, Ty::Int, Ty::Float].into_iter().find(|&ty| self.gives(ty, need)), "_no_format")
@@ -674,11 +676,14 @@ impl Checker<'_, '_> {
         };
         self.note_use(id, function);
         self.out.casts.insert(id, Cast { found, other: Some((function, about)) });
-        if matches!(need, Need::Key | Need::Bound) {
+        if matches!(need, Need::Key | Need::Element | Need::Bound) {
             fitting.push(Ty::None);
         }
         let wanted = self.union_of(&fitting);
         self.out.types[id.index()] = wanted;
+        if matches!(need, Need::Key | Need::Element) {
+            self.sought.push((id, wanted));
+        }
         for class in self.out.stand_ins(found, wanted) {
             self.note_use(id, self.out.known.plain_method(class));
         }
@@ -699,7 +704,7 @@ impl Checker<'_, '_> {
             Need::Items | Need::Parts => ty == Ty::Str || known.kind(ty).is_some() || has(Sym::ITER),
             Need::Length => ty == Ty::Str || known.is_container(ty) || has(Sym::LEN),
             Need::Bound => matches!(ty, Ty::Int | Ty::Bool),
-            Need::Key => known.kind(ty).is_none_or(Kind::is_fixed),
+            Need::Key | Need::Element => known.kind(ty).is_none_or(Kind::is_fixed),
             Need::Format(format) => (ty.is_number() || ty == Ty::Str) && format.of(ty).is_ok(),
             Need::Member(name, _) => {
                 let text = self.tree.symbols.name(name);
