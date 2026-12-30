@@ -450,6 +450,7 @@ pub struct Wants {
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Frame {
     /// A function that calls nothing and has enough registers needs no frame.
+    #[cfg_attr(not(any(test, target_arch = "aarch64")), expect(dead_code, reason = "only ARM64 asks"))]
     pub exists: bool,
     pub saved: Set,
     /// The bytes for values and arguments, below the saved registers.

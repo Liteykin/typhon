@@ -18,6 +18,7 @@ pub enum Reach {
 
 pub struct Buffer {
     pub bytes: Vec<u8>,
+    #[cfg_attr(not(any(test, target_arch = "aarch64")), expect(dead_code, reason = "only ARM64 asks"))]
     pub reach: Reach,
     labels: Vec<u32>,
     /// Where something is missing, the label it is about, and what the processor calls this
