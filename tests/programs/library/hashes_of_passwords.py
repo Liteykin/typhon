@@ -2,6 +2,12 @@
 
 import hashlib
 
+
+def text_of(error: ValueError) -> str:
+    # What starts like this comes from OpenSSL, whose versions have other texts.
+    return "[...]" if str(error).startswith("[") else str(error)
+
+
 names = ("md5", "sha1", "sha224", "sha256", "SHA-384", "sha512", "sha3_256", "blake2b", "blake2s")
 for name in names:
     print(name, hashlib.pbkdf2_hmac(name, b"password", b"salt", 3).hex())
@@ -19,11 +25,11 @@ for n, r, p, maxmem, dklen in (
     try:
         hashlib.scrypt(b"", salt=b"", n=n, r=r, p=p, maxmem=maxmem, dklen=dklen)
     except ValueError as error:
-        print(error)
+        print(text_of(error))
 print(len(hashlib.scrypt(b"", salt=b"", n=2, r=1, p=1, maxmem=640)))
 
 for hash_name, rounds, size in (("nope", 1, 1), ("md5", 0, 1), ("md5", 1, 0)):
     try:
         hashlib.pbkdf2_hmac(hash_name, b"", b"", rounds, size)
     except ValueError as error:
-        print(type(error).__name__, error)
+        print(type(error).__name__, text_of(error))

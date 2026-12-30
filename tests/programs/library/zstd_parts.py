@@ -45,7 +45,7 @@ for part in (skipped[:3], skipped[3:9], skipped[9:12], skipped[12:] + packed):
     result = reader.decompress(part)
     print(result, reader.eof, reader.needs_input, len(reader.unused_data))
 print(zstd.decompress(skipped + packed + skipped + packed) == whole * 2, zstd.get_frame_size(skipped + packed))
-print(zstd.decompress(skipped), zstd.get_frame_info(skipped))
+print(zstd.decompress(skipped), zstd.get_frame_info(skipped).decompressed_size)
 
 for data in (b"", b"a", b"abc" * 5, b"a" * 200000, bytes(range(256)) * 600, whole * 40):
     for level in (-20, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16):

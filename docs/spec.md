@@ -67,8 +67,9 @@ yet. Using one is an error before the program starts (E0901), and never a surpri
 1. Every parameter and every result has a type. Local variables and most attributes don't need one.
 2. An `Any` or an `object` can hold everything. Where it is used as something else, the program tests it, and a wrong
    `cast` is a loud stop. Python would go on.
-3. A variable keeps one type. It can be a union, and then a test says which part it is. A class has the attributes that
-   `__init__` and its body give it.
+3. A variable keeps one type. It can be a union, and then a test says which part it is. The `dialect` of a
+   `csv.DictReader` is one, because it can be a class: comparing it works, and printing it needs
+   `isinstance(reader.dialect, str)` first. A class has the attributes that `__init__` and its body give it.
 4. An `int` is not a `float` when it is passed to a function, because Python keeps it as an `int` and prints it like
    one. `typhon check` reports it. `typhon run` and `typhon build` take the parameter for an `int | float` instead.
    Mixing them in arithmetic is fine.
@@ -124,8 +125,8 @@ These are the only differences:
 6. What nobody sees unless they print it: how often `__eq__` and `__hash__` are asked while something is searched, that
    Python asks for `x.__len__()` before `list(x)` and the like go over an object, and when a circle of objects that nobody
    has any more goes away.
-7. On Linux with an ARM processor, the last digit of `math.gamma` and `math.lgamma` depends on how CPython was built.
-   Typhon does it like the CPython in Docker's official image. Just as open is which zero `math.fmin(-0.0, 0.0)` returns
+7. On Linux with an ARM processor, the last digit of `math.gamma`, `math.lgamma` and `NormalDist.inv_cdf` depends on how
+   CPython was built. Typhon does it like the CPython in Docker's official image. Just as open is which zero `math.fmin(-0.0, 0.0)` returns
    on Intel.
 8. When a program stops, in one case. If a loop only calculates and has a single check, on floats, `typhon build` tests
    it once after the loop, so that several rounds can run at the same time. The error is the same, but it comes when the

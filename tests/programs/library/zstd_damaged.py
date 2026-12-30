@@ -38,15 +38,21 @@ for kind, text in PACKED.items():
     data = zstd.decompress(packed)
     print(kind, len(packed), len(data), hashlib.sha256(data).hexdigest()[:16])
     found: list[str] = []
+    has_sum = packed[4] & 4 != 0
     for at in range(len(packed)):
         damaged = bytearray(packed)
         damaged[at] ^= 1 << random.randrange(8)
         reader = zstd.ZstdDecompressor(options={zstd.DecompressionParameter.window_log_max: 23})
         try:
             result = reader.decompress(bytes(damaged), 20000)
-            found.append(f"{len(result)}{'e' if reader.eof else 'n'}{sum(result) % 1000}")
+            answer = f"{len(result)}{'e' if reader.eof else 'n'}{sum(result) % 1000}"
+            if has_sum and reader.eof and result != data:
+                print("wrong in spite of its sum", at)
         except zstd.ZstdError:
-            found.append("-")
+            answer = "-"
+        # What is wrong between the head and the sum isn't noticed by every version of the library.
+        if at < 9 or has_sum and at >= len(packed) - 4:
+            found.append(answer)
     print(" ".join(found))
     for size in range(len(packed)):
         reader = zstd.ZstdDecompressor()

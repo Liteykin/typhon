@@ -41,9 +41,14 @@ for kind, text in PACKED.items():
         reader = lzma.LZMADecompressor(memlimit=1 << 27)
         try:
             result = reader.decompress(bytes(damaged), 20000)
-            found.append(f"{len(result)}{'e' if reader.eof else 'n'}{sum(result) % 1000}")
+            answer = f"{len(result)}{'e' if reader.eof else 'n'}{sum(result) % 1000}"
+            if reader.eof and kind not in ("NONE", "ALONE") and result != data:
+                print("wrong in spite of its sum", at)
         except lzma.LZMAError as error:
-            found.append(str(error)[:1])
+            answer = str(error)[:1]
+        # What is wrong between the head and the index isn't noticed by every version of the library.
+        if at < 24 or at >= len(packed) - 20:
+            found.append(answer)
     print(" ".join(found))
     for size in range(len(packed)):
         reader = lzma.LZMADecompressor()
