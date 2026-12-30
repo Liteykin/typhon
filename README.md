@@ -97,9 +97,18 @@ The same programs with Typhon, in Rust and on CPython, on an Apple M2 Pro. Rust 
 | `typhon run`, with compiling | 1.34 | 1.30 | 4.00 | – |
 | CPython | 22.4 | 19.6 | 3.86 | – |
 
-These are geometric means, and they hide the worst cases: `documents` needs 3 times the cycles of Rust, and `sheet` 2.4
-times. `typhon check` takes 7 ms for a typical program of these, `typhon build` 105 ms, and `rustc -O` 186 ms.
-[All programs, and how they are measured](docs/performance.md)
+The realistic programs each do a whole job. They were written for this comparison: [`chess`](tests/speed/large/chess.py)
+counts moves, [`documents`](tests/speed/large/documents.py) reads and writes JSON,
+[`interpreter`](tests/speed/large/interpreter.py) runs a small language, [`learning`](tests/speed/large/learning.py)
+trains a neural network, [`logs`](tests/speed/large/logs.py) sums up a web server's log,
+[`markdown`](tests/speed/large/markdown.py) makes HTML, [`orders`](tests/speed/large/orders.py) runs a shop,
+[`packing`](tests/speed/large/packing.py) compresses data, [`patterns`](tests/speed/large/patterns.py) matches regular
+expressions, [`rays`](tests/speed/large/rays.py) draws a scene, [`routes`](tests/speed/large/routes.py) finds ways on a
+map, and [`sheet`](tests/speed/large/sheet.py) is a spreadsheet. The small programs try one thing each.
+
+These numbers are geometric means, and they hide the worst cases: `documents` needs 3 times the cycles of Rust, and
+`sheet` 2.4 times. `typhon check` takes 7 ms for a typical program of these, `typhon build` 105 ms, and `rustc -O`
+186 ms. [All programs, and how they are measured](docs/performance.md)
 
 ## Documentation
 
