@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 from io import BufferedIOBase
 from pyexpat import _expat_error
-from typing import Any, Callable, Iterator, final
+from typing import Any, Callable, final
 def RefuseLater(allowed: bool, text: str) -> None: ...
 def StructReadFloat(data: bytes, at: int, size: int, is_little: int) -> float: ...
 def StructWriteFloat(to: bytearray, at: int, size: int, is_little: int, value: float) -> int: ...
@@ -90,11 +90,11 @@ def dump(
     aware_datetime: bool = False,
 ) -> None:
     if fmt is PlistFormat.FMT_XML:
-        writer = _XmlWriter(sort_keys, skipkeys, aware_datetime)
+        writer = _XmlWriter(sort_keys, aware_datetime)
         writer._write(value)
         fp.write(b"\n".join(writer._lines + [b"</plist>", b""]))
     else:
-        fp.write(_BinaryWriter(sort_keys, skipkeys, aware_datetime)._written(value, fp.tell()))
+        fp.write(_BinaryWriter(sort_keys, aware_datetime)._written(value, fp.tell()))
 
 def dumps(
     value: Any,
@@ -105,10 +105,10 @@ def dumps(
     sort_keys: bool = True,
 ) -> bytes:
     if fmt is PlistFormat.FMT_XML:
-        writer = _XmlWriter(sort_keys, skipkeys, aware_datetime)
+        writer = _XmlWriter(sort_keys, aware_datetime)
         writer._write(value)
         return b"\n".join(writer._lines + [b"</plist>", b""])
-    return _BinaryWriter(sort_keys, skipkeys, aware_datetime)._written(value, 0)
+    return _BinaryWriter(sort_keys, aware_datetime)._written(value, 0)
 
 def _is_xml(header: bytes) -> bool:
     for start in ("<?xml", "<plist"):
@@ -232,27 +232,10 @@ def _time_of(text: str, is_aware: bool) -> datetime:
     year, month, day, hour, minute, second = numbers
     return datetime(year, month, day, hour, minute, second, tzinfo=UTC if is_aware else None)
 
-# The items of a dictionary, whose keys have to be texts. To sort them, Python looks at all keys
-# first.
-def _items(value: Any, is_sorted: bool, skips: bool) -> Iterator[tuple[str, Any]]:
-    kept: list[tuple[str, Any]] = []
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if isinstance(key, str):
-                if is_sorted:
-                    kept.append((key, item))
-                else:
-                    yield key, item
-            elif not skips:
-                raise TypeError("keys must be strings")
-    kept.sort(key=lambda pair: pair[0])
-    yield from kept
-
 @final
 class _XmlWriter:
-    def __init__(self, is_sorted: bool, skips: bool, is_aware: bool) -> None:
+    def __init__(self, is_sorted: bool, is_aware: bool) -> None:
         self._is_sorted = is_sorted
-        self._skips = skips
         self._is_aware = is_aware
         self._indent = b""
         self._lines = [
@@ -292,9 +275,9 @@ class _XmlWriter:
                 return self._put("<dict/>")
             self._put("<dict>")
             outer, self._indent = self._indent, self._indent + b"\t"
-            for key, item in _items(value, self._is_sorted, self._skips):
+            for key in sorted(value) if self._is_sorted else list(value):
                 self._put_text("key", key)
-                self._write(item)
+                self._write(value[key])
             self._indent = outer
             self._put("</dict>")
         elif isinstance(value, (bytes, bytearray)):
@@ -353,9 +336,8 @@ def _width_for(count: int) -> int:
 
 @final
 class _BinaryWriter:
-    def __init__(self, is_sorted: bool, skips: bool, is_aware: bool) -> None:
+    def __init__(self, is_sorted: bool, is_aware: bool) -> None:
         self._is_sorted = is_sorted
-        self._skips = skips
         self._is_aware = is_aware
         self._all: list[Any] = []
         # Where a value is that is there already. The same number has another place for each type.
@@ -431,11 +413,11 @@ class _BinaryWriter:
             return
         self._all.append(value)
         if isinstance(value, dict):
-            items = list(_items(value, self._is_sorted, self._skips))
-            for key, _ in items:
+            keys = sorted(value) if self._is_sorted else list(value)
+            for key in keys:
                 self._collect(key)
-            for _, item in items:
-                self._collect(item)
+            for key in keys:
+                self._collect(value[key])
         elif isinstance(value, (list, tuple)):
             for item in value:
                 self._collect(item)
@@ -491,11 +473,11 @@ class _BinaryWriter:
             out.append(0x80 | width - 1)
             out += value.data.to_bytes(width, "big")
         elif isinstance(value, dict):
-            items = list(_items(value, self._is_sorted, self._skips))
-            self._put_size(0xD0, len(items))
-            for key, _ in items:
+            keys = sorted(value) if self._is_sorted else list(value)
+            self._put_size(0xD0, len(keys))
+            for key in keys:
                 self._out += self._place(key).to_bytes(self._width, "big")
-            self._put_places([item for _, item in items])
+            self._put_places([value[key] for key in keys])
         elif isinstance(value, (list, tuple)):
             self._put_size(0xA0, len(value))
             self._put_places(list(value))

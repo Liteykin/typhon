@@ -1478,10 +1478,10 @@ impl<'t> Checker<'t, '_> {
     }
 
     /// In `(1, "a", None)`, what isn't there is one of the others. Which one makes no difference to
-    /// a loop, which gets an `int | str | None`.
+    /// a loop, which gets an `int | str | None`. An empty list doesn't say enough for that.
     fn name_what_is_missing(&mut self, id: ExprId, tuple: Ty) {
         let parts = self.out.known.parts(tuple).unwrap_or_default().to_vec();
-        let Some(&other) = parts.iter().find(|&&ty| ty != Ty::None) else { return };
+        let Some(&other) = parts.iter().find(|&&ty| self.out.known.is_complete(ty)) else { return };
         if self.clues.is_some() || !parts.contains(&Ty::None) {
             return;
         }

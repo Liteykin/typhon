@@ -31,4 +31,8 @@ for pair in ((1, "a"), None, [2]):
     print(pair)
 for only in (None, None):
     print(only)
+for thing in (None, [], 1):
+    print(thing)
+for mixed in (None, [[]], b"a", 2):
+    print(mixed)
 print([str(thing) for thing in (1, "b", None, 2.5) if thing != 1])

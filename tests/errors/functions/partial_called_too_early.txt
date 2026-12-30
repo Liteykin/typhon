@@ -1,0 +1,19 @@
+error[E0901]: calling what `partial` returns right away with such arguments is not supported yet
+   --> tests/errors/functions/partial_called_too_early.py:17:7
+    |
+ 17 | print(partial(add, b=count)(more()))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: calling what `partial` returns right away with such arguments is not supported yet
+   --> tests/errors/functions/partial_called_too_early.py:18:7
+    |
+ 18 | print(partial(add, b=more())(count))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: calling what `partial` returns right away with such arguments is not supported yet
+   --> tests/errors/functions/partial_called_too_early.py:19:7
+    |
+ 19 | print(partial(add, b=more())(more()))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+3 errors in tests/errors/functions/partial_called_too_early.py

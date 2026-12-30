@@ -1,0 +1,57 @@
+error[E0202]: `self` is a `Left`, so it can't become a `Left`
+   --> tests/errors/several_bases/super_of_others.py:11:9
+    |
+ 10 |     def plain(self, other: "Left") -> str:
+    |               ---- declared as a `Left` here
+ 11 |         self = other
+    |         ^^^^ this makes it a `Left`
+    |
+help: say its type, and it's a new variable with the same name
+    |
+ 11 |         self: Left = other
+    |             ++++++
+
+error[E0901]: this kind of `super` is not supported yet
+   --> tests/errors/several_bases/super_of_others.py:12:16
+    |
+ 12 |         return super().who()
+    |                ^^^^^^^
+
+error[E0202]: `self` is a `Left`, so it can't become a `Left`
+   --> tests/errors/several_bases/super_of_others.py:15:9
+    |
+ 14 |     def named(self, other: "Left") -> str:
+    |               ---- declared as a `Left` here
+ 15 |         self = other
+    |         ^^^^ this makes it a `Left`
+    |
+help: say its type, and it's a new variable with the same name
+    |
+ 15 |         self: Left = other
+    |             ++++++
+
+error[E0901]: this kind of `super` is not supported yet
+   --> tests/errors/several_bases/super_of_others.py:16:16
+    |
+ 16 |         return super(Left, self).who()
+    |                ^^^^^^^^^^^^^^^^^
+
+error[E0901]: this kind of `super` is not supported yet
+   --> tests/errors/several_bases/super_of_others.py:19:16
+    |
+ 19 |         return super(Left, other).who()
+    |                ^^^^^^^^^^^^^^^^^^
+
+error[E0901]: this kind of `super` is not supported yet
+   --> tests/errors/several_bases/super_of_others.py:32:12
+    |
+ 32 |     return super(Left, left).who()
+    |            ^^^^^^^^^^^^^^^^^
+
+error[E0205]: `super` only works in a method
+   --> tests/errors/several_bases/super_of_others.py:36:7
+    |
+ 36 | print(super().who())
+    |       ^^^^^^^
+
+7 errors in tests/errors/several_bases/super_of_others.py

@@ -16,6 +16,14 @@ def kinds() -> int:
     return len(Counter([7, 7, 8]))
 
 
+def later() -> int:
+    global count
+    count += 10
+    return count
+
+
+count = 1
+print(partial(add, count)(later()), partial(add, b=2)(later()), partial(add, b=count)(count))
 print(partial(add, 1)(abs(-7)))
 print(partial(add, 3)(b=max(5, 9)), partial(add, 2)(add(4, 5)))
 print(partial(add, 1)(partial(add, 2)(abs(-3))), partial(add, b=4)(abs(-1)))

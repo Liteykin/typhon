@@ -196,11 +196,13 @@ impl<'a> Parser<'a> {
         let is_named = |arg: &&Arg| arg.name.is_some();
         let is_new =
             |arg: &&Arg| arg.name.is_some_and(|name| !more.iter().any(|a| a.name.is_some_and(|n| n.sym == name.sym)));
-        // Python computes everything for `partial` first.
-        let is_quiet = |arg: &Arg| is_constant(self.tree[arg.value]) || matches!(self.tree[arg.value], Expr::Name(_));
-        let is_in_order = more.iter().all(is_quiet);
-        if given.iter().any(|arg| self.is_open(self.tree[arg.value])) || { given[1..].iter() }
-            .any(|arg| is_named(&arg) && (!is_new(&arg) || !is_quiet(arg) && !is_in_order))
+        // Python computes everything for `partial` first. A call on one side can change a variable of the other.
+        let is_fixed = |arg: &Arg| is_constant(self.tree[arg.value]);
+        let is_quiet = |arg: &Arg| is_fixed(arg) || matches!(self.tree[arg.value], Expr::Name(_));
+        let is_any_order =
+            |arg: &Arg| is_fixed(arg) || more.iter().all(is_fixed) || is_quiet(arg) && more.iter().all(is_quiet);
+        if given.iter().any(|arg| self.is_open(self.tree[arg.value]))
+            || given[1..].iter().any(|arg| is_named(&arg) && (!is_new(&arg) || !is_any_order(arg)))
         {
             let what = "calling what `partial` returns right away with such arguments is";
             return unsupported(what, Span::new(callee.lo, self.last));

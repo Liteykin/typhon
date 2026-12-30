@@ -1848,15 +1848,17 @@ impl<'t> Checker<'t, '_> {
     pub(crate) fn super_of(&mut self, id: ExprId, args: &[Arg]) -> Ty {
         let current = self.current.map(|f| &self.tree.functions[f as usize]);
         match current.and_then(|f| Some((f.class?, f.kind))) {
-            Some((class, MethodKind::Object | MethodKind::Property | MethodKind::Class)) if args.is_empty() => {
+            Some((class, MethodKind::Object | MethodKind::Property | MethodKind::Class))
+                if args.is_empty() && (self.has_one_order(class as u16) || self.keeps_own_object()) =>
+            {
                 Ty::Super(class as u16)
             }
             _ if let Some(class) = self.named_super(args) => Ty::Super(class),
-            Some(_) => {
+            found if found.is_some() || !args.is_empty() => {
                 self.report(Diagnostic::unsupported("this kind of `super` is", self.tree.span(id)));
                 Ty::Unknown
             }
-            None => {
+            _ => {
                 let title = "`super` only works in a method";
                 self.report(Diagnostic::new("E0205", title, self.tree.span(id), ""));
                 Ty::Unknown
@@ -1865,15 +1867,27 @@ impl<'t> Checker<'t, '_> {
     }
 
     /// The class in `super(Class, object)`.
-    fn named_super(&self, args: &[Arg]) -> Option<u16> {
-        let [Arg { name: None, value: class }, Arg { name: None, value: object }] = *args else { return None };
-        let (Ty::Type(class), object) = (self.out.types[class.index()], self.out.types[object.index()]) else {
+    fn named_super(&mut self, args: &[Arg]) -> Option<u16> {
+        let [Arg { name: None, value: class }, Arg { name: None, value }] = *args else { return None };
+        let (Ty::Type(class), object) = (self.out.types[class.index()], self.out.types[value.index()]) else {
             return None;
         };
         let (Ty::Class(own) | Ty::Type(own) | Ty::ClassOf(own)) = object else { return None };
-        // Another object can be of a class below, where something else comes after `class`.
-        let is_sure = self.is_own_object(args[1].value, own) || !self.out.known.copied.has(own.into());
+        let is_sure = self.has_one_order(own) || self.is_own_object(value, own) && self.keeps_own_object();
         self.out.known.in_line(own, class).filter(|_| is_sure)
+    }
+
+    /// Whether the same class comes after this one in all objects. It doesn't if a class below has
+    /// several bases.
+    fn has_one_order(&self, class: u16) -> bool {
+        !self.out.known.copied.has(class.into()) && self.out.known.classes[class as usize].copy_of.is_none()
+    }
+
+    /// Whether the first parameter of a method is always the object that it belongs to.
+    fn keeps_own_object(&mut self) -> bool {
+        let Some(function) = self.current else { return false };
+        let own = self.tree.params(&self.tree.functions[function as usize]).first().map(|param| param.name);
+        own.is_some_and(|own| !self.is_set_again(own))
     }
 
     /// Whether `super()` finds what a class has, rather than an object.
