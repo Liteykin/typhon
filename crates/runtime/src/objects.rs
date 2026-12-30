@@ -313,11 +313,12 @@ impl Shape {
         self.links.iter().map(|l| l.at)
     }
 
-    /// The objects that `object` owns, without `None`: those that can be in a cycle with it, the
-    /// others, or all.
-    fn links(&self, object: Ref, which: Option<bool>) -> impl Iterator<Item = Ref> {
+    /// The objects that `object` owns, without `None`: those that can be in a cycle with it, or
+    /// the others.
+    fn links(&self, object: Ref, which: bool) -> impl Iterator<Item = Ref> {
+        let links = self.places(object, move |link| link.in_circle == which);
         // SAFETY: there is an object or `None` at each of these places.
-        self.places(object, which).map(|place| unsafe { place.read() }).filter(|link| !link.is_none())
+        links.map(|place| unsafe { place.read() }).filter(|link| !link.is_none())
     }
 
     /// The first item and their number. An object without any is a single one.
@@ -328,15 +329,30 @@ impl Shape {
     }
 
     /// The places in `object` that have the addresses of these objects.
-    fn places(&self, object: Ref, which: Option<bool>) -> impl Iterator<Item = *mut Ref> {
+    fn places(&self, object: Ref, is_wanted: impl Fn(&Link) -> bool) -> impl Iterator<Item = *mut Ref> {
         let (from, count) = self.items_of(object);
-        let links = self.links.iter().filter(move |l| which.is_none_or(|which| l.in_circle == which));
+        let links = self.links.iter().filter(move |link| is_wanted(link));
         links.flat_map(move |link| (0..count).map(move |index| from.wrapping_add(index * self.size + link.at).cast()))
+    }
+
+    /// Hands over all objects that `object` owns. This is the fastest way to go over them.
+    #[inline(always)]
+    fn each_link(&self, object: Ref, mut each: impl FnMut(Ref)) {
+        let (from, count) = self.items_of(object);
+        for link in &self.links {
+            for index in 0..count {
+                // SAFETY: there is an object or `None` at this place.
+                let link = unsafe { from.wrapping_add(link.at + index * self.size).cast::<Ref>().read() };
+                if !link.is_none() {
+                    each(link);
+                }
+            }
+        }
     }
 
     /// Replaces each object in `object`, except for `None`.
     pub fn replace_objects(&self, object: Ref, mut other: impl FnMut(Ref) -> Ref) {
-        for place in self.places(object, None) {
+        for place in self.all_places(object) {
             // SAFETY: there is an object or `None` at each of these places, and the new one is of
             // the same kind.
             unsafe {
@@ -352,7 +368,7 @@ impl Shape {
 
     /// All places in `object` that have the address of an object, or `None`.
     pub fn all_places(&self, object: Ref) -> impl Iterator<Item = *mut Ref> {
-        self.places(object, None)
+        self.places(object, |_| true)
     }
 
     pub fn has_links(&self) -> bool {
@@ -726,15 +742,15 @@ fn lose_here<'s>(cx: &mut Context, mut object: Ref) -> Option<&'s Shape> {
     if *header & FOREVER != 0 {
         return None;
     }
-    *header -= OWNER;
-    let (is_last, number) = (*header & OWNERS == 0, object.shape_number());
-    if is_last && number == typhon_abi::Shape::TEXT.0 as usize {
+    let rest = *header - OWNER;
+    *header = rest;
+    if rest == Header::TEXT.0 - OWNER {
         // Most objects are texts, which own nothing.
         give_text_back(cx, Text::of(object));
         return None;
     }
-    let shape = &cx.shapes()[number];
-    if !is_last {
+    let shape = &cx.shapes()[object.shape_number()];
+    if rest & OWNERS != 0 {
         if shape.in_circle && !object.has(NOTED) {
             object.set(NOTED);
             cx.objects().noted.push(object);
@@ -748,9 +764,9 @@ fn lose_here<'s>(cx: &mut Context, mut object: Ref) -> Option<&'s Shape> {
     Some(shape)
 }
 
-/// Frees all objects that have lost their last owner. This isn't done recursively, because a long
-/// chain of objects would use up the stack. What an object does when it goes away can use the open
-/// ones, so they keep their last owner until it is their turn.
+/// Frees all objects that have lost their last owner. What an object does when it goes away can use
+/// the open ones, so they keep their last owner until it is their turn.
+#[inline]
 pub fn empty(cx: &mut Context) {
     while let Some(object) = cx.objects().open.pop() {
         if cx.ends.is_some() && lose_here(cx, object).is_none() {
@@ -761,22 +777,24 @@ pub fn empty(cx: &mut Context) {
     }
 }
 
-/// Gives back an object without an owner. Those that it owned alone are open afterwards.
+/// Gives back an object without an owner, and then one that it owned alone, and so on. Any others
+/// are open afterwards. This isn't done recursively, because a long chain of objects would use up
+/// the stack.
 fn take_apart(cx: &mut Context, shape: &Shape, object: Ref) {
-    if shape.is_watched.get() && end(cx, shape, object) {
-        return;
-    }
-    for place in shape.places(object, None) {
-        // SAFETY: there is an object or `None` at each of these places.
-        let mut link = unsafe { place.read() };
-        if !link.is_none() && lose_here(cx, link).is_some() {
-            if cx.ends.is_some() {
-                *link.header() += OWNER;
-            }
-            cx.objects().open.push(link);
+    let mut next = Some((shape, object));
+    while let Some((shape, object)) = next.take() {
+        if shape.is_watched.get() && end(cx, shape, object) {
+            return;
         }
+        shape.each_link(object, |link| {
+            if let Some(shape) = lose_here(cx, link)
+                && let Some((_, other)) = next.replace((shape, link))
+            {
+                cx.objects().open.push(other);
+            }
+        });
+        give_back(cx, shape, object);
     }
-    give_back(cx, shape, object);
 }
 
 /// Lets an object without an owner do what it has to do before it goes away. Returns whether that is
@@ -839,7 +857,7 @@ pub fn hold_for(cx: &mut Context, all: &[Ref], run: impl FnOnce(&mut Context)) {
 pub fn note_again(cx: &mut Context, dead: &[Ref]) {
     let shapes = cx.shapes();
     for &object in dead {
-        let links = shapes[object.shape_number()].links(object, Some(true));
+        let links = shapes[object.shape_number()].links(object, true);
         links.filter(|link| !link.has(FOREVER)).for_each(|mut link| *link.header() += OWNER);
         object.set(NOTED);
         cx.objects().noted.push(object);
@@ -907,8 +925,7 @@ pub fn collect(cx: &mut Context) {
 pub fn find_circles(cx: &mut Context) {
     let shapes = cx.shapes();
     // Functions that own nothing are a part of the program, which is read-only.
-    let around =
-        |object: Ref| shapes[object.shape_number()].links(object, Some(true)).filter(|link| !link.has(FOREVER));
+    let around = |object: Ref| shapes[object.shape_number()].links(object, true).filter(|link| !link.has(FOREVER));
     let mut noted = core::mem::take(&mut cx.objects().noted);
     noted.retain(|&object| {
         object.unset(NOTED);
@@ -986,7 +1003,7 @@ pub fn find_circles(cx: &mut Context) {
     }
     for &object in &dead {
         // Those in the cycle don't count any more, but the object can own others too.
-        shapes[object.shape_number()].links(object, Some(false)).for_each(|link| _ = lose(cx, link));
+        shapes[object.shape_number()].links(object, false).for_each(|link| _ = lose(cx, link));
     }
     // If many objects are left, the next search only pays off after a while.
     count -= dead.len();
