@@ -32,15 +32,15 @@ impl Forms {
     pub fn new(tree: &Tree, checked: &Checked) -> Forms {
         let known = &checked.known;
         let count = known.shapes().count();
+        let methods = same_methods(tree, checked);
         let mut find = Find {
             checked,
-            plain: plain_classes(tree, checked),
+            plain: plain_classes(tree, checked, &methods),
             found: vec![None; count],
             open: vec![],
             inside: vec![],
         };
         let forms = known.shapes().map(|ty| find.form(ty).0).collect();
-        let methods = same_methods(tree, checked);
         let mut all = Forms { forms, layouts: vec![] };
         all.share_rows(checked);
         let layout = |ty| match ty {
@@ -271,7 +271,7 @@ fn same_methods(tree: &Tree, checked: &Checked) -> HashMap<u16, u16> {
 }
 
 /// Which classes have objects that nobody changes, and nobody can tell from a copy.
-fn plain_classes(tree: &Tree, checked: &Checked) -> Vec<bool> {
+fn plain_classes(tree: &Tree, checked: &Checked, methods: &HashMap<u16, u16>) -> Vec<bool> {
     let known = &checked.known;
     let is_constant = |id: ExprId| match tree[id] {
         Expr::Float(_) | Expr::Bool(_) | Expr::Str(_) | Expr::NoneValue => true,
@@ -391,11 +391,17 @@ fn plain_classes(tree: &Tree, checked: &Checked) -> Vec<bool> {
             _ => {}
         }
     }
-    // Two methods are equal if they have the same object.
-    for (number, class) in known.classes.iter().enumerate() {
-        if class.kind == ClassKind::Function && !plain[number] {
-            for field in &class.fields {
-                known.each_class(field.ty.unwrap_or(Ty::Unknown), |class| plain[class as usize] = false);
+    // Two methods are equal if they have the same object. What that has inside doesn't matter.
+    for &class in methods.keys() {
+        let mut open: Vec<Ty> = known.classes[class as usize].fields.iter().filter_map(|field| field.ty).collect();
+        let mut unions = vec![];
+        while let Some(ty) = open.pop() {
+            match ty {
+                Ty::Class(class) => plain[class as usize] = false,
+                Ty::Maybe(_) => open.push(known.sure(ty)),
+                Ty::Tuple(_) => open.extend(known.parts(ty).unwrap_or_default()),
+                Ty::Union(_) => known.open_union(ty, &mut unions, &mut open),
+                _ => {}
             }
         }
     }

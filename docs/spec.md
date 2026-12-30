@@ -271,7 +271,7 @@ Typhon only does what LLVM can't, because it needs to know Python's rules.
 | Pass | What it does |
 |---|---|
 | **Inline** | Merges small functions into their callers, and unrolls short recursive ones |
-| **Values** | Finds tuples and small classes that don't have to be objects |
+| **Values** | Finds tuples and small classes that don't have to be objects, also if a function inside of another one uses them |
 | **Ranges** | Proves that numbers fit, indexes exist, and divisors aren't zero, for ints and floats |
 | **Loans** | Finds out who owns each object. Most uses only borrow, so they count nothing |
 | **Trial loops** | Tests all limits of a loop once before it, and runs a version without tests if they hold |

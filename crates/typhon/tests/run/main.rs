@@ -21,6 +21,7 @@
 mod building;
 mod caching;
 mod messages;
+mod optimized;
 mod programs;
 mod stops;
 mod typing;
