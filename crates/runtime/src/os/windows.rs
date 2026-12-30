@@ -5,7 +5,7 @@
 //! because that decides which error a program gets: the numbers of open files, and what is done with
 //! them, are those of the C library. What is done with a path mostly comes from the system itself.
 
-use super::{Access, signals, write_all};
+use super::{Access, MOST_AT_ONCE, signals, write_all};
 use alloc::{format, string::String, vec, vec::Vec};
 use core::cell::Cell;
 use core::ffi::{CStr, c_char, c_int, c_void};

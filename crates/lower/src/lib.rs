@@ -290,7 +290,7 @@ impl<'c, 'a> Program<'c, 'a> {
     ) -> impl Iterator<Item = &Hooked> {
         let hooks = self.hooks.iter().filter(move |hooked| routine.hooks().contains(&hooked.hook));
         hooks.filter(move |hooked| {
-            hooked.hook == typhon_ir::Hook::Signal || types.clone().any(|ty| self.can_reach(hooked, ty))
+            hooked.hook == Hook::Signal || types.clone().any(|ty| self.can_reach(hooked, ty))
         })
     }
 
