@@ -23,6 +23,12 @@ def back(text: str) -> list[str]:
     return [text[-i - 1] for i in range(len(text))]
 
 
+def back_with_others(text: str) -> list[str]:
+    """Goes backwards, and looks at some of those that it has seen after each step."""
+    last = len(text) - 1
+    return [text[i] + text[min(i + 1, last)] + text[min(i + i % 7, last)] for i in range(last, -1, -1)]
+
+
 def jumping(text: str) -> str:
     places = [i * 37 % len(text) for i in range(len(text))]
     return "".join([text[place] + text[place : place + 9] + text[max(place - 20, 0) : place] for place in places])
@@ -68,6 +74,9 @@ def rows(count: int) -> int:
             letters = list(text)
             assert onwards(text) == letters, text
             assert back(text) == letters[::-1], text
+            last = len(letters) - 1
+            around = [letters[i] + letters[min(i + 1, last)] + letters[min(i + i % 7, last)] for i in range(last + 1)]
+            assert back_with_others(text) == around[::-1], text
             for i in range(len(text)):
                 total += ord(text[i]) * (i + 1)
     return total
