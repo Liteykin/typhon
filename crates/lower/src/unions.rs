@@ -731,6 +731,33 @@ impl<'b> Builder<'b, '_, '_> {
         Some(self.either(is_there, |b| b.choice(value, place), |b| b.zero(Type::Float)))
     }
 
+    /// Whether code that takes a value apart would find the same type inside of it again, and so
+    /// have no end. The runtime has to go through such a value. Of what is behind an address, code
+    /// only takes unions apart.
+    pub fn has_no_end(&self, ty: Type) -> bool {
+        let layouts = self.program.layouts();
+        let taken_apart = |ty: Type| match ty {
+            Type::Value(shape) => Some(shape),
+            Type::Ref(shape) if matches!(layouts.get(shape.0 as usize), Some(Layout::Union(..))) => Some(shape),
+            _ => None,
+        };
+        let is_circle = |shape: &Shape| self.program.shapes.circles.has(shape.0.into());
+        let Some(start) = taken_apart(ty).filter(is_circle) else { return false };
+        let (mut seen, mut next) = (vec![start], 0);
+        while let Some(&shape) = seen.get(next) {
+            for inside in layouts[shape.0 as usize].contents().into_iter().filter_map(taken_apart) {
+                if inside == start {
+                    return true;
+                }
+                if !seen.contains(&inside) {
+                    seen.push(inside);
+                }
+            }
+            next += 1;
+        }
+        false
+    }
+
     /// Whether two values are equal, or the same object, if one of them is of a union.
     pub fn equal_unions(&mut self, op: CompareOp, left: Val, right: Val) -> Val {
         for (value, other) in [(left, right), (right, left)] {
@@ -740,6 +767,10 @@ impl<'b> Builder<'b, '_, '_> {
         }
         let is_first = self.is_union(left);
         let (value, other) = if is_first { (left, right) } else { (right, left) };
+        if [left, right].iter().all(|&v| self.has_no_end(self.f.ty(v))) {
+            let (left, right) = (self.boxed(left), self.boxed(right));
+            return self.equal(left, right, op == CompareOp::Eq);
+        }
         self.holds_for(value, self.f.ty(other), Constant::Bool(false), &mut |b, found| match found {
             Some(part) => {
                 let (left, right) = if is_first { (part, other) } else { (other, part) };

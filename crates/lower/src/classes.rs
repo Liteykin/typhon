@@ -807,7 +807,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let is_one = |ty: Ty, builtin| checked.known.is_built_in(ty, builtin);
         let is_built_in =
             wanted.iter().any(|&wanted| matches!(wanted, Ty::BuiltIn(b) if is_one(ty, b)) || wanted == ty);
-        let declared = match checked.known.sure(ty) {
+        let declared = match checked.known.opened(checked.known.sure(ty)) {
             Ty::Class(declared) if !is_built_in => declared,
             Ty::Function(number) if !is_built_in && !matches!(ty, Ty::Maybe(_)) => {
                 return self.is_called(value, number, wanted);

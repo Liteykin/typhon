@@ -1127,6 +1127,11 @@ impl Builder<'_, '_, '_> {
             return if op == CompareOp::Eq { equal } else { self.not(equal) };
         }
         if let CompareOp::Eq | CompareOp::Ne = op
+            && self.are_unlike(left, right)
+        {
+            return self.constant(Constant::Bool(op == CompareOp::Ne));
+        }
+        if let CompareOp::Eq | CompareOp::Ne = op
             && let Some(equal) = self.equal_to_row(left, right).or_else(|| self.equal_to_row(right, left))
         {
             return if op == CompareOp::Eq { equal } else { self.not(equal) };
