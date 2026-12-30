@@ -4,7 +4,7 @@
 #     curl -fsSL https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.sh | sh
 #
 # It puts one file, `typhon`, into `~/.local/bin`, and changes nothing else. Two variables in the
-# environment change that: `TYPHON_VERSION=0.1.0` selects a version, and `TYPHON_INSTALL_DIR` a
+# environment change that: `TYPHON_VERSION=0.1.1` selects a version, and `TYPHON_INSTALL_DIR` a
 # folder.
 #
 # Everything is in functions, and the last line calls them. So nothing happens if the download of

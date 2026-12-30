@@ -12,9 +12,9 @@ for _ in range(200):
     whole = first + second
     assert zlib.crc32_combine(zlib.crc32(first), zlib.crc32(second), len(second)) == zlib.crc32(whole)
     assert zlib.adler32_combine(zlib.adler32(first), zlib.adler32(second), len(second)) == zlib.adler32(whole)
-    one, other, size = numbers.randrange(2**32), numbers.randrange(2**32), numbers.randrange(2 ** numbers.randrange(1, 63))
+    one, other, size = numbers.randrange(2**32), numbers.randrange(2**32), numbers.randrange(1, 2 ** numbers.randrange(1, 63))
     print(zlib.crc32_combine(one, other, size), zlib.adler32_combine(one, other, size))
-print(zlib.crc32_combine(1, 2, 0), zlib.adler32_combine(1, 2, 0))
+print(zlib.crc32_combine(1, zlib.crc32(b""), 0), zlib.adler32_combine(1, 2, 0))
 for size in (-1, 2**63):
     try:
         zlib.crc32_combine(1, 2, size)

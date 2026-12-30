@@ -1,11 +1,19 @@
 name: Release
 
+# A tag publishes what is built here. Nobody can move a tag, so a pull request that changes the
+# version, or how a release is built, tries all of it before.
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths: [Cargo.toml, scripts/package.sh, .github/workflows/release.yml]
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   RUSTUP_TOOLCHAIN: 1.101.0
@@ -18,6 +26,7 @@ jobs:
       actions: read
     steps:
       - name: CI has passed for this commit
+        if: github.ref_type == 'tag'
         run: |
           passed=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --status success --json databaseId --jq length)
           if [ "$passed" = 0 ]; then
@@ -31,6 +40,7 @@ jobs:
   build:
     needs: tested
     strategy:
+      fail-fast: false
       matrix:
         # A program for Linux needs the glibc of the system that built it, or a newer one.
         include:
@@ -48,6 +58,7 @@ jobs:
           python-version: "3.15.3"
       - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
       - name: Compare the tag with the version
+        if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "v$(cargo pkgid -p typhon | sed 's/.*[#@]//')"
       - run: cargo test --release --locked --test run -- programs_match failures_match
       - run: cargo build --release --locked
@@ -60,6 +71,7 @@ jobs:
 
   publish:
     needs: build
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

@@ -61,3 +61,14 @@ AI is welcome, under three conditions:
 - **Use the newest model** that its maker offers.
 - **Name it** in the commits: `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>`.
 - **Answer for it.** You have read and tested everything, and can explain it.
+
+## A new version
+
+A pull request with the title `chore: release 0.2.0` raises the version in `Cargo.toml`. It also builds and tests what
+people will download, on every system. Once it is merged and CI is green on `main`, a tag publishes that commit:
+
+```bash
+git tag v0.2.0 origin/main && git push origin v0.2.0
+```
+
+Tags stay where they are. If something is wrong with a version, the next one fixes it.
