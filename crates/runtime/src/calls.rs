@@ -73,7 +73,7 @@ pub fn call(_: &mut Context, what: i64, a: i64, b: i64) -> i64 {
             15 => processes::umask(first).into(),
             16 => processes::fsync(first).into(),
             17 => processes::ftruncate(first, b).into(),
-            18 => processes::nice(first).into(),
+            18 => os::change_priority(first).into(),
             19 => os::is_terminal(first).into(),
             20 => processes::flags(first, second).into(),
             21 => processes::setpgid(first, second).into(),

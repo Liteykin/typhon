@@ -145,7 +145,7 @@ def _date_of(seconds: int, is_summer: int, zone: str, offset: int) -> struct_tim
     return found
 
 def gmtime(seconds: float | None = None, /) -> struct_time:
-    return _date_of(_seconds(seconds), 0, "UTC", 0)
+    return _date_of(_seconds(seconds), 0, "UTC" if sys.platform == "darwin" else "GMT", 0)
 
 def localtime(seconds: float | None = None, /) -> struct_time:
     whole = _seconds(seconds)

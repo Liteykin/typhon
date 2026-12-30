@@ -49,6 +49,18 @@ jobs:
           python-version: "3.15.3"
       - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
       - run: clang --version
+      - name: Facts (temporary)
+        if: runner.os == 'Linux'
+        run: |
+          python3 - <<'PY'
+          import math, sysconfig, platform, cmath
+          print("python", math.erfc(-1.0), cmath.log(0.7+0.7j), getattr(math, "__file__", "built in"), platform.libc_ver())
+          for name in ("CC", "CONFIG_ARGS", "PY_CFLAGS", "LIBM", "MODULE__DECIMAL_STATE", "MODULE__DECIMAL_LDFLAGS"): print(name, sysconfig.get_config_var(name))
+          PY
+          printf '#include <stdio.h>\n#include <math.h>\n#include <stdlib.h>\nint main(int n, char **a) { printf("c %%.17g\\n", erfc(atof(a[1]))); }\n' > "$RUNNER_TEMP/e.c"
+          clang "$RUNNER_TEMP/e.c" -o "$RUNNER_TEMP/e" -lm && "$RUNNER_TEMP/e" -1.0
+          ldd "$(python3 -c 'import sys; print(sys.executable)')"
+          ldd "$(python3 -c 'import math; print(math.__file__)')" || true
       - run: cargo test --workspace --locked
         env:
           PART: ${{ matrix.part }}/3

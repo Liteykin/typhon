@@ -4,6 +4,7 @@ import errno
 import fcntl
 import os
 import signal
+import sys
 import time
 
 for name in ("monotonic", "perf_counter", "time", "process_time", "thread_time"):
@@ -38,7 +39,9 @@ print(signal.set_wakeup_fd(writes))
 signal.raise_signal(signal.SIGUSR1)
 os.kill(os.getpid(), signal.SIGUSR1)
 print(signal.set_wakeup_fd(-1, warn_on_full_buffer=False) == writes)
-try:
-    signal.pthread_kill(5, signal.SIGUSR1)
-except ProcessLookupError as error:
-    print(error)
+# Linux doesn't check the number of a thread, and CPython crashes there.
+if sys.platform == "darwin":
+    try:
+        signal.pthread_kill(5, signal.SIGUSR1)
+    except ProcessLookupError as error:
+        print(error)

@@ -72,13 +72,19 @@ fn build_and_run(file: &Path, output: &Path) -> Outcome {
     run(&mut Command::new(output))
 }
 
-/// All tests in a folder, sorted. With the environment variable `PART=2/3`, only every third one,
-/// from the second one on, so that several computers can share the work.
-fn files(folder: &str) -> Vec<PathBuf> {
+/// All tests in a folder, sorted.
+fn all_files(folder: &str) -> Vec<PathBuf> {
     let mut found = vec![];
     add_files(Path::new(folder), &mut found);
     assert!(!found.is_empty(), "no tests in {folder}");
     found.sort();
+    found
+}
+
+/// Tests in a folder, which are all of them, or with the environment variable `PART=2/3` every third
+/// one, from the second one on. So several computers can share the work.
+fn files(folder: &str) -> Vec<PathBuf> {
+    let found = all_files(folder);
     let Ok(part) = std::env::var("PART") else { return found };
     let numbers = part.split_once('/').and_then(|(part, all)| Some((part.parse().ok()?, all.parse().ok()?)));
     let Some((part @ 1.., all)) = numbers.filter(|(part, all): &(usize, usize)| part <= all) else {

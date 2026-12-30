@@ -24,6 +24,7 @@ def MathExp2(x: float) -> float: ...
 def MathExpm1(x: float) -> float: ...
 def MathExponent(x: float) -> int: ...
 def MathFma(x: float, y: float, z: float) -> float: ...
+def MathMulAdd(a: float, b: float, c: float) -> float: ...
 def MathFmod(x: float, y: float) -> float: ...
 def MathGamma(x: float) -> float: ...
 def MathLog(x: float) -> float: ...
@@ -178,7 +179,7 @@ def log(x: float, /) -> float:
 def log(x: int, /) -> float:
     RefuseValue(x > 0, "expected a positive input")
     if _is_large(x):
-        return MathFma(MathLog(2.0), _size(x), MathLog(_top(x)))
+        return MathMulAdd(MathLog(2.0), _size(x), MathLog(_top(x)))
     return MathLog(x)
 
 def log(x: float, base: float, /) -> float:
@@ -201,7 +202,7 @@ def log2(x: float, /) -> float:
 def log2(x: int, /) -> float:
     RefuseValue(x > 0, "expected a positive input")
     if _is_large(x):
-        return MathFma(MathLog2(2.0), _size(x), MathLog2(_top(x)))
+        return MathMulAdd(MathLog2(2.0), _size(x), MathLog2(_top(x)))
     return MathLog2(x)
 
 def log10(x: float, /) -> float:
@@ -212,7 +213,7 @@ def log10(x: float, /) -> float:
 def log10(x: int, /) -> float:
     RefuseValue(x > 0, "expected a positive input")
     if _is_large(x):
-        return MathFma(MathLog10(2.0), _size(x), MathLog10(_top(x)))
+        return MathMulAdd(MathLog10(2.0), _size(x), MathLog10(_top(x)))
     return MathLog10(x)
 
 def log1p(x: float, /) -> float:

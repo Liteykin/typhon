@@ -26,6 +26,9 @@ BLESS=1 cargo test -p typhon --test run errors    # accepts new texts: read `git
 `JOBS` is the number of programs that run at the same time, `TYPHON_PYTHON` the CPython to compare with. With `PART=2/3`,
 only every third test program runs, from the second one on: that is how the computers of the pipeline share the work.
 
+Some builds of CPython have only the slow `decimal`, which words its errors in other ways. GitHub's for Linux are among
+them. With such a build, `library/decimals.py` isn't compared.
+
 ## Adding a test
 
 Put a file into the folder of its kind and topic, such as `programs/dicts_and_sets/`. It is found there, and nothing

@@ -345,6 +345,12 @@ fn fail_with(number: c_int) -> c_int {
     -1
 }
 
+/// Returns the new priority. That can be -1 too, and then the error number stays 0.
+pub fn change_priority(more: c_int) -> c_int {
+    errno().set(0);
+    processes::nice(more)
+}
+
 /// The text for an error number.
 pub fn explain(number: c_int) -> String {
     // SAFETY: there is a text for any number, and it stays until the next call.

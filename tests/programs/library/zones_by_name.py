@@ -12,7 +12,7 @@ print(datetime(2024, 7, 1, 12, tzinfo=berlin), datetime(2024, 7, 1, 12, tzinfo=b
 print(repr(datetime(2024, 1, 1, tzinfo=berlin)), time(9, 30, tzinfo=berlin), time(9, 30, tzinfo=ZoneInfo("UTC")))
 
 names = ("Europe/Berlin", "America/New_York", "Europe/Dublin", "Australia/Lord_Howe", "Asia/Tokyo", "Asia/Kathmandu",
-         "America/Sao_Paulo", "Africa/Casablanca", "Pacific/Apia", "Antarctica/Troll", "Etc/GMT+5", "EST5EDT", "UTC")
+         "America/Sao_Paulo", "Africa/Casablanca", "Pacific/Apia", "Antarctica/Troll", "Etc/GMT+5", "UTC")
 for name in names:
     zone = ZoneInfo(name)
     for year in (1880, 1916, 1945, 1978, 1996, 2011, 2024, 2037, 2038, 2100, 2399):

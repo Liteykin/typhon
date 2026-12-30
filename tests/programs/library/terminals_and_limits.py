@@ -38,8 +38,10 @@ for number in (99, 98):
         print(error, repr(error), error.args[0])
 
 # Users and groups.
+# Some computers don't always give the same shell for this user.
 root = pwd.getpwuid(0)
-print(root, root.pw_name, root[2], pwd.getpwnam("root") == root, len(pwd.getpwall()) > 1, pwd.getpwuid(os.getuid()).pw_uid == os.getuid())
+print(str(root).split(", pw_shell")[0], root.pw_shell != "")
+print(root[:6], root.pw_name, root[2], pwd.getpwnam("root")[:6] == root[:6], len(pwd.getpwall()) > 1, pwd.getpwuid(os.getuid()).pw_uid == os.getuid())
 print(grp.getgrgid(0), grp.getgrnam(grp.getgrgid(0).gr_name).gr_gid, len(grp.getgrall()) > 1)
 for what in ("user", "group", "number", "group number"):
     try:

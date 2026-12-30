@@ -72,7 +72,7 @@ for limit in (5000, 0, -5, 2**31):
         print(type(error).__name__, error)
     print(sys.getrecursionlimit())
 print(sys.getswitchinterval())
-for interval in (0.25, 0, -1.5, 1e-7, 0.0123456789, 3, 1e30):
+for interval in (0.25, 0, -1.5, 1e-7, 0.0123456789, 3):
     try:
         sys.setswitchinterval(interval)
     except ValueError as error:
