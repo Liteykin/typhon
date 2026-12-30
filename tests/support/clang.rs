@@ -3,7 +3,7 @@
 //! `typhon build` gives a program to `clang` as text, and the same text always becomes the same machine code. So only
 //! texts that no earlier run had are compiled, which otherwise takes most of the time of all tests. Every program is
 //! still linked, and runs. The variable `CLANG` has the path of the real `clang`, and `KEPT` is another folder for each
-//! version of it.
+//! version of it and of this file.
 
 use std::env::{args_os, var_os};
 use std::ffi::OsString;
@@ -19,7 +19,7 @@ fn main() -> io::Result<ExitCode> {
     let clang = || Command::new(var_os("CLANG").expect("`CLANG` is the path of the real one"));
     // The arguments are those for the program, `-x ir -`, and `-x none` with those for the linker.
     let text = args.windows(5).position(|part| part == ["-x", "ir", "-", "-x", "none"]);
-    let Some(text) = text.filter(|_| args.iter().all(|arg| arg != "-S")) else {
+    let Some(text) = text.filter(|text| args[text + 5..].iter().all(only_links)) else {
         return exit(clang().args(args));
     };
     let mut program = vec![];
@@ -28,7 +28,7 @@ fn main() -> io::Result<ExitCode> {
     (&args[..text], &program).hash(&mut hasher);
     let object = PathBuf::from(var_os("KEPT").expect("`KEPT` is a folder")).join(format!("{:x}.o", hasher.finish()));
     if let Ok(kept) = fs::File::options().append(true).open(&object) {
-        // The pipeline throws away what nobody has needed for a while.
+        // The pipeline throws away what a run didn't need.
         kept.set_modified(SystemTime::now())?;
     } else {
         let unfinished = object.with_extension(id().to_string());
@@ -42,6 +42,12 @@ fn main() -> io::Result<ExitCode> {
         fs::rename(unfinished, &object)?;
     }
     exit(clang().args(&args[..text]).arg(object).args(&args[text + 5..]))
+}
+
+/// Whether an argument can't change the machine code of the text. All others, such as `-S`, go to the real `clang`.
+fn only_links(arg: &OsString) -> bool {
+    let arg = arg.to_string_lossy();
+    !arg.starts_with('-') || arg == "-o" || arg == "-s" || arg.starts_with("-l") || arg.starts_with("-Wl,")
 }
 
 fn exit(command: &mut Command) -> io::Result<ExitCode> {

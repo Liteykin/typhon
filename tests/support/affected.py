@@ -9,9 +9,10 @@
 Nothing that the change could break may be left out. So whatever this script doesn't know runs everything.
 """
 
-import json
 import subprocess
 import sys
+import tomllib
+from pathlib import Path
 
 EVERYTHING = {"skip": "[]", "crates": "--workspace", "only": ""}
 
@@ -21,9 +22,9 @@ TOPICS = {"programs", "failures"}
 KINDS = TOPICS | {"answers", "errors", "files", "fixing", "folders", "strict", "typing", "unittest"}
 
 
-def affected(changes: list[tuple[str, str]], packages: list[dict]) -> dict[str, str]:
-    """What a change needs, from the status and path of each file in it, and what `cargo metadata` says."""
-    names = {each["manifest_path"].split("/")[-2]: each["name"] for each in packages}
+def affected(changes: list[tuple[str, str]], manifests: dict[str, dict]) -> dict[str, str]:
+    """What a change needs, from the status and path of each file in it, and the `Cargo.toml` of each folder."""
+    names = {folder: each["package"]["name"] for folder, each in manifests.items()}
     crates: set[str] = set()
     folders: set[str] = set()
     for status, path in changes:
@@ -35,7 +36,7 @@ def affected(changes: list[tuple[str, str]], packages: list[dict]) -> dict[str, 
             case ["crates", folder, _, *_] if folder in names:
                 crates.add(names[folder])
             case ["tests", kind, _, *_] if kind in KINDS:
-                folders.add("/".join(parts[: 3 if kind in TOPICS else 2]))
+                folders.add("/".join(parts[: 3 if kind in TOPICS and len(parts) > 3 else 2]))
             case ["docs", _, *_]:
                 pass
             case [name] if name.endswith(".md"):
@@ -49,17 +50,16 @@ def affected(changes: list[tuple[str, str]], packages: list[dict]) -> dict[str, 
     known = 0
     while known < len(crates):
         known = len(crates)
-        crates |= {each["name"] for each in packages if any(used["name"] in crates for used in each["dependencies"])}
+        # A name counts wherever it stands, so that no kind of dependency is forgotten.
+        crates |= {names[each] for each, text in manifests.items() if any(f"'{name}'" in str(text) for name in crates)}
     # The suite is a test of `typhon`, which depends on every crate. So it runs, with all programs.
     return EVERYTHING | {"crates": " ".join(f"-p {name}" for name in sorted(crates))}
 
 
-def output(*command: str) -> str:
-    return subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout
-
+MANIFESTS = {file.parent.name: tomllib.loads(file.read_text()) for file in Path("crates").glob("*/Cargo.toml")}
 
 if __name__ == "__main__":
-    fields = output("git", "diff", "--name-status", "--no-renames", "-z", *sys.argv[1:]).split("\0")[:-1]
-    packages = json.loads(output("cargo", "metadata", "--no-deps", "--format-version", "1"))["packages"]
-    for name, value in affected(list(zip(fields[::2], fields[1::2])), packages).items():
+    command = ["git", "diff", "--name-status", "--no-renames", "-z", *sys.argv[1:]]
+    fields = subprocess.check_output(command, text=True).split("\0")[:-1]
+    for name, value in affected(list(zip(fields[::2], fields[1::2])), MANIFESTS).items():
         print(f"{name}={value}")

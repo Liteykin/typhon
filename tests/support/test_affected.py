@@ -1,15 +1,16 @@
 """Tests `affected.py`, with the crates that Typhon really has: `python3 tests/support/test_affected.py`."""
 
-import json
+import tomllib
 import unittest
+from pathlib import Path
 
-from affected import EVERYTHING, KINDS, affected, output
+from affected import EVERYTHING, KINDS, MANIFESTS, affected
 
-PACKAGES = json.loads(output("cargo", "metadata", "--no-deps", "--format-version", "1"))["packages"]
+NAMES = {each["package"]["name"] for each in MANIFESTS.values()}
 
 
 def changed(*paths: str) -> dict[str, str]:
-    return affected([("M", path) for path in paths], PACKAGES)
+    return affected([("M", path) for path in paths], MANIFESTS)
 
 
 def crates(*paths: str) -> set[str]:
@@ -32,13 +33,25 @@ class Crates(unittest.TestCase):
         self.assertEqual(found, {"typhon-runtime", "typhon-native", "typhon-llvm", "typhon-insight", "typhon"})
 
     def test_the_first_one_affects_nearly_all(self) -> None:
-        every = {package["name"] for package in PACKAGES}
-        self.assertEqual(crates("crates/abi/Cargo.toml"), every - {"typhon-base", "typhon-syntax"})
-        self.assertEqual(crates("crates/abi/src/lib.rs", "crates/base/src/set.rs"), every)
+        self.assertEqual(crates("crates/abi/Cargo.toml"), NAMES - {"typhon-base", "typhon-syntax"})
+        self.assertEqual(crates("crates/abi/src/lib.rs", "crates/base/src/set.rs"), NAMES)
+
+    def test_every_kind_of_dependency_counts(self) -> None:
+        for used in [
+            "dev-dependencies.b.workspace = true", "build-dependencies = { b = { path = '../b' } }",
+            "target.'cfg(unix)'.dependencies.b.workspace = true", "dependencies.c = { package = 'b', path = '../b' }",
+        ]:  # fmt: skip
+            with self.subTest(used):
+                a, b = tomllib.loads(f"{used}\npackage.name = 'a'"), {"package": {"name": "b"}}
+                self.assertEqual(affected([("M", "crates/b/src/lib.rs")], {"a": a, "b": b})["crates"], "-p a -p b")
+
+    def test_all_crates_are_found_and_have_one_name(self) -> None:
+        workspace = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]
+        self.assertEqual(workspace["members"], ["crates/*"])
+        self.assertLessEqual(set(workspace["dependencies"]), NAMES)
 
     def test_the_suite_runs_for_each_of_them(self) -> None:
-        for package in PACKAGES:
-            folder = package["manifest_path"].split("/")[-2]
+        for folder in MANIFESTS:
             self.assertIn("typhon", crates(f"crates/{folder}/src/lib.rs", "tests/errors/lists/new.py", "README.md"))
 
 
@@ -52,9 +65,11 @@ class Programs(unittest.TestCase):
         self.assertEqual(changed("tests/typing/classes/a.txt", "tests/typing/async/b.py")["only"], "tests/typing")
         self.assertEqual(changed("tests/answers/costs.txt")["only"], "tests/answers")
 
+    def test_a_program_without_a_topic_runs_all_of_them(self) -> None:
+        self.assertEqual(changed("tests/programs/new.py", "tests/errors/a/b.py")["only"], "tests/errors tests/programs")
+
     def test_each_kind_is_there(self) -> None:
-        found = output("git", "ls-files", "tests").splitlines()
-        self.assertLessEqual(KINDS, {path.split("/")[1] for path in found})
+        self.assertLessEqual(KINDS, {folder.name for folder in Path("tests").iterdir()})
 
 
 class Others(unittest.TestCase):
@@ -75,7 +90,7 @@ class Others(unittest.TestCase):
     def test_what_is_gone_needs_everything(self) -> None:
         for path in ["README.md", "crates/llvm/src/late.rs", "tests/programs/lists/sorting.py"]:
             with self.subTest(path):
-                self.assertEqual(affected([("D", path)], PACKAGES), EVERYTHING)
+                self.assertEqual(affected([("D", path)], MANIFESTS), EVERYTHING)
 
 
 if __name__ == "__main__":

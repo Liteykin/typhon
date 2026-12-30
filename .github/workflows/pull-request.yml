@@ -33,16 +33,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
         run: |
-          people() { tr -d '\r' | grep -iE '^co-authored-by: [^<>]+ <[^<> ]+@[^<> ]+>$' | grep -oE '<.+>' | tr '[:upper:]' '[:lower:]' | sort -u; }
+          people() {
+            grep -iE '^co-authored-by: [^<>]+ <[^<> ]+@[^<> ]+>[[:space:]]*$' | grep -oE '<.+>' | tr '[:upper:]' '[:lower:]' | sort -u
+          }
+          # What stands in a block of code is an example.
+          TEXT=$(printf '%s\n' "$TEXT" | sed '/^ *```/,/^ *```/d')
           text=$(printf '%s\n' "$TEXT" | people || true)
           commits=$(gh api --paginate "$COMMITS" --jq '.[].commit.message')
           commits=$(printf '%s\n' "$commits" | people || true)
-          if [ -z "$text" ] || printf '%s\n' "$text" | grep -qF 'you@users.noreply.github.com'; then
-            echo '::error::End the text with "Co-authored-by: Your Name <address>", see CONTRIBUTING.md'
-            exit 1
-          fi
           if [ "$(printf '%s\n' "$TEXT" | grep -ciE '^[[:space:]]*co-authored-by:')" -gt 1 ]; then
             echo '::error::Name only yourself in the text. Everyone else, AI too, belongs in the commits, see CONTRIBUTING.md'
+            exit 1
+          fi
+          # An address that starts with `noreply@` belongs to an AI model, and the other one stands in the template.
+          if [ -z "$text" ] || printf '%s\n' "$text" | grep -qE '^<(noreply@|you@users\.noreply\.github\.com>)'; then
+            echo '::error::End the text with "Co-authored-by: Your Name <address>", and name yourself there, see CONTRIBUTING.md'
             exit 1
           fi
           twice=$(comm -12 <(echo "$text") <(echo "$commits"))

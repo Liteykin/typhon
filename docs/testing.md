@@ -48,11 +48,13 @@ The pipeline in `.github/workflows/ci.yml` runs everything on every commit of `m
 | Anything else, or a file that is gone | Everything |
 
 Most time of the suite goes into `clang`. There, `tests/support/clang.rs` stands in for it and keeps the machine code of
-each program. As long as Typhon makes the same text of a program, `clang` doesn't have to compile it again: not when you
-push once more, and not on `main` after the merge. Every program is still linked, and runs.
+each program. As long as Typhon makes the same text of a program, `clang` doesn't have to compile it again for a pull
+request. Every program is still linked, and runs. `main` takes no machine code from other runs and compiles every program,
+because a release relies on its result.
 
-Linux runs all test programs on x86-64, with the oldest `clang` and with the newest one, and on ARM64. macOS 26 runs a
-third of them and macOS 27 the others, because GitHub has few of these computers.
+Linux runs all test programs on x86-64, with the oldest `clang` and with the newest one, and on ARM64. GitHub has few
+computers with macOS. So for a pull request, macOS 26 runs a third of the programs and macOS 27 the others. On `main`,
+macOS 26 runs all of them, and macOS 27 two thirds.
 
 ## Adding a test
 
