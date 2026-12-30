@@ -5,6 +5,8 @@ import os
 import signal
 import sys
 from collections.abc import Callable
+from types import FrameType
+from typing import Any
 
 source, target = os.pipe()
 os.dup2(source, 0)
@@ -14,20 +16,20 @@ class Enough(Exception):
     pass
 
 
-def write(number: int, frame: object) -> None:
+def write(number: int, frame: FrameType | None) -> None:
     print("signal", signal.Signals(number).name)
     os.write(target, b"first\nsecond\n")
 
 
-def give_up(number: int, frame: object) -> None:
+def give_up(number: int, frame: FrameType | None) -> None:
     raise Enough("nothing came")
 
 
-def finish(number: int, frame: object) -> None:
+def finish(number: int, frame: FrameType | None) -> None:
     os.close(target)
 
 
-def soon(act: Callable[[int, object], None]) -> None:
+def soon(act: Callable[[int, FrameType | None], Any]) -> None:
     signal.signal(signal.SIGALRM, act)
     signal.setitimer(signal.ITIMER_REAL, 0.02)
 

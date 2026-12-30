@@ -244,12 +244,7 @@ impl File {
             self.taken -= self.raw - self.ready + self.seen;
             self.ready -= self.seen;
             (self.seen, self.raw) = (0, self.ready);
-            while self.input.len() - self.taken < size {
-                let is_all = self.read_more(size.max(CHUNK))? == 0;
-                if is_all || !self.has_places {
-                    break;
-                }
-            }
+            self.read_more(size.max(CHUNK))?;
         }
         let from = self.taken;
         self.taken = self.input.len().min(from + size);

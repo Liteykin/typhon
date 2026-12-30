@@ -26,10 +26,10 @@ print(signal.getsignal(signal.SIGINT) is signal.default_int_handler, file=out)
 for _ in range(2):
     attempt("input", input)
     attempt("readline", sys.stdin.readline)
-    attempt("bytes", sys.stdin.buffer.readline)
     attempt("for", first_line)
 attempt("sleep", lambda: time.sleep(30))
 attempt("end", input)
-attempt("input", input)
+for _ in range(2):
+    attempt("bytes", sys.stdin.buffer.readline)
 print("ready", file=out, flush=True)
-input()
+sys.stdin.buffer.readline()

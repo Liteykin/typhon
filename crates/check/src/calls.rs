@@ -1582,7 +1582,9 @@ impl Checker<'_, '_> {
             if !has("tzset") && LOCAL.iter().any(|name| has(name)) {
                 let what = "a change of the time zone without `time.tzset()` is";
                 let problem = Diagnostic::unsupported(what, self.tree.span(place));
-                self.report(problem.help("call `time.tzset()` after it"));
+                let has_function = !cfg!(windows);
+                let help = if has_function { "call `time.tzset()` after it" } else { "set `TZ` before the program starts" };
+                self.report(problem.help(help));
             }
         }
     }

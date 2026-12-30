@@ -166,6 +166,10 @@ pub fn link_target(cx: &mut Context, path: Text) -> Ref {
         fail_at::<()>(cx, path);
         return text::empty();
     };
+    // On Windows, a file can also lead elsewhere in a way of its own. Its target is empty here.
+    if target.is_empty() {
+        cx.fail_as::<()>(Problem::value("not a symbolic link"));
+    }
     text::new(cx, &[&String::from_utf8_lossy(&target)])
 }
 

@@ -15,7 +15,7 @@ pub fn clean(path: &str, all: bool) -> ExitCode {
             "no project around `{path}` keeps results; `typhon clean --all` removes those outside of projects"
         ));
     }
-    let here = std::env::current_dir().unwrap_or_default();
+    let here = std::fs::canonicalize(".").map(folders::usual).unwrap_or_default();
     let mut status = None;
     // The folder of the user can be inside of the one in the project, so it goes first.
     for folder in cache::global().filter(|_| all).into_iter().chain(own) {

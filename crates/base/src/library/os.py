@@ -196,7 +196,7 @@ class DirEntry:
         return self._kind != "d" and isfile(self.path) and (follow_symlinks or not self.is_symlink())
 
     def stat(self, *, follow_symlinks: bool = True) -> stat_result:
-        return stat_result(OsStat(self.path, int(follow_symlinks)))
+        return stat(self.path) if follow_symlinks and self.is_symlink() else _listed(self.path)
 
     def inode(self) -> int:
         return stat_result(OsStat(self.path, 0)).st_ino

@@ -24,6 +24,14 @@ _FOR_BYTES = O_BINARY
 _OWN = O_NOINHERIT
 _DELETED = O_TEMPORARY
 
+# What a folder says about a file, for `DirEntry.stat`. That is less than the file itself says.
+def _listed(path: str) -> stat_result:
+    found = lstat(path)
+    if not isdir(path):
+        found.st_mode &= ~0o111
+    found.st_ino = found.st_dev = found.st_nlink = 0
+    return found
+
 def process_cpu_count() -> int | None:
     return cpu_count()
 

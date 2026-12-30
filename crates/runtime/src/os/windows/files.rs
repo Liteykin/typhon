@@ -423,10 +423,10 @@ pub fn set_times(path: &CStr, times: Option<&[Moment; 2]>) -> c_int {
     by_system(SetFileTime(file.0, None, Some(&read), Some(&changed)))
 }
 
-/// The target of a symbolic link or a junction.
+/// The target of a symbolic link or a junction. It is empty for files that lead elsewhere in another
+/// way.
 pub fn target_of(path: &CStr) -> Option<Vec<u8>> {
     const GET_TARGET: u32 = 0x9_00A8;
-    const NOT_A_LINK: c_int = 4390;
     let file = Open::new(&path.into(), READ_ATTRIBUTES, LINK_ITSELF)?;
     let mut answer = vec![0u8; 16 << 10];
     let mut size = 0;
@@ -442,10 +442,7 @@ pub fn target_of(path: &CStr) -> Option<Vec<u8>> {
     let start = match u32::from_le_bytes([answer[0], answer[1], answer[2], answer[3]]) {
         LINK => 20,
         JUNCTION => 16,
-        _ => {
-            fail_with(-NOT_A_LINK);
-            return None;
-        }
+        _ => return Some(Vec::new()),
     };
     let name = &answer[start + number(8)..][..number(10)];
     let name: Vec<u16> = name.as_chunks().0.iter().map(|&unit| u16::from_le_bytes(unit)).collect();

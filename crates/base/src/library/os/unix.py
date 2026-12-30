@@ -61,6 +61,10 @@ PRIO_USER = 2
 ST_RDONLY = 1
 ST_NOSUID = 2
 
+# What a folder says about a file, for `DirEntry.stat`.
+def _listed(path: str) -> stat_result:
+    return lstat(path)
+
 def _owner(number: int, what: str) -> int:
     if number >= 1 << 63:
         raise OverflowError(f"{what} is greater than maximum")

@@ -134,6 +134,7 @@ for part in ("one", "two"):
         far.write(part)
 os.rename(os.path.join(deep, "one"), os.path.join(deep, "three"))
 print(os.listdir(deep), [entry.is_file() for entry in os.scandir(deep)], os.path.getsize(os.path.join(deep, "three")))
+print([(entry.stat().st_mode, entry.stat().st_ino, entry.stat().st_dev, entry.inode() > 0) for entry in os.scandir(deep)])
 print(len(os.path.realpath(deep)) - len(folder), os.path.samefile(deep, deep + "/."), os.path.isdir(deep))
 print([(len(where) - len(folder), names, files) for where, names, files in os.walk(os.path.dirname(deep))])
 attempt(lambda: open(os.path.join(deep, "none")))

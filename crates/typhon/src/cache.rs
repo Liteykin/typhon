@@ -14,6 +14,7 @@ use std::fs;
 use std::hash::{BuildHasher, DefaultHasher, Hasher, RandomState};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// The folder in a project.
 const FOLDER: &str = ".typhon_cache";
@@ -95,14 +96,14 @@ fn variable(name: &str) -> Option<PathBuf> {
 pub fn empty(folder: &Path) -> io::Result<u64> {
     let is_global = global().is_some_and(|global| global == folder);
     let (mut size, mut has_others) = (0, false);
-    for entry in unless_gone(fs::read_dir(folder))?.into_iter().flatten() {
-        let entry = entry?;
+    let entries = || fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>();
+    for entry in unless_gone(entries)?.into_iter().flatten() {
         let (path, name) = (entry.path(), entry.file_name().into_string().unwrap_or_default());
-        let Some(about) = unless_gone(entry.metadata())? else { continue };
+        let Some(about) = unless_gone(|| entry.metadata())? else { continue };
         let is_mark = || MARKS.iter().any(|&(mark, text)| name == mark && has_text(&path, text));
         let is_only_global = || is_global && (finished(&name) == KEY || is_from_0_1(&path, &name));
         if about.is_file() && (is_result(&name) || is_only_global()) {
-            unless_gone(fs::remove_file(&path))?;
+            unless_gone(|| fs::remove_file(&path))?;
             size += about.len();
         } else {
             has_others |= !is_mark();
@@ -116,10 +117,19 @@ pub fn empty(folder: &Path) -> io::Result<u64> {
     Ok(size)
 }
 
-fn unless_gone<T>(done: io::Result<T>) -> io::Result<Option<T>> {
-    match done {
-        Err(problem) if problem.kind() == ErrorKind::NotFound => Ok(None),
-        done => done.map(Some),
+/// What `act` returns, or `None` if another process has deleted the file. On Windows, nobody may open
+/// a deleted file or folder while somebody still has it open, so this waits a moment for that.
+fn unless_gone<T>(act: impl Fn() -> io::Result<T>) -> io::Result<Option<T>> {
+    let mut tries = if cfg!(windows) { 50 } else { 0 };
+    loop {
+        match act() {
+            Err(problem) if problem.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(problem) if problem.kind() == ErrorKind::PermissionDenied && tries > 0 => {
+                tries -= 1;
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            done => return done.map(Some),
+        }
     }
 }
 
@@ -318,7 +328,7 @@ mod system {
 mod tests {
     use super::*;
     use std::fs::{File, FileTimes};
-    use std::time::{Duration, UNIX_EPOCH};
+    use std::time::UNIX_EPOCH;
 
     #[test]
     fn a_seal_is_for_one_result() {

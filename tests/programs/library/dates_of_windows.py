@@ -1,7 +1,6 @@
 # Only on Windows: other systems know the time for more years.
 """The first and the last moment for which Windows knows the time of day."""
 
-import os
 import time
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
@@ -36,8 +35,3 @@ attempt("a time without a zone", lambda: datetime(3001, 2, 1).astimezone(timezon
 attempt("mktime", lambda: time.mktime((3001, 2, 1, 0, 0, 0, 0, 0, 0)))
 attempt("mktime", lambda: time.mktime((1960, 2, 1, 0, 0, 0, 0, 0, 0)))
 print(time.localtime(-1).tm_isdst, repr(datetime(1969, 7, 1).strftime("%Z")))
-
-# The C library has rules of its own for a zone in this variable, and none for times before 1970.
-os.environ["TZ"] = "ABC-3"
-for moment in (0, LAST, 32536799999, 32536800000):
-    attempt(f"with a zone, localtime({moment})", lambda: time.localtime(moment))
