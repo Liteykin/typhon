@@ -1,0 +1,70 @@
+error[E0206]: `value` might be an `int` here
+  --> tests/errors/lists/places_that_nobody_can_change.py:5:5
+   |
+ 5 |     value[0] = 5
+   |     ^^^^^
+   |
+help: find out what it is first, for example with `if isinstance(value, list):`
+
+error[E0206]: `pair` might be `None` here
+  --> tests/errors/lists/places_that_nobody_can_change.py:9:5
+   |
+ 8 | def maybe(pair: tuple[int, int] | None) -> None:
+   |           ---- this is a `tuple[int, int] | None`
+ 9 |     pair[0] = 5
+   |     ^^^^
+   |
+help: test it first, for example with `if pair is not None:`, or say that it always is there
+   |
+ 9 +     assert pair is not None
+10 |     pair[0] = 5
+
+error[E0203]: nobody can change a text
+   --> tests/errors/lists/places_that_nobody_can_change.py:13:5
+    |
+ 13 |     text[0] = "a"
+    |     ^^^^^^^
+    |
+help: make a new one
+
+error[E0203]: nobody can change a text
+   --> tests/errors/lists/places_that_nobody_can_change.py:14:9
+    |
+ 14 |     del text[0]
+    |         ^^^^^^^
+    |
+help: make a new one
+
+error[E0203]: nobody can change `bytes`
+   --> tests/errors/lists/places_that_nobody_can_change.py:15:5
+    |
+ 15 |     data[0] = 5
+    |     ^^^^^^^
+    |
+help: a `bytearray` can change
+
+error[E0203]: nobody can change `bytes`
+   --> tests/errors/lists/places_that_nobody_can_change.py:16:5
+    |
+ 16 |     data[1:2] = b"a"
+    |     ^^^^^^^^^
+    |
+help: a `bytearray` can change
+
+error[E0203]: nobody can change `bytes`
+   --> tests/errors/lists/places_that_nobody_can_change.py:17:9
+    |
+ 17 |     del data[0]
+    |         ^^^^^^^
+    |
+help: a `bytearray` can change
+
+error[E0203]: nobody can change a `tuple[int, int] | tuple[str, str]`
+   --> tests/errors/lists/places_that_nobody_can_change.py:21:5
+    |
+ 21 |     pair[0] = 5
+    |     ^^^^^^^
+    |
+help: make a new one
+
+8 errors in tests/errors/lists/places_that_nobody_can_change.py

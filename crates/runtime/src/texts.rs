@@ -139,9 +139,9 @@ pub fn split(cx: &mut Context, text: Text, separator: Text, most: i64, shape: us
         return if most < 0 && text.is_ascii() { words(cx, text, shape) } else { split_spaces(cx, text, most, shape) };
     };
     if let ([byte], true) = (separator.str().as_bytes(), most < 0) {
-        let marks = marks(whole.as_bytes(), |other| other == *byte);
+        let mut marks = marks(whole.as_bytes(), |other| other == *byte);
         // Counting them first saves memory, and moving the list to a larger place.
-        let Some(mut parts) = Parts::new(cx, text, shape, marks.clone().count() + 1) else { return Ref::NONE };
+        let Some(mut parts) = Parts::new(cx, text, shape, marks.count_and_keep() + 1) else { return Ref::NONE };
         let mut start = 0;
         for at in marks {
             parts.add(cx, &whole[start..at]);
@@ -666,4 +666,24 @@ pub fn to_float(cx: &mut Context, text: Text, is_quiet: i64) -> f64 {
         }
         0.0
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Machine, lists::List};
+    use typhon_abi::{Layout, Type};
+
+    #[test]
+    fn splitting_a_single_word_keeps_the_original_text() {
+        let layouts = Layout::pack(&[Layout::Text, Layout::List(Type::Text)]);
+        let mut machine = Machine::new(0, &layouts);
+        let cx = machine.context();
+        let word = Text::of(new(cx, &["unbroken"]));
+        let parts = split(cx, word, Text::of(Ref::NONE), -1, 1);
+        let list = List::of(cx, parts).expect("split returns a list");
+        assert!(list.texts(cx) == [word]);
+        drop(cx, parts);
+        drop(cx, word.object());
+    }
 }

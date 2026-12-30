@@ -1,0 +1,47 @@
+error[E0201]: `print` calls `write` with a text
+   --> tests/errors/library/print_to_other_things.py:30:17
+    |
+  5 |     def write(self, x: int) -> None:
+    |         ----- it takes something else
+...
+ 30 | print("a", file=Numbers())
+    |                 ^^^^^^^^^
+
+error[E0201]: `print` can't write to a `Nothing`
+   --> tests/errors/library/print_to_other_things.py:31:17
+    |
+ 31 | print("a", file=Nothing())
+    |                 ^^^^^^^^^
+    |
+help: its class needs the method `write`
+
+error[E0201]: `print` can't write to an `int`
+   --> tests/errors/library/print_to_other_things.py:32:17
+    |
+ 32 | print("a", file=5)
+    |                 ^
+    |
+help: it needs a file, like `sys.stderr` or what `open` returns
+
+error[E0201]: `print` calls `flush` with nothing
+   --> tests/errors/library/print_to_other_things.py:33:17
+    |
+ 17 |     def flush(self, now: bool) -> None:
+    |         ----- it takes something else
+...
+ 33 | print("a", file=Lines(), flush=True)
+    |                 ^^^^^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/library/print_to_other_things.py:34:16
+    |
+ 34 | print("a", end=5, sep=1.5)
+    |                ^ this is an `int`
+
+error[E0201]: expected a `str`, found a `float`
+   --> tests/errors/library/print_to_other_things.py:34:23
+    |
+ 34 | print("a", end=5, sep=1.5)
+    |                       ^^^ this is a `float`
+
+6 errors in tests/errors/library/print_to_other_things.py

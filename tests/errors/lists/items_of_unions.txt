@@ -1,0 +1,275 @@
+error[E0901]: an item of a `list[int] | dict[str, int]` is not supported yet
+  --> tests/errors/lists/items_of_unions.py:5:5
+   |
+ 5 |     a[0] = 1
+   |     ^
+
+error[E0901]: `+=` on an item of a `list[int] | dict[str, int]` is not supported yet
+  --> tests/errors/lists/items_of_unions.py:6:5
+   |
+ 6 |     a[0] += 1
+   |     ^^^^
+   |
+help: write `a[0] = a[0] + ...` instead
+
+error[E0201]: expected a `str`, found an `int`
+  --> tests/errors/lists/items_of_unions.py:6:7
+   |
+ 6 |     a[0] += 1
+   |       ^ this is an `int`
+
+error[E0206]: `b` might be `None` here
+  --> tests/errors/lists/items_of_unions.py:7:5
+   |
+ 4 | def f(a: list[int] | dict[str, int], b: list[int] | None, c: list[int] | str, d: tuple[int, str]) -> None:
+   |                                      - this is a `list[int] | None`
+...
+ 7 |     b[0] = 1
+   |     ^
+   |
+help: test it first, for example with `if b is not None:`, or say that it always is there
+   |
+ 7 +     assert b is not None
+ 8 |     b[0] = 1
+
+error[E0206]: `c` might be a `str` here
+  --> tests/errors/lists/items_of_unions.py:9:5
+   |
+ 9 |     c[0] = 1
+   |     ^
+   |
+help: find out what it is first, for example with `if isinstance(c, list):`
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/lists/items_of_unions.py:10:5
+    |
+ 10 |     d[0] = 1
+    |     ^^^^
+    |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/lists/items_of_unions.py:11:5
+    |
+ 11 |     d[0] += 1
+    |     ^^^^
+    |
+help: make a new one
+
+error[E0901]: an item of a `list[int] | dict[str, int]` is not supported yet
+   --> tests/errors/lists/items_of_unions.py:12:9
+    |
+ 12 |     del a[0]
+    |         ^
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/lists/items_of_unions.py:13:9
+    |
+ 13 |     del d[0]
+    |         ^^^^
+    |
+help: make a new one
+
+error[E0303]: `a` can be a `dict[str, int]`, which has no `append`
+   --> tests/errors/lists/items_of_unions.py:16:7
+    |
+ 16 |     a.append(1)
+    |       ^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(a, list):`
+
+error[E0203]: a `str` is never in a `tuple[int, int]`
+   --> tests/errors/lists/items_of_unions.py:17:19
+    |
+ 17 |     print(5 in d, "a" in (1, 2), None in d)
+    |                   ^^^
+
+error[E0203]: `None` is never in a `tuple[int, str]`
+   --> tests/errors/lists/items_of_unions.py:17:34
+    |
+ 17 |     print(5 in d, "a" in (1, 2), None in d)
+    |                                  ^^^^
+
+error[E0203]: a tuple with 2 parts has no part 5
+   --> tests/errors/lists/items_of_unions.py:18:13
+    |
+ 18 |     print(d[5], d[-3], d["a"], d[a])
+    |             ^
+    |
+    = note: the first one is number 0
+
+error[E0203]: a tuple with 2 parts has no part -3
+   --> tests/errors/lists/items_of_unions.py:18:19
+    |
+ 18 |     print(d[5], d[-3], d["a"], d[a])
+    |                   ^^
+    |
+    = note: the first one is number 0
+
+error[E0203]: a tuple is indexed with a whole number, not a `str`
+   --> tests/errors/lists/items_of_unions.py:18:26
+    |
+ 18 |     print(d[5], d[-3], d["a"], d[a])
+    |                          ^^^
+
+error[E0203]: a tuple is indexed with a whole number, not a `list[int] | dict[str, int]`
+   --> tests/errors/lists/items_of_unions.py:18:34
+    |
+ 18 |     print(d[5], d[-3], d["a"], d[a])
+    |                                  ^
+
+error[E0201]: expected a `list[int]`, found a `list[str]`
+   --> tests/errors/lists/items_of_unions.py:22:14
+    |
+ 22 |     items += more
+    |     -----    ^^^^ this is a `list[str]`
+    |     |
+    |     this is the list
+
+error[E0201]: expected a `list[int]`, found a `list[str]`
+   --> tests/errors/lists/items_of_unions.py:23:18
+    |
+ 23 |     items.extend(more)
+    |                  ^^^^ this is a `list[str]`
+
+error[E0201]: expected a `list[int]`, found a `list[str]`
+   --> tests/errors/lists/items_of_unions.py:24:18
+    |
+ 24 |     items[0:1] = more
+    |                  ^^^^ this is a `list[str]`
+
+error[E0201]: expected a `list[int]`, found an `int`
+   --> tests/errors/lists/items_of_unions.py:25:18
+    |
+ 25 |     items[0:1] = 5
+    |                  ^ this is an `int`
+
+error[E0201]: this needs items of type `int`
+   --> tests/errors/lists/items_of_unions.py:26:18
+    |
+ 26 |     items[0:1] = "ab"
+    |                  ^^^^ this is a `str`
+
+error[E0203]: a list is indexed with a whole number, not a `str`
+   --> tests/errors/lists/items_of_unions.py:27:15
+    |
+ 27 |     del items["a"]
+    |               ^^^
+
+error[E0203]: a list is indexed with a whole number, not a `str`
+   --> tests/errors/lists/items_of_unions.py:28:11
+    |
+ 28 |     items["a"] = 5
+    |           ^^^
+
+error[E0203]: a list is indexed with a whole number, not a `float`
+   --> tests/errors/lists/items_of_unions.py:29:11
+    |
+ 29 |     items[1.5] += 1
+    |           ^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/lists/items_of_unions.py:30:5
+    |
+ 30 |     items[0], items[1] = more
+    |     ^^^^^^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/lists/items_of_unions.py:30:15
+    |
+ 30 |     items[0], items[1] = more
+    |               ^^^^^^^^ this is a `str`
+
+error[E0205]: an `int` can't be called
+   --> tests/errors/lists/items_of_unions.py:31:20
+    |
+ 31 |     items.sort(key=5)
+    |                    ^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/lists/items_of_unions.py:32:18
+    |
+ 32 |     items.remove("a")
+    |                  ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/lists/items_of_unions.py:33:17
+    |
+ 33 |     items.index("a")
+    |                 ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found `None`
+   --> tests/errors/lists/items_of_unions.py:34:17
+    |
+ 34 |     items.count(None)
+    |                 ^^^^ this is `None`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/lists/items_of_unions.py:35:18
+    |
+ 35 |     items.insert("a", 1)
+    |                  ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/lists/items_of_unions.py:36:21
+    |
+ 36 |     items.insert(0, "a")
+    |                     ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/lists/items_of_unions.py:37:15
+    |
+ 37 |     items.pop("a")
+    |               ^^^ this is a `str`
+
+error[E0201]: both sides need items of the same type
+   --> tests/errors/lists/items_of_unions.py:38:19
+    |
+ 38 |     print(items + more, items * 1.5, items @ more, divmod(items, 2), items + 5, -items, ~items, +more)
+    |           -----   ^^^^ this is a `list[str]`
+    |           |
+    |           this is a `list[int]`
+
+error[E0203]: `*` doesn't work on a `list[int]` and a `float`
+   --> tests/errors/lists/items_of_unions.py:38:25
+    |
+ 38 |     print(items + more, items * 1.5, items @ more, divmod(items, 2), items + 5, -items, ~items, +more)
+    |                         ^^^^^^^^^^^
+
+error[E0203]: `@` doesn't work on a `list[int]` and a `list[str]`
+   --> tests/errors/lists/items_of_unions.py:38:38
+    |
+ 38 |     print(items + more, items * 1.5, items @ more, divmod(items, 2), items + 5, -items, ~items, +more)
+    |                                      ^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `list[int]`
+   --> tests/errors/lists/items_of_unions.py:38:59
+    |
+ 38 |     print(items + more, items * 1.5, items @ more, divmod(items, 2), items + 5, -items, ~items, +more)
+    |                                                           ^^^^^ this is a `list[int]`
+
+error[E0203]: `+` doesn't work on a `list[int]` and an `int`
+   --> tests/errors/lists/items_of_unions.py:38:70
+    |
+ 38 |     print(items + more, items * 1.5, items @ more, divmod(items, 2), items + 5, -items, ~items, +more)
+    |                                                                      ^^^^^^^^^
+
+error[E0203]: this needs a number, not a `list[int]`
+   --> tests/errors/lists/items_of_unions.py:38:82
+    |
+ 38 |     print(items + more, items * 1.5, items @ more, divmod(items, 2), items + 5, -items, ~items, +more)
+    |                                                                                  ^^^^^
+
+error[E0203]: this needs a number, not a `list[int]`
+   --> tests/errors/lists/items_of_unions.py:38:90
+    |
+ 38 |     print(items + more, items * 1.5, items @ more, divmod(items, 2), items + 5, -items, ~items, +more)
+    |                                                                                          ^^^^^
+
+error[E0203]: this needs a number, not a `list[str]`
+   --> tests/errors/lists/items_of_unions.py:38:98
+    |
+ 38 |     print(items + more, items * 1.5, items @ more, divmod(items, 2), items + 5, -items, ~items, +more)
+    |                                                                                                  ^^^^
+
+41 errors in tests/errors/lists/items_of_unions.py

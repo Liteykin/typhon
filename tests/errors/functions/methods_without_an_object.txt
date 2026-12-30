@@ -1,0 +1,50 @@
+error[E0205]: the method `go` needs the parameter `self`
+  --> tests/errors/functions/methods_without_an_object.py:5:5
+   |
+ 5 |     def go() -> int:
+   |     ^^^^^^^^^^^^^^^
+
+error[E0205]: the method `make` needs the parameter `cls`
+  --> tests/errors/functions/methods_without_an_object.py:9:5
+   |
+ 9 |     def make() -> int:
+   |     ^^^^^^^^^^^^^^^^^
+
+error[E0201]: `stay` must return an `int`
+   --> tests/errors/functions/methods_without_an_object.py:13:9
+    |
+ 12 |     def stay(self) -> int:
+    |                       --- the return type is declared here
+ 13 |         return
+    |         ^^^^^^ this returns `None`
+
+error[E0201]: `f` must return an `int`
+   --> tests/errors/functions/methods_without_an_object.py:18:9
+    |
+ 16 | def f(x: int) -> int:
+    |                  --- the return type is declared here
+ 17 |     if x:
+ 18 |         return
+    |         ^^^^^^ this returns `None`
+
+error[E0302]: `g` can end without returning a `str`
+   --> tests/errors/functions/methods_without_an_object.py:22:18
+    |
+ 22 | def g(x: int) -> str:
+    |                  ^^^ promises a `str`
+ 23 |     if x:
+    |     ----- some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+error[E0302]: `h` can end without returning an `int`
+   --> tests/errors/functions/methods_without_an_object.py:27:18
+    |
+ 27 | def h(x: int) -> int:
+    |                  ^^^ promises an `int`
+ 28 |     print(x)
+    |     -------- some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+6 errors in tests/errors/functions/methods_without_an_object.py

@@ -33,3 +33,17 @@ for limit in (1000, 640, 0, 4300, 639, -1, 5000, 2**31):
         print(error)
 sys.set_int_max_str_digits(0)
 print(len(str(3**100000)))
+
+
+def more_flags() -> None:
+    print(sys.flags.thread_inherit_context, sys.flags.context_aware_warnings, sys.flags.gil, sys.flags.lazy_imports)
+    kind, error, trace = sys.exc_info()
+    print(kind is None, error, trace is None, sys.exception())
+    try:
+        raise ValueError("a")
+    except ValueError:
+        kind, error, trace = sys.exc_info()
+        print(kind, repr(error), trace is None, sys.exception() is error)
+
+
+more_flags()

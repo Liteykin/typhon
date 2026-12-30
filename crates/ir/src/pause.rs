@@ -621,7 +621,8 @@ fn find_parents(f: &mut Function) {
     }
 }
 
-fn common_parent(f: &Function, mut a: Block, mut b: Block) -> Block {
+/// The closest block that every path to both of these goes through.
+pub(crate) fn common_parent(f: &Function, mut a: Block, mut b: Block) -> Block {
     while a != b {
         if a > b {
             a = f.block(a).parent;

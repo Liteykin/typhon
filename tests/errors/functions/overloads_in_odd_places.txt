@@ -1,0 +1,25 @@
+error[E0901]: `@overload` in a protocol is not supported yet
+   --> tests/errors/functions/overloads_in_odd_places.py:13:9
+    |
+ 13 |     def show(self, a: int) -> int: ...
+    |         ^^^^
+
+error[E0901]: `@overload` in a protocol is not supported yet
+   --> tests/errors/functions/overloads_in_odd_places.py:15:9
+    |
+ 15 |     def show(self, a: str) -> str: ...
+    |         ^^^^
+
+error[E0102]: the function itself has no parameter `other`
+   --> tests/errors/functions/overloads_in_odd_places.py:28:17
+    |
+ 28 | def two(a: int, other: int = max(1, 2)) -> int: ...
+    |                 ^^^^^
+
+error[E0901]: this parameter next to `@overload` is not supported yet
+   --> tests/errors/functions/overloads_in_odd_places.py:39:11
+    |
+ 39 | def three(a: int | str) -> int | str:
+    |           ^
+
+4 errors in tests/errors/functions/overloads_in_odd_places.py

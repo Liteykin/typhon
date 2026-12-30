@@ -1,0 +1,37 @@
+error[E0205]: `double` has no parameter named `factor`
+   --> tests/errors/functions/arguments_in_a_wrong_form.py:15:24
+    |
+  4 | def double(number: int) -> int:
+    |     ------ defined here
+...
+ 15 | print(double(number=1, factor=2), max(1, 2, key=lambda number: -number))
+    |                        ^^^^^^
+
+error[E0201]: expected a `list[int]`, found an `Iterator[int]`
+   --> tests/errors/functions/arguments_in_a_wrong_form.py:16:6
+    |
+  8 | def show(numbers: list[int]) -> None: ...
+    |                   --------- declared here
+...
+ 16 | show(number for number in [1])
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^ this is an `Iterator[int]`
+
+error[E0201]: expected a `list[int]`, found an `Iterator[int]`
+   --> tests/errors/functions/arguments_in_a_wrong_form.py:17:15
+    |
+  8 | def show(numbers: list[int]) -> None: ...
+    |                   --------- declared here
+...
+ 17 | show(numbers=(number for number in [1]))
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^ this is an `Iterator[int]`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/functions/arguments_in_a_wrong_form.py:18:16
+    |
+ 11 | def count(**numbers: int) -> int:
+    |                      --- declared here
+...
+ 18 | print(count(**{1: 2}))
+    |                ^ this is an `int`
+
+4 errors in tests/errors/functions/arguments_in_a_wrong_form.py

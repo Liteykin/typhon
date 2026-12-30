@@ -54,8 +54,8 @@ use typhon_base::Set;
 use typhon_check::{Checked, Locals, Ty, Types, Use};
 use typhon_ir::layout::exception;
 use typhon_ir::{
-    Ends, Function, GENERATOR, HOOK, Hook, LAMBDA, Layout, Shape, Shapes, Signature, Type, own_objects, split,
-    split_types, vanish, write_out,
+    Ends, Function, GENERATOR, HOOK, Hook, LAMBDA, Layout, Shape, Shapes, Signature, Type, first_parts, own_objects,
+    split, split_types, vanish, write_out,
 };
 use typhon_syntax::{Builtin, Expr, ExprId, Like, StmtId, StmtKind, Sym, Tree};
 
@@ -90,6 +90,8 @@ pub struct Program<'c, 'a> {
     pub recursive: Vec<bool>,
     /// Everything the module can call, directly or not, and the module itself.
     reachable: Vec<u32>,
+    /// The same as a set.
+    can_run: Set,
     objects: Objects,
     shapes: Shapes,
     /// See [`Function::mixed`].
@@ -123,6 +125,8 @@ pub struct Program<'c, 'a> {
 struct Whole {
     signatures: Vec<Signature>,
     globals: Vec<Type>,
+    /// What [`first_parts`] says about the variables of the module.
+    first: Vec<u32>,
 }
 
 impl<'c, 'a> Program<'c, 'a> {
@@ -162,22 +166,24 @@ impl<'c, 'a> Program<'c, 'a> {
         let signatures =
             (whole.iter()).map(|s| Signature { params: apart(&s.params), returns: s.returns.map(first) }).collect();
         let mut recursive = vec![false; tree.functions.len() + 1];
-        let mut reachable = vec![];
+        let (mut reachable, mut can_run) = (vec![], Set::default());
         let module = tree.functions.len() as u32;
         let groups = checked.calls.all_groups(module);
         let mut is_reachable = true;
         for group in &groups {
             if is_reachable {
                 reachable.extend(group);
+                group.iter().for_each(|&function| can_run.insert(function));
                 is_reachable = !group.contains(&module);
             }
             for &function in group {
                 recursive[function as usize] = group.len() > 1 || checked.calls.calls(function).contains(&function);
             }
         }
-        let whole =
-            Whole { signatures: whole, globals: checked.module.iter().map(|v| machine(v.loose.or(v.ty))).collect() };
-        let globals = apart(&whole.globals);
+        let variables: Vec<Type> = checked.module.iter().map(|v| machine(v.loose.or(v.ty))).collect();
+        let globals = apart(&variables);
+        let first = first_parts(&variables, &forms.layouts);
+        let whole = Whole { signatures: whole, globals: variables, first };
         let objects = Objects::new(tree, checked, &forms, &groups);
         let (constants, selves, hooks, shapes) = (vec![], vec![], vec![], Shapes::default());
         let mut program = Program {
@@ -192,6 +198,7 @@ impl<'c, 'a> Program<'c, 'a> {
             fixed: vec![],
             recursive,
             reachable,
+            can_run,
             objects,
             shapes,
             mixed: Arc::default(),
@@ -247,7 +254,7 @@ impl<'c, 'a> Program<'c, 'a> {
             self.objects.add_hook(&methods);
             self.makes.push(None);
             self.selves.push(self.first_objects(&hooked));
-            self.reachable.push(hooked.function);
+            self.reach(hooked.function);
             self.hooks.push(hooked);
         }
         if self.ends {
@@ -294,6 +301,17 @@ impl<'c, 'a> Program<'c, 'a> {
     /// The functions that can run, and the module.
     pub fn reachable(&self) -> &[u32] {
         &self.reachable
+    }
+
+    /// Whether a function can run.
+    pub(crate) fn can_run(&self, function: u32) -> bool {
+        self.can_run.has(function)
+    }
+
+    /// Notes that a function can run, after all that it calls.
+    fn reach(&mut self, function: u32) {
+        self.reachable.push(function);
+        self.can_run.insert(function);
     }
 
     /// What tracebacks show for a function. Nobody wrote those of the library or a hook.
@@ -345,7 +363,7 @@ impl<'c, 'a> Program<'c, 'a> {
         }
         let mut parts = match self.step_index(function) {
             Some(index) => self.cuts[index].clone(),
-            None => split(build::Builder::new(self, locals, function).finish(), self.layouts(), &self.whole.globals),
+            None => split(build::Builder::new(self, locals, function).finish(), self.layouts(), &self.whole.first),
         };
         parts.ends = self.last.clone();
         vanish(&mut parts);

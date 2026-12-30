@@ -1,0 +1,31 @@
+error[E0102]: only a variable or an attribute can be `Final`
+   --> tests/errors/syntax/what_can_not_be_set.py:12:1
+    |
+ 12 | xs[0]: Final = 1
+    | ^^^^^^^^^^^^^^^^
+
+error[E0102]: only a variable, an attribute or an item can be set with `=`
+   --> tests/errors/syntax/what_can_not_be_set.py:13:1
+    |
+ 13 | one(): int = 1
+    | ^^^^^
+
+error[E0102]: only a variable, an attribute or an item can be set with `=`
+   --> tests/errors/syntax/what_can_not_be_set.py:14:1
+    |
+ 14 | one() = 1
+    | ^^^^^
+
+error[E0102]: several variables can't share one type
+   --> tests/errors/syntax/what_can_not_be_set.py:15:1
+    |
+ 15 | (a, b): int = 1, 2
+    | ^^
+
+error[E0102]: only a variable, an attribute or an item can be set with `=`
+   --> tests/errors/syntax/what_can_not_be_set.py:16:8
+    |
+ 16 | first, one() = 1, 2
+    |        ^^^^^
+
+5 errors in tests/errors/syntax/what_can_not_be_set.py

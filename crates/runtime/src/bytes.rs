@@ -5,7 +5,7 @@ use crate::clib::{find_byte, find_bytes};
 use crate::exports;
 use crate::format::escape;
 use crate::lists::{self, List};
-use crate::objects::{self, Ref, Shape};
+use crate::objects::{self, Ref};
 use crate::room::Room;
 use crate::text::{self, Text};
 use alloc::string::String;
@@ -53,8 +53,7 @@ pub fn fill(cx: &mut Context, size: usize, write: impl FnOnce(&mut Room) -> bool
 }
 
 fn made(cx: &mut Context, size: usize, write: impl FnOnce(&mut Context, &mut Room) -> bool) -> Option<Ref> {
-    let is_bytes = |shape: &Shape| matches!(shape.layout, Layout::Row(Type::Byte));
-    let shape = cx.shapes().iter().position(is_bytes).expect("the type of the result is in the program");
+    let shape = cx.shape_of_bytes();
     lists::fill(cx, shape, size, write)
 }
 

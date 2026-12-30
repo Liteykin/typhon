@@ -1,0 +1,95 @@
+error[E0201]: `__aiter__` returns an `int`, which has no `__anext__`
+  --> tests/errors/async/what_can_be_awaited.py:7:9
+   |
+ 7 |     def __aiter__(self) -> int:
+   |         ^^^^^^^^^
+
+error[E0203]: `async for` can't go over a `list[int]`
+   --> tests/errors/async/what_can_be_awaited.py:26:20
+    |
+ 26 |     async for y in [1]:
+    |                    ^^^
+    |
+help: a loop without `async` can
+
+error[E0203]: a loop can't go over an `Even`
+   --> tests/errors/async/what_can_be_awaited.py:30:14
+    |
+ 30 |     for u in Even():
+    |              ^^^^^^
+    |
+help: `async for` does, inside an `async def`
+
+error[E0203]: `async with` doesn't work for an `Odd`
+   --> tests/errors/async/what_can_be_awaited.py:32:16
+    |
+ 32 |     async with Odd() as w:
+    |                ^^^^^
+    |
+help: its class needs the methods `__aenter__` and `__aexit__`
+
+error[E0201]: `await` can't wait for an `int`
+   --> tests/errors/async/what_can_be_awaited.py:34:11
+    |
+ 34 |     await 5
+    |           ^
+
+error[E0201]: `await` can't wait for an `Odd`
+   --> tests/errors/async/what_can_be_awaited.py:35:11
+    |
+ 35 |     await Odd()
+    |           ^^^^^
+    |
+help: only what an `async def` returns can wait
+
+error[E0201]: `await` can't wait for a `Callable[[], Coroutine[Any, Any, None]]`
+   --> tests/errors/async/what_can_be_awaited.py:36:11
+    |
+ 36 |     await main
+    |           ^^^^
+    |
+help: call it
+    |
+ 36 |     await main()
+    |               ++
+
+error[E0203]: `+` doesn't work on an `int` and a `Coroutine[Any, Any, int]`
+   --> tests/errors/async/what_can_be_awaited.py:37:11
+    |
+ 37 |     print(await number() + number())
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: `await` gives what it returns
+    |
+ 37 |     print(await number() + await number())
+    |                            ++++++
+
+error[E0306]: nobody waits for this coroutine, so its code never runs
+   --> tests/errors/async/what_can_be_awaited.py:38:5
+    |
+ 38 |     number()
+    |     ^^^^^^^^
+    |
+help: wait for it
+    |
+ 38 |     await number()
+    |     ++++++
+
+error[E0201]: `run` takes `Awaitable[T]` here
+   --> tests/errors/async/what_can_be_awaited.py:42:13
+    |
+ 42 | asyncio.run(5)
+    |             ^ this is an `int`
+
+error[E0201]: `run` takes `Awaitable[T]` here
+   --> tests/errors/async/what_can_be_awaited.py:43:13
+    |
+ 43 | asyncio.run(main)
+    |             ^^^^ this is a `Callable[[], Coroutine[Any, Any, None]]`
+    |
+help: call it
+    |
+ 43 | asyncio.run(main())
+    |                 ++
+
+11 errors in tests/errors/async/what_can_be_awaited.py

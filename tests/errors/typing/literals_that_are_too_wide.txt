@@ -1,0 +1,9 @@
+error[E0201]: expected `1`, `2` or `3`, found `0`
+  --> tests/errors/typing/literals_that_are_too_wide.py:8:53
+   |
+ 8 |     wrong: Literal[1, 2, 3] = 3 if chosen == 1 else number
+   |            ----------------                         ^^^^^^ this can be `0`
+   |            |
+   |            declared here
+
+1 error in tests/errors/typing/literals_that_are_too_wide.py

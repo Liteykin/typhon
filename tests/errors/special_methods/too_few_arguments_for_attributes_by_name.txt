@@ -1,0 +1,25 @@
+error[E0205]: `getattr` takes 2 or 3 arguments, not 1
+  --> tests/errors/special_methods/too_few_arguments_for_attributes_by_name.py:9:1
+   |
+ 9 | getattr(room)
+   | ^^^^^^^^^^^^^
+
+error[E0205]: `setattr` takes 3 arguments, not 2
+   --> tests/errors/special_methods/too_few_arguments_for_attributes_by_name.py:10:1
+    |
+ 10 | setattr(room, "size")
+    | ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0205]: `hasattr` takes 2 arguments, not 1
+   --> tests/errors/special_methods/too_few_arguments_for_attributes_by_name.py:11:1
+    |
+ 11 | hasattr(room)
+    | ^^^^^^^^^^^^^
+
+error[E0205]: `delattr` takes 2 arguments, not 1
+   --> tests/errors/special_methods/too_few_arguments_for_attributes_by_name.py:12:1
+    |
+ 12 | delattr(room)
+    | ^^^^^^^^^^^^^
+
+4 errors in tests/errors/special_methods/too_few_arguments_for_attributes_by_name.py

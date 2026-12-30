@@ -32,7 +32,7 @@ pub use about::{Detail, Fact};
 pub use bases::Above;
 pub use evaluated::{EvaluatedText, evaluated};
 pub use examples::{Examples, examples};
-pub use frames::entry;
+pub use frames::{Shown, entry, shown};
 pub use generic::{Generic, Item, StandsFor, TypeParam};
 pub use left_out::LeftOut;
 pub use lives::Lives;

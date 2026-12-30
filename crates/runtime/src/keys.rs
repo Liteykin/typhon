@@ -110,13 +110,20 @@ pub fn hash(cx: &mut Context, key: Place) -> Option<i64> {
     hash_below(cx, key, DEEPEST)
 }
 
+#[inline(always)]
 fn hash_below(cx: &mut Context, key: Place, deepest: usize) -> Option<i64> {
-    let (shape, fields) = match key.view() {
-        View::Int(value) => return Some(hash_int(value)),
-        View::Bool(value) => return Some(value.into()),
-        View::Float(value) => return hash_float(value).ok(),
-        View::Object(object) if object.is_none() => return Some(HASH_OF_NONE),
-        View::Object(object) if object.is_text() => return Some(hash_text(cx.seed(), Text::of(object))),
+    match key.view() {
+        View::Int(value) => Some(hash_int(value)),
+        View::Bool(value) => Some(value.into()),
+        View::Float(value) => hash_float(value).ok(),
+        View::Object(object) if object.is_none() => Some(HASH_OF_NONE),
+        View::Object(object) if object.is_text() => Some(hash_text(cx.seed(), Text::of(object))),
+        other => hash_parts(cx, other, deepest),
+    }
+}
+
+fn hash_parts(cx: &mut Context, key: View, deepest: usize) -> Option<i64> {
+    let (how, fields) = match key {
         View::Object(object) => {
             let shape = object.shape_number();
             match way(cx, shape) {
@@ -130,13 +137,14 @@ fn hash_below(cx: &mut Context, key: Place, deepest: usize) -> Option<i64> {
                     }
                     return Some(hash.finish());
                 }
-                _ => (shape, Fields::of(cx, object)?),
+                found => (found, Fields::of(cx, object)?),
             }
         }
-        View::Fields(fields) => (fields.shape_number(), fields),
+        View::Fields(fields) => (way(cx, fields.shape_number()), fields),
+        _ => return None,
     };
     let deepest = deepest.checked_sub(1)?;
-    match way(cx, shape) {
+    match how {
         Way::Parts(parts) => {
             let mut hash = TupleHash::default();
             for &part in parts {
@@ -209,22 +217,33 @@ pub fn are_same(cx: &mut Context, a: Place, b: Place) -> Option<bool> {
     are_same_below(cx, a, b, DEEPEST)
 }
 
+#[inline(always)]
 fn are_same_below(cx: &mut Context, a: Place, b: Place, deepest: usize) -> Option<bool> {
-    let (shape, x, y) = match (a.view(), b.view()) {
-        (View::Int(a), View::Int(b)) => return Some(a == b),
-        (View::Bool(a), View::Bool(b)) => return Some(a == b),
+    match (a.view(), b.view()) {
+        (View::Int(a), View::Int(b)) => Some(a == b),
+        (View::Bool(a), View::Bool(b)) => Some(a == b),
         // Python has its own ideas about NaN.
-        (View::Float(a), View::Float(b)) => return (!a.is_nan() && !b.is_nan()).then_some(a == b),
-        (View::Object(a), View::Object(b)) => {
-            if a.is_none() || b.is_none() {
-                return if a == b { Some(true) } else { is_no_none(cx, if a.is_none() { b } else { a }) };
+        (View::Float(a), View::Float(b)) => (!a.is_nan() && !b.is_nan()).then_some(a == b),
+        (View::Object(a), View::Object(b)) if a.is_none() || b.is_none() => {
+            if a == b {
+                Some(true)
+            } else {
+                is_no_none(cx, if a.is_none() { b } else { a })
             }
+        }
+        (View::Object(a), View::Object(b)) if a.is_text() && b.is_text() => {
+            Some(a == b || text::are_same(Text::of(a), Text::of(b)))
+        }
+        (x, y) => same_parts(cx, x, y, deepest),
+    }
+}
+
+fn same_parts(cx: &mut Context, a: View, b: View, deepest: usize) -> Option<bool> {
+    let (how, x, y) = match (a, b) {
+        (View::Object(a), View::Object(b)) => {
             let shape = a.shape_number();
             if shape != b.shape_number() {
                 return None;
-            }
-            if a.is_text() {
-                return Some(a == b || text::are_same(Text::of(a), Text::of(b)));
             }
             match way(cx, shape) {
                 // It depends on who asks whether a method decides about an object and itself.
@@ -247,14 +266,14 @@ fn are_same_below(cx: &mut Context, a: Place, b: Place, deepest: usize) -> Optio
                     return Some(x.count() == y.count());
                 }
                 Way::Entries => return are_same_entries(cx, a, b, deepest.checked_sub(1)?),
-                _ => (shape, Fields::of(cx, a)?, Fields::of(cx, b)?),
+                found => (found, Fields::of(cx, a)?, Fields::of(cx, b)?),
             }
         }
-        (View::Fields(a), View::Fields(b)) if a.shape_number() == b.shape_number() => (a.shape_number(), a, b),
+        (View::Fields(a), View::Fields(b)) if a.shape_number() == b.shape_number() => (way(cx, a.shape_number()), a, b),
         _ => return None,
     };
     let deepest = deepest.checked_sub(1)?;
-    match way(cx, shape) {
+    match how {
         Way::Parts(parts) => {
             for &part in parts {
                 if !are_same_below(cx, x.part(part), y.part(part), deepest)? {

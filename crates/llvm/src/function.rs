@@ -118,7 +118,7 @@ impl<'t, 'p> Translator<'t, 'p> {
         // A sum can't pass on the size and the room of a growing text.
         sums.retain(|sum| f.params(sum.done).all(|p| !growing.has(p)));
         let tested = f.tested(&live);
-        let private = match version {
+        let mut private = match version {
             Version::Fast { .. } => private_lists(f, &live, &tested, program.layouts()),
             Version::Wide => vec![],
         };
@@ -126,6 +126,7 @@ impl<'t, 'p> Translator<'t, 'p> {
             Version::Fast { .. } => here(f, &live, program.layouts()),
             Version::Wide => vec![],
         };
+        private.retain(|private| here.iter().all(|here| here.list != private.list));
         let mut made = match version {
             Version::Fast { .. } => made(program, &constants.lists, f, &live),
             Version::Wide => vec![],
@@ -635,7 +636,7 @@ impl<'t, 'p> Translator<'t, 'p> {
     }
 
     /// `fast` if `test` holds, and otherwise the result of `slow`.
-    fn or_else(&mut self, v: Val, test: &str, fast: &str, slow: impl FnOnce(&mut Self) -> String) {
+    pub fn or_else(&mut self, v: Val, test: &str, fast: &str, slow: impl FnOnce(&mut Self) -> String) {
         let (rare, after, before) = (self.new_label("rare"), self.new_label("after"), self.label.clone());
         self.line(format_args!("br i1 {test}, label %{after}, label %{rare}, {ALMOST_ALWAYS}"));
         self.start(rare);
@@ -1233,6 +1234,8 @@ impl<'t, 'p> Translator<'t, 'p> {
                 let hidden = self.hide(&bits);
                 self.line(format_args!("%v{} = bitcast i64 {hidden} to double", v.0));
             }
+            Routine::Letter => self.text_letter(v, list[0], &args),
+            Routine::TextEqual | Routine::TextCompare if self.compare_literal(v, which, list, &args) => {}
             Routine::TextCode => self.text_code(v, &args),
             Routine::TextAdd | Routine::TextPush => self.text_add(v, which, list, &args),
             _ => {

@@ -1,0 +1,17 @@
+error[E0901]: a weak reference to this is not supported yet
+   --> tests/errors/library/weak_methods.py:10:20
+    |
+ 10 | weakref.WeakMethod(Node)
+    |                    ^^^^
+    |
+help: write `WeakMethod(object.method)`
+
+error[E0901]: a weak reference to this is not supported yet
+   --> tests/errors/library/weak_methods.py:11:20
+    |
+ 11 | weakref.WeakMethod(print)
+    |                    ^^^^^
+    |
+help: write `WeakMethod(object.method)`
+
+2 errors in tests/errors/library/weak_methods.py

@@ -18,6 +18,8 @@ pub(crate) struct Patterns {
     file: Option<usize>,
     /// Which of [`Lessons::patterns`](crate::lessons::Lessons) a text, a call or the value of a variable has to do with.
     of: HashMap<ExprId, u32>,
+    /// How often the program sets a variable with each name, once somebody has asked.
+    sets: Option<HashMap<Sym, u32>>,
 }
 
 /// A pattern that is written out, for the program.
@@ -192,9 +194,14 @@ impl Checker<'_, '_> {
         let Expr::Name(sym) = self.tree[id] else { return None };
         let Use::Global(number) = self.locals.resolve(&self.out.scope, sym) else { return None };
         let value = self.out.module.get(number as usize)?.value?;
-        let sets = |stmt: &&typhon_syntax::Stmt| stmt.kind.sets().is_some_and(|(name, _)| name.sym == sym);
-        let is_set_once = self.tree.stmts.iter().filter(sets).count() == 1;
-        self.patterns.of.get(&value).copied().filter(|_| is_set_once)
+        let number = self.patterns.of.get(&value).copied()?;
+        let sets = self.patterns.sets.get_or_insert_with(|| {
+            let mut sets = HashMap::new();
+            let names = self.tree.stmts.iter().filter_map(|stmt| stmt.kind.sets());
+            names.for_each(|(name, _)| *sets.entry(name.sym).or_default() += 1);
+            sets
+        });
+        (sets.get(&sym) == Some(&1)).then_some(number)
     }
 
     /// Notes which pattern a call has to do with.

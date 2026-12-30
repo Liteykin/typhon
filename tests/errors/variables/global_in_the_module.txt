@@ -1,0 +1,9 @@
+error[E0304]: `global` only means something in a function
+  --> tests/errors/variables/global_in_the_module.py:3:8
+   |
+ 3 | global x
+   |        ^
+   |
+help: leave it out
+
+1 error in tests/errors/variables/global_in_the_module.py

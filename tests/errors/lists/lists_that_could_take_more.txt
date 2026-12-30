@@ -1,0 +1,51 @@
+error[E0201]: expected a `list[int | None]`, found a `list[int]`
+  --> tests/errors/lists/lists_that_could_take_more.py:5:32
+   |
+ 5 |     values: list[int | None] = list(numbers.values())
+   |     ------                     ^^^^^^^^^^^^^^^^^^^^^^ this is a `list[int]`
+   |     |
+   |     declared here
+   |
+   = note: whoever gets this list could put `None` into it
+
+error[E0201]: expected a `list[tuple[str, int | None]]`, found a `list[tuple[str, int]]`
+  --> tests/errors/lists/lists_that_could_take_more.py:6:43
+   |
+ 6 |     pairs: list[tuple[str, int | None]] = list(numbers.items())
+   |     -----                                 ^^^^^^^^^^^^^^^^^^^^^ this is a `list[tuple[str, int]]`
+   |     |
+   |     declared here
+
+error[E0201]: expected a `list[int | str]`, found a `list[str]`
+  --> tests/errors/lists/lists_that_could_take_more.py:7:29
+   |
+ 7 |     keys: list[str | int] = list(numbers.keys())
+   |     ----                    ^^^^^^^^^^^^^^^^^^^^ this is a `list[str]`
+   |     |
+   |     declared here
+
+error[E0201]: expected a `list[int | None]`, found a `list[int]`
+  --> tests/errors/lists/lists_that_could_take_more.py:9:32
+   |
+ 9 |     others: list[int | None] = sorted(numbers.values())
+   |     ------                     ^^^^^^^^^^^^^^^^^^^^^^^^ this is a `list[int]`
+   |     |
+   |     declared here
+   |
+   = note: whoever gets this list could put `None` into it
+
+error[E0202]: `others` is a `list[int | None]`, so it can't become a `list[int]`
+   --> tests/errors/lists/lists_that_could_take_more.py:11:5
+    |
+  9 |     others: list[int | None] = sorted(numbers.values())
+    |     ------ declared as a `list[int | None]` here
+ 10 |     given = list(numbers.values())
+ 11 |     others = given
+    |     ^^^^^^ this makes it a `list[int]`
+    |
+help: say its type, and it's a new variable with the same name
+    |
+ 11 |     others: list[int] = given
+    |           +++++++++++
+
+5 errors in tests/errors/lists/lists_that_could_take_more.py

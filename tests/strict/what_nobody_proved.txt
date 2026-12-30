@@ -1,0 +1,69 @@
+error[E0401]: this could stop the program
+  --> tests/strict/what_nobody_proved.py:5:12
+   |
+ 5 |     return one is other
+   |            ^^^^^^^^^^^^ in Python, whether equal numbers, texts or tuples are the same object depends on how they were made
+   |
+help: compare them with `==`, or test with `isinstance` first
+
+error[E0401]: this could be a complex number, if the base is below zero
+  --> tests/strict/what_nobody_proved.py:9:12
+   |
+ 9 |     return base**exponent
+   |            ^^^^^^^^^^^^^^ `base` can be any number and `exponent` can be any number
+   |
+help: with these limits, everything in this function is proven
+   |
+ 9 +     assert base > 0.0
+10 |     return base**exponent
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/what_nobody_proved.py:13:12
+    |
+ 13 |     return number << by
+    |            ^^^^^^^^^^^^ `number` can be any number and `by` can be any number
+    |
+help: with these limits, everything in this function is proven
+    |
+ 13 +     assert -1_000_000_000_000_000 <= number <= 1_000_000_000_000_000 and 0 <= by <= 10
+ 14 |     return number << by
+
+error[E0401]: this could be a float, if the power is below zero
+   --> tests/strict/what_nobody_proved.py:17:12
+    |
+ 17 |     return base**exponent
+    |            ^^^^^^^^^^^^^^ `exponent` can be any number
+    |
+help: with these limits, everything in this function is proven
+    |
+ 17 +     assert -10 <= base <= 10 and 0 <= exponent <= 10
+ 18 |     return base**exponent
+
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/what_nobody_proved.py:21:5
+    |
+ 21 |     items[::step] = [1, 2]
+    |     ^^^^^^^^^^^^^ attempt to assign sequence to extended slice of another size
+...
+ 31 | fill([1, 2, 3], 2)
+    | ------------------ nothing catches it up to here
+    |
+help: catch it with `except ValueError:`
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/what_nobody_proved.py:26:16
+    |
+ 26 |         return items[number - 1] + 10 // number
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `items[number - 1]` can be any number and `10 // number` is between 0 and 3
+    |
+help: limit the numbers just before this, with `assert` or `if`
+
+error[E0401]: this could be outside of the list
+   --> tests/strict/what_nobody_proved.py:27:12
+    |
+ 27 |     return items[-1]
+    |            ^^^^^^^^^ `-1` could be outside of `items`
+    |
+help: test the length just before this, for example with `assert len(items) > 0`
+
+7 errors in tests/strict/what_nobody_proved.py

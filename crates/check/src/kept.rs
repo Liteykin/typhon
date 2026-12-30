@@ -134,7 +134,7 @@ impl Checker<'_, '_> {
         let function = match iteration.map(|iteration| iteration.start) {
             Some(Start::Method(class, name)) => self.out.known.generator_for(self.tree, class, name),
             Some(Start::By(function)) => Some(function),
-            None => self.generator_calls.iter().rev().find(|call| call.0 == id).map(|call| call.1),
+            None => self.generator_calls.of(id),
         };
         let Some(function) = function.filter(|&function| self.trouble_with(id, function).is_none()) else {
             return false;
@@ -236,8 +236,8 @@ impl Checker<'_, '_> {
             }
             // It doesn't matter if one of these isn't a part of the circle.
             let (first, end) = self.tree.functions[function as usize].exprs;
-            let is_inside = |call: &&(ExprId, u32)| (first..end).contains(&(call.0.index() as u32)) && seen.has(call.1);
-            wanted.extend(self.generator_calls.iter().filter(is_inside));
+            let inside = self.generator_calls.within(first as usize..end as usize);
+            wanted.extend(inside.filter(|call| seen.has(call.1)));
         }
         wanted.sort_unstable();
         wanted.dedup();
@@ -295,8 +295,8 @@ impl Checker<'_, '_> {
 
     /// The calls of generators that a loop over this puts in place, with those inside of it.
     pub(crate) fn generators_in(&self, items: ExprId) -> Vec<(ExprId, u32)> {
-        let is_inside = |&&(id, _): &&(ExprId, u32)| self.tree.is_part(id, items) && !self.out.kept.contains_key(&id);
-        self.generator_calls.iter().filter(is_inside).copied().collect()
+        let inside = self.generator_calls.within(self.tree.parts_of(items));
+        inside.filter(|(id, _)| !self.out.kept.contains_key(id)).collect()
     }
 
     /// The type of something with items, once it is a value that anything can hold.
@@ -760,7 +760,7 @@ impl Checker<'_, '_> {
                     }
                     _ => return false,
                 };
-                let function = self.generator_calls.iter().rev().find(|call| call.0 == id).map(|call| call.1);
+                let function = self.generator_calls.of(id);
                 // These ask for the first item of each only when they get there.
                 let is_late = function
                     .is_some_and(|f| matches!(tree.name(tree.functions[f as usize].name), "chain" | "_from_iterable"));
@@ -809,6 +809,6 @@ impl Checker<'_, '_> {
             self.tree[id],
             Expr::Call { .. } | Expr::Method { .. } | Expr::Apply(_) | Expr::Item { .. } | Expr::Attribute { .. }
         );
-        self.generator_calls.iter().rev().find(|call| is_call && call.0 == id).map(|call| call.1)
+        self.generator_calls.of(id).filter(|_| is_call)
     }
 }

@@ -1,0 +1,33 @@
+error[E0203]: `@` doesn't work on an `int` and an `int`
+   --> tests/errors/numbers/signs_without_a_meaning.py:10:7
+    |
+ 10 | print(5 @ 6, "a" @ "b", Table() @ 5)
+    |       ^^^^^
+    |
+help: `*` multiplies numbers
+
+error[E0203]: `@` doesn't work on a `str` and a `str`
+   --> tests/errors/numbers/signs_without_a_meaning.py:10:14
+    |
+ 10 | print(5 @ 6, "a" @ "b", Table() @ 5)
+    |              ^^^^^^^^^
+
+error[E0203]: `@` doesn't work on a `Table` and an `int`
+   --> tests/errors/numbers/signs_without_a_meaning.py:10:25
+    |
+ 10 | print(5 @ 6, "a" @ "b", Table() @ 5)
+    |                         ^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/numbers/signs_without_a_meaning.py:11:14
+    |
+ 11 | print(divmod("a", 5), divmod(5, "a"), divmod(5.5, 2))
+    |              ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/numbers/signs_without_a_meaning.py:11:33
+    |
+ 11 | print(divmod("a", 5), divmod(5, "a"), divmod(5.5, 2))
+    |                                 ^^^ this is a `str`
+
+5 errors in tests/errors/numbers/signs_without_a_meaning.py

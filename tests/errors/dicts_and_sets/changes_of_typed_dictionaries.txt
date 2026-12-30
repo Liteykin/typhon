@@ -1,0 +1,56 @@
+error[E0204]: a `Empty` has no key `size`
+   --> tests/errors/dicts_and_sets/changes_of_typed_dictionaries.py:19:17
+    |
+  6 | class Empty(TypedDict): ...
+    |       ----- defined here
+...
+ 19 |     print(empty["size"])
+    |                 ^^^^^^
+
+error[E0901]: `update` of a `TypedDict` with a `dict[str, int]` is not supported yet
+   --> tests/errors/dicts_and_sets/changes_of_typed_dictionaries.py:20:20
+    |
+ 20 |     options.update(others)
+    |                    ^^^^^^
+
+error[E0901]: `update` of a `TypedDict` with an `Any` is not supported yet
+   --> tests/errors/dicts_and_sets/changes_of_typed_dictionaries.py:21:20
+    |
+ 21 |     options.update(unknown)
+    |                    ^^^^^^^
+
+error[E0203]: `clear` takes away `size`, which every `Item` needs
+   --> tests/errors/dicts_and_sets/changes_of_typed_dictionaries.py:23:5
+    |
+ 23 |     item.clear()
+    |     ^^^^^^^^^^^^
+
+error[E0203]: `popitem` takes away `size`, which every `Item` needs
+   --> tests/errors/dicts_and_sets/changes_of_typed_dictionaries.py:24:5
+    |
+ 24 |     item.popitem()
+    |     ^^^^^^^^^^^^^^
+
+error[E0203]: every `Item` has `size`, so it can't be taken away
+   --> tests/errors/dicts_and_sets/changes_of_typed_dictionaries.py:25:14
+    |
+ 15 |     size: int
+    |     ---- declared here
+...
+ 25 |     item.pop("size")
+    |              ^^^^^^
+    |
+help: `NotRequired[...]` is for keys that can be missing
+
+error[E0203]: every `Item` has `size`, so it can't be taken away
+   --> tests/errors/dicts_and_sets/changes_of_typed_dictionaries.py:26:14
+    |
+ 15 |     size: int
+    |     ---- declared here
+...
+ 26 |     del item["size"]
+    |              ^^^^^^
+    |
+help: `NotRequired[...]` is for keys that can be missing
+
+7 errors in tests/errors/dicts_and_sets/changes_of_typed_dictionaries.py

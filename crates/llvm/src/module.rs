@@ -11,7 +11,7 @@ use typhon_check::Locals;
 use typhon_ir::facts::{Body, facts};
 use typhon_ir::{Block, Failure, Function, Outlook, Routine, Type, Val, exits, layout, widen};
 use typhon_runtime::{LARGE, Objects};
-use typhon_syntax::entry;
+use typhon_syntax::{Shown, shown};
 
 /// Stops a program where a number isn't in the range that was proven, see [`doubts`]. The numbers
 /// of the function and of the operation are in registers then, for a debugger.
@@ -54,6 +54,7 @@ number:
 /// the tables itself. See `places.rs` of the runtime.
 const START: &str = "\
 @typhon_context = external global i8
+@typhon_letters = external constant i8
 
 declare void @typhon_start(ptr, ptr, i64)
 declare void @typhon_start_without_objects(ptr)
@@ -66,6 +67,7 @@ declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
 declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)
 declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
 declare i64 @llvm.abs.i64(i64, i1)
+declare i64 @llvm.bswap.i64(i64)
 declare double @llvm.fabs.f64(double)
 declare double @llvm.arithmetic.fence.f64(double)
 declare i64 @llvm.umin.i64(i64, i64)
@@ -122,6 +124,7 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
         functions: String::new(),
         out: String::new(),
         known: HashMap::new(),
+        lines: HashMap::new(),
         count: 0,
         notes: vec![],
         noted: HashMap::new(),
@@ -290,6 +293,8 @@ pub struct Constants<'p> {
     pub functions: String,
     out: String,
     known: HashMap<String, u32>,
+    /// The lines of code in tracebacks: what is before the code, and where it is in the source.
+    lines: HashMap<(String, usize, usize), String>,
     count: u32,
     notes: Vec<Note>,
     noted: HashMap<Note, usize>,
@@ -377,9 +382,25 @@ impl Constants<'_> {
         ))
     }
 
+    /// A place for a traceback, see `Place` in the runtime. Those in the same line share its text.
     fn entry(&mut self, function: u32, span: Span) -> String {
-        let text = entry(self.source, &str::to_string, &self.program.tree.imported, self.program.name(function), span);
-        self.text(&text)
+        let imported = &self.program.tree.imported;
+        let all = shown(self.source, &str::to_string, imported, self.program.name(function), span);
+        let mut parts = vec![];
+        for Shown { before, code, marks } in all {
+            let line = (before, code.as_ptr() as usize, code.len());
+            let text = match self.lines.get(&line) {
+                Some(text) => text.clone(),
+                None => {
+                    let text = self.text(&format!("{}{code}\n", line.0));
+                    self.lines.insert(line, text.clone());
+                    text
+                }
+            };
+            parts.push(format!("{{ ptr, i64 }} {{ ptr {text}, i64 {} }}", marks.0));
+        }
+        let kind = format!("[{} x {{ ptr, i64 }}]", parts.len());
+        self.constant(format!("{{ i64, {kind} }} {{ i64 {}, {kind} [{}] }}", parts.len(), parts.join(", ")))
     }
 
     /// The places that an operation adds to a traceback.

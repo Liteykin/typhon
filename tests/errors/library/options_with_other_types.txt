@@ -1,0 +1,17 @@
+error[E0901]: several defaults of different types in one call are not supported yet
+  --> tests/errors/library/options_with_other_types.py:8:1
+   |
+ 8 | parser.set_defaults(name=1, size=2)
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: write a call for each of them
+
+error[E0303]: a `Namespace` has no attribute `missing`
+   --> tests/errors/library/options_with_other_types.py:11:13
+    |
+ 11 | print(found.missing)
+    |             ^^^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+2 errors in tests/errors/library/options_with_other_types.py

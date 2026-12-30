@@ -1,0 +1,21 @@
+error[E0203]: only text can be added to text, not an `int`
+   --> tests/errors/generics/type_variables_with_defaults.py:14:11
+    |
+ 14 |     print(box.value + "a")
+    |           ^^^^^^^^^
+    |
+help: turn it into text
+    |
+ 14 |     print(str(box.value) + "a")
+    |           ~~~~~~~~~~~~~~
+
+error[E0201]: the `D` of `same` has to be an `int`
+   --> tests/errors/generics/type_variables_with_defaults.py:22:7
+    |
+  5 | D = TypeVar("D", bound=int, covariant=True)
+    | - declared here
+...
+ 22 | print(same("a"))
+    |       ^^^^ here it is a `str`
+
+2 errors in tests/errors/generics/type_variables_with_defaults.py

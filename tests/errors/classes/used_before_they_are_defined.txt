@@ -1,0 +1,18 @@
+error[E0303]: `Point` is used before it is defined
+  --> tests/errors/classes/used_before_they_are_defined.py:8:7
+   |
+ 8 | print(Point)
+   |       ^^^^^
+
+error[E0301]: `show` uses `Point`, which might not be defined yet
+   --> tests/errors/classes/used_before_they_are_defined.py:9:1
+    |
+  9 | show()
+    | ^^^^ called here
+...
+ 12 | class Point:
+    |       ----- defined here
+    |
+help: move this call below the line where `Point` is defined
+
+2 errors in tests/errors/classes/used_before_they_are_defined.py

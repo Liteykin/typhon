@@ -6,7 +6,9 @@
 
 use crate::closures::{Callee, Signed};
 use crate::clues::Mixes;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
+use std::ops::Deref;
 use std::sync::Mutex;
 use typhon_base::{Set, Source};
 use typhon_syntax::{Builtin, ClassKind, Data, ExprId, Fit, Given, Like, MethodKind, Name, Param, Protocol, Sym, Tree};
@@ -295,19 +297,19 @@ pub struct Types {
     /// Python has built in.
     pub prelude: u16,
     pub has_exceptions: bool,
-    pub(crate) lists: Vec<(Ty, Kind)>,
-    pub(crate) dicts: Vec<(Ty, Ty)>,
-    pub(crate) sets: Vec<Ty>,
-    pub(crate) maybes: Vec<Ty>,
-    pub(crate) tuples: Vec<Vec<Ty>>,
-    pub(crate) each: Vec<Ty>,
+    pub(crate) lists: Numbered<(Ty, Kind)>,
+    pub(crate) dicts: Numbered<(Ty, Ty)>,
+    pub(crate) sets: Numbered<Ty>,
+    pub(crate) maybes: Numbered<Ty>,
+    pub(crate) tuples: Numbered<Vec<Ty>>,
+    pub(crate) each: Numbered<Ty>,
     pub(crate) unions: Vec<Vec<Ty>>,
     /// What a loop over a value of a union gives, whichever of them it is.
-    pub(crate) items_in: crate::HashMap<u16, Ty>,
+    pub(crate) items_in: HashMap<u16, Ty>,
     /// What a loop over a tuple gives whose parts have different types.
-    pub(crate) mixed_parts: crate::HashMap<u16, Ty>,
+    pub(crate) mixed_parts: HashMap<u16, Ty>,
     /// The classes of generators that are objects, and what they give.
-    pub gives_items: crate::HashMap<u16, Ty>,
+    pub gives_items: HashMap<u16, Ty>,
     /// The classes of exceptions that got something else than texts as their arguments.
     pub(crate) other_arguments: HashSet<u16>,
     /// The class of a `range` that is a value, if the program has one.
@@ -329,7 +331,7 @@ pub struct Types {
     /// The `__hash__` of each class whose objects have none.
     pub unhashed: Set,
     /// The classes whose objects are code that stopped, and what goes in and out of it.
-    pub waits: crate::HashMap<u16, crate::Waits>,
+    pub waits: HashMap<u16, crate::Waits>,
     /// The unions that contain themselves, and what the program calls them.
     pub(crate) recursive: Vec<Recursive>,
     pub(crate) records: Vec<Record>,
@@ -350,20 +352,57 @@ pub struct Types {
     /// Whether something gets numbers of different types.
     pub(crate) has_met_numbers: bool,
     /// While types are being found, what a loop over an object of each class gives.
-    pub(crate) in_loops: crate::HashMap<u16, Ty>,
+    pub(crate) in_loops: HashMap<u16, Ty>,
     /// The classes whose attributes have other places in the objects of some classes below them.
     pub(crate) spread: Set,
     /// The classes that also have copies for other bases.
     pub(crate) copied: Set,
 }
 
-fn number_of<T: PartialEq>(all: &mut Vec<T>, ty: T) -> u16 {
-    // Most types were made nearby in the text.
-    let known = all.iter().rposition(|t| *t == ty);
-    known.unwrap_or_else(|| {
-        all.push(ty);
-        all.len() - 1
-    }) as u16
+/// Types of one kind, where each has a number.
+#[derive(Clone)]
+pub(crate) struct Numbered<T> {
+    all: Vec<T>,
+    numbers: HashMap<T, u16>,
+}
+
+impl<T> Default for Numbered<T> {
+    fn default() -> Numbered<T> {
+        Numbered { all: vec![], numbers: HashMap::new() }
+    }
+}
+
+impl<T: Clone + Eq + Hash> Numbered<T> {
+    /// The number of a type, which is a new one if nobody has asked for it yet.
+    fn number_of(&mut self, ty: T) -> u16 {
+        *self.numbers.entry(ty).or_insert_with_key(|ty| {
+            self.all.push(ty.clone());
+            (self.all.len() - 1) as u16
+        })
+    }
+
+    fn known(&self, ty: &T) -> Option<u16> {
+        self.numbers.get(ty).copied()
+    }
+
+    /// Adds a type that isn't the same as any other, even if it looks like that.
+    pub fn add_own(&mut self, ty: T) -> u16 {
+        self.all.push(ty);
+        (self.all.len() - 1) as u16
+    }
+
+    /// Finishes one that came from [`Numbered::add_own`].
+    pub fn set_own(&mut self, number: u16, ty: T) {
+        self.all[number as usize] = ty;
+    }
+}
+
+impl<T> Deref for Numbered<T> {
+    type Target = [T];
+
+    fn deref(&self) -> &[T] {
+        &self.all
+    }
 }
 
 impl Types {
@@ -779,7 +818,7 @@ impl Types {
 
     pub(crate) fn sequence_of(&mut self, item: Ty, kind: Kind) -> Ty {
         let item = self.closed(item);
-        if item == Ty::Unknown { item } else { Ty::List(number_of(&mut self.lists, (item, kind))) }
+        if item == Ty::Unknown { item } else { Ty::List(self.lists.number_of((item, kind))) }
     }
 
     /// The type of a parameter, if its arguments have this one.
@@ -799,12 +838,7 @@ impl Types {
             return pair;
         }
         // One with the same entries that is a `TypedDict` has a type of its own.
-        let is_it = |&at: &usize| self.dicts[at] == (key, value) && self.record(Ty::Dict(at as u16)).is_none();
-        let number = (0..self.dicts.len()).find(is_it).unwrap_or(self.dicts.len());
-        if number == self.dicts.len() {
-            self.dicts.push((key, value));
-        }
-        Ty::Dict(number as u16)
+        Ty::Dict(self.dicts.number_of((key, value)))
     }
 
     /// What is known about a dictionary, if it is a `TypedDict`.
@@ -819,7 +853,7 @@ impl Types {
 
     pub(crate) fn set_of(&mut self, item: Ty) -> Ty {
         let item = self.closed(item);
-        if item == Ty::Unknown { item } else { Ty::Set(number_of(&mut self.sets, item)) }
+        if item == Ty::Unknown { item } else { Ty::Set(self.sets.number_of(item)) }
     }
 
     pub(crate) fn maybe(&mut self, ty: Ty) -> Ty {
@@ -828,14 +862,14 @@ impl Types {
             _ => {
                 let ty = self.widened(ty);
                 let ty = self.closed(ty);
-                Ty::Maybe(number_of(&mut self.maybes, ty))
+                Ty::Maybe(self.maybes.number_of(ty))
             }
         }
     }
 
     /// `None`, or an object of a class that isn't a function. The class itself needs no look.
     pub(crate) fn maybe_object(&mut self, class: u16) -> Ty {
-        Ty::Maybe(number_of(&mut self.maybes, Ty::Class(class)))
+        Ty::Maybe(self.maybes.number_of(Ty::Class(class)))
     }
 
     /// The type for one of several others.
@@ -852,7 +886,7 @@ impl Types {
 
     pub(crate) fn tuple_of(&mut self, mut items: Vec<Ty>) -> Ty {
         items.iter_mut().for_each(|item| *item = self.closed(*item));
-        if items.contains(&Ty::Unknown) { Ty::Unknown } else { Ty::Tuple(number_of(&mut self.tuples, items)) }
+        if items.contains(&Ty::Unknown) { Ty::Unknown } else { Ty::Tuple(self.tuples.number_of(items)) }
     }
 
     /// The type for something whose items nobody knows, because there are none.
@@ -908,7 +942,7 @@ impl Types {
     /// What gives values of a type, one by one.
     pub(crate) fn each_of(&mut self, item: Ty) -> Ty {
         let item = self.closed(item);
-        if item == Ty::Unknown { Ty::Unknown } else { Ty::Each(number_of(&mut self.each, item)) }
+        if item == Ty::Unknown { Ty::Unknown } else { Ty::Each(self.each.number_of(item)) }
     }
 
     /// What a loop over a value gets: the items of a list, the keys of a dictionary, or
@@ -997,7 +1031,7 @@ impl Types {
 
     /// The type of a list with such items, if the program has one.
     pub fn list_with(&self, item: Ty) -> Option<Ty> {
-        self.lists.iter().position(|&list| list == (item, Kind::List)).map(|number| Ty::List(number as u16))
+        self.lists.known(&(item, Kind::List)).map(Ty::List)
     }
 
     /// The types of what is in a tuple.
@@ -1205,6 +1239,14 @@ impl Types {
             }
         });
         found
+    }
+
+    /// Whether there are more types than numbers for their shapes.
+    pub(crate) fn is_too_large(&self) -> bool {
+        let of_items = self.lists.len() + self.dicts.len() + self.sets.len();
+        let others = self.tuples.len() + self.maybes.len() + self.unions.len();
+        // Text and all functions together have a shape of their own.
+        self.classes.len() + of_items + others + 2 > u16::MAX.into()
     }
 
     /// What the runtime knows about types: how an object looks in memory. Text comes
@@ -1444,4 +1486,16 @@ impl ListMethod {
         use ListMethod::*;
         !matches!(self, Copy | Count | Index | Reverse | Sort)
     }
+}
+
+#[test]
+fn every_type_has_a_number_of_its_own() {
+    let mut types = Types::default();
+    let lists: Vec<Ty> = (0..300).map(|class| types.sequence_of(Ty::Class(class), Kind::List)).collect();
+    assert_eq!(types.sequence_of(Ty::Class(7), Kind::List), lists[7]);
+    assert_eq!(types.list_with(Ty::Class(299)), Some(lists[299]));
+    assert_ne!(types.sequence_of(Ty::Class(7), Kind::Tuple), lists[7]);
+    assert!(!types.is_too_large());
+    (0..65_300).for_each(|class| _ = types.set_of(Ty::Class(class)));
+    assert!(types.is_too_large());
 }

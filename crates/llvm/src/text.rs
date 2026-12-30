@@ -67,6 +67,75 @@ impl Translator<'_, '_> {
         self.line(format_args!("%v{} = phi i64 {values}", v.0));
     }
 
+    /// ASCII letters live in one table. Only the selected address must be in bounds.
+    pub fn text_letter(&mut self, v: Val, code: Val, args: &[String]) {
+        let stride = layout::BYTES + 8;
+        let letter = self.value(format_args!("getelementptr [{stride} x i8], ptr @typhon_letters, i64 {}", args[0]));
+        if self.range(code).within(Range::new(0, 127)) {
+            self.same(v, &letter);
+        } else {
+            let ascii = self.value(format_args!("icmp ult i64 {}, 128", args[0]));
+            self.or_else(v, &ascii, &letter, |this| this.rare_runtime(v, Routine::Letter, args));
+        }
+    }
+
+    /// The first eight bytes, padded with zeros, and the size decide a comparison with a short literal.
+    pub fn compare_literal(&mut self, v: Val, which: Routine, list: &[Val], args: &[String]) -> bool {
+        if self.program.is_measuring() {
+            return false;
+        }
+        let Some((side, text)) = list.iter().enumerate().find_map(|(side, &arg)| {
+            let Op::Text(index) = self.f.op(arg) else { return None };
+            let text = &self.f.texts[index as usize];
+            (text.len() <= 8).then_some((side, text))
+        }) else {
+            return false;
+        };
+        let other = &args[1 - side];
+        let len = text.len();
+        let mut bytes = [0; 8];
+        bytes[..len].copy_from_slice(text.as_bytes());
+        let before = self.label.clone();
+        let after = self.new_label("after");
+        if which == Routine::TextEqual {
+            // Equality also accepts None.
+            let some = self.new_label("some");
+            let none = self.value(format_args!("icmp eq ptr {other}, null"));
+            self.line(format_args!("br i1 {none}, label %{after}, label %{some}, !prof !0"));
+            self.start(some);
+        }
+        let sizes = self.constants.memory_note(place::SIZES);
+        let letters = self.constants.memory_note(place::LETTERS);
+        let at = self.field(other, layout::SIZE);
+        let size = self.value(format_args!("load i32, ptr {at}, !tbaa !{sizes}"));
+        let at = self.field(other, layout::BYTES);
+        let word = self.value(format_args!("load i64, ptr {at}, !tbaa !{letters}"));
+        if which == Routine::TextEqual {
+            let same_size = self.value(format_args!("icmp eq i32 {size}, {len}"));
+            let same_word = self.value(format_args!("icmp eq i64 {word}, {}", u64::from_le_bytes(bytes)));
+            let equal = self.value(format_args!("and i1 {same_size}, {same_word}"));
+            let result = self.value(format_args!("zext i1 {equal} to i64"));
+            let from = self.label.clone();
+            self.line(format_args!("br label %{after}"));
+            self.start(after);
+            self.line(format_args!("%v{} = phi i64 [ 0, %{before} ], [ {result}, %{from} ]", v.0));
+        } else {
+            // In byte order, the first character carries the most weight. A tie goes to the longer text.
+            let head = self.value(format_args!("call i64 @llvm.bswap.i64(i64 {word})"));
+            let literal = u64::from_be_bytes(bytes);
+            let same = self.value(format_args!("icmp eq i64 {head}, {literal}"));
+            let less = self.value(format_args!("icmp ult i64 {head}, {literal}"));
+            let shorter = self.value(format_args!("icmp ult i32 {size}, {len}"));
+            let same_size = self.value(format_args!("icmp eq i32 {size}, {len}"));
+            let (lt, gt) = if side == 0 { (1, -1) } else { (-1, 1) };
+            let order = self.value(format_args!("select i1 {less}, i64 {lt}, i64 {gt}"));
+            let length = self.value(format_args!("select i1 {shorter}, i64 {lt}, i64 {gt}"));
+            let length = self.value(format_args!("select i1 {same_size}, i64 0, i64 {length}"));
+            self.line(format_args!("%v{} = select i1 {same}, i64 {length}, i64 {order}", v.0));
+        }
+        true
+    }
+
     /// `text + more`, which takes over the text. If the text has no other owner and enough room, a
     /// few bytes are written right after it.
     pub fn text_add(&mut self, v: Val, which: Routine, list: &[Val], args: &[String]) {

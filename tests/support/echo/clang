@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for `clang` in tests that look at the text which it gets: `typhon build --emit asm` shows that then.
+# Like the real one, it reads everything before it answers.
+text=$(cat)
+printf '%s\n' "$text"

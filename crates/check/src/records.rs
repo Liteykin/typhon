@@ -83,8 +83,7 @@ impl<'t> Checker<'t, '_> {
             return ty;
         }
         let place = place.unwrap_or_else(|| {
-            known.dicts.push((Ty::Str, Ty::Unknown));
-            let ty = Ty::Dict(known.dicts.len() as u16 - 1);
+            let ty = Ty::Dict(known.dicts.add_own((Ty::Str, Ty::Unknown)));
             let text = tree.name(of.name).to_string();
             known.records.push(Record { name: of.name, text, ty, keys: vec![], is_read: true });
             known.records.len() - 1
@@ -118,7 +117,7 @@ impl<'t> Checker<'t, '_> {
         self.reading.pop();
         let known = &mut self.out.known;
         let Ty::Dict(number) = ty else { unreachable!("it was made as one") };
-        known.dicts[number as usize] = (Ty::Str, value);
+        known.dicts.set_own(number, (Ty::Str, value));
         if self.inside_itself.contains(&ty) {
             // Whoever goes through all types stops at a union that is known to contain itself.
             let union = known.sure(value);
@@ -127,7 +126,7 @@ impl<'t> Checker<'t, '_> {
                 known.recursive.push(Recursive { sym: of.name.sym, ty: union, text, is_read: true });
             } else if known.goes_on_forever(ty) {
                 value = Ty::Unknown;
-                known.dicts[number as usize] = (Ty::Str, value);
+                known.dicts.set_own(number, (Ty::Str, value));
                 let what =
                     format!("a `TypedDict` that has nothing but itself inside, like `{}`, is", tree.name(of.name));
                 self.report(Diagnostic::unsupported(&what, tree.name_span(of.name)));

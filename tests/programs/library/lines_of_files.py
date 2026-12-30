@@ -72,3 +72,43 @@ with tempfile.TemporaryDirectory() as folder, chdir(folder):
     lines.close()
     print(repr(lines.readline()))
     print(list(fileinput.input([])))
+
+    # A dash is what comes in, and so is no name at all.
+    with open("b") as source:
+        os.dup2(source.fileno(), 0)
+    sys.argv[1:] = ["a", "-"] * n
+    with fileinput.input() as lines:
+        print(next(lines), lines.isstdin())
+        fileinput.nextfile()
+        for line in lines:
+            print(repr(line), fileinput.isstdin(), fileinput.filename(), fileinput.fileno())
+    with open("wrong", "wb") as file:
+        file.write(b"a\xffb\n")
+    for hook in (fileinput.hook_encoded("utf-8", "replace"), fileinput.hook_encoded("utf-8")):
+        try:
+            print([ascii(line) for line in fileinput.FileInput("wrong", openhook=hook)])
+        except UnicodeDecodeError as error:
+            print(error)
+    with fileinput.hook_compressed("wrong", "r", encoding="utf-8", errors="ignore") as lines:
+        print(list(lines))
+    del sys.argv[1:]
+    print([line for line in fileinput.input()], fileinput.isstdin(), fileinput.filename())
+
+
+def in_place() -> None:
+    with tempfile.TemporaryDirectory() as top:
+        path = os.path.join(top, "a.txt")
+        with open(path, "w") as file:
+            file.write("one\ntwo\n")
+        with open(path + ".bak", "w") as file:
+            file.write("old")
+        with fileinput.input([path], inplace=True) as lines:
+            for line in lines:
+                print(line.upper(), end="")
+                if lines.isfirstline():
+                    os.unlink(path + ".bak")
+        with open(path) as file:
+            print(file.read(), os.listdir(top))
+
+
+in_place()

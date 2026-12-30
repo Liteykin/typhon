@@ -1,0 +1,25 @@
+error[E0901]: `update_wrapper` for this is not supported yet
+   --> tests/errors/decorators/wrappers_of_something_else.py:12:5
+    |
+ 12 |     update_wrapper(inner, function)
+    |     ^^^^^^^^^^^^^^^^^^^^
+    |
+help: write `@wraps(function)` above the `def` of the wrapper
+
+error[E0901]: `update_wrapper` for this is not supported yet
+   --> tests/errors/decorators/wrappers_of_something_else.py:21:5
+    |
+ 21 |     update_wrapper(inner, other)
+    |     ^^^^^^^^^^^^^^^^^^^^
+    |
+help: write `@wraps(function)` above the `def` of the wrapper
+
+error[E0901]: `update_wrapper` for this is not supported yet
+   --> tests/errors/decorators/wrappers_of_something_else.py:25:1
+    |
+ 25 | update_wrapper(loud, quiet)
+    | ^^^^^^^^^^^^^^^^^^^
+    |
+help: write `@wraps(function)` above the `def` of the wrapper
+
+3 errors in tests/errors/decorators/wrappers_of_something_else.py

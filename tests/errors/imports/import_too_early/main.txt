@@ -1,0 +1,9 @@
+error[E0901]: importing the variable `start` before it is set is not supported yet
+  --> tests/errors/imports/import_too_early/second.py:5:23
+   |
+ 5 |     from first import start
+   |                       ^^^^^
+   |
+help: import its file instead, and write `file.name`
+
+1 error in tests/errors/imports/import_too_early/second.py

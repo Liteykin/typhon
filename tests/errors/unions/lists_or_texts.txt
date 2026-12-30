@@ -1,0 +1,19 @@
+error[E0203]: `*` doesn't work on a `list[int] | str` and an `int`
+  --> tests/errors/unions/lists_or_texts.py:5:11
+   |
+ 5 |     print(either * 2)
+   |           ^^^^^^^^^^
+
+error[E0203]: `+` doesn't work on a `list[int] | str` and a `list[int] | str`
+  --> tests/errors/unions/lists_or_texts.py:6:11
+   |
+ 6 |     print(either + either)
+   |           ^^^^^^^^^^^^^^^
+
+error[E0901]: sorting by an `int | str` is not supported yet
+  --> tests/errors/unions/lists_or_texts.py:7:11
+   |
+ 7 |     print(sorted(either))
+   |           ^^^^^^^^^^^^^^
+
+3 errors in tests/errors/unions/lists_or_texts.py

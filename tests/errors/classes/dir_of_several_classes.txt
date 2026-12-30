@@ -1,0 +1,15 @@
+error[E0901]: `dir` for a `Listed | Plain`, where only some of the classes have a `__dir__`, is not supported yet
+   --> tests/errors/classes/dir_of_several_classes.py:14:15
+    |
+ 14 |     print(dir(value))
+    |               ^^^^^
+
+error[E0901]: the dictionary with the attributes of an `int | str` is not supported yet
+   --> tests/errors/classes/dir_of_several_classes.py:15:16
+    |
+ 15 |     print(vars(number))
+    |                ^^^^^^
+    |
+help: it works for objects of the classes in the program
+
+2 errors in tests/errors/classes/dir_of_several_classes.py

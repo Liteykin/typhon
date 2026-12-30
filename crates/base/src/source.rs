@@ -1,5 +1,6 @@
 //! Source files and places in them.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{OnceLock, RwLock};
@@ -392,8 +393,9 @@ pub enum PackedProblem {
 pub struct Source {
     /// The one that is run, then the library, then those that they import.
     files: Vec<File>,
-    /// Other names for some of them, because folders can be seen from several places.
-    also: Vec<(String, usize)>,
+    /// What each name in an `import` means. Some files have several, because folders can be seen
+    /// from several places.
+    modules: HashMap<String, usize>,
     /// The files of the library that somebody seems to import.
     wanted: Vec<usize>,
     /// Their texts, each followed by [`Source::PADDING`] zero bytes.
@@ -432,6 +434,8 @@ pub struct Source {
     presumes: bool,
     /// For each completed file: the parts that are the same as in what the user wrote.
     common: OnceLock<Vec<Vec<Common>>>,
+    /// Where the lines of [`Source::padded`] end.
+    line_ends: OnceLock<Vec<u32>>,
 }
 
 /// A part of a text that is also in another one: where it starts in both, and its length.
@@ -454,7 +458,7 @@ impl Clone for Source {
     fn clone(&self) -> Source {
         Source {
             files: self.files.clone(),
-            also: self.also.clone(),
+            modules: self.modules.clone(),
             wanted: self.wanted.clone(),
             padded: self.padded.clone(),
             examples: self.examples,
@@ -475,6 +479,7 @@ impl Clone for Source {
             added: self.added.clone(),
             presumes: self.presumes,
             common: self.common.clone(),
+            line_ends: self.line_ends.clone(),
         }
     }
 }
@@ -485,7 +490,7 @@ impl Source {
         let ruled_out = |source: &Source| source.ruled_out.read().expect("nobody panics with this").clone();
         self.padded == other.padded
             && self.files == other.files
-            && self.also == other.also
+            && self.modules == other.modules
             && self.wanted == other.wanted
             && self.presumes == other.presumes
             && self.examples == other.examples
@@ -522,7 +527,7 @@ impl Source {
     pub fn new(path: impl Into<String>, text: impl Into<Text>) -> Source {
         let mut source = Source {
             files: vec![],
-            also: vec![],
+            modules: HashMap::new(),
             wanted: vec![],
             padded: String::new(),
             examples: None,
@@ -543,6 +548,7 @@ impl Source {
             added: vec![],
             presumes: false,
             common: OnceLock::new(),
+            line_ends: OnceLock::new(),
         };
         let text = text.into();
         let library: usize = LIBRARY.iter().map(|(_, text)| text.len() + Source::PADDING).sum();
@@ -582,10 +588,14 @@ impl Source {
         let lo = self.padded.len();
         self.pad(text);
         self.common = OnceLock::new();
+        if !module.is_empty() {
+            self.modules.insert(module.clone(), self.files.len());
+        }
         self.files.push(File { path, module, is_package, lo, hi: lo + text.len(), written: None });
     }
 
     fn pad(&mut self, text: &str) {
+        self.line_ends = OnceLock::new();
         self.padded.push_str(text);
         self.padded.extend(std::iter::repeat_n('\0', Source::PADDING));
     }
@@ -663,6 +673,7 @@ impl Source {
     pub fn add_packed(&mut self, text: &str, mut packed: Vec<Packed>) {
         let file = self.module("struct").expect("it is a part of the library");
         let (at, more) = (self.files[file].hi, text.len());
+        self.line_ends = OnceLock::new();
         self.padded.insert_str(at, text);
         self.files[file].hi += more;
         for file in &mut self.files[file + 1..] {
@@ -904,13 +915,12 @@ impl Source {
 
     /// The file with this name in an `import`. One of the user comes before the library.
     pub fn module(&self, name: &str) -> Option<usize> {
-        let own = self.files.iter().rposition(|file| !file.module.is_empty() && file.module == name);
-        own.or_else(|| self.also.iter().find(|(also, _)| also == name).map(|also| also.1))
+        self.modules.get(name).copied()
     }
 
-    /// Gives a file another name for imports.
+    /// Gives a file another name for imports, unless that means something already.
     pub fn name(&mut self, module: &str, file: usize) {
-        self.also.push((module.to_string(), file));
+        self.modules.entry(module.to_string()).or_insert(file);
     }
 
     /// Notes that the parser can take the `sys.path` whose last word is at this place of a file.
@@ -1073,10 +1083,14 @@ impl Source {
     /// The line number in its file, counted from 1, and the byte where that line starts.
     pub fn line_at(&self, byte: u32) -> (usize, usize) {
         let Range { start, end } = self.range_at(byte as usize);
-        let before = &self.padded.as_bytes()[start..(byte as usize).min(end)];
-        let number = before.iter().filter(|&&b| b == b'\n').count() + 1;
-        let first = before.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
-        (number, start + first)
+        let ends = self.line_ends.get_or_init(|| {
+            let bytes = self.padded.bytes().zip(0..);
+            bytes.filter(|&(byte, _)| byte == b'\n').map(|(_, at)| at).collect()
+        });
+        let before = |place: usize| ends.partition_point(|&at| (at as usize) < place);
+        let (first, last) = (before(start), before((byte as usize).min(end)));
+        let number = last - first + 1;
+        (number, if number > 1 { ends[last - 1] as usize + 1 } else { start })
     }
 
     /// Where each line of a file starts.

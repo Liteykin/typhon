@@ -135,6 +135,10 @@ pub enum What {
     Global(u32),
 }
 
+/// How many of those a function knows at once. Only the code of a long module ever finds more. Then
+/// the oldest go, so that forgetting one doesn't take longer from line to line.
+const MOST_KNOWN: usize = 256;
+
 /// What [`What::Global`] belongs to.
 pub const NOTHING: Val = Val(u32::MAX);
 
@@ -288,7 +292,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         let step = program.step(function).or(asked);
         let function = step.map_or(function, |step| step.function);
         let written = step.map_or(function, |step| step.of);
-        builder.can_run = program.reachable().contains(&function);
+        builder.can_run = program.can_run(function);
         (builder.scope.function, builder.passes) = (written, program.passes(function));
         builder.is_module = function == program.module();
         builder.f.name = program.name(written).to_string();
@@ -475,8 +479,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         self.f.types.push(ty);
         self.f.places.push(self.place);
         if self.f.asks && matches!(op, Op::Runtime(routine, _) if routine.asks()) {
-            let changes = Mutations { any: self.program.objects.asked.changes.clone(), own: vec![] };
-            self.forget_all(&changes);
+            self.forget_some(&self.program.objects.asked.changes, &[]);
         }
         Val(self.f.ops.len() as u32 - 1)
     }
@@ -555,6 +558,9 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         {
             return;
         }
+        if self.known.len() >= MOST_KNOWN {
+            self.known.drain(..MOST_KNOWN / 2);
+        }
         self.known.push(Known { of, what, value, block: self.block });
     }
 
@@ -565,11 +571,16 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
     }
 
     pub fn forget_all(&mut self, changes: &Mutations) {
-        self.changed.add_all(&changes.any);
-        changes.own.iter().for_each(|&(_, number)| self.changed.insert(number));
+        self.forget_some(&changes.any, &changes.own);
+    }
+
+    /// Forgets what the parts of [`Mutations`] say.
+    pub fn forget_some(&mut self, any: &Set, own: &[(Val, u32)]) {
+        self.changed.add_all(any);
+        own.iter().for_each(|&(_, number)| self.changed.insert(number));
         let (mut known, mut lost) = (std::mem::take(&mut self.known), self.lost.take());
         known.retain(|k| {
-            let is_lost = self.can_change(changes, k.of, k.what);
+            let is_lost = self.changes_with(any, own, k.of, k.what);
             if let (true, Some(lost)) = (is_lost, &mut lost) {
                 lost.push(*k);
             }
@@ -607,8 +618,12 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
     }
 
     pub fn can_change(&self, changes: &Mutations, object: Val, what: What) -> bool {
+        self.changes_with(&changes.any, &changes.own, object, what)
+    }
+
+    fn changes_with(&self, any: &Set, own: &[(Val, u32)], object: Val, what: What) -> bool {
         let number = self.number_of(object, what);
-        changes.any.has(number) || changes.own.iter().any(|&(own, n)| n == number && self.can_be_same(own, object))
+        any.has(number) || own.iter().any(|&(own, n)| n == number && self.can_be_same(own, object))
     }
 
     /// An object that is made here can't be one that was already there before.

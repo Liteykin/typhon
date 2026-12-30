@@ -1,0 +1,127 @@
+error[E0203]: a `str` is never in a `tuple[int, int]`
+  --> tests/errors/values/never_equal_or_there.py:5:11
+   |
+ 5 |     print("a" in (1, 2), None in (1, "b"), 1 == "a", 1.5 in [1, 2], b"a" == "a")
+   |           ^^^
+
+error[E0203]: `None` is never in a `tuple[int, str]`
+  --> tests/errors/values/never_equal_or_there.py:5:26
+   |
+ 5 |     print("a" in (1, 2), None in (1, "b"), 1 == "a", 1.5 in [1, 2], b"a" == "a")
+   |                          ^^^^
+
+error[E0203]: an `int` is never equal to a `str`
+  --> tests/errors/values/never_equal_or_there.py:5:46
+   |
+ 5 |     print("a" in (1, 2), None in (1, "b"), 1 == "a", 1.5 in [1, 2], b"a" == "a")
+   |                                              ^^
+
+error[E0201]: expected an `int`, found a `float`
+  --> tests/errors/values/never_equal_or_there.py:5:54
+   |
+ 5 |     print("a" in (1, 2), None in (1, "b"), 1 == "a", 1.5 in [1, 2], b"a" == "a")
+   |                                                      ^^^ this is a `float`
+   |
+help: `int(...)` drops the fraction, `round(...)` goes to the nearest whole number
+
+error[E0201]: only values of the same type can be equal
+  --> tests/errors/values/never_equal_or_there.py:5:77
+   |
+ 5 |     print("a" in (1, 2), None in (1, "b"), 1 == "a", 1.5 in [1, 2], b"a" == "a")
+   |                                                                     ----    ^^^ this is a `str`
+   |                                                                     |
+   |                                                                     this is a `bytes`
+   |
+help: make both a `bytes`
+   |
+ 5 |     print("a" in (1, 2), None in (1, "b"), 1 == "a", 1.5 in [1, 2], b"a" == b"a")
+   |                                                                             +
+
+error[E0203]: `~` only works on whole numbers
+  --> tests/errors/values/never_equal_or_there.py:6:11
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, ~z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |           ^^ this is a `float`
+
+error[E0203]: `&` only works on whole numbers
+  --> tests/errors/values/never_equal_or_there.py:6:15
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, ~z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |               ^   - and so is this
+   |               |
+   |               this is a `float`
+
+error[E0203]: `|` only works on whole numbers
+  --> tests/errors/values/never_equal_or_there.py:6:22
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, ~z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |                      ^   - this is an `int`
+   |                      |
+   |                      this is a `float`
+
+error[E0203]: `<<` only works on whole numbers
+  --> tests/errors/values/never_equal_or_there.py:6:34
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, ~z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |                             -    ^ this is a `float`
+   |                             |
+   |                             this is an `int`
+
+error[E0203]: `^` only works on whole numbers
+  --> tests/errors/values/never_equal_or_there.py:6:41
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, ~z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |                                     -   ^^^ this is a `float`
+   |                                     |
+   |                                     this is an `int`
+
+error[E0203]: `~` doesn't flip a `bool`
+  --> tests/errors/values/never_equal_or_there.py:6:46
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, ~z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |                                              ^^ this gives -1 or -2, both true
+   |
+help: use `not`
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, not z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |                                              ~~~~
+
+error[E0203]: `@` doesn't work on an `int` and an `int`
+  --> tests/errors/values/never_equal_or_there.py:6:50
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, ~z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |                                                  ^^^^^
+   |
+help: `*` multiplies numbers
+
+error[E0203]: `-` doesn't work on a `str` and a `str`
+  --> tests/errors/values/never_equal_or_there.py:6:57
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, ~z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |                                                         ^^^^^^^^^
+
+error[E0203]: `*` doesn't work on a `str` and a `float`
+  --> tests/errors/values/never_equal_or_there.py:6:68
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, ~z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |                                                                    ^^^^^^^^^
+
+error[E0203]: `*` doesn't work on a `list[int]` and a `list[int]`
+  --> tests/errors/values/never_equal_or_there.py:6:79
+   |
+ 6 |     print(~x, x & y, x | n, n << x, n ^ 1.5, ~z, 1 @ 2, "a" - "b", "a" * 1.5, [1] * [2])
+   |                                                                               ^^^^^^^^^
+
+error[E0203]: this needs a number, not a `str`
+  --> tests/errors/values/never_equal_or_there.py:7:12
+   |
+ 7 |     print(+"a", -[1], -z, +z, not x)
+   |            ^^^
+
+error[E0203]: this needs a number, not a `list[int]`
+  --> tests/errors/values/never_equal_or_there.py:7:18
+   |
+ 7 |     print(+"a", -[1], -z, +z, not x)
+   |                  ^^^
+
+17 errors in tests/errors/values/never_equal_or_there.py

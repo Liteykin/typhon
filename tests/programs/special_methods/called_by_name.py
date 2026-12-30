@@ -28,3 +28,9 @@ try:
     print(d.__getitem__("zz"))
 except KeyError as error:
     print(error)
+x, m = 2.5 * n, 6 * n
+print(x.__radd__(1.5), x.__rmul__(2.0), x.__rsub__(1.0), x.__rtruediv__(5.0), x.__rfloordiv__(8.0), x.__rmod__(8.0), x.__rpow__(4.0))
+print(m.__rmul__(7), m.__rtruediv__(3), m.__rmod__(20), m.__rand__(3), m.__rxor__(3), m.__rrshift__(1000), m.__rlshift__(1), "ab".__rmul__(m))
+print(x.__divmod__(2.0), x.__rdivmod__(7.0), m.__floor__(), m.__ceil__(), m.__trunc__(), x.__ceil__(), (-x).__floor__(), (4.0 * n).__ceil__())
+xs.__delitem__(0)
+print(xs, xs.__imul__(3), xs.__imul__(0), {"a": 1}.__ior__({"b": 2}), {1, 2}.__ixor__({2, 3}), {1, 2}.__iand__({2, 3}), {1, 2}.__isub__({2}))

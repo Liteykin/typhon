@@ -1,0 +1,18 @@
+error[E0205]: `super` only works in a method
+   --> tests/errors/library/copies_of_parts.py:18:12
+    |
+ 18 |     return super().copy()
+    |            ^^^^^^^
+
+error[E0901]: `copy` of a `Lines`, which goes to its own `__init__`, is not supported yet
+   --> tests/errors/library/copies_of_parts.py:21:27
+    |
+ 12 |     def __init__(self, name: str) -> None:
+    |                        ---- this takes a `str`
+...
+ 21 | print(Items([1]).again(), Lines("a").copy())
+    |                           ^^^^^^^^^^^^^^^^^
+    |
+help: give `Lines` a `copy` of its own
+
+2 errors in tests/errors/library/copies_of_parts.py

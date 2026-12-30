@@ -1,0 +1,23 @@
+error[E0201]: expected a `list[int]`, found an empty dictionary
+   --> tests/errors/dicts_and_sets/values_that_are_no_dictionary.py:12:22
+    |
+ 12 | numbers: list[int] = dict()
+    | -------              ^^^^^^ this is an empty dictionary
+    | |
+    | declared here
+
+error[E0201]: `**` needs a dictionary, not a `list[int]`
+   --> tests/errors/dicts_and_sets/values_that_are_no_dictionary.py:13:28
+    |
+ 13 | names: dict[str, int] = {**[1]}
+    |                            ^^^
+
+error[E0203]: a loop can't go over a `Prices`
+   --> tests/errors/dicts_and_sets/values_that_are_no_dictionary.py:15:16
+    |
+ 15 | lengths.update(Prices())
+    |                ^^^^^^^^
+    |
+help: its class needs the method `__iter__`
+
+3 errors in tests/errors/dicts_and_sets/values_that_are_no_dictionary.py

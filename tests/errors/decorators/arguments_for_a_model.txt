@@ -1,0 +1,16 @@
+error[E0201]: `first` takes `Callable[Concatenate[int, P], R]` here
+   --> tests/errors/decorators/arguments_for_a_model.py:24:5
+    |
+ 16 | def first[**P, R](function: Callable[Concatenate[int, P], R]) -> Callable[P, R]:
+    |                             -------------------------------- declared here
+...
+ 24 | def only(*, y: int) -> int:
+    |     ^^^^^^^^^^^^^^^^^^^^^^^ this is a `Callable[[], int]`
+
+error[E0901]: leaving out `y`, whose default is only known while running, is not supported yet
+   --> tests/errors/decorators/arguments_for_a_model.py:33:12
+    |
+ 33 |     return inner(1) + inner(1, 2) + inner(1, y=3)
+    |            ^^^^^^^^
+
+2 errors in tests/errors/decorators/arguments_for_a_model.py

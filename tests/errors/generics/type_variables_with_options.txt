@@ -1,0 +1,13 @@
+error[E0901]: the option `other` of `TypeVar` is not supported yet
+  --> tests/errors/generics/type_variables_with_options.py:5:18
+   |
+ 5 | B = TypeVar("B", other=1)
+   |                  ^^^^^
+
+error[E0102]: the default of several types needs a `*`
+   --> tests/errors/generics/type_variables_with_options.py:10:20
+    |
+ 10 | def first[*Ts = int](*xs: *Ts) -> None:
+    |                    ^
+
+2 errors in tests/errors/generics/type_variables_with_options.py

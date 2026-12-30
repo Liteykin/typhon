@@ -6,7 +6,7 @@
 
 use crate::rebuild::Rebuild;
 use crate::{Block, Counter, End, Function, Layout, List, Loop, Op, Routine, Slot, Target, Type, Unary, Val};
-use typhon_abi::layout::parts;
+use typhon_abi::layout::{parts, width};
 
 /// The parts of all types in a list, such as those of a function's parameters.
 pub fn split_types(types: impl Iterator<Item = Type>, layouts: &[Layout]) -> Vec<Type> {
@@ -15,26 +15,34 @@ pub fn split_types(types: impl Iterator<Item = Type>, layouts: &[Layout]) -> Vec
     all
 }
 
-pub fn split(f: Function, layouts: &[Layout], globals: &[Type]) -> Function {
+/// Which part of all module variables is the first one of each of them.
+pub fn first_parts(globals: &[Type], layouts: &[Layout]) -> Vec<u32> {
+    let mut next = 0;
+    let first = |&ty: &Type| {
+        next += width(layouts, ty);
+        next - width(layouts, ty)
+    };
+    globals.iter().map(first).collect()
+}
+
+/// `globals` is what [`first_parts`] says.
+pub fn split(f: Function, layouts: &[Layout], globals: &[u32]) -> Function {
     let is_whole = |ty: &Type| matches!(ty, Type::Value(_));
-    let is_group = |op: &Op| matches!(op, Op::Group(_));
-    if !f.types.iter().chain(&f.returns).chain(globals).any(is_whole) && !f.ops.iter().any(is_group) {
+    let changes = |op: &Op| match *op {
+        Op::Group(_) => true,
+        Op::Load(global) | Op::Store(global, _) => globals[global as usize] != global,
+        _ => false,
+    };
+    if !f.types.iter().chain(&f.returns).any(is_whole) && !f.ops.iter().any(changes) {
         return f;
     }
-    // The index of the first part of each module variable.
-    let mut first = 0;
-    let globals = globals.iter().map(|&ty| {
-        let start = first;
-        first += split_types([ty].into_iter(), layouts).len() as u32;
-        start
-    });
-    let globals = globals.collect();
-    let mut split = Split { to: Rebuild::new(&f), layouts, globals, parts: vec![vec![]; f.ops.len()] };
-    split.to.new.returns = f.returns.map(|ty| split.types(ty)[0]);
+    let all = Vec::with_capacity(f.ops.len() + f.ops.len() / 8);
+    let mut split = Split { to: Rebuild::new(&f), layouts, globals, all, parts: vec![List::default(); f.ops.len()] };
+    split.to.new.returns = f.returns.map(|ty| split_types([ty].into_iter(), layouts)[0]);
     for block in f.all_blocks() {
         split.block(block);
     }
-    let one = |v: Val| split.parts[v.0 as usize][0];
+    let one = |v: Val| split.get(v)[0];
     let loops = f.loops.iter().map(|l| Loop {
         counter: l.counter.map(|c| Counter {
             param: one(c.param),
@@ -52,18 +60,19 @@ pub fn split(f: Function, layouts: &[Layout], globals: &[Type]) -> Function {
 struct Split<'f> {
     to: Rebuild<'f>,
     layouts: &'f [Layout],
-    globals: Vec<u32>,
-    /// The parts of each value.
-    parts: Vec<Vec<Val>>,
+    globals: &'f [u32],
+    /// The parts of all values so far, and which of them belong to each value.
+    all: Vec<Val>,
+    parts: Vec<List>,
 }
 
 impl Split<'_> {
-    fn types(&self, ty: Type) -> Vec<Type> {
-        split_types([ty].into_iter(), self.layouts)
+    fn get(&self, v: Val) -> &[Val] {
+        &self.all[self.parts[v.0 as usize].range()]
     }
 
-    fn get(&self, v: Val) -> &[Val] {
-        &self.parts[v.0 as usize]
+    fn part(&self, v: Val, index: u32) -> Val {
+        self.get(v)[index as usize]
     }
 
     fn block(&mut self, block: Block) {
@@ -71,23 +80,24 @@ impl Split<'_> {
         let data = *f.block(block);
         self.to.place = data.place;
         self.to.start(data.parent);
-        for v in f.params(block) {
+        let params = f.params(block).map(|v| (v, true));
+        for (v, is_param) in params.chain(f.body(block).map(|v| (v, false))) {
             self.to.now = v;
-            self.parts[v.0 as usize] = self.types(f.ty(v)).into_iter().map(|ty| self.to.param(ty)).collect();
-        }
-        for v in f.body(block) {
-            self.to.now = v;
-            self.parts[v.0 as usize] = self.op(v);
+            let start = self.all.len() as u32;
+            match is_param {
+                true => self.each(f.ty(v), |split, _, ty| split.to.param(ty)),
+                false => self.op(v),
+            }
+            self.parts[v.0 as usize] = List { start, len: self.all.len() as u32 - start };
         }
         let end = match data.end {
             End::Jump(to) => End::Jump(self.target(to)),
-            End::Branch(test, yes, no) => End::Branch(self.get(test)[0], self.target(yes), self.target(no)),
+            End::Branch(test, yes, no) => End::Branch(self.part(test, 0), self.target(yes), self.target(no)),
             End::Return(Some(v)) => {
-                let all = self.get(v).to_vec();
-                for (index, &part) in all.iter().enumerate().skip(1) {
-                    self.to.emit(Op::Give(index as u32 - 1, part), Type::Nothing);
+                for index in 1..self.get(v).len() as u32 {
+                    self.to.emit(Op::Give(index - 1, self.part(v, index)), Type::Nothing);
                 }
-                End::Return(Some(all[0]))
+                End::Return(Some(self.part(v, 0)))
             }
             end => end,
         };
@@ -99,109 +109,112 @@ impl Split<'_> {
     }
 
     fn list(&mut self, list: List) -> List {
-        let all: Vec<Val> = self.to.old.list(list).iter().flat_map(|&v| self.get(v)).copied().collect();
-        self.to.list(all)
+        let Split { to, all, parts, .. } = self;
+        to.list(to.old.list(list).iter().flat_map(|v| &all[parts[v.0 as usize].range()]).copied())
     }
 
-    /// Calls `each` for every part of a type, with the part's index and type.
-    fn each(&mut self, ty: Type, mut each: impl FnMut(&mut Rebuild, u32, Type) -> Val) -> Vec<Val> {
-        let types = self.types(ty);
-        types.into_iter().enumerate().map(|(index, ty)| each(&mut self.to, index as u32, ty)).collect()
+    /// Calls `each` for every part of a type, with the part's index and type, and adds what it gives.
+    fn each(&mut self, ty: Type, mut each: impl FnMut(&mut Self, u32, Type) -> Val) {
+        let mut add = |split: &mut Self, index, ty| {
+            let part = each(split, index, ty);
+            split.all.push(part);
+        };
+        match ty {
+            Type::Value(_) => {
+                let types = split_types([ty].into_iter(), self.layouts);
+                (0..).zip(types).for_each(|(index, ty)| add(self, index, ty));
+            }
+            ty => add(self, 0, ty),
+        }
     }
 
     /// Keeps what does something at its end until here, because the whole value still has it. Python
     /// lets go of the last part first.
-    fn stay(&mut self, parts: &[Val]) {
-        let ends =
-            |part: &Val| matches!(self.to.new.ty(*part), Type::Ref(shape) if self.to.old.ending.has(shape.0.into()));
-        let ending: Vec<Val> = parts.iter().copied().filter(ends).collect();
-        for part in ending.into_iter().rev() {
-            let args = self.to.list([part]);
-            self.to.emit(Op::Runtime(Routine::KeepOpen, args), Type::Nothing);
+    fn stay(&mut self, whole: List) {
+        for index in whole.range().rev() {
+            let part = self.all[index];
+            if matches!(self.to.new.ty(part), Type::Ref(shape) if self.to.old.ending.has(shape.0.into())) {
+                let args = self.to.list([part]);
+                self.to.emit(Op::Runtime(Routine::KeepOpen, args), Type::Nothing);
+            }
         }
     }
 
-    fn op(&mut self, v: Val) -> Vec<Val> {
+    /// Adds the parts of an operation.
+    fn op(&mut self, v: Val) {
         let (f, ty) = (self.to.old, self.to.old.ty(v));
         let nothing = Type::Nothing;
         match f.op(v) {
             Op::Group(list) => {
-                let all: Vec<Val> = f.list(list).iter().flat_map(|&v| self.get(v)).copied().collect();
-                self.stay(&all);
-                all
+                let start = self.all.len() as u32;
+                for &v in f.list(list) {
+                    self.all.extend_from_within(self.parts[v.0 as usize].range());
+                }
+                self.stay(List { start, len: self.all.len() as u32 - start });
             }
             Op::Field(whole, first) => {
-                let (count, all) = (self.types(ty).len(), self.get(whole).to_vec());
-                self.stay(&all);
-                all[first as usize..][..count].to_vec()
+                let whole = self.parts[whole.0 as usize];
+                self.stay(whole);
+                let start = whole.range().start + first as usize;
+                self.all.extend_from_within(start..start + width(self.layouts, ty) as usize);
             }
             Op::Select(test, a, b) => {
-                let (test, a, b) = (self.get(test)[0], self.get(a).to_vec(), self.get(b).to_vec());
-                self.each(ty, |to, i, ty| to.emit(Op::Select(test, a[i as usize], b[i as usize]), ty))
+                let test = self.part(test, 0);
+                self.each(ty, |split, i, ty| split.to.emit(Op::Select(test, split.part(a, i), split.part(b, i)), ty));
             }
             Op::Load(global) => {
                 let first = self.globals[global as usize];
-                self.each(ty, |to, i, ty| to.emit(Op::Load(first + i), ty))
+                self.each(ty, |split, i, ty| split.to.emit(Op::Load(first + i), ty));
             }
             Op::Store(global, a) => {
-                let (first, a) = (self.globals[global as usize], self.get(a).to_vec());
-                self.each(f.ty(a_type(f, v)), |to, i, _| to.emit(Op::Store(first + i, a[i as usize]), nothing))
+                let first = self.globals[global as usize];
+                self.each(f.ty(a), |split, i, _| split.to.emit(Op::Store(first + i, split.part(a, i)), nothing));
             }
             Op::Get(object, offset) => {
-                let object = self.get(object)[0];
-                self.each(ty, |to, i, ty| to.emit(Op::Get(object, offset + 8 * i), ty))
+                let object = self.part(object, 0);
+                self.each(ty, |split, i, ty| split.to.emit(Op::Get(object, offset + 8 * i), ty));
             }
             Op::Set(object, offset, a) => {
-                let (object, a) = (self.get(object)[0], self.get(a).to_vec());
-                self.each(f.ty(a_type(f, v)), |to, i, _| {
-                    to.emit(Op::Set(object, offset + 8 * i, a[i as usize]), nothing)
-                })
+                let object = self.part(object, 0);
+                self.each(f.ty(a), |split, i, _| {
+                    split.to.emit(Op::Set(object, offset + 8 * i, split.part(a, i)), nothing)
+                });
             }
             Op::At(items, index, slot) => {
-                let (items, index) = (self.get(items)[0], self.get(index)[0]);
-                let slot = |i, count| part_of(slot, i, count);
-                let count = self.types(ty).len();
-                self.each(ty, |to, i, ty| to.emit(Op::At(items, index, slot(i, count)), ty))
+                let (items, index, count) = (self.part(items, 0), self.part(index, 0), width(self.layouts, ty));
+                self.each(ty, |split, i, ty| split.to.emit(Op::At(items, index, part_of(slot, i, count)), ty));
             }
             Op::Put(items, index, a, slot) => {
-                let (items, index, a) = (self.get(items)[0], self.get(index)[0], self.get(a).to_vec());
-                self.each(f.ty(a_type(f, v)), |to, i, _| {
-                    to.emit(Op::Put(items, index, a[i as usize], part_of(slot, i, a.len())), nothing)
-                })
+                let (items, index, count) = (self.part(items, 0), self.part(index, 0), self.get(a).len() as u32);
+                self.each(f.ty(a), |split, i, _| {
+                    split.to.emit(Op::Put(items, index, split.part(a, i), part_of(slot, i, count)), nothing)
+                });
             }
-            Op::Unary(Unary::Moved, a) => {
-                let a = self.get(a).to_vec();
-                self.each(ty, |to, i, ty| match ty.is_ref() {
-                    true => to.emit(Op::Unary(Unary::Moved, a[i as usize]), ty),
-                    false => a[i as usize],
-                })
-            }
+            Op::Unary(Unary::Moved, a) => self.each(ty, |split, i, ty| match (ty.is_ref(), split.part(a, i)) {
+                (true, a) => split.to.emit(Op::Unary(Unary::Moved, a), ty),
+                (false, a) => a,
+            }),
             Op::Call(callee, args) => {
                 let args = self.list(args);
-                if ty == nothing {
-                    return vec![self.to.emit(Op::Call(callee, args), nothing)];
-                }
-                self.each(ty, |to, i, ty| to.emit(if i == 0 { Op::Call(callee, args) } else { Op::Extra(i - 1) }, ty))
+                self.each(ty, |split, i, ty| {
+                    split.to.emit(if i == 0 { Op::Call(callee, args) } else { Op::Extra(i - 1) }, ty)
+                });
             }
             Op::Runtime(routine, args) => {
                 let args = self.list(args);
-                vec![self.to.emit(Op::Runtime(routine, args), ty)]
+                let one = self.to.emit(Op::Runtime(routine, args), ty);
+                self.all.push(one);
             }
-            op => vec![self.to.emit(op.with(|v| self.parts[v.0 as usize][0]), ty)],
+            op => {
+                let one = self.to.emit(op.with(|v| self.all[self.parts[v.0 as usize].start as usize]), ty);
+                self.all.push(one);
+            }
         }
     }
 }
 
-/// The value that an operation stores.
-fn a_type(f: &Function, v: Val) -> Val {
-    match f.op(v) {
-        Op::Store(_, a) | Op::Set(_, _, a) | Op::Put(_, _, a, _) => a,
-        _ => unreachable!("only these store something"),
-    }
-}
-
 /// The slot of one of `count` parts of an item.
-fn part_of(slot: Slot, i: u32, count: usize) -> Slot {
+fn part_of(slot: Slot, i: u32, count: u32) -> Slot {
     let width = if slot == Slot::WHOLE { count as u8 } else { slot.width };
     Slot { width, at: slot.at + i as u8 }
 }

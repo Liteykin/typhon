@@ -33,7 +33,7 @@ class Crates(unittest.TestCase):
         self.assertEqual(found, {"typhon-runtime", "typhon-native", "typhon-llvm", "typhon-insight", "typhon"})
 
     def test_the_first_one_affects_nearly_all(self) -> None:
-        self.assertEqual(crates("crates/abi/Cargo.toml"), NAMES - {"typhon-base", "typhon-syntax"})
+        self.assertEqual(crates("crates/abi/Cargo.toml"), NAMES - {"typhon-base"})
         self.assertEqual(crates("crates/abi/src/lib.rs", "crates/base/src/set.rs"), NAMES)
 
     def test_every_kind_of_dependency_counts(self) -> None:

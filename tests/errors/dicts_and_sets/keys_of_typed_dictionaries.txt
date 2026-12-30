@@ -1,0 +1,12 @@
+error[E0205]: a `More` needs `a`
+   --> tests/errors/dicts_and_sets/keys_of_typed_dictionaries.py:15:15
+    |
+  7 |     a: int
+    |     - declared here
+...
+ 15 | other: More = {"b": "x"}
+    |               ^^^^^^^^^^
+    |
+help: `NotRequired[...]` is for keys that can be missing
+
+1 error in tests/errors/dicts_and_sets/keys_of_typed_dictionaries.py

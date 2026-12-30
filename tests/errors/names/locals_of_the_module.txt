@@ -1,0 +1,7 @@
+error[E0901]: `locals()` outside of a function is not supported yet
+  --> tests/errors/names/locals_of_the_module.py:3:7
+   |
+ 3 | print(locals())
+   |       ^^^^^^^^
+
+1 error in tests/errors/names/locals_of_the_module.py

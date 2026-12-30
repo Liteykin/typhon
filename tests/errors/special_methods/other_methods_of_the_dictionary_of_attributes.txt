@@ -1,0 +1,7 @@
+error[E0303]: a `dict[str, Any]` has no attribute `fromkeys`
+  --> tests/errors/special_methods/other_methods_of_the_dictionary_of_attributes.py:9:23
+   |
+ 9 | print(Room().__dict__.fromkeys(["a"]))
+   |                       ^^^^^^^^
+
+1 error in tests/errors/special_methods/other_methods_of_the_dictionary_of_attributes.py

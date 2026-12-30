@@ -1,3 +1,5 @@
+"""`urllib.parse`: addresses taken apart, put together and quoted."""
+
 import sys
 import urllib.parse
 from urllib.parse import ParseResult, SplitResult, parse_qs, parse_qsl, quote, quote_plus, unquote, unquote_plus, unquote_to_bytes
@@ -22,6 +24,7 @@ print(parse_qs("a=1&b=&a=2&c"), parse_qs("a=1&b=&c", keep_blank_values=True), pa
 print(urlencode({"a": 1, "b": "x y", "é": None}), urlencode({"a": [1, "b"], "c": 3.5, "d": "xy"}, doseq=True), urlencode([("a", "1"), ("a", "2 &")]))
 print(urlencode({"a": "b/c d"}, safe="/", quote_via=quote), urlencode({"a": b"\xff "}), urlencode({"a": [1, 2]}), urlencode({}))
 print(urllib.parse.uses_netloc[:3], "http" in urllib.parse.uses_params)
+print(urldefrag("http://a/b?c#d").geturl(), urldefrag("x").geturl(), url.username, urlsplit("http://u:p@h").password, urlsplit("http://u@h").password, urljoin("", "b"), quote(""), unquote(b"a%20%ff"), parse_qsl(""))
 
 
 def problem(what: str) -> None:
@@ -37,6 +40,8 @@ def problem(what: str) -> None:
                 print(quote("\u20ac", encoding="latin-1"))
             case "bytes":
                 print(quote(b"a", encoding="utf-8"))
+            case "bytes in a way":
+                print(quote(b"a", errors="ignore"))
             case "unquote":
                 print(unquote("%ff", errors="strict"))
             case _:
@@ -45,7 +50,7 @@ def problem(what: str) -> None:
         print(what, type(error).__name__, error)
 
 
-for what in ["field", "many", "separator", "quote", "bytes", "unquote", "http://a:b/", "http://a:99999/", "http://a:-1/", "http://[::1/", "http://a]/", "http://[1]/"]:
+for what in ["field", "many", "separator", "quote", "bytes", "bytes in a way", "unquote", "http://a:b/", "http://a:99999/", "http://a:-1/", "http://[::1/", "http://a]/", "http://[1]/"]:
     problem(what)
 for what in ["http://[1.2.3.4]/", "http://[v1.a]/", "http://[v.a]/", "http://[::1]a/", "http://a[::1]/", "http://\u2100.com/", *sys.argv[1:]]:
     problem(what)

@@ -5,8 +5,10 @@ import locale
 import os
 from encodings.aliases import aliases
 
-codes = "de de_DE en C POSIX sr sr_RS uz_UZ ca_ES be_BY ks_IN japanese zz zz_ZZ a3_az.koic UTF-8 es_ES.iso iw_il ru hy_AM"
-kinds = ["", "utf8", "UTF-8", "iso-8859-1", "ISO8859-15", "latin_1", "cp1252", "windows-1252", "eucJP", "x-y", "88591", "ascii"]
+codes = "de de_DE en C POSIX sr sr_RS uz_UZ ca_ES be_BY ks_IN japanese sh "
+codes += "zz zz_ZZ a3_az.koic UTF-8 es_ES.iso iw_il ru hy_AM"
+kinds = ["", "utf8", "UTF-8", "iso-8859-1", "ISO8859-15", "latin_1", "cp1252", "windows-1252", "eucJP", "x-y", "88591"]
+kinds.append("ascii")
 for code in codes.split():
     for kind in kinds:
         for modifier in ("", "euro", "latin", "EURO", "devanagari", "x"):

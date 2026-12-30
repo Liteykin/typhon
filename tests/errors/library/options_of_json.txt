@@ -1,0 +1,18 @@
+error[E0205]: `dumps` has no parameter named `sort_keyz`
+  --> tests/errors/library/options_of_json.py:5:28
+   |
+ 5 | print(json.dumps({"a": 1}, sort_keyz=True))
+   |                            ^^^^^^^^^
+   |
+help: did you mean `sort_keys`?
+   |
+ 5 | print(json.dumps({"a": 1}, sort_keys=True))
+   |                            ~~~~~~~~~
+
+error[E0201]: expected a `type[JSONEncoder] | None`, found an `int`
+  --> tests/errors/library/options_of_json.py:6:27
+   |
+ 6 | print(json.dumps([1], cls=5))
+   |                           ^ this is an `int`
+
+2 errors in tests/errors/library/options_of_json.py

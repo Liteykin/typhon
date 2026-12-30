@@ -1,5 +1,6 @@
 """Paths to XML elements, with conditions, namespaces, and what is wrong with them."""
 
+import xml.etree.ElementPath as by_hand
 import xml.etree.ElementTree as ET
 
 root = ET.fromstring(
@@ -52,3 +53,14 @@ root = ET.fromstring("<a><b/><c/><b/><b/></a>")
 for element in root.iterfind("b"):
     root.remove(element)
 print([element.tag for element in root])
+
+
+def by_module() -> None:
+    root = ET.fromstring("<a><b>x</b><c/></a>")
+    print(
+        by_hand.findtext(root, "b"), repr(by_hand.findtext(root, "c")), by_hand.findtext(root, "d", "none"),
+        by_hand.find(root, "d"), len(by_hand.findall(root, "*")),
+    )
+
+
+by_module()

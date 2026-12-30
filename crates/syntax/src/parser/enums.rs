@@ -53,6 +53,26 @@ pub(super) struct Enum {
     stmts: StmtId,
 }
 
+/// All enums of a program.
+struct Enums {
+    all: Vec<Enum>,
+    /// The names in order, each with the place of its enum in `all`.
+    names: Vec<(u32, usize)>,
+}
+
+impl Enums {
+    fn new(all: Vec<Enum>) -> Enums {
+        let mut names: Vec<_> = all.iter().enumerate().map(|(at, of)| (of.name.0, at)).collect();
+        names.sort_unstable();
+        Enums { all, names }
+    }
+
+    fn named(&self, name: Sym) -> Option<&Enum> {
+        let &(found, at) = self.names.get(self.names.partition_point(|of| of.0 < name.0))?;
+        (found == name.0).then(|| &self.all[at])
+    }
+}
+
 /// The method that an enum asks about a value without a member.
 #[derive(Clone, Copy)]
 pub(super) struct Missing {
@@ -893,8 +913,7 @@ impl<'a> Parser<'a> {
 
     /// `return {"RED": Color(0), "BLUE": Color(1)}`
     fn named_members(&mut self, class: Name, of: &Enum) {
-        let own = (0..self.source.files().len()).filter(|&file| !Source::is_library(file));
-        if !own.into_iter().any(|file| self.source.text_of(file).contains("__members__")) {
+        if !self.mentions("__members__") {
             return;
         }
         let at = class.at;
@@ -1154,7 +1173,7 @@ impl<'a> Parser<'a> {
 
     /// `type(self)` in a method of an enum is the enum, and so is `self` in `self.RED`. Then
     /// `type(Color.RED)` is `Color`, and `_value_` is another name for `value`.
-    fn enums_of_members(&mut self, enums: &[Enum], locals: &[(Sym, u32, u32)]) {
+    fn enums_of_members(&mut self, enums: &Enums, locals: &[(Sym, u32, u32)]) {
         let [name, value] = ["_name_", "_value_"].map(|text| self.tree.symbols.known(text));
         for expr in &mut self.tree.exprs {
             match expr {
@@ -1169,7 +1188,7 @@ impl<'a> Parser<'a> {
         };
         for class in 0..self.tree.classes.len() {
             let class = self.tree.classes[class];
-            let Some(of) = enums.iter().find(|of| of.name == class.name.sym && class.members > 0) else { continue };
+            let Some(of) = enums.named(class.name.sym).filter(|_| class.members > 0) else { continue };
             for method in class.methods.0 as usize..class.methods.1 as usize {
                 let method = self.tree.functions[method];
                 let Some(own) = self.tree.params(&method).first().map(|own| own.name.sym) else { continue };
@@ -1200,7 +1219,7 @@ impl<'a> Parser<'a> {
             if let Some(value) = typed(&self.tree, id)
                 && let Expr::Attribute { object, name } = self.tree[value]
                 && let Expr::Name(class) = self.tree[object]
-                && enums.iter().any(|of| of.name == class && of.member(name).is_some())
+                && enums.named(class).is_some_and(|of| of.member(name).is_some())
             {
                 self.tree.exprs[object.index()] = Expr::NoneValue;
                 self.tree.exprs[value.index()] = Expr::NoneValue;
@@ -1283,13 +1302,13 @@ impl<'a> Parser<'a> {
         }
         self.check_shared()?;
         self.settle_open()?;
-        let enums = std::mem::take(&mut self.enums);
-        let locals = self.locals(|sym| enums.iter().any(|of| of.name == sym));
+        let enums = Enums::new(std::mem::take(&mut self.enums));
+        let locals = self.locals(|sym| enums.named(sym).is_some());
         self.enums_of_members(&enums, &locals);
         // No class can be below one with members, so `cls` in its methods is the class itself.
         let mut in_methods = vec![];
         for class in &self.tree.classes {
-            let Some(of) = enums.iter().position(|of| of.name == class.name.sym) else { continue };
+            let Some(of) = enums.named(class.name.sym) else { continue };
             for method in &self.tree.functions[class.methods.0 as usize..class.methods.1 as usize] {
                 if let (MethodKind::Class, Some(own)) = (method.kind, self.tree.params(method).first()) {
                     in_methods.push((own.name.sym, method.exprs.0, method.exprs.1, of));
@@ -1297,15 +1316,14 @@ impl<'a> Parser<'a> {
             }
         }
         let named = |sym: Sym, id: ExprId| {
-            let is_in = |method: &&(Sym, u32, u32, usize)| {
-                method.0 == sym && (method.1..method.2).contains(&(id.index() as u32))
-            };
+            let is_in =
+                |method: &&(Sym, u32, u32, _)| method.0 == sym && (method.1..method.2).contains(&(id.index() as u32));
             if let Some(method) = in_methods.iter().find(is_in) {
-                return Some(&enums[method.3]);
+                return Some(method.3);
             }
             let is_here = |range: &&(Sym, u32, u32)| (range.1..range.2).contains(&(id.index() as u32));
             let is_local = locals.iter().filter(is_here).any(|local| local.0 == sym);
-            enums.iter().find(|of| of.name == sym).filter(|_| !is_local)
+            enums.named(sym).filter(|_| !is_local)
         };
         let find = |tree: &Tree, id: ExprId| match tree[id] {
             Expr::Name(sym) => named(sym, id),
@@ -1328,13 +1346,13 @@ impl<'a> Parser<'a> {
                 return Err(Box::new(Diagnostic::new("E0203", title, self.tree.span(place), "")));
             }
         }
-        self.tree.member_lists.extend(enums.iter().map(|of| (of.name, of.list, of.has)));
+        self.tree.member_lists.extend(enums.all.iter().map(|of| (of.name, of.list, of.has)));
         if self.has_prelude {
-            self.tree.finders.extend(enums.iter().map(|of| (of.name, of.find, of.by_name)));
+            self.tree.finders.extend(enums.all.iter().map(|of| (of.name, of.find, of.by_name)));
         }
         self.uses_of_names(&find)?;
         // What the parser added comes in the order of the enums.
-        let mut made = enums.iter().map(|of| of.exprs).peekable();
+        let mut made = enums.all.iter().map(|of| of.exprs).peekable();
         let mut index = 1;
         while index < self.tree.exprs.len() {
             if let Some(&(from, to)) = made.peek()
@@ -1355,7 +1373,7 @@ impl<'a> Parser<'a> {
                 }
                 Expr::Apply(List { start, .. }) => is_type(&self.tree, self.tree.args[start as usize].value),
                 Expr::Attribute { object, name } => {
-                    is_type(&self.tree, object) && enums.iter().any(|of| of.member(name).is_some())
+                    is_type(&self.tree, object) && enums.all.iter().any(|of| of.member(name).is_some())
                 }
                 _ => false,
             };
@@ -1367,7 +1385,7 @@ impl<'a> Parser<'a> {
                 Expr::Attribute { object, name } => {
                     if let Expr::Call { callee, args } = tree[object]
                         && name == Sym::NAME
-                        && let Some(of) = enums.iter().find(|of| of.name == callee)
+                        && let Some(of) = enums.named(callee)
                         && let Some(first) = of.name_of(tree[tree.args[args.start as usize].value])
                     {
                         // A combined flag can have no name, but a member has one.

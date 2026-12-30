@@ -1,0 +1,25 @@
+error[E0205]: `isinstance` needs a value and a class
+  --> tests/errors/unions/tests_of_types_without_arguments.py:5:8
+   |
+ 5 |     if isinstance(value):
+   |        ^^^^^^^^^^^^^^^^^
+
+error[E0205]: `any` takes 1 argument, not 0
+  --> tests/errors/unions/tests_of_types_without_arguments.py:7:8
+   |
+ 7 |     if any():
+   |        ^^^^^
+
+error[E0205]: `all` takes 1 argument, not 2
+  --> tests/errors/unions/tests_of_types_without_arguments.py:9:8
+   |
+ 9 |     if all([1], [2]):
+   |        ^^^^^^^^^^^^^
+
+error[E0205]: `isinstance` needs a value and a class
+   --> tests/errors/unions/tests_of_types_without_arguments.py:11:8
+    |
+ 11 |     if isinstance(value, int, str):
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+4 errors in tests/errors/unions/tests_of_types_without_arguments.py

@@ -1,0 +1,31 @@
+error[E0202]: `holder.text` is a `Text`, so it can't become a `str`
+   --> tests/errors/special_methods/changes_with_another_result.py:24:1
+    |
+ 24 | holder.text += 5
+    | ^^^^^^^^^^^^^^^^ this makes it a `str`
+
+error[E0202]: `holder.size` is an `int`, so it can't become an `int | None`
+   --> tests/errors/special_methods/changes_with_another_result.py:25:1
+    |
+ 25 | holder.size += 1
+    | ^^^^^^^^^^^^^^^^ this makes it an `int | None`
+
+error[E0202]: `text` is a `Text`, so it can't become a `str`
+   --> tests/errors/special_methods/changes_with_another_result.py:27:1
+    |
+ 26 | text = Text()
+    |        ------ it starts as a `Text` here
+ 27 | text += 1
+    | ^^^^^^^^^ this makes it a `str`
+    |
+help: use a second variable, or start with `text: Text | str = ...`
+
+error[E0203]: Python would print the address of a `Text`
+   --> tests/errors/special_methods/changes_with_another_result.py:28:7
+    |
+ 28 | print(text)
+    |       ^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+4 errors in tests/errors/special_methods/changes_with_another_result.py

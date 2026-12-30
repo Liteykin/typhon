@@ -1,0 +1,13 @@
+error[E0901]: the name of an imported module for something else in here is not supported yet
+  --> tests/errors/names/names_of_modules_in_comprehensions.py:5:17
+   |
+ 5 | print([math for math in range(3)])
+   |                 ^^^^
+
+error[E0901]: setting a variable of another file is not supported yet
+  --> tests/errors/names/names_of_modules_in_comprehensions.py:6:1
+   |
+ 6 | math.pi = 5
+   | ^^^^^^^
+
+2 errors in tests/errors/names/names_of_modules_in_comprehensions.py

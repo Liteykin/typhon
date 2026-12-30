@@ -26,8 +26,7 @@ impl Checker<'_, '_> {
     /// An argument that gives its items one by one, for a function of the program.
     pub(crate) fn single_argument(&mut self, call: ExprId, param: &Param, wanted: Ty, value: ExprId) {
         let tree = self.tree;
-        let is_it = |function: &Function| tree.params(function).iter().any(|p| p.name == param.name);
-        let function = tree.functions.iter().position(is_it).expect("every parameter belongs to one") as u32;
+        let function = self.taker(param);
         let is_replaced = match tree[call] {
             Expr::Method { name, args } => match self.out.types[tree.args[args.start as usize].value.index()] {
                 Ty::Class(class) => self.out.known.implementations(tree, class, name).len() > 1,
@@ -73,6 +72,18 @@ impl Checker<'_, '_> {
         self.report(problem.fix(help, self.listed_items(value)));
     }
 
+    /// The first function that has a parameter.
+    fn taker(&self, param: &Param) -> u32 {
+        let takers = self.takers.get_or_init(|| {
+            let mut takers = HashMap::new();
+            for (function, code) in (0..).zip(&self.tree.functions) {
+                self.tree.params(code).iter().for_each(|param| _ = takers.entry(param.name).or_insert(function));
+            }
+            takers
+        });
+        takers[&param.name]
+    }
+
     /// Whether a function does anything with a parameter but going over it once.
     fn trouble(&self, function: u32, param: &Param) -> Option<Trouble> {
         let (tree, name) = (self.tree, param.name.sym);
@@ -84,15 +95,16 @@ impl Checker<'_, '_> {
         if let Some(again) = places.next() {
             return Some(Trouble::Again(again));
         }
-        let size = |f: &Function| f.exprs.1 - f.exprs.0;
-        let has_it = |f: &Function| (f.exprs.0..f.exprs.1).contains(&(place.index() as u32)) && size(f) < size(code);
+        let size =
+            |function: u32| tree.functions[function as usize].exprs.1 - tree.functions[function as usize].exprs.0;
+        let is_inner = self.functions_around(place).any(|inner| size(inner) < size(function));
         let statements = || (code.body.0.0..code.body.1.0).map(StmtId);
         let is_set = |at: StmtId| tree[at].kind.sets().is_some_and(|set| set.0.sym == name);
         let is_last = |&at: &StmtId| match tree[at].kind {
             StmtKind::Assign { target, value } => target.sym == name && value.index() as u32 + 1 == until,
             _ => false,
         };
-        if tree.functions.iter().any(has_it) || statements().take_while(|at| !is_last(at)).any(is_set) {
+        if is_inner || statements().take_while(|at| !is_last(at)).any(is_set) {
             return Some(Trouble::Other(place));
         }
         // What goes over it, or over its numbered items.
@@ -190,8 +202,9 @@ impl Checker<'_, '_> {
         }
         known.insert(function, None);
         let (first, end) = self.tree.functions[function as usize].exprs;
-        let inside = calls.iter().filter(|call| (first..end).contains(&(call.0.index() as u32)));
-        let copies = inside
+        let place = |at: u32| calls.partition_point(|call| (call.0.index() as u32) < at);
+        let copies = calls[place(first)..place(end)]
+            .iter()
             .map(|call| self.copies(call.1, calls, known))
             .try_fold(1, |all: u64, copies| Some(all.saturating_add(copies?)));
         known.insert(function, copies);

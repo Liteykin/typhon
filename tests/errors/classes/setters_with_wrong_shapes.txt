@@ -1,0 +1,28 @@
+error[E0205]: a setter takes the object and one value
+   --> tests/errors/classes/setters_with_wrong_shapes.py:13:9
+    |
+ 13 |     def size(self) -> None:
+    |         ^^^^
+
+error[E0205]: a setter takes the object and one value
+   --> tests/errors/classes/setters_with_wrong_shapes.py:21:9
+    |
+ 21 |     def width(self, value: int, *, more: int) -> None:
+    |         ^^^^^
+
+error[E0205]: a deleter takes the object and nothing else
+   --> tests/errors/classes/setters_with_wrong_shapes.py:25:9
+    |
+ 25 |     def width(self, value: int) -> None:
+    |         ^^^^^
+
+error[E0205]: this call to `width` is missing `value`
+   --> tests/errors/classes/setters_with_wrong_shapes.py:32:5
+    |
+ 25 |     def width(self, value: int) -> None:
+    |         ----- defined here
+...
+ 32 | del box.width
+    |     ^^^^^^^^^
+
+4 errors in tests/errors/classes/setters_with_wrong_shapes.py

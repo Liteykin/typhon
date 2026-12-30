@@ -1,0 +1,55 @@
+error[E0102]: `map` needs a function and what to go over
+  --> tests/errors/functions/mapped_and_sorted_wrong.py:6:16
+   |
+ 6 | print(list(map()))
+   |                ^
+
+error[E0102]: `map` needs something to go over
+  --> tests/errors/functions/mapped_and_sorted_wrong.py:7:19
+   |
+ 7 | print(list(map(str)))
+   |                   ^
+
+error[E0102]: `filter` takes 2 arguments
+  --> tests/errors/functions/mapped_and_sorted_wrong.py:8:23
+   |
+ 8 | print(list(filter(None)))
+   |                       ^
+
+error[E0102]: `filter` takes 2 arguments
+  --> tests/errors/functions/mapped_and_sorted_wrong.py:9:23
+   |
+ 9 | print(list(filter(None, xs, xs)))
+   |                       ^^^^^^^^^
+
+error[E0901]: this argument of `map` is not supported yet
+   --> tests/errors/functions/mapped_and_sorted_wrong.py:10:21
+    |
+ 10 | print(list(map(str, *[xs])))
+    |                     ^
+
+error[E0102]: a `key` is called with one argument
+   --> tests/errors/functions/mapped_and_sorted_wrong.py:11:30
+    |
+ 11 | print(sorted(xs, key=lambda a, b: a))
+    |                              ^ this is one more parameter
+
+error[E0901]: `*` next to a `key` is not supported yet
+   --> tests/errors/functions/mapped_and_sorted_wrong.py:13:11
+    |
+ 13 | print(max(*xs, key=lambda x: -x))
+    |           ^^^
+
+error[E0304]: this `lambda` takes 2 arguments, but gets 1
+   --> tests/errors/functions/mapped_and_sorted_wrong.py:15:23
+    |
+ 15 | print(list(map(lambda a, b: a + b, xs)))
+    |                       ^^^^
+
+error[E0901]: this argument of `map` is not supported yet
+   --> tests/errors/functions/mapped_and_sorted_wrong.py:17:25
+    |
+ 17 | print(list(map(str, xs, strict=True)))
+    |                         ^^^^^^
+
+9 errors in tests/errors/functions/mapped_and_sorted_wrong.py

@@ -8,7 +8,7 @@ use crate::copies::Copied;
 use crate::descriptors::has_descriptors;
 use crate::flow::{Flow, ModuleCall};
 use crate::forms::Taken;
-use crate::generators::{Around, has_last};
+use crate::generators::{Around, Placed, has_last};
 use crate::generics::Open;
 use crate::hooks::has_hooks;
 use crate::inside::Native;
@@ -16,6 +16,7 @@ use crate::lessons::Lessons;
 use crate::literals::Literals;
 use crate::mixins::Rest;
 use crate::narrow::{Fact, Guarded, Paths};
+use crate::nesting::Nesting;
 use crate::patterns::Patterns;
 use crate::protocols::Anything;
 use crate::scope::{Locals, Scope, Shadow, Use, Variable};
@@ -114,7 +115,7 @@ pub(crate) struct Checker<'t, 'a> {
     pub start: usize,
     pub module_calls: Vec<ModuleCall>,
     /// Every call of a function that gives its values one by one.
-    pub generator_calls: Vec<(ExprId, u32)>,
+    pub generator_calls: Placed,
     /// What the parser has to write as a generator function.
     pub keeps: Vec<Kept>,
     /// The functions with code that can raise a `StopIteration`.
@@ -133,6 +134,8 @@ pub(crate) struct Checker<'t, 'a> {
     pub defined: Vec<u32>,
     /// The last function that mentioned each function or module variable, plus one.
     pub seen_calls: Vec<u32>,
+    /// The functions that can make the text of an exception, once somebody has asked.
+    pub texts_of_exceptions: Option<Vec<u32>>,
     /// The functions whose code was looked at.
     pub checked: Vec<u32>,
     pub seen_reads: Vec<u32>,
@@ -145,11 +148,18 @@ pub(crate) struct Checker<'t, 'a> {
     /// one is like a `try`.
     pub holds: bool,
     /// The names that `except` gives to exceptions.
-    pub caught: HashSet<Sym>,
+    pub caught: Set,
     /// The names that the current function declares with `global`.
     pub outer: Vec<Sym>,
     /// All names that any function declares with `global`.
     globals: OnceCell<HashSet<Sym>>,
+    pub(crate) nesting: OnceCell<Nesting>,
+    /// The first function with each parameter.
+    pub(crate) takers: OnceCell<HashMap<Name, u32>>,
+    /// What has a name outside of functions, apart from exceptions.
+    pub(crate) outside: OnceCell<HashMap<&'t str, (&'static str, Name)>>,
+    /// Where each variable is read.
+    pub(crate) reads: OnceCell<HashMap<Sym, Vec<ExprId>>>,
     /// What `object` means in the signature of a comparison.
     pub(crate) any_object: Option<Ty>,
     /// What `Any` means here.
@@ -358,7 +368,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             no_version: None,
             at: StmtId(0),
             module_calls: vec![],
-            generator_calls: vec![],
+            generator_calls: Placed::default(),
             keeps: vec![],
             can_stop: Set::default(),
             waiting: vec![],
@@ -370,13 +380,14 @@ impl<'t, 'a> Checker<'t, 'a> {
             says: HashMap::new(),
             defined: vec![u32::MAX; tree.functions.len()],
             seen_calls: vec![0; tree.functions.len()],
+            texts_of_exceptions: None,
             checked: vec![],
             seen_reads: vec![],
             seen_tried: vec![0; tree.functions.len()],
             tries: 0,
             handlers: 0,
             holds: tree.functions.iter().any(|function| has_last(tree, function)),
-            caught: HashSet::new(),
+            caught: Set::default(),
             outer: vec![],
             any_object: None,
             anything: Anything::Unclear,
@@ -418,6 +429,10 @@ impl<'t, 'a> Checker<'t, 'a> {
             set_before: HashSet::new(),
             start: 0,
             globals: OnceCell::new(),
+            nesting: OnceCell::new(),
+            takers: OnceCell::new(),
+            outside: OnceCell::new(),
+            reads: OnceCell::new(),
         }
     }
 
@@ -622,7 +637,7 @@ impl<'t, 'a> Checker<'t, 'a> {
                     StmtId(at.0 + 1)
                 }
                 StmtKind::Except { name: Some(name), .. } => {
-                    self.caught.insert(name.sym);
+                    self.caught.insert(name.sym.0);
                     self.variable(name);
                     StmtId(at.0 + 1)
                 }
@@ -632,9 +647,11 @@ impl<'t, 'a> Checker<'t, 'a> {
                 }
                 StmtKind::Forget(name) => {
                     let is_name = |other: Name| other.sym == name.sym;
-                    let is_other = tree.functions.iter().any(|f| f.class.is_none() && is_name(f.name))
-                        || tree.classes.iter().any(|class| is_name(class.name));
-                    if self.current.is_some() || !is_other {
+                    let is_other = || {
+                        tree.functions.iter().any(|f| f.class.is_none() && is_name(f.name))
+                            || tree.classes.iter().any(|class| is_name(class.name))
+                    };
+                    if self.current.is_some() || !is_other() {
                         self.variable(name);
                     }
                     if let Some(number) = self.own_number(name) {

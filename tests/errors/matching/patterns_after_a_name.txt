@@ -1,0 +1,23 @@
+error[E0901]: a name as one side of a `|` is not supported yet
+  --> tests/errors/matching/patterns_after_a_name.py:6:14
+   |
+ 6 |         case 1 | 2 | y:
+   |              ^^^^^^^^^
+
+error[E0102]: what comes after this `|` is never reached
+   --> tests/errors/matching/patterns_after_a_name.py:12:16
+    |
+ 12 |         case y | 1:
+    |              - ^
+    |              |
+    |              this always fits
+
+error[E0102]: what comes after this `|` is never reached
+   --> tests/errors/matching/patterns_after_a_name.py:18:16
+    |
+ 18 |         case _ | 1:
+    |              - ^
+    |              |
+    |              this always fits
+
+3 errors in tests/errors/matching/patterns_after_a_name.py

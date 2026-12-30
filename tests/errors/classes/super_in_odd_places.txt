@@ -1,0 +1,71 @@
+error[E0303]: the base of `Alone` has no method `show`
+  --> tests/errors/classes/super_in_odd_places.py:9:17
+   |
+ 9 |         super().show()
+   |                 ^^^^
+
+error[E0205]: `__init__` takes no arguments, not 1
+   --> tests/errors/classes/super_in_odd_places.py:12:26
+    |
+ 12 |         super().__init__(5)
+    |                 -------- ^ not expected
+    |                 |
+    |                 defined here
+
+error[E0205]: `area` is abstract, so there is nothing to call
+   --> tests/errors/classes/super_in_odd_places.py:22:24
+    |
+ 17 |     def area(self) -> int: ...
+    |         ---- defined here
+...
+ 22 |         return super().area()
+    |                        ^^^^
+
+error[E0901]: this kind of `super` is not supported yet
+   --> tests/errors/classes/super_in_odd_places.py:26:16
+    |
+ 26 |         return super().area()
+    |                ^^^^^^^
+
+error[E0901]: calling `value` without an object is not supported yet
+   --> tests/errors/classes/super_in_odd_places.py:37:24
+    |
+ 37 |         return super().value()
+    |                        ^^^^^
+
+error[E0303]: the base of `Child` has no method `missing`
+   --> tests/errors/classes/super_in_odd_places.py:40:24
+    |
+ 40 |         return super().missing()
+    |                        ^^^^^^^
+
+error[E0901]: this kind of `super` is not supported yet
+   --> tests/errors/classes/super_in_odd_places.py:43:45
+    |
+ 43 |         return super(Child, self).value() + super(Base, 5).value()
+    |                                             ^^^^^^^^^^^^^^
+
+error[E0205]: `super` only works in a method
+   --> tests/errors/classes/super_in_odd_places.py:60:7
+    |
+ 60 | print(super().area())
+    |       ^^^^^^^
+
+error[E0205]: `Shape` has no objects of its own, because `area` is abstract
+   --> tests/errors/classes/super_in_odd_places.py:63:7
+    |
+ 17 |     def area(self) -> int: ...
+    |         ---- a class below has to define this
+...
+ 63 | print(Shape())
+    |       ^^^^^
+
+error[E0203]: Python would print the address of a `Square`
+   --> tests/errors/classes/super_in_odd_places.py:63:7
+    |
+ 63 | print(Shape())
+    |       ^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+10 errors in tests/errors/classes/super_in_odd_places.py

@@ -1,0 +1,9 @@
+error[E0304]: two keys are named `x`
+  --> tests/errors/dicts_and_sets/typed_dictionaries_with_a_key_twice.py:8:5
+   |
+ 7 |     x: int
+   |     - the first one
+ 8 |     x: str
+   |     ^
+
+1 error in tests/errors/dicts_and_sets/typed_dictionaries_with_a_key_twice.py

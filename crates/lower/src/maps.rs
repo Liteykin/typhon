@@ -1,7 +1,7 @@
 //! Dictionaries and sets. Both are lists of entries, and the runtime finds the place of a key.
 
 use crate::build::{Builder, High, Mutations, What};
-use crate::lists::Source;
+use crate::lists::{AT_ONCE, Source};
 use crate::text::Piece;
 use typhon_base::Span;
 use typhon_check::Place as At;
@@ -403,30 +403,42 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
     /// `{a: b, c: d}`
     pub fn dict_display(&mut self, ty: Type, items: &[ExprId]) -> Val {
         let tree = self.program.tree;
-        if items.iter().any(|&item| matches!(tree[item], Expr::Spread(_))) {
-            let map = self.new_map(ty, 0);
-            for entry in items.chunks(2) {
-                if let Expr::Spread(more) = tree[entry[0]] {
-                    if self.program.checked.helpers.contains_key(&At::Whole(entry[0])) {
-                        let whole = self.side(more);
-                        let entries = self.helped(At::Whole(entry[0]), &[whole]).expect("there is one");
-                        self.merge(map, entries, tree.span(more));
-                        continue;
-                    }
-                    self.add_all(map, more);
+        let spread = |entry: &[ExprId; 2]| if let Expr::Spread(more) = tree[entry[0]] { Some(more) } else { None };
+        let entries = items.as_chunks().0;
+        let room = if entries.iter().any(|entry| spread(entry).is_some()) { 0 } else { entries.len() as i64 };
+        // CPython makes a dictionary for this many entries, and adds it to the one before. Here, all of them go
+        // directly into the first one, so the keys of a later group meet the earlier ones sooner than there.
+        let most = AT_ONCE / 2 + 2;
+        let runs = entries.chunk_by(|a, b| spread(a).is_none() && spread(b).is_none());
+        let mut map = None;
+        for run in runs.flat_map(|run| run.chunks(most)) {
+            if run.len() * 2 <= AT_ONCE && spread(&run[0]).is_none() {
+                let values: Vec<[Val; 2]> = run.iter().map(|entry| entry.map(|id| self.side(id))).collect();
+                let map = *map.get_or_insert_with(|| self.new_map(ty, room));
+                values.into_iter().for_each(|[key, value]| self.set_key(map, key, value));
+                continue;
+            }
+            let map = *map.get_or_insert_with(|| self.new_map(ty, room));
+            for entry in run {
+                if let Some(more) = spread(entry) {
+                    self.add_entries(map, entry[0], more);
                 } else {
-                    let (key, value) = (self.side(entry[0]), self.side(entry[1]));
+                    let [key, value] = entry.map(|id| self.side(id));
                     self.set_key(map, key, value);
                 }
             }
-            return map;
         }
-        let values: Vec<Val> = items.iter().map(|&i| self.side(i)).collect();
-        let map = self.new_map(ty, items.len() as i64 / 2);
-        for entry in values.chunks(2) {
-            self.set_key(map, entry[0], entry[1]);
+        map.unwrap_or_else(|| self.new_map(ty, 0))
+    }
+
+    /// `**more` in a dictionary, where `id` is all of it.
+    fn add_entries(&mut self, map: Val, id: ExprId, more: ExprId) {
+        if self.program.checked.helpers.contains_key(&At::Whole(id)) {
+            let whole = self.side(more);
+            let entries = self.helped(At::Whole(id), &[whole]).expect("there is one");
+            return self.merge(map, entries, self.program.tree.span(more));
         }
-        map
+        self.add_all(map, more);
     }
 
     /// `Movie(name="Alien")` for a `TypedDict`
@@ -443,28 +455,28 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
     /// `{a, b, c}`. `is_kept` says whether anyone gets this one, or only its keys.
     pub fn set_display(&mut self, ty: Type, items: &[ExprId], is_kept: bool) -> Val {
         let tree = self.program.tree;
-        if items.iter().any(|&item| matches!(tree[item], Expr::Spread(_))) {
-            let set = self.new_map(ty, 0);
-            for &item in items {
-                if let Expr::Spread(more) = tree[item] {
-                    self.add_all(set, more);
-                } else {
-                    let value = self.side(item);
-                    self.add_key(set, value);
-                }
-            }
-            return set;
-        }
-        let values: Vec<Val> = items.iter().map(|&i| self.side(i)).collect();
+        let spread = |item: ExprId| if let Expr::Spread(more) = tree[item] { Some(more) } else { None };
+        let first_spread = items.iter().position(|&item| spread(item).is_some());
+        let at_once = if items.len() > AT_ONCE { 0 } else { first_spread.unwrap_or(items.len()) };
+        let (first, rest) = items.split_at(at_once);
+        let values: Vec<Val> = first.iter().map(|&item| self.side(item)).collect();
         let set = self.new_map(ty, 0);
         values.into_iter().for_each(|value| self.add_key(set, value));
+        for &item in rest {
+            if let Some(more) = spread(item) {
+                self.add_all(set, more);
+            } else {
+                let value = self.side(item);
+                self.add_key(set, value);
+            }
+        }
         // CPython keeps a set of constants, and copies it. That can change the order.
-        let is_copied = is_kept && (3..=30).contains(&items.len()) && items.iter().all(|&i| self.is_constant(i));
+        let is_copied = is_kept && (3..=AT_ONCE).contains(&items.len()) && items.iter().all(|&i| self.is_constant(i));
         if is_copied { self.copy_map(set) } else { set }
     }
 
     /// Whether CPython knows a value ahead of time.
-    fn is_constant(&self, id: ExprId) -> bool {
+    pub fn is_constant(&self, id: ExprId) -> bool {
         let tree = self.program.tree;
         match tree[id] {
             Expr::Int(_) | Expr::HugeInt(_) | Expr::Float(_) | Expr::Bool(_) | Expr::Str(_) | Expr::NoneValue => true,

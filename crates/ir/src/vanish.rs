@@ -4,9 +4,10 @@
 //! values of the function. The same goes for an exception that is caught where it was raised, as
 //! long as the handler only reads what is in it.
 
-use crate::live::live_with_loops;
+use crate::live::{Edges, live_with_loops};
 use crate::rebuild::Rebuild;
 use crate::{Binary, Block, Counter, End, Function, List, Loop, Op, Order, Routine, Target, Unary, Val};
+use std::collections::HashMap;
 use std::ops::Range;
 use typhon_abi::layout::exception;
 use typhon_base::Set;
@@ -44,6 +45,12 @@ fn is_new(op: &Op) -> bool {
     matches!(op, Op::Runtime(Routine::New | Routine::NewError | Routine::Catch, _))
 }
 
+/// The items about one value, where all of them are in the order of what they are about.
+fn about<T>(all: &[T], v: Val, of: impl Fn(&T) -> Val) -> &[T] {
+    let start = all.partition_point(|one| of(one) < v);
+    &all[start..start + all[start..].partition_point(|one| of(one) == v)]
+}
+
 /// Removes some of these objects. Returns whether there were any.
 fn leave_out(f: &mut Function) -> bool {
     let found: Vec<Val> = (0..f.ops.len() as u32).map(Val).filter(|&v| is_new(&f.op(v))).collect();
@@ -70,20 +77,31 @@ fn leave_out(f: &mut Function) -> bool {
             leaves(of);
         }
     }
-    // The value that replaces each one that is gone.
+    uses.sort_by_key(|u| u.of);
+    let mut moved = vec![];
+    for (number, &op) in f.ops.iter().enumerate() {
+        if let Op::Unary(Unary::Moved, of) = op {
+            moved.push((of, Val(number as u32)));
+        }
+    }
+    moved.sort_unstable();
+    // The value that replaces each one that is gone, and whether a value replaces one.
     let mut instead: Vec<Option<Val>> = vec![None; f.ops.len()];
+    let mut replaces = vec![false; f.ops.len()];
     let mut is_done = false;
     for &object in &found {
         // `uses` doesn't have the uses of an object that replaces such a value.
-        let is_new_use = instead.contains(&Some(object));
-        if !is_new_use
+        if !replaces[object.0 as usize]
             && !is_caught(f, object)
-            && let Some(plan) = Plan::new(f, &ways, &uses, object)
+            && let Some(plan) = Plan::new(f, &ways, &uses, &moved, object)
         {
             is_done = true;
             plan.gone.into_iter().for_each(|v| f.ops[v.0 as usize] = Op::Gone);
             plan.tests.into_iter().for_each(|(v, answer)| f.ops[v.0 as usize] = Op::Bool(answer));
-            plan.read.into_iter().for_each(|(v, value)| instead[v.0 as usize] = Some(value));
+            for (v, value) in plan.read {
+                instead[v.0 as usize] = Some(value);
+                replaces[value.0 as usize] = true;
+            }
         }
     }
     if !is_done {
@@ -123,14 +141,13 @@ struct Handler {
 /// If several jumps lead to a handler that only reads some attributes, each of them reads these and
 /// passes them on. A jump from where the exception is made then doesn't need the exception itself.
 fn catch_early(f: &Function) -> Option<Function> {
-    let ways = ways(f);
+    let (ways, edges) = (ways(f), Edges::new(f));
     let throws = |block: Block| f.body(block).any(|v| matches!(f.op(v), Op::Runtime(Routine::Throw, _)));
     let mut handlers: Vec<Handler> = vec![];
     for block in f.all_blocks().filter(|block| ways[block.0 as usize] > 1) {
         let first = f.body(block).find(|&v| !matches!(f.op(v), Op::Gone));
         let Some(caught) = first.filter(|&v| matches!(f.op(v), Op::Runtime(Routine::Catch, _))) else { continue };
-        let leads_here = |from: &Block| f.block(*from).end.targets().any(|to| to.block == block);
-        let from: Vec<Block> = f.all_blocks().filter(leads_here).collect();
+        let from: Vec<Block> = edges.of(block).map(|(from, _)| from).collect();
         let is_jump = |from: &Block| matches!(f.block(*from).end, End::Jump(_));
         if from.iter().all(is_jump) && from.iter().any(|&from| throws(from)) {
             handlers.push(Handler { block, caught, read: vec![] });
@@ -142,7 +159,7 @@ fn catch_early(f: &Function) -> Option<Function> {
     let mut is_seen = vec![false; handlers.len()];
     for block in f.all_blocks() {
         let mut note = |v: Val, by: Option<Val>| {
-            let Some(index) = handlers.iter().position(|handler| handler.caught == v) else { return };
+            let Ok(index) = handlers.binary_search_by_key(&v, |handler| handler.caught) else { return };
             match by.map(|by| (by, f.op(by))) {
                 Some((by, Op::Get(_, offset))) if !HIDDEN.contains(&offset) => {
                     let read = &mut handlers[index].read;
@@ -170,8 +187,9 @@ fn catch_early(f: &Function) -> Option<Function> {
 fn passed_on(f: &Function, handlers: &[Handler]) -> Function {
     let mut to = Rebuild::new(f);
     let mut values = vec![Val(u32::MAX); f.ops.len()];
+    let handler_at = |block: Block| handlers.binary_search_by_key(&block.0, |handler| handler.block.0).ok();
     // The parameters that get an attribute of an exception.
-    let mut given: Vec<(Val, u32, Val)> = vec![];
+    let mut given: HashMap<(Val, u32), Val> = HashMap::new();
     for block in f.all_blocks() {
         let data = *f.block(block);
         to.place = data.place;
@@ -180,22 +198,24 @@ fn passed_on(f: &Function, handlers: &[Handler]) -> Function {
             to.now = v;
             values[v.0 as usize] = to.param(f.ty(v));
         }
-        for handler in handlers.iter().filter(|handler| handler.block == block) {
+        if let Some(handler) = handler_at(block).map(|index| &handlers[index]) {
             for &(offset, v) in &handler.read {
                 to.now = v;
-                given.push((handler.caught, offset, to.param(f.ty(v))));
+                given.insert((handler.caught, offset), to.param(f.ty(v)));
             }
         }
         for v in f.body(block) {
             to.now = v;
             let op = match f.op(v) {
-                Op::Get(object, offset)
-                    if let Some(known) = given.iter().find(|known| (known.0, known.1) == (object, offset)) =>
-                {
-                    values[v.0 as usize] = known.2;
+                Op::Get(object, offset) if let Some(&known) = given.get(&(object, offset)) => {
+                    values[v.0 as usize] = known;
                     continue;
                 }
-                Op::Runtime(Routine::Catch, _) if handlers.iter().any(|handler| handler.caught == v) => Op::Gone,
+                Op::Runtime(Routine::Catch, _)
+                    if handlers.binary_search_by_key(&v, |handler| handler.caught).is_ok() =>
+                {
+                    Op::Gone
+                }
                 Op::Call(callee, args) => Op::Call(callee, copied(&mut to, args, &values)),
                 Op::Wide(callee, args, is_careful) => Op::Wide(callee, copied(&mut to, args, &values), is_careful),
                 Op::Runtime(routine, args) => Op::Runtime(routine, copied(&mut to, args, &values)),
@@ -207,7 +227,7 @@ fn passed_on(f: &Function, handlers: &[Handler]) -> Function {
         let end = match data.end {
             End::Jump(target) => {
                 let mut args: Vec<Val> = f.list(target.args).iter().map(|v| values[v.0 as usize]).collect();
-                if let Some(handler) = handlers.iter().find(|handler| handler.block == target.block) {
+                if let Some(handler) = handler_at(target.block).map(|index| &handlers[index]) {
                     to.now = handler.caught;
                     let none = to.list([]);
                     let caught = to.emit(Op::Runtime(Routine::Catch, none), f.ty(handler.caught));
@@ -300,7 +320,9 @@ struct Plan {
 }
 
 impl Plan {
-    fn new(f: &Function, ways: &[u32], uses: &[Use], object: Val) -> Option<Plan> {
+    /// `uses` and `moved`, the operations that move something out of a value, are in the order of
+    /// what they use.
+    fn new(f: &Function, ways: &[u32], uses: &[Use], moved: &[(Val, Val)], object: Val) -> Option<Plan> {
         let Op::Runtime(routine, args) = f.op(object) else { unreachable!("the caller has checked this") };
         let mut plan = Plan { gone: vec![object], ..Plan::default() };
         // The attributes that are set: the offset, the operation and the value.
@@ -312,7 +334,7 @@ impl Plan {
         let mut names = vec![object];
         let mut reads = vec![];
         while let Some(name) = names.pop() {
-            for of_it in uses.iter().filter(|u| u.of == name) {
+            for of_it in about(uses, name, |u| u.of) {
                 let by = of_it.by?;
                 match f.op(by) {
                     Op::Get(_, offset) => reads.push((offset, by)),
@@ -346,7 +368,7 @@ impl Plan {
             plan.gone.push(read);
             plan.read.push((read, value));
             // An object that doesn't exist needs nothing moved out of it.
-            for v in f.body(f.home(read)).filter(|&v| f.op(v) == Op::Unary(Unary::Moved, read)) {
+            for &(_, v) in about(moved, read, |one| one.0) {
                 plan.gone.push(v);
                 plan.read.push((v, value));
             }

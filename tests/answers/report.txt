@@ -1,4 +1,4 @@
-tests/answers/report.py: 3857 bytes of machine code, 1 of 3 checks proven unnecessary
+tests/answers/report.py: 3665 bytes of machine code, 1 of 3 checks proven unnecessary
 
 tests/answers/report.py:27, inside 2 loops
  27 | if tag not in found:
@@ -45,7 +45,7 @@ tests/answers/report.py:37, inside 1 loop
 def load(path: str) -> list[Item]
   --> tests/answers/report.py:14
 
-        code 1384 bytes
+        code 1216 bytes
    called by main
      affects main, <module>
     can fail ValueError, lines 16, 17, 19

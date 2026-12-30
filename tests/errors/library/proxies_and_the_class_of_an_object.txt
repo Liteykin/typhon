@@ -1,0 +1,13 @@
+error[E0901]: `__class__` and `__dict__` in a program with `weakref.proxy` are not supported yet
+   --> tests/errors/library/proxies_and_the_class_of_an_object.py:11:33
+    |
+ 11 | print(weakref.proxy(node).size, node.__dict__)
+    |                                 ^^^^^^^^^^^^^
+
+error[E0901]: `__class__` and `__dict__` in a program with `weakref.proxy` are not supported yet
+   --> tests/errors/library/proxies_and_the_class_of_an_object.py:12:7
+    |
+ 12 | print(node.__class__)
+    |       ^^^^^^^^^^^^^^
+
+2 errors in tests/errors/library/proxies_and_the_class_of_an_object.py

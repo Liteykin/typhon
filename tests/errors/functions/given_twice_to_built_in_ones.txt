@@ -1,0 +1,39 @@
+error[E0205]: `a` is given twice
+  --> tests/errors/functions/given_twice_to_built_in_ones.py:8:20
+   |
+ 8 | print(options(a=1, a=2))
+   |                    ^
+
+error[E0205]: `ndigits` is given twice
+  --> tests/errors/functions/given_twice_to_built_in_ones.py:9:29
+   |
+ 9 | print(round(1.5, ndigits=1, ndigits=2))
+   |                             ^^^^^^^
+
+error[E0205]: `sep` is given twice
+   --> tests/errors/functions/given_twice_to_built_in_ones.py:10:22
+    |
+ 10 | print(1, 2, sep="-", sep="+")
+    |                      ^^^
+
+error[E0205]: `max` of several values never needs a `default`
+   --> tests/errors/functions/given_twice_to_built_in_ones.py:11:25
+    |
+ 11 | print(max(1, 2, default=5))
+    |                         ^
+    |
+help: leave it out
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/functions/given_twice_to_built_in_ones.py:12:24
+    |
+ 12 | print(max([1], default="a"))
+    |                        ^^^ this is a `str`
+
+error[E0205]: an `int` can't be called
+   --> tests/errors/functions/given_twice_to_built_in_ones.py:13:21
+    |
+ 13 | print(min(3, 4, key=5))
+    |                     ^
+
+6 errors in tests/errors/functions/given_twice_to_built_in_ones.py

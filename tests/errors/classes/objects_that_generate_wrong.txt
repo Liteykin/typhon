@@ -1,0 +1,96 @@
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/classes/objects_that_generate_wrong.py:7:11
+   |
+ 6 | def one() -> Iterator[int]:
+   |              ------------- the type of the items is declared here
+ 7 |     yield "a"
+   |           ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/objects_that_generate_wrong.py:11:5
+    |
+ 10 | def two() -> Iterator[int]:
+    |              ------------- the type of the items is declared here
+ 11 |     yield from ["a", "b"]
+    |     ^^^^^^^^^^^^^^^^^^^^^ this is a `str`
+
+error[E0201]: `three` has a `yield`, so it returns an `Iterator[...]`
+   --> tests/errors/classes/objects_that_generate_wrong.py:14:16
+    |
+ 14 | def three() -> int:
+    |                ^^^ this is an `int`
+    |
+help: say what it gives
+    |
+ 14 | def three() -> Iterator[int]:
+    |                ~~~~~~~~~~~~~
+
+error[E0203]: only text can be added to text, not an `int`
+   --> tests/errors/classes/objects_that_generate_wrong.py:20:17
+    |
+ 20 |     print(got + 1)
+    |                 ^
+    |
+help: turn it into text
+    |
+ 20 |     print(got + str(1))
+    |                 ~~~~~~
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/objects_that_generate_wrong.py:21:12
+    |
+ 18 | def four() -> Generator[int, str, int]:
+    |               ------------------------ the return type is declared here
+...
+ 21 |     return "a"
+    |            ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/objects_that_generate_wrong.py:25:11
+    |
+ 24 | async def five() -> AsyncIterator[int]:
+    |                     ------------------ the type of the items is declared here
+ 25 |     yield "a"
+    |           ^^^ this is a `str`
+
+error[E0203]: a loop can't go over an `AsyncGenerator[int, None]`
+   --> tests/errors/classes/objects_that_generate_wrong.py:31:14
+    |
+ 31 |     for y in five():
+    |              ^^^^^^
+    |
+help: `async for` does, inside an `async def`
+
+error[E0201]: `await` can't wait for an `AsyncGenerator[int, None]`
+   --> tests/errors/classes/objects_that_generate_wrong.py:33:18
+    |
+ 33 |     return await five()
+    |                  ^^^^^^
+    |
+help: only what an `async def` returns can wait
+
+error[E0203]: a loop can't go over an `int`
+   --> tests/errors/classes/objects_that_generate_wrong.py:38:16
+    |
+ 38 |     yield from three()
+    |                ^^^^^^^
+    |
+help: to count, use `range(...)`
+
+error[E0203]: a loop can't go over an `int`
+   --> tests/errors/classes/objects_that_generate_wrong.py:39:16
+    |
+ 39 |     yield from 5
+    |                ^
+    |
+help: to count, use `range(...)`
+
+error[E0203]: Python would print the address of a `Generator[int, str, int]`
+   --> tests/errors/classes/objects_that_generate_wrong.py:42:42
+    |
+ 42 | print(list(one()), list(two()), three(), four(), list(seven()))
+    |                                          ^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+11 errors in tests/errors/classes/objects_that_generate_wrong.py

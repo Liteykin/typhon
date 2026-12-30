@@ -1,0 +1,77 @@
+error[E0901]: a decorator next to `cached_property` is not supported yet
+   --> tests/errors/classes/decorated_oddly.py:14:6
+    |
+ 14 |     @twice
+    |      ^^^^^
+
+error[E0901]: a decorated generic function is not supported yet
+   --> tests/errors/classes/decorated_oddly.py:20:9
+    |
+ 20 |     def y[T](self, x: T) -> T:
+    |         ^
+
+error[E0901]: `partialmethod` with an argument that has to be computed is not supported yet
+   --> tests/errors/classes/decorated_oddly.py:36:31
+    |
+ 36 |     one = partialmethod(base, int("5"))
+    |                               ^^^^^^^^
+
+error[E0102]: `partialmethod` has more arguments than the method takes
+   --> tests/errors/classes/decorated_oddly.py:37:11
+    |
+ 37 |     two = partialmethod(base, 1, 2, 3)
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0102]: the method has no parameter with this name
+   --> tests/errors/classes/decorated_oddly.py:38:13
+    |
+ 38 |     three = partialmethod(base, c=1)
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0102]: `partialmethod` has more arguments than the method takes
+   --> tests/errors/classes/decorated_oddly.py:39:12
+    |
+ 39 |     four = partialmethod(many, 1)
+    |            ^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: `partialmethod` for something like this is not supported yet
+   --> tests/errors/classes/decorated_oddly.py:40:12
+    |
+ 40 |     five = partialmethod(later, 1)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: a generic function inside other code is not supported yet
+   --> tests/errors/classes/decorated_oddly.py:44:9
+    |
+ 44 |     def inner[T](x: T) -> T:
+    |         ^^^^^
+
+error[E0901]: `@asynccontextmanager` for a function like this is not supported yet
+   --> tests/errors/classes/decorated_oddly.py:48:15
+    |
+ 48 |     async def waits() -> AsyncIterator[int]:
+    |               ^^^^^
+
+error[E0901]: `update_wrapper` for this is not supported yet
+   --> tests/errors/classes/decorated_oddly.py:54:1
+    |
+ 54 | update_wrapper(outer, twice)
+    | ^^^^^^^^^^^^^^^^^^^^
+    |
+help: write `@wraps(function)` above the `def` of the wrapper
+
+error[E0901]: `update_wrapper` for this is not supported yet
+   --> tests/errors/classes/decorated_oddly.py:55:7
+    |
+ 55 | print(functools.update_wrapper(outer, twice))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: write `@wraps(function)` above the `def` of the wrapper
+
+error[E0901]: this argument of `wraps` is not supported yet
+   --> tests/errors/classes/decorated_oddly.py:58:13
+    |
+ 58 | @wraps(outer, assigned=())
+    |             ^
+
+12 errors in tests/errors/classes/decorated_oddly.py

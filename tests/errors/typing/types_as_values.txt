@@ -1,0 +1,9 @@
+error[E0901]: `Row` from a `type` statement as a value is not supported yet
+  --> tests/errors/typing/types_as_values.py:4:7
+   |
+ 4 | print(Row)
+   |       ^^^
+   |
+help: `Row = ...` without `type` can be used as a value too
+
+1 error in tests/errors/typing/types_as_values.py

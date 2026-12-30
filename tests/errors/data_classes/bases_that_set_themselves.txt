@@ -1,0 +1,24 @@
+error[E0901]: a new field below `Base`, whose objects set `size`, is not supported yet
+   --> tests/errors/data_classes/bases_that_set_themselves.py:12:13
+    |
+ 12 | class Below(Base):
+    |             ^^^^
+
+error[E0901]: a new field below `Second`, whose objects set `y`, is not supported yet
+   --> tests/errors/data_classes/bases_that_set_themselves.py:28:13
+    |
+ 28 | class Third(Second):
+    |             ^^^^^^
+
+error[E0303]: a `Below` has no attribute `size`
+   --> tests/errors/data_classes/bases_that_set_themselves.py:32:18
+    |
+ 12 | class Below(Base):
+    |       ----- defined here
+...
+ 32 | print(Below("a").size, Third(1, 2).z)
+    |                  ^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+3 errors in tests/errors/data_classes/bases_that_set_themselves.py

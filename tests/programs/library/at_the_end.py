@@ -1,3 +1,5 @@
+"""Functions that `atexit` calls at the end of the program."""
+
 import atexit
 import sys
 
@@ -14,6 +16,9 @@ def last() -> None:
 atexit.register(bye, "one")
 atexit.register(bye, "two", mark="!")
 atexit.register(bye, name="three")
+atexit.register(print, "with", "all", sep="-")
+atexit.register(len, [1, 2])
+atexit.register(str.upper, "abc")
 
 
 def bad() -> None:

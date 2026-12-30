@@ -14,7 +14,7 @@ use typhon_ir::{Block, End, Function, Layout, Op, Part, Routine, Target, Type, V
 
 /// One of these lists, and whether it is still private at the start of each block.
 pub struct Private {
-    list: Val,
+    pub list: Val,
     /// Whether its length is only written back when that is needed.
     is_lazy: bool,
     at_start: Vec<bool>,
