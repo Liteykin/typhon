@@ -1027,8 +1027,9 @@ pub struct Tree<'a> {
     pub stmts: Vec<Stmt>,
     pub stmt_spans: Vec<Span>,
     /// For each name that a statement sets, where and to what if there is only one. It is worked out
-    /// when somebody asks for the first of them.
-    pub(crate) set_once: OnceLock<HashMap<Sym, Option<(Name, ExprId)>>>,
+    /// when somebody asks for the first of them, and whoever changes statements after that takes it
+    /// away.
+    pub set_once: OnceLock<HashMap<Sym, Option<(Name, ExprId)>>>,
     pub functions: Vec<Function>,
     pub classes: Vec<Class>,
     pub shared: Vec<Shared>,

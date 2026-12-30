@@ -351,6 +351,8 @@ pub fn check(source: &Source, tree: &mut Tree) -> Result<Checked, Vec<Diagnostic
         checker.has_hooks |= !lessons.extras.is_empty();
         (checker.out.known, checker.lessons) = (known, lessons);
         let Outcome { checked, problems, lessons: mut learned, keeps, .. } = checker.run();
+        // The statements change now.
+        tree.set_once.take();
         if !learned.is_new {
             keeps.into_iter().for_each(|part| source.keep(part));
             learned.instances.apply(tree);
