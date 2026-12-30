@@ -367,6 +367,8 @@ impl Shape {
 /// The shapes of a program's objects, and what is needed to free objects.
 pub struct Objects {
     shapes: Vec<Shape>,
+    /// The shape of `bytes`, once the runtime has made some.
+    bytes: Option<usize>,
     noted: Vec<Ref>,
     /// How many objects can be noted before the next search for cycles.
     limit: usize,
@@ -489,7 +491,7 @@ impl Objects {
             }
         };
         let shapes = layouts.into_iter().enumerate().map(shape).collect();
-        Objects { shapes, noted: vec![], limit: FEW, open: vec![] }
+        Objects { shapes, bytes: None, noted: vec![], limit: FEW, open: vec![] }
     }
 }
 
@@ -625,6 +627,14 @@ impl Context {
         let shapes: *const [Shape] = &*self.objects().shapes;
         // SAFETY: the table isn't changed or freed while a program runs.
         unsafe { &*shapes }
+    }
+
+    /// The shape of `bytes`. The table is only searched for the first ones.
+    pub(crate) fn shape_of_bytes(&mut self) -> usize {
+        let Objects { shapes, bytes, .. } = self.objects();
+        let is_it = |shape: &Shape| matches!(shape.layout, Layout::Row(Type::Byte));
+        let find = || shapes.iter().position(is_it).expect("the type of the result is in the program");
+        *bytes.get_or_insert_with(find)
     }
 }
 
