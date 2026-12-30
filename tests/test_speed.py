@@ -149,7 +149,7 @@ class Writing(unittest.TestCase):
             text = live.write(results, entry("abcdef01", fib=slower, orders=slower), CASES)
         self.assertIn("| `orders` | Instructions |", text)
         self.assertNotIn("| `fib` | Instructions |", text)
-        self.assertIn("Edited since then, and left out too: `fib`.", text)
+        self.assertIn("Edited since then, so left out: `fib`.", text)
 
     def test_the_strict_version_of_a_program_is_another_one(self) -> None:
         with folder(edited="tests/speed/strict/fib.py\n") as results:

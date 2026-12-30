@@ -183,7 +183,7 @@ def compared_with(entries: list[Entry]) -> str:
         both = f"{processor(before)} then and is a {processor(now)} now"
         text += f"\nThe processor was a {both}, so cycles are left out.\n"
     if now["edited"]:
-        text += f"\nEdited since then, and left out too: {', '.join(f'`{name}`' for name in now['edited'])}.\n"
+        text += f"\nEdited since then, so left out: {', '.join(f'`{name}`' for name in now['edited'])}.\n"
     return text
 
 

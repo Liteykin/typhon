@@ -123,7 +123,7 @@ class Checking(Step):
             is_good, comment = self.check(entry(), now)
         self.assertTrue(is_good)
         self.assertIn("12 changes earlier", comment)
-        self.assertIn("left out too: `orders`", comment)
+        self.assertIn("so left out: `orders`", comment)
 
     def test_all_else_is_refused(self) -> None:
         def written(name: str, text: str) -> Callable[[Path], None]:

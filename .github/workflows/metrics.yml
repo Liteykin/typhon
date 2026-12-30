@@ -79,9 +79,10 @@ jobs:
           path: metrics
           if-no-files-found: error
 
-  # The only job that may write. It runs nothing of the repository. The JSON needs the right form, the page has to be
-  # `live.html` of this commit with the same numbers in it, and a comment can only lead to commits. The pictures and the
-  # other two texts are only checked for their names and sizes, because GitHub runs nothing that is in them.
+  # The only job that may write. It runs nothing of the repository. Commits, numbers and names of programs need the
+  # right form, the page has to be `live.html` of this commit with the same data in it, and links in a comment can
+  # only lead to commits. Not checked are other texts in the data, such as the name of the computer, which the page
+  # only shows as text, and what is inside of the pictures, `README.md` and `speed.md`, where GitHub runs no scripts.
   publish:
     if: github.ref == 'refs/heads/main'
     needs: measure
@@ -136,7 +137,7 @@ jobs:
             if grep --invert-match --extended-regexp '^[]A-Za-z0-9_ .,:|`*+%×/()[-]*$' comment.md; then exit 1; fi
             # Without the links to commits, there is nothing left that leads somewhere, or that GitHub makes a link of.
             commit="]($(sed 's/\./\\./g' <<< "$HERE")/commit/[0-9a-f]*)"
-            if sed "s|$commit||g" comment.md | grep --ignore-case --extended-regexp '\]\(|//|www\.'; then exit 1; fi
+            if sed "s|$commit||g" comment.md | grep --ignore-case --extended-regexp ']\(|//|www\.'; then exit 1; fi
             mv comment.md "$RUNNER_TEMP/comment.md"
           fi
           mv site "$RUNNER_TEMP/site"
