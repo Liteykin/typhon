@@ -206,7 +206,8 @@ def everything(now: Entry, cases: list[Case]) -> str:
             ratios = (times(ours / rust) for ours, rust, _ in values.values())
             text += row([f"`{case.name}` [py]({source}.py) [rs]({source}.rs)", *ratios])
     for folder in dict.fromkeys(case.folder for case in cases):
-        inside = [now["programs"][case.name] for case in cases if case.folder == folder and case.name in now["programs"]]
+        names = (case.name for case in cases if case.folder == folder)
+        inside = [now["programs"][name] for name in names if name in now["programs"]]
         means = (times(mean(values[name][0] / values[name][1] for values in inside)) for name in MEASURES)
         text += row([f"**{part}**" for part in (f"Mean of the {FOLDERS[folder][0].lower()}", *means)])
     return text

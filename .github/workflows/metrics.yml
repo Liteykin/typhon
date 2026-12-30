@@ -176,21 +176,21 @@ jobs:
       - name: Tell the pull request
         working-directory: ${{ runner.temp }}
         run: |
-          number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq 'map(select(.merged_at))[0].number // empty')
+          here=repos/$GITHUB_REPOSITORY
+          number=$(gh api "$here/commits/$GITHUB_SHA/pulls" --jq 'map(select(.merged_at))[0].number // empty')
           if [ -z "$number" ]; then exit 0; fi
-          comments=repos/$GITHUB_REPOSITORY/issues
-          known=$(gh api --paginate "$comments/$number/comments" --jq '.[] | select(.user.login == "github-actions[bot]")
-            | select(.body | startswith("<!-- speed -->")) | .id')
+          known=$(gh api --paginate "$here/issues/$number/comments" --jq '.[]
+            | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- speed -->"))) | .id')
           known=${known%%$'\n'*}
           if [ -e comment.md ]; then
             printf '<!-- speed -->\n%s\n\n%s\n' "$(cat comment.md)" "[The history of every program]($PAGE)" > body.md
             if [ -n "$known" ]; then
-              gh api --silent --method PATCH "$comments/comments/$known" --field body=@body.md
+              gh api --silent --method PATCH "$here/issues/comments/$known" --field body=@body.md
             else
-              gh api --silent "$comments/$number/comments" --field body=@body.md
+              gh api --silent "$here/issues/$number/comments" --field body=@body.md
             fi
           elif [ -n "$known" ]; then
-            gh api --silent --method DELETE "$comments/comments/$known"
+            gh api --silent --method DELETE "$here/issues/comments/$known"
           fi
         env:
           PAGE: ${{ steps.site.outputs.page_url }}

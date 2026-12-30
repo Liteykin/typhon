@@ -102,15 +102,16 @@ def joined(entries: list[Entry], now: Entry) -> list[Entry]:
 
 
 def add_speed(entries: list[Entry], speeds: list[Entry]) -> None:
-    """Gives each commit its instructions: the mean of the realistic programs that all of these commits have in common."""
+    """Gives each commit its instructions: the mean of the realistic programs that all of them have in common."""
     known = {each["commit"] for each in entries}
     speeds = [*dropwhile(lambda each: each["commit"] not in known, speeds)]
     names = commits.steady(speeds) & {path.stem for path in ROOT.glob("tests/speed/large/*.py")}
     measured = {each["commit"]: each for each in speeds}
     for entry in entries:
         speed, found = measured.get(entry["commit"]), entry["quality"]
-        ran = [ours / rust for ours, rust, _ in (speed["programs"][name]["ran"] for name in names)] if speed else []
+        values = [speed["programs"][name]["ran"] for name in names] if speed else []
         found["compared"] = len(names)
+        ran = [ours / rust for ours, rust, _ in values]
         found["ran"] = round(statistics.geometric_mean(ran), 4) if ran else None
         found["start"] = round(speed["start"] / 1e6, 2) if speed else None
 
