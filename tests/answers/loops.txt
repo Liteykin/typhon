@@ -1,4 +1,4 @@
-tests/answers/loops.py: 2792 bytes of machine code, 0 of 2 checks proven unnecessary
+tests/answers/loops.py: 2200 bytes of machine code, 0 of 2 checks proven unnecessary
 
 tests/answers/loops.py:9, inside 1 loop
  9 | both = out + w
@@ -62,7 +62,7 @@ tests/answers/loops.py:18, inside 1 loop
 def f(words: list[str], d: dict[str, int]) -> str
   --> tests/answers/loops.py:4
 
-        code 2064 bytes
+        code 1672 bytes
    called by <module>
       prints yes
     can fail KeyError, line 10
@@ -71,7 +71,7 @@ def f(words: list[str], d: dict[str, int]) -> str
 the module's own code
   --> tests/answers/loops.py:1
 
-        code 728 bytes
+        code 528 bytes
        calls f
       prints yes
     can fail KeyError, line 10

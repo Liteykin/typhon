@@ -1,4 +1,4 @@
-tests/answers/costs.py: 2449 bytes of machine code, 7 of 12 checks proven unnecessary
+tests/answers/costs.py: 1873 bytes of machine code, 7 of 12 checks proven unnecessary
 
 tests/answers/costs.py:25, inside 2 loops
  25 | out += i * i
@@ -42,7 +42,7 @@ def area(width: int, height: int) -> int
 def fib(n: int) -> int
   --> tests/answers/costs.py:11
 
-        code 972 bytes
+        code 716 bytes
        calls fib
    called by fib, <module>
     can fail RecursionError, line 14
@@ -81,7 +81,7 @@ def report(n: int) -> None
 the module's own code
   --> tests/answers/costs.py:1
 
-        code 1477 bytes
+        code 1157 bytes
        calls report, squares, mixed, fib
         sets LIMIT
       prints yes

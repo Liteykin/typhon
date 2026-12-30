@@ -13,7 +13,6 @@ typhon-check.workspace = true
 typhon-ir.workspace = true
 typhon-lower.workspace = true
 typhon-runtime.workspace = true
-cranelift-codegen.workspace = true
 
 [lints]
 workspace = true

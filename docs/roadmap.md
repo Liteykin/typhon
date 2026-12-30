@@ -16,7 +16,6 @@ them comes first. `python3 tests/support/count.py --missing` lists every part th
 | | What | Done when |
 |---|---|---|
 | **Trust** | Editor support. `@promise(alloc=False)`, for a build that fails if speed is lost. `Annotated[int, range(256)]`, for small numbers in lists | Most untyped projects run without changes by hand |
-| **No library from outside** | A small code generator of our own for `typhon run`, for ARM64 and x86-64, in place of Cranelift | It passes the same tests, and neither compiling nor the programs get slower |
 | **Into Python** | `typhon build --wheel` for macOS and Linux, then Windows, so that Python programs can use what Typhon compiled. In the other direction, typed packages that uv installed | A wheel speeds up a real project, and a program that needs a pure Python package compiles with it |
 
 A wheel from Typhon has the compiled code and the source. So on a platform without compiled code it works too, only
@@ -48,4 +47,3 @@ These are goals and not promises. None of them exists yet, and each needs a desi
 | LLVM has bugs of its own | The comparison with CPython finds them. It has found one already |
 | `typhon run` is slower than `typhon build` in loops over arrays | Accepted, and `typhon why` says so |
 | Python's `x ** 2` and `x * x` differ in the last digit, for about one float in 800 | Typhon stays exact and calls `pow`, which is slower. `typhon why` suggests `x * x` where it matters |
-| Cranelift slows down on enormous functions | Accepted for now. One expression with 4,000 additions takes about half a second to compile |

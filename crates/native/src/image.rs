@@ -1,7 +1,8 @@
 //! A compiled program: one block of code and a few tables about it. It can be written to a file and
 //! read back.
 
-use crate::link::{Kind, Link, Piece};
+use crate::code::Written;
+use crate::link::Piece;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use typhon_base::Hasher;
@@ -31,8 +32,8 @@ pub(crate) struct Tables {
     pub wide: u32,
     /// All functions, sorted by their number and by their place in the code.
     pub entries: Vec<Entry>,
-    // The parts for each function follow each other. [`Piece`] describes them.
-    pub links: Vec<Link>,
+    // The parts for each function follow each other. [`Written`] describes them.
+    pub calls: Vec<[u32; 2]>,
     pub traps: Vec<[u32; 2]>,
     pub handlers: Vec<[u32; 2]>,
     pub origins: Vec<[u32; 3]>,
@@ -44,7 +45,7 @@ pub(crate) struct Entry {
     pub start: u32,
     pub size: u32,
     // The index of its first part in each table. The parts end where those of the next entry start.
-    pub links: u32,
+    pub calls: u32,
     pub traps: u32,
     pub handlers: u32,
     pub origins: u32,
@@ -115,12 +116,14 @@ impl Program {
         Piece {
             function,
             fingerprint: entry.fingerprint,
-            code: self.code.bytes()[start..start + entry.size as usize].to_vec(),
-            links: part(&self.tables.links, &self.tables.entries, index, |e| e.links).to_vec(),
-            callees,
-            traps: self.tables.traps(index).to_vec(),
-            handlers: self.tables.handlers(index).to_vec(),
-            origins: self.tables.origins(index).to_vec(),
+            written: Written {
+                code: self.code.bytes()[start..start + entry.size as usize].to_vec(),
+                calls: part(&self.tables.calls, &self.tables.entries, index, |e| e.calls).to_vec(),
+                callees,
+                traps: self.tables.traps(index).to_vec(),
+                handlers: self.tables.handlers(index).to_vec(),
+                origins: self.tables.origins(index).to_vec(),
+            },
         }
     }
 
@@ -135,7 +138,7 @@ impl Program {
             tables.globals,
             tables.wide,
             tables.entries.len() as u32,
-            tables.links.len() as u32,
+            tables.calls.len() as u32,
             tables.traps.len() as u32,
             tables.handlers.len() as u32,
             tables.origins.len() as u32,
@@ -145,9 +148,9 @@ impl Program {
         for entry in &tables.entries {
             words.extend((0..4).map(|i| (entry.fingerprint >> (32 * i)) as u32));
             words.extend([entry.function, entry.start, entry.size]);
-            words.extend([entry.links, entry.traps, entry.handlers, entry.origins]);
+            words.extend([entry.calls, entry.traps, entry.handlers, entry.origins]);
         }
-        words.extend(tables.links.iter().flat_map(|link| [link.at, link.kind as u32, link.to]));
+        words.extend(tables.calls.iter().flatten());
         words.extend(tables.traps.iter().flatten());
         words.extend(tables.handlers.iter().flatten());
         words.extend(tables.origins.iter().flatten());
@@ -170,13 +173,13 @@ impl Program {
             return None;
         }
         let mut words = Words(rest);
-        let [size, module, globals, wide, entries, links, traps, handlers, origins, layouts_size, hooks] =
+        let [size, module, globals, wide, entries, calls, traps, handlers, origins, layouts_size, hooks] =
             words.take()?;
-        let entries = words.list(entries, |[a, b, c, d, function, start, size, links, traps, handlers, origins]| {
+        let entries = words.list(entries, |[a, b, c, d, function, start, size, calls, traps, handlers, origins]| {
             let fingerprint = [a, b, c, d].iter().rev().fold(0, |all, &part| all << 32 | part as u128);
-            Some(Entry { fingerprint, function, start, size, links, traps, handlers, origins })
+            Some(Entry { fingerprint, function, start, size, calls, traps, handlers, origins })
         })?;
-        let links = words.list(links, |[at, kind, to]| Some(Link { at, kind: *Kind::ALL.get(kind as usize)?, to }))?;
+        let calls = words.list(calls, Some)?;
         let traps = words.list(traps, Some)?;
         let handlers = words.list(handlers, Some)?;
         let origins = words.list(origins, Some)?;
@@ -187,7 +190,7 @@ impl Program {
         }
         let layouts = layouts.to_vec();
         let code = Code::new(code.len(), |memory| memory.copy_from_slice(code));
-        let tables = Tables { module, globals, layouts, hooks, wide, entries, links, traps, handlers, origins };
+        let tables = Tables { module, globals, layouts, hooks, wide, entries, calls, traps, handlers, origins };
         Some(Program::new(code, tables))
     }
 }

@@ -4,7 +4,7 @@
 //! each call, and the compiler noted which operation every instruction comes from.
 
 use crate::Program;
-use crate::translate::{ROUTINE_FAILED, failure_of};
+use crate::code::ROUTINE_FAILED;
 use std::collections::HashMap;
 use typhon_base::Span;
 use typhon_ir::{Failure, Function, HELD, Hook, Op, Val, WIDE};
@@ -173,7 +173,7 @@ impl Program {
         let failure = match trap {
             _ if stop.overflow => Failure::Recursion,
             Some(ROUTINE_FAILED) => stop.failure.expect("the routine said so"),
-            Some(code) => failure_of(code),
+            Some(code) => Failure::ALL[code as usize],
             None => stop.failure.expect("the program stopped at an instruction that can't fail"),
         };
         let mut points = vec![first];

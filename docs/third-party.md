@@ -3,16 +3,10 @@
 Typhon itself is under MIT or Apache-2.0, as you like. The finished program `typhon` also contains
 code from other projects. Their licenses ask that their notices go along with it, and here they are.
 
-## In the program
-
 | Project | License |
 |---|---|
-| Rust's standard library | MIT OR Apache-2.0, parts of it like `libm` below or Apache-2.0 WITH LLVM-exception |
-| `cranelift-assembler-x64`, `cranelift-bforest`, `cranelift-bitset`, `cranelift-codegen`, `cranelift-codegen-shared`, `cranelift-control`, `cranelift-entity` | Apache-2.0 WITH LLVM-exception |
-| `regalloc2`, `target-lexicon`, `wasmtime-internal-core` | Apache-2.0 WITH LLVM-exception |
-| `allocator-api2`, `arbitrary`, `bumpalo`, `equivalent`, `fnv`, `gimli`, `hashbrown`, `indexmap`, `log`, `rustc-hash`, `smallvec` | MIT OR Apache-2.0 |
-| `foldhash` | Zlib |
-| `libm` | MIT |
+| Rust's standard library | MIT OR Apache-2.0, parts of it Apache-2.0 WITH LLVM-exception |
+| `libm`, which is a part of that library | MIT |
 | CPython: `math.gamma` and `math.lgamma` in `crates/runtime/src/math.rs` | PSF-2.0 |
 | The tables of letters and their names in `crates/runtime/src/unicode/`, made from the Unicode Character Database | Unicode-3.0 |
 
@@ -23,20 +17,9 @@ The modules in `crates/base/src/library` are Typhon's own. They have the names, 
 standard library, because programs rely on them. Where every digit or every character has to be the same, as in `random`,
 `statistics` and `textwrap`, some of them follow the steps of CPython's, which are under PSF-2.0.
 
-## Only for building it
-
-| Project | License |
-|---|---|
-| `cranelift-assembler-x64-meta`, `cranelift-codegen-meta`, `cranelift-isle`, `cranelift-srcgen` | Apache-2.0 WITH LLVM-exception |
-| `heck` | MIT OR Apache-2.0 |
-
-`Cargo.lock` also names some that the projects above could use, but not here: `proc-macro2`, `quote`,
-`serde`, `serde_core`, `serde_derive`, `stable_deref_trait` and `syn` (MIT OR Apache-2.0), and
-`unicode-ident` ((MIT OR Apache-2.0) AND Unicode-3.0).
-
 ## LLVM exception
 
-This belongs to Apache-2.0 where the tables say so.
+This belongs to Apache-2.0 where the table says so.
 
 ```text
 --- LLVM Exceptions to the Apache 2.0 License ----
@@ -110,30 +93,6 @@ products or services of Licensee, or any third party.
 8. By copying, installing or otherwise using Python, Licensee
 agrees to be bound by the terms and conditions of this License
 Agreement.
-```
-
-## `foldhash`
-
-```text
-Copyright (c) 2024 Orson Peters
-
-This software is provided 'as-is', without any express or implied warranty. In
-no event will the authors be held liable for any damages arising from the use of
-this software.
-
-Permission is granted to anyone to use this software for any purpose, including
-commercial applications, and to alter it and redistribute it freely, subject to
-the following restrictions:
-
-1. The origin of this software must not be misrepresented; you must not claim
-    that you wrote the original software. If you use this software in a product,
-    an acknowledgment in the product documentation would be appreciated but is
-    not required.
-
-2. Altered source versions must be plainly marked as such, and must not be
-    misrepresented as being the original software.
-
-3. This notice may not be removed or altered from any source distribution.
 ```
 
 ## `libm`
