@@ -7,8 +7,7 @@ curl -fsSL https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/instal
 This puts one file, `typhon`, into `~/.local/bin`. You don't need Python, Rust or administrator
 rights for it.
 
-> There is no release yet, so this command has nothing to download. Until then, build Typhon
-> [from source](#from-source).
+You can also [build it from source](#from-source).
 
 Check that it works:
 

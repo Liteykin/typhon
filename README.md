@@ -45,14 +45,12 @@ $ typhon run points.py
 ## Install
 
 ```sh
-git clone https://github.com/Liteykin/typhon
-cd typhon
-cargo install --locked --path crates/typhon
+curl -fsSL https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.sh | sh
 ```
 
-For Macs with Apple silicon, and Linux on x86-64 or ARM64. This needs [Rust](https://rustup.rs) 1.101 and takes a few
-minutes. With the first release, one command will install a finished `typhon`. Only `typhon build` needs something else,
-a `clang` on your computer. [More about installing](docs/install.md)
+One file for Macs with Apple silicon, and for Linux on x86-64 or ARM64. It needs neither Python nor Rust. Only
+`typhon build` needs something else, a `clang` on your computer. [More about installing](docs/install.md), also from
+source.
 
 ## Use
 
