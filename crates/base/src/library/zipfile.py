@@ -1,4 +1,4 @@
-# Later: CompleteDirs LZMACompressor Path PyZipFile sizeCentralDir sizeEndCentDir sizeEndCentDir64 sizeEndCentDir64Locator sizeFileHeader stringCentralDir stringEndArchive stringEndArchive64 stringEndArchive64Locator stringFileHeader structCentralDir structEndArchive structEndArchive64 structEndArchive64Locator structFileHeader main ZipInfo.FileHeader ZipExtFile.detach ZipExtFile.readinto ZipExtFile.readinto1
+# Later: CompleteDirs LZMACompressor Path PyZipFile sizeCentralDir sizeEndCentDir sizeEndCentDir64 sizeEndCentDir64Locator sizeFileHeader stringCentralDir stringEndArchive stringEndArchive64 stringEndArchive64Locator stringFileHeader structCentralDir structEndArchive structEndArchive64 structEndArchive64Locator structFileHeader main ZipInfo.FileHeader ZipExtFile.detach ZipExtFile.readinto ZipExtFile.readinto1 ZipExtFile(close_fileobj) ZipExtFile(fileobj) ZipExtFile(mode) ZipExtFile(pwd) ZipExtFile(zipinfo) read(n) readline(limit) seek(offset)
 # Archives in the format of ZIP.
 import os
 import sys

@@ -117,6 +117,9 @@ class timedelta:
     def __mod__(self, other: timedelta) -> timedelta:
         return timedelta(0, 0, _micros(self) % _micros(other))
 
+    def __divmod__(self, other: timedelta) -> tuple[int, timedelta]:
+        return self // other, self % other
+
 def timedelta(days: int = 0, seconds: int = 0, microseconds: int = 0, milliseconds: int = 0, minutes: int = 0,
               hours: int = 0, weeks: int = 0) -> timedelta:
     return timedelta(days + weeks * 7, seconds + minutes * 60 + hours * 3600, microseconds + milliseconds * 1000)
@@ -721,37 +724,51 @@ class datetime(date):
 
     __replace__ = replace
 
-    # Microseconds since 1970, by the clock of UTC if there is a zone.
-    def _order(self) -> int:
-        offset = self.utcoffset()
+    # Microseconds since 1970, by the clock of UTC if the offset from there is known.
+    def _micros_at(self, offset: timedelta | None) -> int:
         return self._seconds() * 1_000_000 + self.microsecond - (0 if offset is None else _micros(offset))
 
-    # What to compare this with, which only makes sense if both have a zone, or none.
-    def _order_of(self, other: date, sign: str) -> int:
+    # The microseconds from another one to this one. In the same zone, only the clock there counts.
+    def _since(self, other: date, sign: str) -> int:
         if not isinstance(other, datetime):
             raise TypeError(f"'{sign}' not supported between instances of 'datetime.datetime' and 'datetime.date'")
-        if (self.utcoffset() is None) != (other.utcoffset() is None):
+        if self.tzinfo is other.tzinfo:
+            return self._micros_at(None) - other._micros_at(None)
+        offset = self.utcoffset()
+        others = other.utcoffset()
+        if (offset is None) != (others is None):
             raise TypeError("can't compare offset-naive and offset-aware datetimes")
-        return other._order()
+        return self._micros_at(offset) - other._micros_at(others)
+
+    # Whether the clock shows this time twice or never, which makes it equal to none of another zone.
+    def _is_unclear(self, offset: timedelta | None) -> bool:
+        return self.replace(fold=1 - self.fold).utcoffset() != offset
 
     def __hash__(self) -> int:
-        return hash(self._order())
+        first = self.replace(fold=0) if self.fold else self
+        return hash(self._micros_at(first.utcoffset()))
 
     def __eq__(self, other: object) -> bool:
-        return (isinstance(other, datetime) and (self.utcoffset() is None) == (other.utcoffset() is None)
-                and self._order() == other._order())
+        if not isinstance(other, datetime):
+            return False
+        if self.tzinfo is other.tzinfo:
+            return self._micros_at(None) == other._micros_at(None)
+        offset = self.utcoffset()
+        others = other.utcoffset()
+        return ((offset is None) == (others is None) and self._micros_at(offset) == other._micros_at(others)
+                and not self._is_unclear(offset) and not other._is_unclear(others))
 
     def __lt__(self, other: date) -> bool:
-        return self._order() < self._order_of(other, "<")
+        return self._since(other, "<") < 0
 
     def __le__(self, other: date) -> bool:
-        return self._order() <= self._order_of(other, "<=")
+        return self._since(other, "<=") <= 0
 
     def __gt__(self, other: date) -> bool:
-        return self._order() > self._order_of(other, ">")
+        return self._since(other, ">") > 0
 
     def __ge__(self, other: date) -> bool:
-        return self._order() >= self._order_of(other, ">=")
+        return self._since(other, ">=") >= 0
 
     def __add__(self, other: timedelta) -> datetime:
         more, microsecond = divmod(self.microsecond + other.microseconds, 1_000_000)

@@ -507,6 +507,9 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         if let (true, Way::Handler(index, _) | Way::Other(index)) = (is_wanted, way) {
             self.note_yields(index);
         }
+        if is_wanted && self.program.ends {
+            self.leave_functions(way);
+        }
         self.place = here;
         match way {
             Way::Stop => {
@@ -515,7 +518,6 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                 self.end(End::Never);
             }
             Way::Return => {
-                self.leave_behind();
                 let nothing = self.f.returns.map(|ty| self.zero(ty));
                 self.end(End::Return(nothing));
             }
@@ -530,6 +532,25 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                 self.handlers(index)[handler].ways = join;
             }
         }
+    }
+
+    /// Leaves behind what the functions have in their variables that an exception leaves. More than
+    /// one is here if this is the code of a generator that a loop goes over.
+    fn leave_functions(&mut self, way: Way) {
+        let reached = match way {
+            Way::Stop => return,
+            Way::Return => 0,
+            Way::Handler(index, _) | Way::Other(index) => index + 1,
+        };
+        let left = self.turns.partition_point(|turn| turn.consumer.tries < reached)..self.turns.len();
+        for index in left.clone().rev() {
+            self.leave_behind();
+            std::mem::swap(&mut self.scope, &mut self.turns[index].consumer.scope);
+        }
+        if way == Way::Return {
+            self.leave_behind();
+        }
+        left.for_each(|index| std::mem::swap(&mut self.scope, &mut self.turns[index].consumer.scope));
     }
 
     /// Notes each `yield` where an exception comes out of a block on its way to a `try`.
@@ -997,6 +1018,17 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     /// The exceptions that the code at this point handles, the innermost last.
     pub fn handled(&self) -> Vec<Val> {
         handled_by(&self.tries)
+    }
+
+    /// Raises a built-in exception with a value that can look different until somebody asks for the
+    /// text. Returns false if the text can be made right away.
+    pub fn raise_open(&mut self, name: &str, given: (Val, Ty)) -> bool {
+        let class = self.program.exception(name).filter(|&class| self.open_place(class, &[given]).is_some());
+        if let Some(class) = class {
+            let object = self.exception_of(class, &[given]);
+            self.go(self.way(Some(class)), Raise::Object(object));
+        }
+        class.is_some()
     }
 
     /// Raises an exception that somebody else made.

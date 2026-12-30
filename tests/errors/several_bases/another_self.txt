@@ -1,0 +1,10 @@
+error[E0901]: changing `self` like this is not supported yet
+   --> tests/errors/several_bases/another_self.py:12:13
+    |
+ 12 |             self = other
+    |             ^^^^
+    |
+    = note: a class with several bases has this method too
+help: use a second variable that starts as `self`
+
+1 error in tests/errors/several_bases/another_self.py

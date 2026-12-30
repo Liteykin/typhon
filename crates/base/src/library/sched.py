@@ -1,4 +1,4 @@
-# Later: Event.action Event.argument Event.kwargs
+# Later: Event.action Event.argument Event.kwargs enter(kwargs) enterabs(kwargs)
 # Calls functions at certain times.
 from heapq import heappop, heappush
 from time import monotonic, sleep

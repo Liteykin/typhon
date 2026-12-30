@@ -1,4 +1,4 @@
-# Later: translate
+# Later: translate glob(dir_fd) iglob(dir_fd)
 # All files whose paths fit a pattern.
 from fnmatch import _fits, _pieces
 from os import OsNames

@@ -4,7 +4,7 @@
 //! dependency. Most of them are safe for all arguments, because the types say what the system
 //! expects. The others are called with slices here, so that a size is never wrong.
 
-use super::{Access, signals, write_all};
+use super::{Access, MOST_AT_ONCE, signals, write_all};
 use alloc::{format, string::String, vec, vec::Vec};
 use core::cell::Cell;
 use core::ffi::{CStr, c_char, c_int, c_ulong, c_void};
@@ -351,15 +351,15 @@ pub fn is_terminal(file: c_int) -> bool {
 /// Reads once, unless a signal interrupts it. Returns the number of bytes, or a negative one after
 /// a failure. This many are written to the start of `to`.
 pub fn read_once(file: c_int, to: &mut [MaybeUninit<u8>]) -> isize {
-    // SAFETY: the pointer and the size describe the bytes.
-    unsafe { read(file, to.as_mut_ptr().cast(), to.len()) }
+    // SAFETY: there are at least so many bytes behind the pointer.
+    unsafe { read(file, to.as_mut_ptr().cast(), to.len().min(MOST_AT_ONCE)) }
 }
 
 /// Writes once, unless a signal interrupts it. Returns the number of bytes, or a negative one after
 /// a failure.
 pub fn write_once(file: c_int, bytes: &[u8]) -> isize {
-    // SAFETY: the pointer and the size describe the bytes.
-    unsafe { write(file, bytes.as_ptr().cast(), bytes.len()) }
+    // SAFETY: there are at least so many bytes behind the pointer.
+    unsafe { write(file, bytes.as_ptr().cast(), bytes.len().min(MOST_AT_ONCE)) }
 }
 
 /// Makes sure that a file has the bytes that the program writes, which is always so here.
@@ -652,4 +652,22 @@ pub fn publish_code(start: *const u8, size: usize) {
     }
     #[cfg(target_arch = "x86_64")]
     let _ = (start, size);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::os::{open_file, read_more, read_to};
+
+    #[test]
+    fn more_bytes_than_the_system_takes_at_once() {
+        let nothing = open_file(c"/dev/null", READ_AND_WRITE, 0);
+        let mut found = vec![];
+        assert_eq!(read_more(nothing, &mut found, MOST_AT_ONCE + 1, read_to), 0);
+        // Nobody looks at these zeros, so they need no memory.
+        let written = write_once(nothing, &vec![0; MOST_AT_ONCE + 1]);
+        // Linux stops at the last whole page before that.
+        assert!((1..=MOST_AT_ONCE as isize).contains(&written), "{written}");
+        close(nothing);
+    }
 }

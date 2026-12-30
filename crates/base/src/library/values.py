@@ -1197,7 +1197,7 @@ class _ComplexFormat:
             self.fill, self.align, at = how[0], how[1], 2
         elif how[0] in ("<", ">", "=", "^"):
             self.align, at = how[0], 1
-        has_align = at > 0
+        has_fill = at > 1
         self.sign = ""
         if how[at:at + 1] in ("+", "-", " "):
             self.sign = how[at]
@@ -1206,7 +1206,7 @@ class _ComplexFormat:
         at += int(self.no_minus)
         self.is_open = how[at:at + 1] == "#"
         at += int(self.is_open)
-        if how[at:at + 1] == "0" and not has_align:
+        if how[at:at + 1] == "0" and not has_fill:
             self.fill = "0"
         self.width, at = self._number(at)
         self.group, at = self._separator(at)
@@ -1219,8 +1219,10 @@ class _ComplexFormat:
         self.kind = how[at:]
         if len(self.kind) > 1:
             raise ValueError(f"Invalid format specifier '{how}' for object of type 'complex'")
-        if self.kind == "n" and self.group + self.group_after != "":
-            raise ValueError(f"Cannot specify '{self.group or self.group_after}' with 'n'.")
+        if self.group != "" and self.kind not in ("", *"defgEG%F") and (self.group == "," or self.kind not in "boxX"):
+            raise ValueError(f"Cannot specify '{self.group}' with '{self.kind}'.")
+        if self.group_after != "" and self.kind == "n":
+            raise ValueError(f"Cannot specify '{self.group_after}' with 'n'.")
         if self.kind != "" and self.kind not in "eEfFgGn":
             raise ValueError(f"Unknown format code '{self.kind}' for object of type 'complex'")
         RefuseValue(self.fill != "0", "Zero padding is not allowed in complex format specifier")

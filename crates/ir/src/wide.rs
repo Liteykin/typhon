@@ -19,7 +19,7 @@ use crate::live::{uses_at_end, uses_when_wide};
 use crate::own::{Holds, own};
 use crate::ranges::endless_ranges;
 use crate::rebuild::Rebuild;
-use crate::{Binary, Block, End, Failure, Function, List, Op, Order, Part, Range, Ranges, Routine, Slot, Target};
+use crate::{Binary, Block, End, Failure, Function, Hook, List, Op, Order, Part, Range, Ranges, Routine, Slot, Target};
 use crate::{Type, Unary, Val, layout};
 
 /// Added to the number of a function, this gives the number of its wide version.
@@ -53,6 +53,8 @@ pub struct Growth {
     fills: bool,
     /// It calls a routine that can call methods of the program.
     asks: bool,
+    /// It can be the end of an object that does something then.
+    ends: bool,
     /// It calls a routine that can put large numbers into objects.
     makes: bool,
 }
@@ -81,7 +83,8 @@ impl Growth {
             }
             growth.looks |= live[v.0 as usize] && looks(f, v);
             growth.fills |= fills(before, v);
-            growth.asks |= live[v.0 as usize] && asks(f, v);
+            growth.asks |= live[v.0 as usize] && f.can_ask(v, Hook::Equal);
+            growth.ends |= live[v.0 as usize] && f.can_ask(v, Hook::Del);
             growth.makes |= live[v.0 as usize] && makes(f, v);
         }
         growth.calls.sort_unstable();
@@ -169,17 +172,19 @@ pub struct Outlook {
     pub fills: Vec<bool>,
     /// Whether that can happen when a routine calls a method of the program.
     pub asks: bool,
+    /// The same for what an object does before it goes away.
+    pub ends: bool,
     /// Whether that can happen at all.
     pub any: bool,
 }
 
 /// Follows large numbers through the program. `count` is the number of all functions, and `hooks`
 /// are those that routines call.
-pub fn outlook(functions: &[(u32, &Growth)], hooks: &[u32], count: usize, globals: usize) -> Outlook {
+pub fn outlook(functions: &[(u32, &Growth)], hooks: &[(Hook, u32)], count: usize, globals: usize) -> Outlook {
     let none = || vec![false; count];
     let globals = vec![false; globals];
     let (leaves, wide, looks, fills) = (none(), none(), none(), none());
-    let mut all = Outlook { leaves, wide, globals, looks, fills, asks: false, any: false };
+    let mut all = Outlook { leaves, wide, globals, looks, fills, asks: false, ends: false, any: false };
     let mut changed = true;
     while std::mem::take(&mut changed) {
         let mut set = |all: &mut Vec<bool>, index: u32| {
@@ -187,12 +192,14 @@ pub fn outlook(functions: &[(u32, &Growth)], hooks: &[u32], count: usize, global
         };
         // Callees mostly come first in a file, and what they can do matters most, so few rounds are
         // needed.
+        let (asks, ends) = (all.asks, all.ends);
+        let runs_filling = |growth: &Growth| growth.asks && asks || growth.ends && ends;
         for &(function, growth) in functions {
             if growth.grows
                 || growth.makes
                 || growth.calls.iter().any(|c| c.2 && (all.leaves[c.0 as usize] || all.fills[c.0 as usize]))
                 || growth.loads.iter().chain(&growth.stores).any(|&g| all.globals[g as usize])
-                || growth.asks && all.asks
+                || runs_filling(growth)
             {
                 set(&mut all.leaves, function);
                 set(&mut all.wide, function);
@@ -207,14 +214,21 @@ pub fn outlook(functions: &[(u32, &Growth)], hooks: &[u32], count: usize, global
                 if growth.fills
                     || growth.makes
                     || growth.calls.iter().any(|c| all.fills[c.0 as usize])
-                    || growth.asks && all.asks
+                    || runs_filling(growth)
                 {
                     set(&mut all.fills, function);
                     all.any = true;
                 }
             }
         }
-        all.asks = hooks.iter().any(|&hook| all.fills[hook as usize]);
+        for (hook, _) in hooks.iter().filter(|hook| all.fills[hook.1 as usize]) {
+            // What the library does at the end of its own objects never makes a large number.
+            match hook {
+                Hook::End => {}
+                _ if hook.is_end() => all.ends = true,
+                _ => all.asks = true,
+            }
+        }
     }
     all
 }
@@ -611,6 +625,8 @@ impl<'f> Widen<'f> {
     fn piece(&mut self, index: usize, piece: &Piece) -> Block {
         let f = self.to.old;
         self.forget();
+        // The wide version can start here, so only the context has the answer of earlier operations.
+        self.has_failed = None;
         let here = self.to.start(Block(0));
         self.start = self.to.new.ops.len() as u32;
         let is_first = index as u32 == self.first_piece[piece.block.0 as usize];

@@ -33,6 +33,7 @@ impl<'f> Rebuild<'f> {
             resized: old.resized.clone(),
             mixed: old.mixed.clone(),
             ending: old.ending.clone(),
+            ends: old.ends.clone(),
             is_hook: old.is_hook,
             ..Function::default()
         };

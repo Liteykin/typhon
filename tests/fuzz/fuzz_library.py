@@ -7,18 +7,19 @@ prints what the module does with it. Whatever differs is printed here, with the 
 """
 
 import os
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+
+from limited import run
 
 ROOT = Path(__file__).resolve().parents[2]
 TYPHON = os.environ.get("TYPHON", str(ROOT / "target/debug/typhon"))
 
 
 def result(*command: str) -> tuple[bytes, bytes, int]:
-    done = subprocess.run(command, capture_output=True, timeout=300, stdin=subprocess.DEVNULL)
+    done = run(command, 300, text=False)
     return done.stdout, done.stderr, done.returncode
 
 

@@ -194,8 +194,7 @@ impl Objects {
     }
 
     /// Any call can let go of an object that does something then.
-    pub fn end_anywhere(&mut self, ending: &Set) {
-        self.asked.releases.add_all(ending);
+    pub fn end_anywhere(&mut self) {
         self.effects.iter_mut().for_each(|effects| effects.add(&self.asked));
     }
 

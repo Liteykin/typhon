@@ -406,7 +406,7 @@ impl Checker<'_, '_> {
             Some((all, _)) if !is_typed => all,
             Some(_) => before,
             None => {
-                self.starts_anew(name);
+                self.starts_anew(name, false);
                 before
             }
         };

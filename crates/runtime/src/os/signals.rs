@@ -5,12 +5,12 @@ use super::{INTERRUPTED, fail_with, was_interrupted};
 use core::ffi::c_int;
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-/// A bit for each signal that came and that nobody has asked for yet.
+/// A bit for each signal that came and that nobody has asked for yet. The first signal is 1.
 static CAME: AtomicU64 = AtomicU64::new(0);
 
 /// Notes a signal. This only changes a number, which is fine at any moment.
 pub fn note(number: c_int) {
-    CAME.fetch_or(1 << (number as u32 % 64), Relaxed);
+    CAME.fetch_or(1 << ((number as u32 - 1) % 64), Relaxed);
 }
 
 pub fn has_come() -> bool {
@@ -23,9 +23,9 @@ pub fn take() -> i64 {
     if all == 0 {
         return 0;
     }
-    let number = all.trailing_zeros();
-    CAME.fetch_and(!(1 << number), Relaxed);
-    number.into()
+    let lowest = all.trailing_zeros();
+    CAME.fetch_and(!(1 << lowest), Relaxed);
+    i64::from(lowest) + 1
 }
 
 /// Repeats a system function until no signal interrupts it, or the program has to look at that

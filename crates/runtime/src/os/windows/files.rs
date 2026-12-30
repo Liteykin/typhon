@@ -210,7 +210,7 @@ pub fn read_once(file: c_int, to: &mut [MaybeUninit<u8>]) -> isize {
     {
         return console::read(console, to);
     }
-    let size = to.len().min(c_int::MAX as usize) as u32;
+    let size = to.len().min(MOST_AT_ONCE) as u32;
     // SAFETY: the pointer and the size describe the bytes.
     by_library(unsafe { _read(file, to.as_mut_ptr().cast(), size) }) as isize
 }
@@ -220,7 +220,7 @@ pub fn write_once(file: c_int, bytes: &[u8]) -> isize {
     if let Some(console) = console::of(file) {
         return console::write(console, bytes);
     }
-    let size = bytes.len().min(c_int::MAX as usize) as u32;
+    let size = bytes.len().min(MOST_AT_ONCE) as u32;
     // SAFETY: the pointer and the size describe the bytes.
     by_library(unsafe { _write(file, bytes.as_ptr().cast(), size) }) as isize
 }

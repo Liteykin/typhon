@@ -1,4 +1,4 @@
-# Later: ConverterMapping UNNAMED_SECTION RawConfigParser.converters SectionProxy.pop SectionProxy.popitem SectionProxy.clear SectionProxy.update SectionProxy.setdefault __init__(dict_type) __init__(converters) __init__(allow_unnamed_section)
+# Later: ConverterMapping UNNAMED_SECTION RawConfigParser.converters SectionProxy.pop SectionProxy.popitem SectionProxy.clear SectionProxy.update SectionProxy.setdefault ConfigParser(allow_unnamed_section) ConfigParser(converters) ConfigParser(dict_type) RawConfigParser(allow_unnamed_section) RawConfigParser(converters) RawConfigParser(dict_type)
 # Files with `[sections]` and `key = value`.
 from io import TextIOBase, TextIOWrapper, open
 from typing import Callable, Iterable, Iterator, Literal, Mapping, Protocol, Sequence

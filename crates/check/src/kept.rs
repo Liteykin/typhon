@@ -712,6 +712,8 @@ impl Checker<'_, '_> {
             _ if self.note_early(id) => {
                 self.keeps.push(Kept { at: span.lo, what: Part::Object { hi: span.hi } });
             }
+            // A generator of the library, in a program that has none itself.
+            _ if self.iterator.is_none() => self.keeps.push(Kept { at: 0, what: Part::Class }),
             _ => {}
         }
     }

@@ -10,10 +10,11 @@ after a test. A debug build of Typhon overwrites freed memory, which makes such 
 import collections
 import os
 import random
-import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+
+import limited
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TYPHON = os.environ.get("TYPHON", os.path.join(ROOT, "target/debug/typhon"))
@@ -179,7 +180,7 @@ class Writer:
 
 
 def run(*command: str) -> tuple[str, int, str]:
-    result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    result = limited.run(command, 120)
     return result.stdout, result.returncode, result.stderr
 
 

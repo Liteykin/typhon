@@ -18,7 +18,6 @@ import os
 import random
 import re
 import signal
-import subprocess
 import sys
 import tempfile
 import time
@@ -29,6 +28,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 from claims import judge
+from limited import MEMORY, memory_of, run
 from writers import FunctionWriter, ObjectWriter, Writer
 from writers_library import LibraryWriter
 from writers_values import ValueWriter
@@ -95,6 +95,13 @@ def power(base, exponent, literal):
     return value
 
 
+def times(left, right):
+    for value, count in ((left, right), (right, left)):
+        if isinstance(value, (str, bytes, list, tuple)) and isinstance(count, int) and len(value) * count > 100_000:
+            raise Slow
+    return small(left * right)
+
+
 def shift(value, places):
     if value and places > 100_000:
         raise Slow
@@ -113,8 +120,9 @@ class Watch(ast.NodeTransformer):
             return self.wrap("power", node, self.visit(left), self.visit(right), ast.Constant(literal))
         if isinstance(op, ast.LShift):
             return self.wrap("shift", node, self.visit(left), self.visit(right))
-        new = ast.copy_location(ast.BinOp(self.visit(left), op, self.visit(right)), node)
-        return self.wrap("small", node, new) if isinstance(op, ast.Mult) else new
+        if isinstance(op, ast.Mult):
+            return self.wrap("times", node, self.visit(left), self.visit(right))
+        return ast.copy_location(ast.BinOp(self.visit(left), op, self.visit(right)), node)
 
     def visit_BinOp(self, node: ast.BinOp) -> ast.expr:
         return self.binary(node, node.op, node.left, node.right)
@@ -128,8 +136,16 @@ class Watch(ast.NodeTransformer):
         return ast.copy_location(ast.Assign([node.target], value), node)
 
 
-def slow(*_) -> None:
-    raise Slow
+def give_up_later(seconds: float) -> None:
+    """Ends a program in this process with `Slow` after this time, or when it needs too much memory."""
+    end = time.monotonic() + seconds
+
+    def look(*_) -> None:
+        if time.monotonic() > end or memory_of(os.getpid()) > MEMORY:
+            raise Slow
+
+    signal.signal(signal.SIGALRM, look)
+    signal.setitimer(signal.ITIMER_REAL, 0.02, 0.02)
 
 
 def python(code: str, watched: bool) -> tuple[str, str, list[tuple[int, str]]]:
@@ -137,7 +153,7 @@ def python(code: str, watched: bool) -> tuple[str, str, list[tuple[int, str]]]:
     tree = ast.parse(code)
     if watched:
         tree = ast.fix_missing_locations(Watch().visit(tree))
-    names = {"__name__": "__main__", "small": small, "power": power, "shift": shift}
+    names = {"__name__": "__main__", "times": times, "power": power, "shift": shift}
     out, end, trace = io.StringIO(), "", []
     Stop.first = None
     try:
@@ -165,9 +181,8 @@ def places(error: BaseException | None, seen: tuple[BaseException, ...] = ()) ->
 def one(seed: int) -> tuple[str, str]:
     """Runs one program both ways. Returns what happened, and a report if they differ."""
     code = CHOSEN[seed % len(CHOSEN)](seed).program()
-    signal.signal(signal.SIGALRM, slow)
-    signal.setitimer(signal.ITIMER_REAL, 2)
     try:
+        give_up_later(2)
         out, end, trace = python(code, True)
         if not end.startswith("Stop"):
             plain = python(code, False)
@@ -185,7 +200,7 @@ def one(seed: int) -> tuple[str, str]:
         commands = [[TYPHON, "run", file]]
         if BUILD:
             built = Path(folder) / "program"
-            made = subprocess.run([TYPHON, "build", file, "-o", built], capture_output=True, text=True)
+            made = run([TYPHON, "build", file, "-o", built], 60)
             if made.returncode == 2:
                 commands = [[TYPHON, "check", file]]
             elif made.returncode:
@@ -193,10 +208,7 @@ def one(seed: int) -> tuple[str, str]:
             else:
                 commands.append([built])
         for command in commands:
-            try:
-                result = subprocess.run(command, capture_output=True, text=True, timeout=20, env=ENVIRONMENT)
-            except subprocess.TimeoutExpired:
-                return "different", f"seed {seed}: Typhon didn't finish"
+            result = run(command, 20, env=ENVIRONMENT)
             kind, report = compare(seed, code, result, out, end, trace)
             if report:
                 break

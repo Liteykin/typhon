@@ -1208,6 +1208,9 @@ impl<'t, 'p> Translator<'t, 'p> {
             }
             Routine::Keep | Routine::Drop => {
                 self.count_owner(v, which, &args[0], self.f.can_be_code(list[0]));
+                if self.can_leave(v) {
+                    self.leave_if_large(v);
+                }
             }
             Routine::KeepOpen => {}
             Routine::KeepInt => self.keep("i64", &args[0]),

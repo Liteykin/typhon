@@ -348,7 +348,15 @@ fn a_result_belongs_to_its_build() {
                  number *= 3\nif number < 0:\n    print(number)\n";
     places.write("project/src/main.py", &(places.read("project/src/main.py") + grows));
     let replaced = places.path(&format!("typhon{EXE_SUFFIX}"));
-    fs::copy(env!("CARGO_BIN_EXE_typhon"), &replaced).expect("it can be copied");
+    let typhon = env!("CARGO_BIN_EXE_typhon");
+    // Linux starts no file that is open for writing. If the test copied it itself, a program that another test
+    // starts at that moment would have it open for a short time.
+    let is_copied = if cfg!(windows) {
+        fs::copy(typhon, &replaced).is_ok()
+    } else {
+        Command::new("cp").arg(typhon).arg(&replaced).status().expect("it starts").success()
+    };
+    assert!(is_copied);
     let mut command = places.command(&replaced, &["run", "src/main.py"]);
     command.current_dir(places.path("project")).stdin(Stdio::piped()).stdout(Stdio::piped());
     let mut running = command.spawn().expect("Typhon starts");

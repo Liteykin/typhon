@@ -44,6 +44,10 @@ pub trait Handler {
     fn handle(fault: &Fault) -> Option<usize>;
 }
 
+/// The most bytes to read or to write at once. With more, macOS fails, and Windows takes no larger
+/// numbers.
+pub const MOST_AT_ONCE: usize = c_int::MAX as usize;
+
 /// Whether a signal interrupted the last system function.
 pub fn was_interrupted() -> bool {
     last_error() == INTERRUPTED

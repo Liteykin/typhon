@@ -55,8 +55,8 @@ use typhon_base::Set;
 use typhon_check::{Checked, Locals, Ty, Types, Use};
 use typhon_ir::layout::exception;
 use typhon_ir::{
-    Function, GENERATOR, HOOK, LAMBDA, Layout, Shape, Shapes, Signature, Type, own_objects, split, split_types, vanish,
-    write_out,
+    Ends, Function, GENERATOR, HOOK, Hook, LAMBDA, Layout, Shape, Shapes, Signature, Type, own_objects, split,
+    split_types, vanish, write_out,
 };
 use typhon_syntax::{Builtin, Expr, ExprId, Like, StmtId, StmtKind, Sym, Tree};
 
@@ -107,6 +107,7 @@ pub struct Program<'c, 'a> {
     pub printed: Option<u32>,
     /// The same without files.
     ending: Arc<Set>,
+    last: Arc<Ends>,
     /// Whether any object has a `__del__`, so code of the program can run wherever one goes away.
     pub ends: bool,
     /// What the runtime can ask the program's objects.
@@ -201,6 +202,7 @@ impl<'c, 'a> Program<'c, 'a> {
             opened: Set::default(),
             printed: None,
             ending: Arc::default(),
+            last: Arc::default(),
             ends: false,
             hooks,
             steps: vec![],
@@ -226,11 +228,12 @@ impl<'c, 'a> Program<'c, 'a> {
         let library = program.tree.prelude.functions;
         let is_printed = |&function: &u32| function < library && program.name(function) == "_printed";
         program.printed = program.reachable.iter().copied().find(is_printed);
-        program.shapes.ends_with(&program.ending);
         let mut mixed = Set::default();
         program.shapes.kinds.keys().for_each(|&shape| mixed.insert(shape));
         program.mixed = Arc::new(mixed);
         program.cut_steps();
+        program.last = Arc::new(program.find_last());
+        program.shapes.ends_with(&program.last.shapes);
         program.kept.resize_with(program.count() as usize, Mutex::default);
         program
     }
@@ -249,7 +252,7 @@ impl<'c, 'a> Program<'c, 'a> {
             self.hooks.push(hooked);
         }
         if self.ends {
-            self.objects.end_anywhere(&self.ending);
+            self.objects.end_anywhere();
         }
     }
 
@@ -272,6 +275,11 @@ impl<'c, 'a> Program<'c, 'a> {
     /// that go on with a generator.
     pub fn count(&self) -> u32 {
         self.module() + 1 + (self.hooks.len() + self.steps.len()) as u32
+    }
+
+    /// The functions that only the runtime calls, and what each of them answers.
+    pub fn hook_functions(&self) -> Vec<(Hook, u32)> {
+        self.hooks.iter().map(|hooked| (hooked.hook, hooked.function)).collect()
     }
 
     /// The functions that the runtime can call for a routine that gets values of these types.
@@ -342,6 +350,7 @@ impl<'c, 'a> Program<'c, 'a> {
             Some(index) => self.cuts[index].clone(),
             None => split(build::Builder::new(self, locals, function).finish(), self.layouts(), &self.whole.globals),
         };
+        parts.ends = self.last.clone();
         vanish(&mut parts);
         write_out(&mut parts);
         own_objects(parts, &self.shapes)

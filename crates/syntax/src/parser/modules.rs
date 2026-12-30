@@ -821,6 +821,8 @@ impl<'a> Parser<'a> {
     pub(super) fn library_file(&mut self, file: usize) -> Result<()> {
         match self.in_library {
             _ if file == Source::PRELUDE => self.need_prelude(),
+            // It stays unread, so that the program can still ask for something in there.
+            true if self.needed.get(file).is_none_or(Vec::is_empty) => Ok(()),
             true => self.read_once(file, Span::default()),
             false if self.files[file].progress == Progress::NotYet => self.need(file),
             false => Ok(()),

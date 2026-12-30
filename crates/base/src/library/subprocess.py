@@ -1,6 +1,6 @@
 # Windows: ABOVE_NORMAL_PRIORITY_CLASS BELOW_NORMAL_PRIORITY_CLASS CREATE_BREAKAWAY_FROM_JOB CREATE_DEFAULT_ERROR_MODE CREATE_NEW_CONSOLE CREATE_NEW_PROCESS_GROUP CREATE_NO_WINDOW DETACHED_PROCESS HIGH_PRIORITY_CLASS IDLE_PRIORITY_CLASS NORMAL_PRIORITY_CLASS REALTIME_PRIORITY_CLASS STARTF_FORCEOFFFEEDBACK STARTF_FORCEONFEEDBACK STARTF_USESHOWWINDOW STARTF_USESTDHANDLES STARTUPINFO STD_ERROR_HANDLE STD_INPUT_HANDLE STD_OUTPUT_HANDLE SW_HIDE
 # Later on Windows: Handle STARTUPINFO.hStdError STARTUPINFO.hStdInput STARTUPINFO.hStdOutput STARTUPINFO.lpAttributeList
-# Later: list2cmdline_windows Popen.universal_newlines Popen.text_mode Popen.encoding Popen.errors Popen.pipesize
+# Later: list2cmdline_windows Popen.universal_newlines Popen.text_mode Popen.encoding Popen.errors Popen.pipesize Popen(extra_groups) Popen(group) Popen(user)
 # Starts other programs.
 import os
 import time

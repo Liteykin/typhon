@@ -60,6 +60,12 @@ impl Hook {
         Hook::Last,
         Hook::Signal,
     ];
+
+    /// Whether the runtime asks this when an object goes away, and not because a routine wants to
+    /// know something.
+    pub fn is_end(self) -> bool {
+        matches!(self, Hook::End | Hook::Del | Hook::Weak | Hook::Last)
+    }
 }
 
 impl Routine {

@@ -1,3 +1,4 @@
+# Later: iterparse(parser)
 # XML as a tree of elements: reads it, writes it, and finds things in it.
 import os
 import sys

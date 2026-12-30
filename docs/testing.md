@@ -92,7 +92,9 @@ This needs `rustup component add llvm-tools`, or LLVM from Homebrew. It builds a
 
 ## Random programs
 
-These need `cargo build --release` first. A run that finds a difference shows the program and its seed.
+These need `cargo build --release` first. A run that finds a difference shows the program and its seed. No program
+gets more than a gigabyte of memory, or more than a few minutes. A new kind of random program should still keep each number
+small that says how large something gets.
 
 ```sh
 python3 tests/fuzz/fuzz.py 60                     # random programs for 60 seconds
@@ -127,11 +129,11 @@ instructions of a program are nearly the same in every run. A program has change
 do: its instructions, its size and the instructions for compiling it by 1 % more, and its memory by 2 % more. Cycles
 only count against those of the Rust program, which runs in turns with Typhon's. GitHub has several processors, so they
 are only compared on the same one, and have to differ by 15 % more. Each result is only compared with the one before, so
-many small steps in the same direction are never called a change, but the page shows them.
+many small steps in the same direction are never called a change, but the history shows them.
 
-[A page with the history of every program](https://liteykin.github.io/typhon/) and a table on the branch `metrics` show
-the results. A mean there only has the programs that are the same in all commits shown. A comment tells the pull request
-if a program got better or worse. Where Linux may count, this does the same:
+[`speed.md`](https://github.com/Liteykin/typhon/blob/metrics/speed.md) on the branch `metrics` shows the results: what
+the last merge changed, every program, and the means of the last 20 results. A comment tells the pull request if a
+program got better or worse. Where Linux may count, this does the same:
 
 ```sh
 sudo sysctl kernel.perf_event_paranoid=2          # lets programs count their own instructions and cycles

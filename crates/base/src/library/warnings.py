@@ -1,4 +1,4 @@
-# Later: defaultaction filters onceregistry
+# Later: defaultaction filters onceregistry warn(skip_file_prefixes)
 # The compiler adds the place of each call of `warn`, and the line of code there.
 import re
 import sys

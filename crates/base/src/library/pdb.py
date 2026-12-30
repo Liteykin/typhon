@@ -1,3 +1,4 @@
+# Later: set_trace(commands) set_trace(header)
 # Stopping in the middle of a program. There is no debugger yet, so only going past it works.
 import os
 

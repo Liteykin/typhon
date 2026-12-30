@@ -116,14 +116,14 @@ const FIRST_NOTE: usize = 5;
 pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
     let mut locals = Locals::new(&program.tree.symbols);
     let mut functions = String::new();
-    let hooked: Vec<u32> = program.hooks.iter().map(|hooked| hooked.function).collect();
     let all = program.compiled().into_iter().map(|function| {
         let mut ir = program.function(function, &mut locals);
         typhon_ir::choose_loops(&mut ir);
         (function, ir)
     });
     let (module, globals) = (program.module(), program.globals.len());
-    let (bodies, outlook) = facts(all.collect(), module, &hooked, &program.signatures, globals, program.layouts());
+    let (bodies, outlook) =
+        facts(all.collect(), module, &program.hook_functions(), &program.signatures, globals, program.layouts());
     let lists: Vec<_> = bodies.iter().map(|body| (body.number, &body.before, &body.f)).collect();
     let lists = Lists::new(program, &lists);
     let mut constants = Constants {
