@@ -639,9 +639,6 @@ impl<'t, M: Machine> Writer<'t, M> {
                 Constant::Data(Data::Text(text)) => bytes.extend(layout::literal(&self.f.texts[text as usize])),
                 Constant::Data(Data::Bytes(text)) => bytes.extend(self.f.texts[text as usize].as_bytes()),
                 Constant::Data(Data::Table(table)) => bytes.extend(&self.f.tables[table as usize]),
-                Constant::Data(Data::Whole(shape)) => {
-                    bytes.extend(layout::whole(typhon_ir::Shape(shape)).to_le_bytes());
-                }
             }
         }
         list.into_iter().all(|(at, constant, kind)| {

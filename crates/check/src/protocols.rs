@@ -385,7 +385,19 @@ impl Checker<'_, '_> {
                         None => self.lacks_name(class, protocol).is_none(),
                     }
             };
-            found.push((protocol, (0..count).filter(fits).collect()));
+            let of: Vec<u16> = (0..count).filter(fits).collect();
+            // Nobody calls the methods of what only `isinstance` asks for.
+            let is_called = self.counted_as(protocol).is_none();
+            for &(name, wanted) in
+                self.out.known.classes[protocol as usize].methods.clone().iter().filter(|_| is_called)
+            {
+                for &class in &of {
+                    if let Some(Member::Method(own)) = self.out.known.classes[class as usize].member(name) {
+                        self.learn_returned(wanted, own);
+                    }
+                }
+            }
+            found.push((protocol, of));
         }
         // What fits can depend on what else fits, so everything does until something is wrong.
         loop {

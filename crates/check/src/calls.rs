@@ -97,6 +97,8 @@ impl Checker<'_, '_> {
             }
             Use::Class(class) => self.construct(id, class, args),
             Use::Nothing if let Some(ty) = self.asks(id, callee, args) => ty,
+            // `gettext.install` makes `_` a function everywhere.
+            Use::Nothing if let Some(function) = self.installed(callee) => self.becomes_call_of(id, function, None),
             Use::Nothing => {
                 for arg in args {
                     self.value(arg.value);
@@ -897,14 +899,20 @@ impl Checker<'_, '_> {
             (Builtin::Id, &[(value, ty)]) => {
                 self.asks_class(id, ty, None);
                 let ty = self.settle(value);
-                let kind = self.out.known.kind(ty);
+                let known = &self.out.known;
                 let is_member = |class: u16| self.tree.classes[class as usize].members > 0;
-                let is_object = matches!(ty, Ty::Class(class) if !is_member(class))
-                    || matches!(kind, Some(Kind::List | Kind::Dict | Kind::Set | Kind::ByteArray));
-                if !is_object && ty != Ty::Unknown {
+                let is_object = |&ty: &Ty| {
+                    matches!(ty, Ty::Class(class) if !is_member(class))
+                        || matches!(known.kind(ty), Some(Kind::List | Kind::Dict | Kind::Set | Kind::ByteArray))
+                };
+                let all = if let Ty::Union(_) = ty { known.alternatives(ty) } else { vec![ty] };
+                if !all.iter().all(is_object) && ty != Ty::Unknown {
                     let what = format!("`id` of {} is", self.a(ty));
                     let problem = Diagnostic::unsupported(&what, self.tree.span(value));
                     self.report(problem.help("it tells objects apart that can change"));
+                }
+                if !self.source.is_built_in(self.tree.span(id)) {
+                    self.out.told_apart.extend(all);
                 }
                 return Ty::Int;
             }

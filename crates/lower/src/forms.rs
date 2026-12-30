@@ -372,6 +372,13 @@ fn plain_classes(tree: &Tree, checked: &Checked) -> Vec<bool> {
                     look_at(&mut plain, object);
                 }
             }
+            Expr::Call { callee, args } if callee.builtin() == Some(Builtin::Id) => {
+                for ty in tree.args[args.range()].iter().flat_map(|arg| known.choices(checked.ty(arg.value))) {
+                    if let Ty::Class(class) = ty {
+                        plain[class as usize] = false;
+                    }
+                }
+            }
             Expr::Call { callee, args } if callee.builtin() == Some(Builtin::Hash) => {
                 for arg in &tree.args[args.range()] {
                     known.each_class(checked.ty(arg.value), |class| {

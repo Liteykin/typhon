@@ -10,7 +10,7 @@ use crate::narrow::{Fact, What};
 use crate::types::Member;
 use crate::walk::Checker;
 use crate::{Ty, Use};
-use typhon_base::Diagnostic;
+use typhon_base::{Diagnostic, Source};
 use typhon_syntax::{BinaryOp, Builtin, CompareOp, Expr, ExprId, List, StmtId, Sym, Tree};
 
 /// One of the values.
@@ -447,9 +447,25 @@ impl<'t> Checker<'t, '_> {
         (!open.is_empty()).then(|| self.listed_literals(&open, "or"))
     }
 
+    /// What the items of an `Iterable[Literal[...]]` can be.
+    pub(crate) fn literal_items(&self, ty: ExprId) -> Option<ExprId> {
+        let Expr::Item { object, index } = self.tree[ty] else { return None };
+        let is_it = matches!(self.tree[object], Expr::Name(Sym::ITERABLE)) && self.literals_in(index).is_some();
+        is_it.then_some(index)
+    }
+
     /// Whether every value that an argument can have is one that the parameter names. Nothing if
     /// it doesn't name any.
     pub(crate) fn is_literal_for(&self, ty: ExprId, value: ExprId) -> Option<bool> {
+        if let Some(of) = self.literal_items(ty) {
+            return match self.tree[value] {
+                Expr::List(items) | Expr::Tuple(items) => {
+                    let mut items = self.tree.items[items.range()].iter();
+                    Some(items.len() > 0 && items.all(|&item| self.is_literal_for(of, item) == Some(true)))
+                }
+                _ => Source::is_library(self.source.file_of(self.tree.span(ty).lo)).then_some(false),
+            };
+        }
         let wanted = self.literals_in(ty)?;
         let fits = |id: ExprId| match self.literal(id) {
             Some(value) => wanted.contains(&value),

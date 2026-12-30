@@ -510,6 +510,10 @@ impl Checker<'_, '_> {
     /// there would call a method that the class has instead of one of the built-in type.
     pub(crate) fn stands_for(&mut self, id: ExprId, wanted: Ty) -> bool {
         let ty = self.out.types[id.index()];
+        if self.out.known.is_any(self.out.known.sure(wanted)) {
+            // It keeps what it gets.
+            return false;
+        }
         if self.out.known.is_union(ty)
             && let Some(plain) = self.common_base(ty)
             && self.out.known.fits(plain, wanted)

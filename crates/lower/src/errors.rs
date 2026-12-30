@@ -1332,7 +1332,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             [args @ .., _] if self.program.has_own_text(class) => args,
             _ => args,
         };
-        self.keep_arguments(object, kept);
+        self.keep_arguments(class, object, kept);
         if let Some(place) = open {
             let yes = self.constant(Constant::Bool(true));
             self.set_part(object, self.program.shape_of_class(Types::EXCEPTION), place, yes, false);
@@ -1349,7 +1349,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         let (text, all) = self.exception_texts(class, if is_open { &[] } else { &given });
         self.set_attribute(object, exception::TEXT, text, false);
         self.set_attribute(object, exception::ARGS, all, false);
-        self.keep_arguments(object, &given);
+        self.keep_arguments(class, object, &given);
         if let Some(place) = checked.known.place_of_open(self.program.tree) {
             let is_open = self.constant(Constant::Bool(is_open));
             self.set_part(object, self.program.shape_of_class(Types::EXCEPTION), place, is_open, false);
@@ -1365,15 +1365,34 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     }
 
     /// Notes what an exception got, if somebody asks for its `args`.
-    fn keep_arguments(&mut self, object: Val, given: &[(Val, Ty)]) {
+    fn keep_arguments(&mut self, class: u16, object: Val, given: &[(Val, Ty)]) {
         let known = &self.program.checked.known;
         let (Some(index), Some(any)) = (known.place_of_arguments(self.program.tree), known.any()) else { return };
+        // A path is only an attribute.
+        let given = if known.is_os_error(self.program.tree, class) { &given[..given.len().min(2)] } else { given };
         let ty = known.classes[Types::EXCEPTION as usize].fields[index as usize].ty.expect("it is declared");
         let (row, item) = (self.program.machine(Some(known.sure(ty))), self.program.machine(Some(any)));
         let values: Vec<Val> = given.iter().map(|&(value, _)| self.fit(value, item)).collect();
         let row = self.list_of(row, &values);
         let row = self.fit(row, self.program.machine(Some(ty)));
         self.set_part(object, self.program.shape_of_class(Types::EXCEPTION), index, row, false);
+    }
+
+    /// The library says at `place` what `repr` shows for the arguments, so what was kept before
+    /// doesn't count. Only `BaseException` itself says it because of what was kept.
+    pub fn forget_arguments(&mut self, class: u16, index: u32, object: Val, place: ExprId) {
+        let known = &self.program.checked.known;
+        if layout::FIELDS + 8 * index != exception::ARGS || !known.is_exception(class) {
+            return;
+        }
+        let mut own = self.program.tree.functions.iter().filter(|f| f.class == Some(Types::EXCEPTION.into()));
+        if own.any(|code| (code.exprs.0..code.exprs.1).contains(&(place.index() as u32))) {
+            return;
+        }
+        let Some(index) = known.place_of_arguments(self.program.tree) else { return };
+        let ty = known.classes[Types::EXCEPTION as usize].fields[index as usize].ty;
+        let none = self.zero(self.program.machine(ty));
+        self.set_part(object, self.program.shape_of_class(Types::EXCEPTION), index, none, false);
     }
 
     /// Gives an exception a text that doesn't say what its arguments are.

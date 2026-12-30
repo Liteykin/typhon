@@ -756,6 +756,10 @@ impl<'a> Parser<'a> {
         let ends = path.match_indices('.').map(|(at, _)| at).chain([path.len()]);
         let mut file = 0;
         for end in ends {
+            // The packages of the library do nothing that its own files need.
+            if self.in_library && end < path.len() {
+                continue;
+            }
             let Some(found) = self.source.module(&path[..end]) else { return Err(missing(&path[..end], path, span)) };
             file = found;
             if file == Source::PRELUDE && !self.in_library {

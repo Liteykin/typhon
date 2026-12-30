@@ -1,6 +1,7 @@
 # Later: datetime_CAPI date.__init_subclass__ time.__init_subclass__ datetime.__init_subclass__
 # Dates and times.
 from math import floor, frexp, modf
+from builtins.moments import _FORMATS
 from builtins.moments import _check_day, _day_with, _first_monday, _found_in, _number_in_week, _number_of, struct_time
 from typing import ClassVar, NamedTuple, final
 from warnings import _deprecated_here
@@ -355,7 +356,7 @@ class date:
         return self.strftime(format) if format else str(self)
 
     def ctime(self) -> str:
-        return self.strftime("%a %b %e %H:%M:%S %Y")
+        return _shown_plainly(self.year, self.month, self.day, 0, 0, 0)
 
     def strftime(self, format: str) -> str:
         return _shown(format, self.year, (self.toordinal() - 719163) * 86400, 0, None, "")
@@ -693,6 +694,9 @@ class datetime(date):
         rest = _shown_rest(self.second, self.microsecond, self.tzinfo, self.fold)
         return f"datetime.datetime({self.year}, {self.month}, {self.day}, {self.hour}, {self.minute}{rest})"
 
+    def ctime(self) -> str:
+        return _shown_plainly(self.year, self.month, self.day, self.hour, self.minute, self.second)
+
     def strftime(self, format: str) -> str:
         return _shown(format, self.year, self._seconds(), self.microsecond, self.utcoffset(), self.tzname())
 
@@ -811,6 +815,12 @@ def _local_seconds(shown: int, fold: int) -> int:
     return min(one, other) if fold else max(one, other)
 
 # A moment as a format says. The system does most of it.
+# With English names, whatever the language of the program is.
+def _shown_plainly(year: int, month: int, day: int, hour: int, minute: int, second: int) -> str:
+    weekday = _number_of(year, month, day) % 7
+    names = "SunMonTueWedThuFriSat"[3 * weekday:][:3], "JanFebMarAprMayJunJulAugSepOctNovDec"[3 * month - 3:][:3]
+    return f"{names[0]} {names[1]} {day:2d} {hour:02d}:{minute:02d}:{second:02d} {year:04d}"
+
 def _shown(format: str, year: int, seconds: int, microsecond: int, offset: timedelta | None, zone: str | None) -> str:
     out: list[str] = []
     at = 0
@@ -827,6 +837,9 @@ def _shown(format: str, year: int, seconds: int, microsecond: int, offset: timed
             at += 1
         elif letter == "Z":
             letter = (zone or "").replace("%", "%%")
+        elif letter == "c" and "%Z" in _FORMATS["c"]:
+            RefuseLater(offset is None, "`%c` with a zone is not supported yet in this language")
+            letter = _FORMATS["c"].replace("%Z", "")
         elif letter in ("Y", "C", "F", "G") and year < 1000:
             day = f"{year:04d}-%m-%d"
             iso = date.fromordinal(seconds // 86400 + 719163).isocalendar().year if letter == "G" else 0

@@ -295,9 +295,10 @@ impl Objects {
             if let Some(&function) = checked.makes.get(&id) {
                 each_call(found, function);
             }
-            if let Some(Cast { found: before, other: Some((function, _)) }) = checked.casts.get(&id) {
-                each_call(found, *function);
-                let classes = checked.stand_ins(*before, checked.ty(id));
+            if let Some(Cast { found: before, other }) = checked.casts.get(&id) {
+                other.iter().for_each(|&(function, _)| each_call(found, function));
+                let mut classes = checked.stand_ins(*before, checked.ty(id));
+                classes.retain(|class| other.is_some() || checked.taken_plain.contains(class));
                 classes.into_iter().for_each(|class| each_call(found, known.plain_method(class)));
             }
             // It can be a condition.

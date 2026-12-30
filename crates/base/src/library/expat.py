@@ -1,6 +1,8 @@
 # Reads XML as the library Expat does, with the same errors at the same places.
 from builtins.bytes import _bytes_decode, _bytes_find, _bytes_startswith, _str_encode
 
+def RefuseLater(allowed: bool, text: str) -> None: ...
+
 _MESSAGES: tuple[str, ...] = (
     "",
     "out of memory",
@@ -188,10 +190,10 @@ _STEPS: dict[str, tuple[str, str]] = {
     "fixed literal": ("attribute", "attribute fixed"),
     "element name": ("model", "element name"),
     "element prefixed": ("model", "element name"),
-    "model EMPTY": ("end", ""),
+    "model EMPTY": ("end", "element model"),
     "model ANY": ("end", ""),
-    "model (": ("group first", "group opens"),
-    "group first #PCDATA": ("mixed", ""),
+    "model (": ("group first", "group opens first"),
+    "group first #PCDATA": ("mixed", "element model"),
     "group first (": ("group", "group opens"),
     "group (": ("group", "group opens"),
     "mixed )": ("end", ""),
@@ -425,6 +427,9 @@ class _Reader:
     def _declares_element(self, name: str) -> bool:
         return False
 
+    # What is in the element that was declared last: `EMPTY`, a `(`, or `#PCDATA` after that.
+    def _holds(self, model: str) -> None: pass
+
     def _skips(self, name: str, is_parameter: bool) -> bool:
         return False
 
@@ -438,6 +443,31 @@ class _Reader:
 
     def _other(self, text: str) -> None:
         pass
+
+    # Reads the next piece of a document for a program, whose own functions can fail.
+    def _take(self, data: str | bytes | bytearray, is_last: bool) -> None:
+        if self._error in (35, 36):
+            self._error = 36
+            raise _Broken(36, 0)
+        if self._error:
+            # Each further piece fails like the first one.
+            raise _Broken(self._error, self._event)
+        self._move((self._sources[0] if self._sources else self._now).at)
+        try:
+            if isinstance(data, str):
+                self._feed_text(data, is_last)
+            else:
+                self._feed_bytes(bytes(data), is_last)
+        except _Broken:
+            raise
+        except Exception:
+            self._error = 35
+            if not self._sources:
+                self._event = self._now.at
+            self._event_end = 0
+            raise
+        if is_last:
+            self._error = 36
 
     # The text comes in pieces of any size.
     def _feed_text(self, text: str, is_last: bool) -> None:
@@ -1382,7 +1412,7 @@ class _Reader:
         elif part.startswith("att"):
             self._read_attribute_part(part, at, end)
         else:
-            if part.startswith("group") or part == "element name":
+            if part.startswith("group") or part.startswith("element"):
                 self._read_group(part, at, end)
             self._pass(at, end, declares)
 
@@ -1400,8 +1430,12 @@ class _Reader:
         if part == "element name":
             self._groups.clear()
             self._declares_element(self._now.text[at:end])
-        elif part == "group opens":
+        elif part == "element model":
+            self._holds(self._now.text[at:end])
+        elif part.startswith("group opens"):
             self._groups.append("")
+            if part == "group opens first":
+                self._holds("(")
         else:
             separator = "|" if part == "group choice" else ","
             if self._groups[-1] not in ("", separator):

@@ -330,6 +330,16 @@ import doctest
 
 print(doctest.testmod())
 
+# === encodings
+import encodings
+
+print(encodings.normalize_encoding("ISO 8859-1"))
+
+# === encodings.aliases
+from encodings.aliases import aliases
+
+print(aliases["latin1"], aliases["u8"])
+
 # === enum
 from enum import Enum, IntEnum, auto
 
@@ -467,6 +477,14 @@ def log_in(user: str, ask: bool) -> str:
 
 print(log_in(getpass.getuser(), False))
 
+# === gettext
+import gettext
+
+_ = gettext.gettext
+print(_("Hello"), gettext.ngettext("file", "files", 3))
+words = gettext.translation("nowhere", "/nowhere", ["de"], fallback=True)
+print(words.gettext("Good bye"), gettext.find("nowhere", "/nowhere", ["de"]))
+
 # === glob
 import glob
 
@@ -584,6 +602,12 @@ parser = Links()
 parser.feed('<p>One &amp; <a href="two">two</a><br/></p>')
 parser.close()
 
+# === http
+from http import HTTPMethod, HTTPStatus
+
+status = HTTPStatus(404)
+print(status, status.phrase, status.is_client_error, HTTPStatus.OK.value, HTTPMethod.GET)
+
 # === idlelib
 import idlelib
 
@@ -626,6 +650,13 @@ print(keyword.iskeyword("for"), keyword.kwlist)
 import linecache
 
 print(linecache.getline(__file__, 1), repr(linecache.getline("missing", 1)))
+
+# === locale
+import locale
+
+print(locale.setlocale(locale.LC_ALL, "C"))
+print(locale.format_string("%.2f of %d", (1234.5, 7), grouping=True), locale.str(0.5), locale.atof("2.5"))
+print(locale.normalize("de_DE.utf8"), locale.getlocale(locale.LC_TIME))
 
 # === logging
 import logging
@@ -754,6 +785,14 @@ elif platform.system() in ("Linux", "Darwin"):
     print("clear", platform.architecture()[0])
 print(platform.uname().node == platform.node())
 
+# === plistlib
+import plistlib
+
+settings = {"Name": "Editor", "Version": 3, "Recent": ["a.txt", "b.txt"]}
+data = plistlib.dumps(settings)
+print(data.decode())
+print(plistlib.loads(data)["Recent"])
+
 # === posix
 import posix
 
@@ -785,6 +824,14 @@ print(any(user.pw_name == "root" for user in pwd.getpwall()))
 import pydoc_data
 
 print(pydoc_data.__name__)
+
+# === pyexpat
+import pyexpat
+
+parser = pyexpat.ParserCreate()
+parser.StartElementHandler = lambda name, attributes: print("start", name, attributes)
+parser.EndElementHandler = lambda name: print("end", name)
+parser.Parse("<list><item id='1'/></list>", True)
 
 # === queue
 import queue
@@ -1251,6 +1298,183 @@ if webbrowser.open("https://example.org/"):
 import wsgiref
 
 print(wsgiref.__name__)
+
+# === xml
+from xml.parsers import expat
+
+try:
+    expat.ParserCreate().Parse("<a></b>", True)
+except expat.ExpatError as error:
+    print(error, error.lineno, error.offset)
+
+# === xml.dom
+import xml.dom
+from xml.dom import Node
+
+try:
+    raise xml.dom.NotFoundErr("nothing there")
+except xml.dom.DOMException as error:
+    print(error, error.code == xml.dom.NOT_FOUND_ERR, Node.ELEMENT_NODE)
+print(xml.dom.getDOMImplementation().hasFeature("core", "2.0"))
+
+# === xml.dom.NodeFilter
+from xml.dom.NodeFilter import NodeFilter
+
+print(NodeFilter.FILTER_ACCEPT, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+
+# === xml.dom.domreg
+from xml.dom import domreg
+
+maker = domreg.getDOMImplementation("minidom")
+print(maker.createDocument(None, "note", None).toxml())
+
+# === xml.dom.expatbuilder
+from xml.dom import expatbuilder
+
+document = expatbuilder.parseString("<a><!-- why --><b/></a>")
+print(document.documentElement.toxml(), expatbuilder.FILTER_SKIP)
+
+# === xml.dom.minicompat
+from xml.dom import minicompat, minidom
+
+items = minidom.parseString("<a><b/><c/></a>").documentElement.childNodes
+print(isinstance(items, minicompat.NodeList), items.length, items.item(1) is items[1], items.item(2) is None)
+
+# === xml.dom.minidom
+from xml.dom import minidom
+
+document = minidom.parseString('<shop><item price="3">Tea</item><item price="4">Milk</item></shop>')
+for item in document.getElementsByTagName("item"):
+    print(item.getAttribute("price"), item.firstChild.data if item.firstChild else "")
+new = document.createElement("item")
+new.setAttribute("price", "5")
+new.appendChild(document.createTextNode("Salt & pepper"))
+document.documentElement.appendChild(new)
+print(document.toprettyxml(indent="  "))
+root = minidom.Document()
+root.appendChild(root.createElement("empty"))
+print(root.toxml("utf-8"))
+
+# === xml.dom.pulldom
+from xml.dom import pulldom
+
+events = pulldom.parseString('<shop><item price="3">Tea</item><item price="8">Milk</item></shop>')
+for event, node in events:
+    if event == pulldom.START_ELEMENT and node.tagName == "item" and int(node.getAttribute("price")) > 5:
+        events.expandNode(node)
+        print(node.toxml())
+
+# === xml.dom.xmlbuilder
+from xml.dom import minidom, xmlbuilder
+
+builder = minidom.getDOMImplementation().createDOMBuilder(xmlbuilder.DOMImplementationLS.MODE_SYNCHRONOUS, None)
+source = xmlbuilder.DOMInputSource()
+source.stringData = "<a><b/></a>"
+print(builder.canSetFeature("comments", 1), bool(builder.getFeature("namespaces")), source.stringData)
+
+# === xml.etree
+import io
+import xml.etree.ElementTree
+from xml.etree import ElementTree
+
+tree = ElementTree.parse(io.StringIO("<notes><note day='1'>Tea</note></notes>"))
+print([note.text for note in tree.findall("note")], xml.etree.ElementTree.iselement(tree.getroot()))
+
+# === xml.etree.ElementInclude
+import xml.etree.ElementTree as ET
+from xml.etree import ElementInclude
+
+
+def load(href: str, parse: str, encoding: str | None = None) -> ET.Element | str | None:
+    return f"[{href}]"
+
+
+tree = ET.fromstring(f'<a><i:include xmlns:i="{ElementInclude.XINCLUDE[1:-1]}" href="x" parse="text"/></a>')
+ElementInclude.include(tree, load)
+print(ET.tostring(tree))
+
+# === xml.etree.ElementTree
+import xml.etree.ElementTree as ET
+
+root = ET.fromstring("<notes><note day='1'>Tea</note><note day='2'>Milk</note></notes>")
+for note in root.iter("note"):
+    print(note.get("day"), note.text)
+found = root.find("note[@day='2']")
+if found is not None:
+    found.text = "Milk & honey"
+    ET.SubElement(root, "note", day="3").text = "Bread"
+ET.indent(root)
+print(ET.tostring(root, encoding="unicode"))
+
+# === xml.sax
+import xml.sax
+
+
+class Counts(xml.sax.ContentHandler):
+    def __init__(self) -> None:
+        super().__init__()
+        self.names: list[str] = []
+
+    def startElement(self, name: str, attrs: xml.sax.xmlreader.AttributesImpl) -> None:
+        self.names.append(name)
+
+
+counts = Counts()
+xml.sax.parseString("<a><b/><b/></a>", counts)
+print(counts.names)
+
+# === xml.sax.expatreader
+from xml.sax import ContentHandler
+from xml.sax.expatreader import create_parser
+
+parser = create_parser()
+parser.setContentHandler(ContentHandler())
+parser.feed("<a>")
+parser.feed("</a>")
+parser.close()
+print(type(parser).__name__)
+
+# === xml.sax.handler
+import io
+import xml.sax
+from xml.sax.handler import ContentHandler, feature_namespaces
+
+
+class Texts(ContentHandler):
+    def characters(self, content: str) -> None:
+        print(repr(content))
+
+
+parser = xml.sax.make_parser()
+parser.setFeature(feature_namespaces, False)
+parser.setContentHandler(Texts())
+parser.parse(io.StringIO("<a>one<b>two</b></a>"))
+
+# === xml.sax.saxutils
+import io
+from xml.sax.saxutils import XMLGenerator, escape, quoteattr, unescape
+
+print(escape("a < b & c"), unescape("a &lt; b &amp; c"), quoteattr('say "hi"'))
+out = io.StringIO()
+writer = XMLGenerator(out, "utf-8")
+writer.startDocument()
+writer.startElement("a", {"x": "1"})
+writer.characters("<b>")
+writer.endElement("a")
+print(out.getvalue())
+
+# === xml.sax.xmlreader
+import io
+import xml.sax
+from xml.sax.xmlreader import AttributesImpl, InputSource
+
+source = InputSource("some.xml")
+source.setByteStream(io.BytesIO(b"<a>"))
+try:
+    xml.sax.parse(source, xml.sax.ContentHandler())
+except xml.sax.SAXParseException as error:
+    print(error, error.getLineNumber(), error.getColumnNumber())
+print(AttributesImpl({"x": "1"}).getNames())
 
 # === xmlrpc
 import xmlrpc

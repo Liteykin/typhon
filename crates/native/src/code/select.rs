@@ -13,7 +13,7 @@ use std::marker::PhantomData;
 use typhon_ir::layout::MOST_TAKEN;
 use typhon_ir::{Binary, Block, End, Exits, Failure, Function, List, Numbers, Op, Order, Part, Range, Ranges};
 use typhon_ir::{Routine, Slot, Type, Unary, Val, WIDE, layout};
-use typhon_runtime::{EXTRA, FAILED, GLOBALS, LARGE, TAKEN};
+use typhon_runtime::{EXTRA, FAILED, GLOBALS, LARGE, TAKEN, WHOLES};
 
 /// Which version of a function to compile.
 #[derive(Clone, Copy)]
@@ -203,7 +203,6 @@ impl<'t, M: Machine> Selector<'t, M> {
                 Op::Float(value) => self.constant(Constant::Float(value.to_bits())),
                 Op::Text(text) => self.constant(Constant::Data(Data::Text(text))),
                 Op::Table(table) => self.constant(Constant::Data(Data::Table(table))),
-                Op::Whole(shape) => self.constant(Constant::Data(Data::Whole(shape.0))),
                 Op::Unary(Unary::IntToWord | Unary::WordToInt | Unary::Moved | Unary::Known, a) => self.same(a),
                 Op::Select(test, a, b) if let Some(holds) = self.int(test) => self.same(if holds != 0 { a } else { b }),
                 op => {
@@ -343,7 +342,6 @@ impl<'t, M: Machine> Selector<'t, M> {
             Constant::Data(Data::Text(text)) => (2, text as u64),
             Constant::Data(Data::Bytes(text)) => (3, text as u64),
             Constant::Data(Data::Table(table)) => (4, table as u64),
-            Constant::Data(Data::Whole(shape)) => (5, shape as u64),
         };
         let mut place = ((bits ^ kind << 60).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 20) as usize;
         loop {
@@ -762,7 +760,12 @@ impl<'t, M: Machine> Selector<'t, M> {
         let (f, to, op) = (self.f, v.0, self.f.op(v));
         match op {
             Op::Param | Op::Gone | Op::Int(_) | Op::Float(_) | Op::Bool(_) | Op::Null => {}
-            Op::Text(_) | Op::Table(_) | Op::Whole(_) => {}
+            Op::Text(_) | Op::Table(_) => {}
+            Op::Whole(shape) => {
+                let first = self.new_int();
+                self.load_context(first, Size::Word, WHOLES);
+                self.math(to, Math::Add, first, Side::Number(8 * shape.0 as i64));
+            }
             Op::Unary(Unary::IntToWord | Unary::WordToInt | Unary::Moved | Unary::Known, _) => {}
             Op::Binary(op, a, b) if f.ty(a) == Type::Float => self.floats(op, a, b, to),
             Op::Binary(op, a, b) => self.ints(op, a, b, to),

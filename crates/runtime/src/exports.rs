@@ -13,8 +13,8 @@ use crate::unicode::letters;
 use crate::word::Word;
 use crate::{
     Context, barriers, bytes, calls, codecs, contents, context, copies, ends, errors, events, files, floats, format,
-    hashes, json, keys, large, lists, machine, maps, math, numbers, objects, options, packed, patterns, pickling,
-    pretty, records, signals, sockets, sorting, system, text, texts, unpickling, views, word,
+    hashes, json, keys, languages, large, lists, machine, maps, math, numbers, objects, options, packed, patterns,
+    pickling, pretty, records, signals, sockets, sorting, system, text, texts, unpickling, views, word,
 };
 use typhon_abi::Routine;
 
@@ -365,6 +365,8 @@ exports! {
     TimeIsSummer = system::time_is_summer(seconds: i64) -> i64;
     TimeBack = system::time_back(seconds: i64, is_summer: i64) -> i64;
     TimeZone = system::set_zone(zone: Text);
+    LocaleText = languages::text_of(what: i64, number: i64, name: Text) -> Ref;
+    LocaleNumber = languages::number_of(place: i64, one: Text, other: Text) -> i64;
     TimeText = system::time_text(format: Text, seconds: i64, is_local: i64) -> Ref;
     OsHere = system::here() -> Ref;
     OsChange = system::change(path: Text, what: i64, mode: i64);

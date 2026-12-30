@@ -296,7 +296,7 @@ impl Builder<'_, '_, '_> {
                         // know `None` any more.
                         Some(value) => {
                             let test = self.is_true(value, self.program.checked.ty(item));
-                            (self.fit(value, ty), test)
+                            (self.fit_choice(value, ty), test)
                         }
                         None => (self.zero(ty), self.constant(Constant::Bool(false))),
                     };
@@ -484,7 +484,7 @@ impl Builder<'_, '_, '_> {
                         let (value, test) = match b.value_or_nothing(item) {
                             Some(value) => {
                                 let test = b.is_true(value, b.program.checked.ty(item));
-                                (b.fit(value, ty), test)
+                                (b.fit_choice(value, ty), test)
                             }
                             None => (b.zero(ty), b.constant(Constant::Bool(false))),
                         };
@@ -616,9 +616,24 @@ impl Builder<'_, '_, '_> {
     fn value_like(&mut self, id: ExprId, whole: ExprId) -> Val {
         let ty = self.program.ty(whole);
         match self.value_or_nothing(id) {
-            Some(value) => self.fit(value, ty),
+            Some(value) => self.fit_choice(value, ty),
             None => self.zero(ty),
         }
+    }
+
+    /// One of several values with one type for all. A list of objects of a class below, which a
+    /// parameter such as `Iterable[A]` takes as it is, meets lists of other ones here.
+    fn fit_choice(&mut self, value: Val, wanted: Type) -> Val {
+        let value = self.fit(value, wanted);
+        let is_list = |ty| {
+            let Type::Ref(shape) = ty else { return false };
+            matches!(self.program.layouts().get(shape.0 as usize), Some(Layout::List(_) | Layout::Row(_)))
+        };
+        let have = self.f.ty(value);
+        if have != wanted && is_list(have) && is_list(wanted) {
+            return self.emit(Op::Unary(Unary::Known, value), wanted);
+        }
+        value
     }
 
     fn huge(&mut self, digits: String) -> Val {

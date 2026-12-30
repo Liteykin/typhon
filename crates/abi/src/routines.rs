@@ -560,6 +560,8 @@ routines! {
     /// Sets the local time zone: `=` and its name, or nothing for the one of the system.
     TimeZone(Text) -> Nothing Acts;
     TimeText(Text, Int, Int) -> Text Acts;
+    LocaleText(Int, Int, Text) -> Text Fails;
+    LocaleNumber(Int, Text, Text) -> Int Acts;
     OsHere() -> Text Fails;
     /// The first number says what to do with the path.
     OsChange(Text, Int, Int) -> Nothing Fails;
@@ -731,10 +733,9 @@ impl Routine {
             TextInput => Raises::Several(&["EOFError", "ValueError"]),
             FileReadBytes | FileLineBytes | FilePeek | FileWriteBytes => Raises::One("OSError"),
             FileOpen | FileOpenWith | FileChange | FileRead | FileLine | FileWrite | FileFlush | FileClose
-            | FileSeek | FileTell | FileCut | FileEnd | FileNumber | FileIsTerminal | OsHere | OsTerminal
-            | OsChange | OsMove | OsNames | OsDetail | OsLink | OsAccess | OsCopy | OsTimes | OsStat | OsOwner => {
-                Raises::Several(&["OSError", "ValueError"])
-            }
+            | FileSeek | FileTell | FileCut | FileEnd | FileNumber | FileIsTerminal | LocaleText | OsHere
+            | OsTerminal | OsChange | OsMove | OsNames | OsDetail | OsLink | OsAccess | OsCopy | OsTimes | OsStat
+            | OsOwner => Raises::Several(&["OSError", "ValueError"]),
             OsStatOpen => Raises::One("OSError"),
             _ => Raises::Nothing,
         }

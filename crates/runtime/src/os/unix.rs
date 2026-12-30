@@ -12,6 +12,7 @@ use core::marker::PhantomData;
 use core::ptr::NonNull;
 
 pub mod events;
+pub mod languages;
 pub mod logs;
 pub mod processes;
 pub mod records;
@@ -649,14 +650,19 @@ pub fn random() -> u64 {
 
 /// Sets the local time zone of the process, or takes a set one away.
 pub fn set_zone(name: Option<&CStr>) {
+    set_variable(c"TZ", name);
+    tzset();
+}
+
+/// Changes a variable of the environment for the C library, or takes it away.
+pub fn set_variable(name: &CStr, value: Option<&CStr>) {
     // SAFETY: only this thread uses the environment.
     unsafe {
-        match name {
-            Some(name) => setenv(c"TZ".into(), name.into(), 1),
-            None => unsetenv(c"TZ".into()),
+        match value {
+            Some(value) => setenv(name.into(), value.into(), 1),
+            None => unsetenv(name.into()),
         }
     };
-    tzset();
 }
 
 /// Whether the environment has this variable.

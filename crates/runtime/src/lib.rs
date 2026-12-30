@@ -48,6 +48,7 @@ mod heap;
 mod hooks;
 mod json;
 mod keys;
+mod languages;
 #[allow(unsafe_code)]
 mod large;
 mod limbs;
@@ -96,7 +97,7 @@ mod views;
 #[allow(unsafe_code)]
 mod word;
 
-pub use context::{Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, POINT, TAKEN, routine};
+pub use context::{Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, POINT, TAKEN, WHOLES, routine};
 pub use errors::{Told, parts_of};
 pub use machine::{Machine, STACK_RESERVE, Stop, Versions, Wide};
 pub use memory::Code;

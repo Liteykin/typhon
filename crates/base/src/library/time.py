@@ -3,6 +3,7 @@
 # Linux: CLOCK_BOOTTIME CLOCK_TAI
 # Nanoseconds of the day, since some point in the past, or used by the program or its thread.
 import sys
+from builtins.moments import _DAYS, _FORMATS, _HALVES, _MONTHS, _SHORT_DAYS, _SHORT_MONTHS
 from builtins.moments import _check_day, _day_with, _found_in, _is_longer, _number_of, _zones, struct_time
 from builtins.system import SystemCall, _call, _wake
 from math import floor
@@ -120,8 +121,6 @@ def get_clock_info(name: str, /) -> _ClockInfo:
 def _clock_info(clock: str, number: int, only_forward: bool) -> _ClockInfo:
     return _ClockInfo(f"clock_gettime({clock})", only_forward, not only_forward, _call(25, number, 1) * 1e-9)
 
-_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
-_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 _WRONG_TUPLE = "illegal time tuple argument"
 
 # A moment as whole seconds.
@@ -177,10 +176,7 @@ def tzset() -> None:
     daylight = int(timezone != altzone)
 
 # What stands for several others.
-_LONGER = {
-    "c": "%a %b %e %H:%M:%S %Y", "D": "%m/%d/%y", "F": "%Y-%m-%d", "h": "%b", "r": "%I:%M:%S %p", "R": "%H:%M", "T": "%H:%M:%S",
-    "x": "%m/%d/%y", "X": "%H:%M:%S",
-}
+_LONGER = {"D": "%m/%d/%y", "F": "%Y-%m-%d", "h": "%b", "R": "%H:%M", "T": "%H:%M:%S"}
 
 def _check(date: tuple[int, ...], function: str) -> tuple[int, ...]:
     if len(date) != 9:
@@ -203,7 +199,8 @@ def asctime(time_tuple: struct_time, /) -> str:
 
 def asctime(time_tuple: tuple[int, ...], /) -> str:
     year, month, day, hour, minute, second, weekday, _, _ = _check(time_tuple, "asctime")
-    return f"{_DAYS[weekday][:3]} {_MONTHS[month - 1][:3]} {day:2d} {hour:02d}:{minute:02d}:{second:02d} {year}"
+    names = "MonTueWedThuFriSatSun"[3 * weekday:][:3], "JanFebMarAprMayJunJulAugSepOctNovDec"[3 * month - 3:][:3]
+    return f"{names[0]} {names[1]} {day:2d} {hour:02d}:{minute:02d}:{second:02d} {year}"
 
 def ctime(seconds: float | None = None, /) -> str:
     return asctime(localtime(seconds))
@@ -237,11 +234,11 @@ def _shown(format: str, date: tuple[int, ...], zone: str, offset: str) -> str:
         number, size, usual = -1, 2, "0"
         match letter:
             case "a":
-                out.append(_DAYS[weekday][:3])
+                out.append(_SHORT_DAYS[weekday])
             case "A":
                 out.append(_DAYS[weekday])
             case "b":
-                out.append(_MONTHS[month - 1][:3])
+                out.append(_SHORT_MONTHS[month - 1])
             case "B":
                 out.append(_MONTHS[month - 1])
             case "C":
@@ -271,7 +268,7 @@ def _shown(format: str, date: tuple[int, ...], zone: str, offset: str) -> str:
             case "n":
                 out.append("\n")
             case "p":
-                out.append("AM" if hour < 12 else "PM")
+                out.append(_HALVES[hour >= 12])
             case "S":
                 number = second
             case "t":
@@ -296,6 +293,8 @@ def _shown(format: str, date: tuple[int, ...], zone: str, offset: str) -> str:
                 out.append(zone)
             case "%":
                 out.append("%")
+            case "c" | "x" | "X" | "r" if not fill:
+                out.append(_shown(_FORMATS[letter], date, zone, offset))
             case _ if letter in _LONGER and not fill:
                 out.append(_shown(_LONGER[letter], date, zone, offset))
             case _:
@@ -316,7 +315,7 @@ def strftime(format: str, time_tuple: tuple[int, ...], /) -> str:
     return _shown_in(format, _check(time_tuple, "strftime"), None, None)
 
 def _shown_in(format: str, date: tuple[int, ...], zone: str | None, offset: int | None) -> str:
-    if "%Z" not in format and "%z" not in format:
+    if "%Z" not in format and "%z" not in format and ("%c" not in format or "%Z" not in _FORMATS["c"]):
         return _shown(format, date, "", "")
     is_summer = date[8]
     # Only some systems look at the offset itself.

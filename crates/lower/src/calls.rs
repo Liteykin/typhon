@@ -101,8 +101,12 @@ impl Builder<'_, '_, '_> {
             Use::Builtin(Builtin::Below) => Some(self.subclass_test(args[0].value, args[1].value)),
             Use::Builtin(Builtin::Hash) => Some(self.hash(args[0].value)),
             Use::Builtin(Builtin::Id) => {
-                let object = self.value(args[0].value);
-                Some(self.routine(Routine::PlaceOf, &[object], Type::Int))
+                let (value, ty) = (self.value(args[0].value), self.program.checked.ty(args[0].value));
+                let Ty::Union(_) = ty else { return Some(self.routine(Routine::PlaceOf, &[value], Type::Int)) };
+                self.by_type(value, ty, &mut |b, found| {
+                    let (object, _) = found.expect("the checker rejects `None`");
+                    Some(b.routine(Routine::PlaceOf, &[object], Type::Int))
+                })
             }
             Use::Builtin(
                 builtin @ (Builtin::Str
