@@ -282,7 +282,9 @@ impl Text {
         let width = width_of(rest[0]);
         let has_more = width > 1 && rest.get(width).is_some_and(|next| !next.is_ascii());
         let (first, start, count, width) = if has_more {
-            (place, byte, others_after(rest, width), width)
+            // Whoever goes backwards has just been at all that follow.
+            let is_before = run.text == self.address() && run.first == place + 1 && run.width == width;
+            (place, byte, if is_before { run.count + 1 } else { others_after(rest, width) }, width)
         } else if width > 1 {
             // The letters after a single other character are worth more than the character.
             (place + 1, byte + width, letters_after(&rest[width..]), 1)
