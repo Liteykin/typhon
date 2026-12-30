@@ -1,0 +1,121 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/wrong_items_below_tuples.py:29:11
+    |
+ 29 | a = P((1, "x"))
+    |           ^^^ this is a `str`
+
+error[E0201]: expected a `tuple[int, int]`, found a `tuple[int, int, int]`
+   --> tests/errors/classes/wrong_items_below_tuples.py:30:7
+    |
+ 30 | b = P((1, 2, 3))
+    |       ^^^^^^^^^ this is a `tuple[int, int, int]`
+
+error[E0205]: this call to `P` is missing `items`
+   --> tests/errors/classes/wrong_items_below_tuples.py:31:5
+    |
+ 31 | c = P()
+    |     ^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/wrong_items_below_tuples.py:32:8
+    |
+ 32 | d = R(["a"])
+    |        ^^^ this is a `str`
+
+error[E0201]: expected a `tuple[str, str]`, found a `P`
+   --> tests/errors/classes/wrong_items_below_tuples.py:33:22
+    |
+ 33 | e: tuple[str, str] = P((1, 2))
+    | -                    ^^^^^^^^^ this is a `P`
+    | |
+    | declared here
+
+error[E0201]: this needs items of type `int`
+   --> tests/errors/classes/wrong_items_below_tuples.py:34:7
+    |
+ 34 | f = B("abc")
+    |       ^^^^^ these are a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/classes/wrong_items_below_tuples.py:35:8
+    |
+ 35 | g = F([1])
+    |        ^ this is an `int`
+
+error[E0205]: `__init__` takes 1 argument, not 2
+   --> tests/errors/classes/wrong_items_below_tuples.py:36:12
+    |
+ 36 | h = Z("1", "2")
+    |            ^^^ not expected
+
+error[E0203]: `+` doesn't work on a `tuple[int, int]` and an `int`
+   --> tests/errors/classes/wrong_items_below_tuples.py:37:5
+    |
+ 37 | i = P((1, 2)) + 3
+    |     ^^^^^^^^^^^^^
+
+error[E0201]: expected a `P`, found a `tuple[int, int]`
+   --> tests/errors/classes/wrong_items_below_tuples.py:38:8
+    |
+ 38 | j: P = (1, 2)
+    | -      ^^^^^^ this is a `tuple[int, int]`
+    | |
+    | declared here
+
+error[E0205]: the type below a `D` also needs its `encoding`
+   --> tests/errors/classes/wrong_items_below_tuples.py:39:5
+    |
+ 39 | k = D("text")
+    |     ^^^^^^^^^ this always raises `TypeError`
+    |
+help: the type below it gets the same arguments as `__init__`
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/classes/wrong_items_below_tuples.py:40:1
+    |
+ 40 | P((1, 2))[0] = 5
+    | ^^^^^^^^^^^^
+    |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/classes/wrong_items_below_tuples.py:41:8
+    |
+ 41 | R([1]).append(3)
+    |        ^^^^^^
+    |
+help: make a new one, or use a `list`
+
+error[E0303]: a `frozenset[str]` has no attribute `add`
+   --> tests/errors/classes/wrong_items_below_tuples.py:42:10
+    |
+ 42 | F(["a"]).add("b")
+    |          ^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: nobody can change `bytes`
+   --> tests/errors/classes/wrong_items_below_tuples.py:43:1
+    |
+ 43 | B(b"a")[0] = 3
+    | ^^^^^^^^^^
+    |
+help: a `bytearray` can change
+
+error[E0201]: this has 2 parts, but 3 names wait for them
+   --> tests/errors/classes/wrong_items_below_tuples.py:44:11
+    |
+ 44 | x, y, z = P((1, 2))
+    | -         ^^^^^^^^^ this is a `tuple[int, int]`
+    | |
+    | the first name
+
+error[E0201]: expected a `R`, found a `P`
+   --> tests/errors/classes/wrong_items_below_tuples.py:48:12
+    |
+ 47 | def give(p: P) -> R:
+    |                   - the return type is declared here
+ 48 |     return p
+    |            ^ this is a `P`
+
+17 errors in tests/errors/classes/wrong_items_below_tuples.py

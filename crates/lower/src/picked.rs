@@ -175,7 +175,7 @@ impl Builder<'_, '_, '_> {
 
     /// `issubclass(kind, base)`, where `base` can also be a tuple.
     pub fn subclass_test(&mut self, kind: ExprId, base: ExprId) -> Val {
-        let (tree, checked) = (self.program.tree, self.program.checked);
+        let checked = self.program.checked;
         let (declared, value) = match checked.ty(kind) {
             Ty::Type(class) => (class, self.int(self.program.shape_of_class(class).0.into())),
             Ty::ClassOf(class) => (class, self.class_value(kind)),
@@ -185,15 +185,8 @@ impl Builder<'_, '_, '_> {
             let base = self.class_value(base);
             return self.for_class(class, base, |b, class| b.is_instance(value, declared, &[class]));
         }
-        let bases = match tree[base] {
-            Expr::Tuple(items) => &tree.items[items.range()],
-            _ => &[base],
-        };
-        let class = |&base: &ExprId| match checked.ty(base) {
-            Ty::Type(class) => Some(class),
-            _ => None,
-        };
-        let classes: Vec<u16> = bases.iter().filter_map(class).collect();
+        let class = |ty: &Ty| if let Ty::Type(class) = *ty { Some(class) } else { None };
+        let classes: Vec<u16> = checked.asked_too.get(&base).into_iter().flatten().filter_map(class).collect();
         self.is_instance(value, declared, &classes)
     }
 

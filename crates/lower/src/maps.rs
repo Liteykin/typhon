@@ -515,7 +515,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
     pub fn merge(&mut self, map: Val, more: Val, span: Span) {
         if self.f.ty(map) != self.f.ty(more) {
             let source = self.map_source(more, Entry::Key, span);
-            return self.add_each(map, source, true);
+            return self.add_each(map, source, true, None);
         }
         self.routine(Routine::MapMerge, &[map, more], Type::Nothing);
         self.forget_map(map);
@@ -528,11 +528,14 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
             return self.merge(map, more, self.program.tree.span(id));
         }
         let source = self.source(id);
-        self.add_each(map, source, matches!(self.program.checked.ty(id), Ty::Dict(_)));
+        let checked = self.program.checked;
+        let plain = checked.plain_items.get(&id).copied();
+        self.add_each(map, source, matches!(checked.ty(id), Ty::Dict(_)), plain);
     }
 
-    /// Adds what the items of something are. A dictionary has entries and not only keys.
-    fn add_each(&mut self, map: Val, source: Source, is_dict: bool) {
+    /// Adds what the items of something are. A dictionary has entries and not only keys. The method
+    /// `plain` gives the pair that an object stands for.
+    fn add_each(&mut self, map: Val, source: Source, is_dict: bool, plain: Option<u32>) {
         let mut other = None;
         if let (Source::Map { map: from, .. }, true) = (&source, is_dict) {
             // CPython asks a dictionary how large it is.
@@ -550,7 +553,8 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
                 let value = b.value_at(other, round);
                 b.set_key(map, item, value);
             } else {
-                let (key, value) = (b.field(item, 0), b.field(item, 1));
+                let pair = plain.map_or(item, |plain| b.call_function(plain, &[item]).expect("it gives a pair"));
+                let (key, value) = (b.field(pair, 0), b.field(pair, 1));
                 b.set_key(map, key, value);
             }
             vec![]

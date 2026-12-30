@@ -166,20 +166,54 @@ impl<'a> Parser<'a> {
     /// Whether `name.fromkeys` makes the same as `name(dict.fromkeys(...))`, for a class below `dict`
     /// or an `OrderedDict`.
     pub(super) fn is_made_from_keys(&self, name: Sym) -> bool {
+        let base = self.library_base(name, &["__init__", "fromkeys"]);
+        base.is_some_and(|base| ["OrderedDict", "_OrderedDict", "_dict"].contains(&base))
+    }
+
+    /// The first class of the library that a class has above it, if nothing between them has a
+    /// method with one of these names.
+    fn library_base(&self, name: Sym, others: &[&str]) -> Option<&str> {
         let tree = &self.tree;
-        let Some(class) = tree.classes.iter().position(|class| class.name.sym == name) else { return false };
+        let class = tree.classes.iter().position(|class| class.name.sym == name)?;
         let line = Bases::line(tree, class as u32);
         let is_library = |&class: &u32| Source::is_library(tree.classes[class as usize].file as usize);
         let (above, own): (Vec<u32>, Vec<u32>) = line.into_iter().partition(is_library);
-        let has_own = |class: &u32| {
+        let has_other = |class: &u32| {
             let (from, to) = tree.classes[*class as usize].methods;
-            let names = tree.functions[from as usize..to as usize].iter().filter(|f| f.class == Some(*class));
-            names.into_iter().any(|f| f.name.sym == Sym::DUNDER_INIT || tree.name(f.name) == "fromkeys")
+            let mut names = tree.functions[from as usize..to as usize].iter().filter(|f| f.class == Some(*class));
+            names.any(|f| others.contains(&tree.name(f.name)))
         };
-        let is_dict = |class: &u32| {
-            ["OrderedDict", "_OrderedDict", "_dict"].contains(&tree.name(tree.classes[*class as usize].name))
+        let base = tree.classes[*above.first()? as usize].name;
+        (!own.iter().any(has_other)).then(|| tree.name(base))
+    }
+
+    /// The built-in type whose method `name.fromhex` or `name.from_bytes` means, for a class below
+    /// it. Python gives the class what that returns. The lexer is at the `.`.
+    pub(super) fn makes_as_base(&self, name: Sym) -> Option<Builtin> {
+        let method = self.lexer.text(self.ahead);
+        let of: &[(&str, Builtin)] = match method {
+            "fromhex" => &[("_float", Builtin::Float), ("_bytes", Builtin::Bytes), ("_bytearray", Builtin::Bytes)],
+            "from_bytes" => &[("_int", Builtin::Int)],
+            _ => return None,
         };
-        above.first().is_some_and(is_dict) && !own.iter().any(has_own)
+        let base = self.library_base(name, &[method])?;
+        of.iter().find(|of| of.0 == base).map(|of| of.1)
+    }
+
+    /// The value that `builtin.fromhex(...)` has, where a class below stands in the program.
+    pub(super) fn made_as_base(&mut self, class: Token, builtin: Builtin) -> Result<ExprId> {
+        self.advance();
+        let name = self.name("a name")?;
+        if !self.is(Kind::OpenParen) {
+            let what = format!("`{}` without a call is", self.tree.name(name));
+            return unsupported(&what, Span::new(class.lo, self.last));
+        }
+        let object = self.add(Expr::Name(Sym::of(builtin)), class.lo);
+        let args = self.arguments(Some(object), None)?;
+        if library::is_in_bytes(self.tree.name(name)) {
+            self.library_file(Source::BYTES)?;
+        }
+        Ok(self.add(Expr::Method { name: name.sym, args }, class.lo))
     }
 
     fn is_constant(&self, value: ExprId) -> bool {

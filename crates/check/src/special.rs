@@ -284,7 +284,7 @@ impl Checker<'_, '_> {
         let code = &tree.functions[method as usize];
         let Some(other) = tree.params(code).get(1).map(|param| param.name.sym) else { return vec![] };
         let is_other = |id: ExprId| matches!(tree[id], Expr::Name(name) if name == other);
-        let (mut found, mut is_unsure) = (vec![], true);
+        let (mut found, mut is_unsure, mut is_open) = (vec![], true, false);
         for expr in &tree.exprs[code.exprs.0 as usize..code.exprs.1 as usize] {
             let (Expr::Call { args, .. } | Expr::Method { args, .. }) = *expr else { continue };
             let args = &tree.args[args.range()];
@@ -311,7 +311,7 @@ impl Checker<'_, '_> {
                             Ty::Type(class) if self.is_foreign(class, root) => found.push(Ty::Class(class)),
                             Ty::Type(class) => found.extend(self.all_crossed(class)),
                             _ => {
-                                is_unsure = true;
+                                is_open = true;
                                 break;
                             }
                         }
@@ -320,7 +320,7 @@ impl Checker<'_, '_> {
                 _ => {}
             }
         }
-        if is_unsure {
+        if is_unsure || is_open {
             self.out.unsure.insert(method);
             found.extend(self.lessons.compared.get(&code.name.at).into_iter().flatten());
         }
@@ -785,6 +785,7 @@ impl Checker<'_, '_> {
 
     /// The functions of the library take such an object wherever one of their versions takes a number.
     pub(crate) fn numbers_for(&mut self, function: u32, args: &[Arg], skip: usize) {
+        self.members_for(function, args, skip);
         let mut objects = Vec::from_iter(args.iter().copied().enumerate());
         objects.retain(|(_, arg)| matches!(self.out.types[arg.value.index()], Ty::Class(_)));
         if objects.is_empty() || !Source::is_library(self.source.file_of(self.code_of(function).name.at)) {

@@ -7,12 +7,10 @@
 use crate::by_name::{How, What};
 use crate::types::Member;
 use crate::walk::Checker;
-use crate::{Origin, Ty, Use};
+use crate::{Origin, Ty};
 use std::borrow::Cow;
 use typhon_base::{Diagnostic, Source};
-use typhon_syntax::{
-    Arg, Builtin, Detail, Expr, ExprId, List, MethodKind, Protocol, Stmt, StmtId, StmtKind, Sym, Tree, listed,
-};
+use typhon_syntax::{Arg, Builtin, Detail, Expr, ExprId, List, MethodKind, Stmt, StmtId, StmtKind, Sym, Tree, listed};
 
 /// What such a call is for the next look.
 pub(crate) enum Reply {
@@ -42,6 +40,14 @@ pub(crate) enum Reply {
     Name(ExprId, Sym),
     Becomes(ExprId, Expr),
     Bool(ExprId, bool),
+    /// The name as a text.
+    Text(ExprId, Sym),
+    /// The call of a function with one argument.
+    Call {
+        id: ExprId,
+        callee: Sym,
+        arg: ExprId,
+    },
 }
 
 impl Reply {
@@ -64,6 +70,15 @@ impl Reply {
             Reply::Name(id, name) => tree.exprs[id.index()] = Expr::Name(name),
             Reply::Becomes(id, expr) => tree.exprs[id.index()] = expr,
             Reply::Bool(id, answer) => tree.exprs[id.index()] = Expr::Bool(answer),
+            Reply::Text(id, name) => {
+                let text = tree.keep_text(tree.symbols.name(name).to_string());
+                tree.exprs[id.index()] = Expr::Str(text);
+            }
+            Reply::Call { id, callee, arg } => {
+                tree.args.push(Arg { name: None, value: arg });
+                let args = List { start: tree.args.len() as u32 - 1, len: 1 };
+                tree.exprs[id.index()] = Expr::Call { callee, args };
+            }
         }
     }
 }
@@ -175,15 +190,8 @@ impl Checker<'_, '_> {
                 }
             }
             ("issubclass", &[class, base]) => {
-                let bases = match self.tree[base] {
-                    Expr::Tuple(items) => self.tree.items[items.range()].to_vec(),
-                    _ => vec![base],
-                };
-                let bases = bases.into_iter().map(|base| self.written_class(base)).collect::<Option<Vec<u16>>>();
-                let reply = match self.written_class(class).zip(bases) {
-                    Some((class, bases)) => {
-                        Reply::Bool(id, bases.into_iter().any(|base| self.out.known.is_below(class, base)))
-                    }
+                let reply = match self.known_subclass(class, base) {
+                    Some(answer) => Reply::Bool(id, answer),
                     None => {
                         let start = self.tree.args.iter().position(|arg| arg.value == class)? as u32;
                         let args = List { start, len: 2 };
@@ -258,14 +266,6 @@ impl Checker<'_, '_> {
         let is_letter = |c: char| c.is_alphanumeric() || c == '_';
         let Cow::Borrowed(written) = self.tree.texts[text as usize] else { return None };
         (written.chars().all(is_letter) && !written.starts_with(|c: char| c.is_ascii_digit())).then_some(text)
-    }
-
-    fn written_class(&self, id: ExprId) -> Option<u16> {
-        let Expr::Name(name) = self.tree[id] else { return None };
-        let Use::Class(class) = self.out.scope.get(name) else { return None };
-        let is_plain = self.tree.classes[class as usize].generic.is_none()
-            && self.out.known.classes[class as usize].protocol == Protocol::No;
-        is_plain.then_some(class)
     }
 
     /// Whether nothing happens when an expression is computed, so that it can be left out.

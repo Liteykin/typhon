@@ -106,7 +106,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         self.program.ty(id)
     }
 
-    fn item_type(&self, list: Val) -> Type {
+    pub(crate) fn item_type(&self, list: Val) -> Type {
         if self.is_text(list) {
             return Type::Text;
         }

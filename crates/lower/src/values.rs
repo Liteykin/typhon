@@ -48,6 +48,10 @@ impl Builder<'_, '_, '_> {
             Some(&(Plain::Asked(name), Ty::Class(class))) => {
                 return self.dispatch(class, name, value, &[]).expect("it returns a number");
             }
+            Some(&(Plain::Instead(function), _)) => {
+                self.release(value);
+                return self.call_function(function, &[]).expect("it returns a list");
+            }
             Some(&(Plain::By(function), _)) => (function, self.program.machine(Some(self.program.checked.ty(id)))),
             Some(&(_, ty)) => return self.all_plain(value, ty, self.program.checked.ty(id)),
         };
@@ -1004,7 +1008,15 @@ impl Builder<'_, '_, '_> {
         let program = self.program;
         let known = &program.checked.known;
         let mut whole = |b: &mut Self| {
-            let Some(method) = known.classes[class as usize].plain() else { return b.constant(Constant::Bool(false)) };
+            let Some(method) = known.classes[class as usize].plain() else {
+                // A complex number can be equal to other numbers itself.
+                let equal = known.classes[class as usize].method(Sym::EQ);
+                return match equal.zip(other).filter(|_| program.asks_about_others(class)) {
+                    Some((equal, _)) if !program.reachable.contains(&equal) => b.never_asked(),
+                    Some((equal, other)) => b.ask_about_other(equal, object, other),
+                    None => b.constant(Constant::Bool(false)),
+                };
+            };
             if !program.reachable.contains(&method) {
                 return b.never_asked();
             }
@@ -1081,6 +1093,11 @@ impl Builder<'_, '_, '_> {
             && self.has_stand_in(left, right)
         {
             let equal = self.equal_plain(left, right);
+            return if op == CompareOp::Eq { equal } else { self.not(equal) };
+        }
+        if let CompareOp::Eq | CompareOp::Ne = op
+            && let Some(equal) = self.equal_to_row(left, right).or_else(|| self.equal_to_row(right, left))
+        {
             return if op == CompareOp::Eq { equal } else { self.not(equal) };
         }
         if !matches!(op, CompareOp::In | CompareOp::NotIn) {

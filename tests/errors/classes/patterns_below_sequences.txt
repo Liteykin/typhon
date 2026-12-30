@@ -1,0 +1,17 @@
+error[E0901]: this method for a `tuple[int] | Row` is not supported yet
+   --> tests/errors/classes/patterns_below_sequences.py:10:60
+    |
+ 10 |         return isinstance(other, tuple) and super().__eq__(other)
+    |                                                            ^^^^^
+    |
+help: find out first what it is, for example with `isinstance` and the name of the class
+
+error[E0901]: the pattern of a sequence for a `Stack` is not supported yet
+   --> tests/errors/classes/patterns_below_sequences.py:18:15
+    |
+ 18 |         case [first, *rest]:
+    |               ^^^^^^^^^^^^
+    |
+help: `list(...)` makes a list of it, which can have this pattern
+
+2 errors in tests/errors/classes/patterns_below_sequences.py

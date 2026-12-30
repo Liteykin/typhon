@@ -1,0 +1,25 @@
+error[E0304]: no class can have `range` as its base
+  --> tests/errors/classes/never_a_base.py:3:9
+   |
+ 3 | class R(range):
+   |         ^^^^^
+
+error[E0901]: a class based on `memoryview` is not supported yet
+  --> tests/errors/classes/never_a_base.py:7:9
+   |
+ 7 | class M(memoryview):
+   |         ^^^^^^^^^^
+
+error[E0901]: a class based on `slice` is not supported yet
+   --> tests/errors/classes/never_a_base.py:11:9
+    |
+ 11 | class S(slice):
+    |         ^^^^^
+
+error[E0304]: no class can have `bool` as its base
+   --> tests/errors/classes/never_a_base.py:15:9
+    |
+ 15 | class B(bool):
+    |         ^^^^
+
+4 errors in tests/errors/classes/never_a_base.py

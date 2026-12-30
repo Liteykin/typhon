@@ -1211,7 +1211,7 @@ impl<'a> Parser<'a> {
         }
         self.expect(Kind::CloseParen)?;
         if !self.in_library {
-            self.built_in_bases(&mut found.first)?;
+            self.built_in_bases(&mut found.first, &mut found.types)?;
         }
         Ok(found)
     }

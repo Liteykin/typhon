@@ -119,6 +119,8 @@ pub(crate) struct Lessons {
     pub last_rewrites: Vec<Rewrite>,
     /// Places that `object.__setattr__` and the like set, past the methods of the class.
     pub raw: HashSet<ExprId>,
+    /// Each `super()` that stands for what its class has as its base.
+    pub plain_supers: HashSet<ExprId>,
     /// The reads of `super().name`, and what they mean.
     pub(crate) above: Vec<(ExprId, Above)>,
     /// The classes and names of descriptors that nobody can tell from how they are made.

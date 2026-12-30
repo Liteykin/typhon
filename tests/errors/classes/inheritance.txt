@@ -99,12 +99,6 @@ error[E0303]: `E` is used before it is defined
  61 | class E(E):
     |         ^
 
-error[E0901]: inheriting from `bytes` is not supported yet
-   --> tests/errors/classes/inheritance.py:65:9
-    |
- 65 | class F(bytes):
-    |         ^^^^^
-
 error[E0201]: expected a `D`, found a `B`
    --> tests/errors/classes/inheritance.py:71:12
     |
@@ -147,4 +141,4 @@ help: make a new one for each object, with `field` from `dataclasses`
  86 |     a: list[int] = field(default_factory=list)
     |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-18 errors in tests/errors/classes/inheritance.py
+17 errors in tests/errors/classes/inheritance.py

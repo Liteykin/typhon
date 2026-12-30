@@ -634,6 +634,7 @@ impl<'a> Parser<'a> {
                 set_by_init: vec![],
                 shown: vec![],
                 finders: vec![],
+                member_lists: vec![],
                 members: vec![],
                 taken: vec![],
                 modules: source.files().iter().map(|file| &*file.module).collect(),
@@ -2653,6 +2654,10 @@ impl<'a> Parser<'a> {
                     Kind::Dot if self.lexer.text(self.ahead) == "fromkeys" && self.is_made_from_keys(sym) => {
                         let items = self.dict_from_keys(start)?;
                         self.call_with(sym, &[items], start.lo)
+                    }
+                    Kind::Dot if let Some(builtin) = self.makes_as_base(sym) => {
+                        let value = self.made_as_base(start, builtin)?;
+                        self.call_with(sym, &[value], start.lo)
                     }
                     kind if sym == Sym::DUNDER_NAME && kind != Kind::EqEq => {
                         self.about_file(self.file, sym, start.lo)?

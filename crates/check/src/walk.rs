@@ -1627,7 +1627,12 @@ impl<'t, 'a> Checker<'t, 'a> {
     pub(crate) fn more_or_value(&mut self, op: BinaryOp, left: Ty, right: ExprId) -> Ty {
         match self.out.types[right.index()] {
             each @ Ty::Each(_) if op == BinaryOp::Add && self.out.known.kind(left) == Some(Kind::List) => each,
-            Ty::Class(_) | Ty::Union(_) if left.is_number() || left == Ty::Str => {
+            Ty::Class(_) | Ty::Union(_)
+                if left.is_number()
+                    || left == Ty::Str
+                    || self.out.known.has_bytes(left)
+                    || matches!(left, Ty::Set(_)) =>
+            {
                 self.plain_for(right, &[Sym::binary(op, Side::Right)])
             }
             _ => self.value(right),

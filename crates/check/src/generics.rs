@@ -337,6 +337,13 @@ impl<'t> Checker<'t, '_> {
         None
     }
 
+    /// Whether a function has a parameter with exactly this type.
+    fn is_parameter(&self, item: Item, ty: Sym) -> bool {
+        let Item::Function(function) = item else { return false };
+        let is_it = |param: &Param| param.ty.is_some_and(|id| matches!(self.tree[id], Expr::Name(sym) if sym == ty));
+        self.tree.params(self.code_of(function)).iter().any(is_it)
+    }
+
     /// Whether a type is one that a parameter allows. Of several choices, it takes the one that
     /// the type fits.
     fn fit_param(&mut self, span: Span, of: &Generic, param: &TypeParam, ty: &mut Ty) -> bool {
@@ -359,6 +366,13 @@ impl<'t> Checker<'t, '_> {
         let has_bytes = |choice: &&Ty| is_library && self.out.known.kind(**choice) == Some(Kind::Bytes);
         let is_buffer = || self.out.known.special(*ty, Sym::BUFFER).is_some();
         let found = found.or_else(|| choices.iter().find(has_bytes).filter(|_| is_buffer()));
+        // An object with a built-in type as its base stands for one of that. Where a function goes
+        // over several of them, it gets the objects themselves.
+        let plain = self.is_based(*ty).then(|| self.plain_type(*ty));
+        let found = found.or_else(|| choices.iter().find(|&&choice| plain == Some(choice)));
+        if found.is_some() && is_library && plain.is_some() && !self.is_parameter(of.item, param.name.sym) {
+            return true;
+        }
         match found {
             Some(&choice) if !choices.is_empty() => *ty = choice,
             None if bound.is_some() || !choices.is_empty() => {

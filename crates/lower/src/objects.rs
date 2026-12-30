@@ -305,6 +305,33 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         Some(self.list_of(wanted, &parts))
     }
 
+    /// Whether a tuple whose length the types know is equal to one of any length that has items of
+    /// another type.
+    pub fn equal_to_row(&mut self, tuple: Val, row: Val) -> Option<Val> {
+        let parts = self.tuple_parts(self.f.ty(tuple))?;
+        if !self.is_row(self.f.ty(row)) || parts.iter().all(|&part| part == self.item_type(row)) {
+            return None;
+        }
+        let count = parts.len() as u32;
+        let (length, wanted) = (self.part(Part::Length, row), self.int(count.into()));
+        let same = self.compare_ints(Order::Eq, length, wanted);
+        Some(self.either(same, |b| b.equal_from(tuple, row, 0..count), |b| b.constant(Constant::Bool(false))))
+    }
+
+    fn equal_from(&mut self, tuple: Val, row: Val, mut places: std::ops::Range<u32>) -> Val {
+        let Some(place) = places.next() else { return self.constant(Constant::Bool(true)) };
+        let index = self.int(place.into());
+        let (part, item) = (self.field(tuple, place), self.item(row, index));
+        if self.are_unlike(part, item) {
+            return self.constant(Constant::Bool(false));
+        }
+        let equal = self.is_same_item(part, item);
+        match places.is_empty() {
+            true => equal,
+            false => self.either(equal, |b| b.equal_from(tuple, row, places), |b| b.constant(Constant::Bool(false))),
+        }
+    }
+
     /// The value of an expression in the form that the checker has found out about by now.
     pub fn as_known(&mut self, id: ExprId, value: Val) -> Val {
         let now = self.program.own_type(id);

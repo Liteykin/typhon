@@ -863,11 +863,11 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         if let Some((start, takes_value)) = start {
             let tree = self.program.tree;
             let params = tree.params(&tree.functions[start as usize]).get(1..).unwrap_or_default();
-            let mut all = match takes_value {
-                true => vec![values[0]],
-                false => self.arguments(Callee::Function(start), params, &[]),
-            };
-            all.insert(0, object);
+            let mut all = vec![object];
+            if takes_value {
+                all.push(values[0]);
+            }
+            all.extend(self.arguments(Callee::Function(start), &params[takes_value as usize..], &[]));
             self.call_function(start, &all);
         }
         values.insert(0, object);

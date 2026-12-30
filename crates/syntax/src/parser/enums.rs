@@ -1328,6 +1328,7 @@ impl<'a> Parser<'a> {
                 return Err(Box::new(Diagnostic::new("E0203", title, self.tree.span(place), "")));
             }
         }
+        self.tree.member_lists.extend(enums.iter().map(|of| (of.name, of.list, of.has)));
         if self.has_prelude {
             self.tree.finders.extend(enums.iter().map(|of| (of.name, of.find, of.by_name)));
         }
@@ -1345,6 +1346,22 @@ impl<'a> Parser<'a> {
             }
             let id = ExprId::new(index);
             index += 1;
+            let is_type = |tree: &Tree, object: ExprId| matches!(tree[object], Expr::Call { callee: Sym::TYPE, .. });
+            let asks_value = match self.tree[id] {
+                // `type[Color]`, whose values can be asked for a member
+                Expr::Item { object, index } => {
+                    is_type(&self.tree, object)
+                        || matches!(self.tree[object], Expr::Name(Sym::TYPE)) && find(&self.tree, index).is_some()
+                }
+                Expr::Apply(List { start, .. }) => is_type(&self.tree, self.tree.args[start as usize].value),
+                Expr::Attribute { object, name } => {
+                    is_type(&self.tree, object) && enums.iter().any(|of| of.member(name).is_some())
+                }
+                _ => false,
+            };
+            if asks_value {
+                self.need_prelude()?;
+            }
             let tree = &mut self.tree;
             match tree[id] {
                 Expr::Attribute { object, name } => {
@@ -1494,13 +1511,6 @@ impl<'a> Parser<'a> {
                     if items.range().any(|item| find(tree, tree.items[item]).is_some()) =>
                 {
                     self.need_prelude()?;
-                }
-                Expr::Method { name, args } if ["join", "extend", "update"].contains(&tree.symbols.name(name)) => {
-                    for value in args.range().skip(1).map(|arg| tree.args[arg].value).collect::<Vec<_>>() {
-                        if let Some(of) = find(tree, value) {
-                            tree.exprs[value.index()] = Expr::Call { callee: of.list, args: NO_ARGS };
-                        }
-                    }
                 }
                 Expr::Compare(op @ (CompareOp::In | CompareOp::NotIn), member, items)
                     if let Some(of) = find(tree, items).filter(|of| of.members.boundary.is_some()) =>

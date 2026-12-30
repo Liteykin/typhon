@@ -3,12 +3,12 @@
 
 use crate::walk::Checker;
 use crate::{Kind, Member, Ty, Types, Use};
-use typhon_base::{Diagnostic, Source, Span};
+use typhon_base::{Diagnostic, Source};
 use typhon_syntax::{Arg, Builtin, ClassKind, CompareOp, Expr, ExprId, MethodKind, Protocol, Sym};
 
 impl Types {
     /// Whether a value can't be a class.
-    fn is_plain_value(&self, ty: Ty) -> bool {
+    pub(crate) fn is_plain_value(&self, ty: Ty) -> bool {
         matches!(ty, Ty::Int | Ty::Float | Ty::Bool | Ty::Str | Ty::None | Ty::Class(_)) || self.kind(ty).is_some()
     }
 
@@ -78,38 +78,6 @@ impl Checker<'_, '_> {
                 }
             },
         }
-    }
-
-    /// `issubclass(kind, classes)`, where the program only knows some of them while it runs.
-    pub(crate) fn is_below_class(&mut self, id: ExprId, args: &[Arg]) -> Ty {
-        let (kind, base) = (args[0].value, args[1].value);
-        let bases = match self.tree[base] {
-            Expr::Tuple(items) => self.tree.items[items.range()].to_vec(),
-            _ => vec![base],
-        };
-        let is_open = bases.len() == 1;
-        let is_plain = |class: u16| {
-            let code = &self.tree.classes[class as usize];
-            code.generic.is_none() && code.protocol == Protocol::No
-        };
-        let can_be_base = |base: ExprId| match self.out.types[base.index()] {
-            Ty::Type(class) => is_plain(class),
-            Ty::ClassOf(class) => is_open && is_plain(class),
-            ty => matches!(ty, Ty::Unknown | Ty::BuiltIn(_)),
-        };
-        let is_known = match self.out.types[kind.index()] {
-            Ty::Type(class) | Ty::ClassOf(class) => is_plain(class),
-            ty => ty == Ty::Unknown,
-        };
-        if self.out.known.is_plain_value(self.out.types[base.index()]) && !matches!(self.tree[base], Expr::Tuple(_)) {
-            let title = "the second argument of `issubclass` has to be a class";
-            self.report(Diagnostic::new("E0205", title, self.tree.span(base), ""));
-        } else if !is_known || !bases.iter().copied().all(can_be_base) {
-            let problem = Diagnostic::unsupported("`issubclass` with these is", self.tree.span(id));
-            let help = "it works for the names of classes, and for values that have a type like `type[Name]`";
-            self.report(problem.help(help));
-        }
-        Ty::Bool
     }
 
     /// Reports `return Shape()` in a method that promises `Self`: for an object of a class below,
@@ -194,7 +162,12 @@ impl Checker<'_, '_> {
             Expr::Apply(all) => self.tree.span(self.tree.args[all.start as usize].value),
             _ => self.callee_span(id),
         };
-        if let Some(ty) = self.goes_into_enum(callee, Ty::ClassOf(class)) {
+        let object = match self.tree[id] {
+            Expr::Apply(all) => Some(self.tree.args[all.start as usize].value),
+            _ => None,
+        };
+        let ty = Ty::ClassOf(class);
+        if let Some(ty) = self.finds_member(id, object, ty).or_else(|| self.goes_into_enum(callee, ty)) {
             return ty;
         }
         let known = &self.out.known;
@@ -217,26 +190,6 @@ impl Checker<'_, '_> {
             }
         }
         Ty::Class(class)
-    }
-
-    /// The members of an enum are only found by its name. Anything else that a program does with an
-    /// enum as a value is a loop, an item, or a call.
-    pub(crate) fn goes_into_enum(&mut self, span: Span, ty: Ty) -> Option<Ty> {
-        let (Ty::ClassOf(class) | Ty::Type(class)) = ty else { return None };
-        let is_enum = |class: u16| self.tree.classes[class as usize].is_enum();
-        if !self.out.known.family(class).any(is_enum) {
-            return None;
-        }
-        let problem = Diagnostic::unsupported("going into an enum that is a value is", span);
-        let name = self.out.known.name(Ty::Class(class));
-        // `type(color)` can go away without leaving out anything that runs.
-        let asked = self.source.snippet(span).strip_prefix("type(").and_then(|text| text.strip_suffix(')'));
-        let is_name = asked.is_some_and(|text| text.chars().all(|c| c.is_alphanumeric() || c == '_'));
-        self.report(match self.tree.classes[class as usize].members > 0 && is_name {
-            true => problem.fix(format!("write `{name}` there"), vec![(span, name)]),
-            false => problem.help("write the name of the enum there"),
-        });
-        Some(Ty::Unknown)
     }
 
     /// `kind.name(...)`: only methods that need no object work like that.
