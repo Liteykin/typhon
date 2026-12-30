@@ -1,0 +1,14 @@
+--- a/tests/typing/functions/formats_from_parameters.py
++++ b/tests/typing/functions/formats_from_parameters.py
+@@ -1,8 +1,8 @@
+-def f(fmt, n):
++def f(fmt: str, n: int) -> str:
+     return fmt % (n, n)
+ 
+ 
+-def g(fmt, n):
++def g[T](fmt: T, n: int) -> T:
+     return fmt % n
+ 
+ 
+

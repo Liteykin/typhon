@@ -1,0 +1,12 @@
+error[E0102]: this `while` line needs a `:`
+  --> tests/errors/syntax/syntax_colon.py:3:11
+   |
+ 3 | while True
+   |           ^
+   |
+help: add it at the end
+   |
+ 3 | while True:
+   |           +
+
+1 error in tests/errors/syntax/syntax_colon.py

@@ -1,0 +1,41 @@
+--- a/tests/typing/functions/named_arguments.py
++++ b/tests/typing/functions/named_arguments.py
+@@ -1,31 +1,31 @@
+ """Functions that take any arguments with names."""
+ 
+ 
+-def make_tag(name, *parts, **attributes):
++def make_tag(name: str, *parts: str, **attributes: str) -> str:
+     text = "".join(f' {key}="{value}"' for key, value in attributes.items())
+     return f"<{name}{text}>{''.join(parts)}</{name}>"
+ 
+ 
+-def total(**amounts):
++def total(**amounts: int) -> int:
+     return sum(amounts.values())
+ 
+ 
+-def options(verbose=False, **extra):
++def options(verbose: bool = False, **extra: int) -> int:
+     if "depth" in extra:
+         return extra["depth"]
+     return 1 if verbose else 0
+ 
+ 
+-def passes(**rest):
++def passes(**rest: int) -> int:
+     return total(**rest) * 2
+ 
+ 
+ class Record:
+-    def __init__(self, title, **fields):
++    def __init__(self, title: str, **fields: str) -> None:
+         self.title = title
+         self.fields = fields
+ 
+-    def lines(self):
++    def lines(self) -> list[str]:
+         return [self.title] + [f"{key}: {value}" for key, value in sorted(self.fields.items())]
+ 
+ 
+

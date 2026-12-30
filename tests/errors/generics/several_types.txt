@@ -1,0 +1,71 @@
+error[E0201]: expected a `Callable[[int], None]`, found a `Callable[[int, str], None]`
+   --> tests/errors/generics/several_types.py:23:7
+    |
+  6 | def later[*Ts](do: Callable[[*Ts], None], *args: *Ts) -> None:
+    |                    --------------------- declared here
+...
+ 23 | later(shows, 1)
+    |       ^^^^^ this is a `Callable[[int, str], None]`
+
+error[E0201]: expected a `Callable[[str, int], None]`, found a `Callable[[int, str], None]`
+   --> tests/errors/generics/several_types.py:24:7
+    |
+  6 | def later[*Ts](do: Callable[[*Ts], None], *args: *Ts) -> None:
+    |                    --------------------- declared here
+...
+ 24 | later(shows, "a", 2)
+    |       ^^^^^ this is a `Callable[[int, str], None]`
+
+error[E0201]: expected a `Callable[[int, str, int], None]`, found a `Callable[[int, str], None]`
+   --> tests/errors/generics/several_types.py:25:7
+    |
+  6 | def later[*Ts](do: Callable[[*Ts], None], *args: *Ts) -> None:
+    |                    --------------------- declared here
+...
+ 25 | later(shows, 1, "a", 3)
+    |       ^^^^^ this is a `Callable[[int, str], None]`
+
+error[E0205]: `exact` takes 2 arguments here, not 1
+   --> tests/errors/generics/several_types.py:26:1
+    |
+ 14 | def exact(*args: *tuple[int, str]) -> None:
+    |     ----- defined here
+...
+ 26 | exact(1)
+    | ^^^^^^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/generics/several_types.py:27:10
+    |
+ 14 | def exact(*args: *tuple[int, str]) -> None:
+    |                   --------------- declared here
+...
+ 27 | exact(1, 2)
+    |          ^ this is an `int`
+
+error[E0901]: unpacking a `list[int]` into this call is not supported yet
+   --> tests/errors/generics/several_types.py:29:7
+    |
+ 29 | exact(*xs)
+    |       ^^^
+    |
+help: only a tuple certainly has the right number of items
+
+error[E0201]: expected a `Row[int, str]`, found a `Row[int, int]`
+   --> tests/errors/generics/several_types.py:30:22
+    |
+ 30 | row: Row[int, str] = Row(1, 2)
+    | ---                  ^^^^^^^^^ this is a `Row[int, int]`
+    | |
+    | declared here
+
+error[E0205]: `Row` takes 2 arguments here, not 3
+   --> tests/errors/generics/several_types.py:33:7
+    |
+ 19 |     def __init__(self, *items: *Ts) -> None:
+    |         -------- defined here
+...
+ 33 | two = Row[int, str](1, "a", 3)
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+8 errors in tests/errors/generics/several_types.py

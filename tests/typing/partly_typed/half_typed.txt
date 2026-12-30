@@ -1,0 +1,46 @@
+--- a/tests/typing/partly_typed/half_typed.py
++++ b/tests/typing/partly_typed/half_typed.py
+@@ -3,11 +3,11 @@
+ 
+ 
+ class Stack:
+-    def __init__(self, limit: int = 10):
+-        self.items: list = []
++    def __init__(self, limit: int = 10) -> None:
++        self.items: list[str] = []
+         self.limit = limit
+ 
+-    def push(self, item) -> bool:
++    def push(self, item: str) -> bool:
+         if len(self.items) >= self.limit:
+             return False
+         self.items.append(item)
+@@ -16,22 +16,22 @@
+     def pop(self) -> Optional[str]:
+         return self.items.pop() if self.items else None
+ 
+-    def peek(self, default: "Optional[str]" = None):
++    def peek(self, default: "Optional[str]" = None) -> str | None:
+         return self.items[-1] if self.items else default
+ 
+ 
+-def fill(stack: Stack, words):
++def fill(stack: Stack, words: list[str]) -> list[bool]:
+     return [stack.push(word) for word in words]
+ 
+ 
+-def drain(stack) -> list[str]:
+-    out = []
++def drain(stack: Stack) -> list[str]:
++    out: list[str] = []
+     while (item := stack.pop()) is not None:
+         out.append(item)
+     return out
+ 
+ 
+-def ratio(a: float, b):
++def ratio(a: float, b: float) -> float:
+     return a / b if b else 0.0
+ 
+ 
+

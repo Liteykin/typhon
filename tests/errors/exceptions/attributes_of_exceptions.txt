@@ -1,0 +1,160 @@
+error[E0201]: expected a `str`, found an `int`
+  --> tests/errors/exceptions/attributes_of_exceptions.py:6:16
+   |
+ 6 | error.add_note(5)
+   |                ^ this is an `int`
+
+error[E0201]: expected a `BaseException | None`, found a `str`
+  --> tests/errors/exceptions/attributes_of_exceptions.py:7:19
+   |
+ 7 | error.__cause__ = "text"
+   |                   ^^^^^^ this is a `str`
+
+error[E0901]: a class where an exception is wanted is not supported yet
+  --> tests/errors/exceptions/attributes_of_exceptions.py:8:21
+   |
+ 8 | error.__context__ = KeyError
+   |                     ^^^^^^^^
+   |
+help: make one
+   |
+ 8 | error.__context__ = KeyError()
+   |                             ++
+
+error[E0201]: expected a `list[str]`, found a `str`
+  --> tests/errors/exceptions/attributes_of_exceptions.py:9:19
+   |
+ 9 | error.__notes__ = "text"
+   |                   ^^^^^^ this is a `str`
+
+error[E0201]: expected a `bool`, found an `int`
+   --> tests/errors/exceptions/attributes_of_exceptions.py:10:30
+    |
+ 10 | error.__suppress_context__ = 3
+    |                              ^ this is an `int`
+    |
+help: convert it
+    |
+ 10 | error.__suppress_context__ = bool(3)
+    |                              +++++ +
+
+error[E0201]: expected a `traceback | None`, found an `int`
+   --> tests/errors/exceptions/attributes_of_exceptions.py:11:23
+    |
+ 11 | error.__traceback__ = 3
+    |                       ^ this is an `int`
+
+error[E0205]: this call to `with_traceback` is missing `tb`
+   --> tests/errors/exceptions/attributes_of_exceptions.py:12:1
+    |
+ 12 | error.with_traceback()
+    | ^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0201]: expected a `tuple[Any, ...]`, found a `str`
+   --> tests/errors/exceptions/attributes_of_exceptions.py:13:14
+    |
+ 13 | error.args = "text"
+    |              ^^^^^^ this is a `str`
+
+error[E0201]: expected a `tuple[Any, ...]`, found a `list[str]`
+   --> tests/errors/exceptions/attributes_of_exceptions.py:14:14
+    |
+ 14 | error.args = ["a"]
+    |              ^^^^^ this is a `list[str]`
+
+error[E0203]: `__cause__` is a property, so nobody can delete it
+   --> tests/errors/exceptions/attributes_of_exceptions.py:15:5
+    |
+ 15 | del error.__cause__
+    |     ^^^^^^^^^^^^^^^
+
+error[E0203]: `args` is a property, so nobody can delete it
+   --> tests/errors/exceptions/attributes_of_exceptions.py:16:5
+    |
+ 16 | del error.args
+    |     ^^^^^^^^^^
+
+error[E0303]: a `ValueError` has no attribute `add_notes`
+   --> tests/errors/exceptions/attributes_of_exceptions.py:17:7
+    |
+ 17 | error.add_notes("a")
+    |       ^^^^^^^^^
+    |
+help: did you mean `add_note`?
+    |
+ 17 | error.add_note("a")
+    |       ~~~~~~~~
+
+error[E0206]: `error.__cause__` might be `None` here
+   --> tests/errors/exceptions/attributes_of_exceptions.py:18:1
+    |
+ 18 | error.__cause__.add_note("x")
+    | ^^^^^^^^^^^^^^^
+    |
+help: test it first, for example with `if error.__cause__ is not None:`, or say that it always is there
+    |
+ 18 + assert error.__cause__ is not None
+ 19 | error.__cause__.add_note("x")
+
+error[E0206]: `trace` might be `None` here
+   --> tests/errors/exceptions/attributes_of_exceptions.py:20:7
+    |
+ 19 | trace = error.__traceback__
+    | ----- this is a `traceback | None`
+ 20 | print(trace.tb_lineno)
+    |       ^^^^^
+    |
+help: test it first, for example with `if trace is not None:`, or say that it always is there
+    |
+ 20 + assert trace is not None
+ 21 | print(trace.tb_lineno)
+
+error[E0901]: `tb_lasti` of a `traceback` is not supported yet
+   --> tests/errors/exceptions/attributes_of_exceptions.py:22:17
+    |
+ 22 |     print(trace.tb_lasti, trace.tb_frame.f_lineno, trace.tb_frame.f_code.co_flags, trace.nothing)
+    |                 ^^^^^^^^
+
+error[E0901]: `f_lineno` of a `frame` is not supported yet
+   --> tests/errors/exceptions/attributes_of_exceptions.py:22:42
+    |
+ 22 |     print(trace.tb_lasti, trace.tb_frame.f_lineno, trace.tb_frame.f_code.co_flags, trace.nothing)
+    |                                          ^^^^^^^^
+
+error[E0901]: `co_flags` of a `code` is not supported yet
+   --> tests/errors/exceptions/attributes_of_exceptions.py:22:74
+    |
+ 22 |     print(trace.tb_lasti, trace.tb_frame.f_lineno, trace.tb_frame.f_code.co_flags, trace.nothing)
+    |                                                                          ^^^^^^^^
+
+error[E0303]: a `traceback` has no attribute `nothing`
+   --> tests/errors/exceptions/attributes_of_exceptions.py:22:90
+    |
+ 22 |     print(trace.tb_lasti, trace.tb_frame.f_lineno, trace.tb_frame.f_code.co_flags, trace.nothing)
+    |                                                                                          ^^^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: `tb_lineno` is a property, so nobody can set it
+   --> tests/errors/exceptions/attributes_of_exceptions.py:24:5
+    |
+ 24 |     trace.tb_lineno = 3
+    |     ^^^^^^^^^^^^^^^
+
+error[E0901]: making a `TracebackType` is not supported yet
+   --> tests/errors/exceptions/attributes_of_exceptions.py:25:8
+    |
+ 25 | made = TracebackType(None, None, 1, 2)
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: `__traceback__` of an exception that was raised is one
+
+error[E0901]: changing the `args` of a `FileNotFoundError` is not supported yet
+   --> tests/errors/exceptions/attributes_of_exceptions.py:27:1
+    |
+ 27 | gone.args = (3, "other")
+    | ^^^^^^^^^
+    |
+help: make a new exception with these arguments
+
+21 errors in tests/errors/exceptions/attributes_of_exceptions.py

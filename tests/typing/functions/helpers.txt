@@ -1,0 +1,126 @@
+--- a/tests/typing/functions/helpers.py
++++ b/tests/typing/functions/helpers.py
+@@ -1,36 +1,36 @@
+ """Helpers that nobody calls here. How they use their parameters says a lot, but not everything."""
+ 
+ 
+-def mix(a, b, t):
++def mix(a: int, b: int, t: int) -> int:  # typhon guessed: a, b, t
+     return a * (1 - t) + b * t
+ 
+ 
+-def mean(values):
++def mean(values: list[int]) -> float:  # typhon guessed: values
+     return sum(values) / len(values)
+ 
+ 
+-def variance(xs):
++def variance(xs: list[int]) -> float:  # typhon guessed: xs
+     m = mean(xs)
+     return sum((x - m) ** 2 for x in xs) / len(xs)
+ 
+ 
+-def gcd(a, b):
++def gcd(a: int, b: int) -> int:  # typhon guessed: a, b
+     while b:
+         a, b = b, a % b
+     return a
+ 
+ 
+-def is_prime(n):
++def is_prime(n: int) -> bool:  # typhon guessed: n
+     if n < 2:
+         return False
+     return all(n % d for d in range(2, int(n**0.5) + 1))
+ 
+ 
+-def ratio(part, whole):
++def ratio(part: float, whole: float) -> float:  # typhon guessed: part, whole
+     return part / whole if whole else 0.0
+ 
+ 
+-def dot(u, v):
++def dot(u: list[int], v: list[int]) -> int:  # typhon guessed: u, v
+     return sum(a * b for a, b in zip(u, v))
+ 
+ 
+@@ -46,37 +46,37 @@
+     return a + b
+ 
+ 
+-def numbered(rows):
++def numbered(rows: list[str]) -> None:  # typhon guessed: rows
+     for i, row in enumerate(rows, 1):
+         print(i, row.strip())
+ 
+ 
+-def table(d):
++def table(d: dict[str, int]) -> None:  # typhon guessed: d
+     for k, v in sorted(d.items()):
+         print(k.upper(), v + 1)
+ 
+ 
+-def back(xs):
++def back(xs: list[str]) -> list[str]:  # typhon guessed: xs
+     return [x.title() for x in reversed(xs)]
+ 
+ 
+-def pairs(names, ages):
++def pairs(names: list[str], ages: list[int]) -> None:  # typhon guessed: names, ages
+     for name, age in zip(names, ages):
+         print(name.upper(), age + 1)
+ 
+ 
+-def fill():
+-    out = []
++def fill() -> list[str]:
++    out: list[str] = []  # typhon guessed: out
+     for x in out:
+         print(x.upper())
+     return out
+ 
+ 
+-def up(pairs):
++def up(pairs: list[tuple[str, int]]) -> list[str]:  # typhon guessed: pairs
+     return [k.upper() + str(v + 1) for k, v in pairs]
+ 
+ 
+-def up2(d):
++def up2(d: dict[str, int]) -> dict[str, int]:  # typhon guessed: d
+     return {k.upper(): v + 1 for k, v in d.items()}
+ 
+ 
+
+error[E0204]: nothing says what type `rows` has
+   --> tests/typing/functions/helpers.py:37:15
+    |
+ 37 | def transpose(rows):
+    |               ^^^^
+    |
+help: nobody calls the function, so only you can tell
+
+error[E0204]: nothing says what type `nested` has
+   --> tests/typing/functions/helpers.py:41:13
+    |
+ 41 | def flatten(nested):
+    |             ^^^^^^
+    |
+help: nobody calls the function, so only you can tell
+
+error[E0204]: nothing says what type `a` has
+   --> tests/typing/functions/helpers.py:45:9
+    |
+ 45 | def add(a, b):
+    |         ^
+    |
+help: nobody calls the function, so only you can tell
+
+error[E0204]: nothing says what type `b` has
+   --> tests/typing/functions/helpers.py:45:12
+    |
+ 45 | def add(a, b):
+    |            ^
+    |
+help: nobody calls the function, so only you can tell
+
+4 errors in tests/typing/functions/helpers.py

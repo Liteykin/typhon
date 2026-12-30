@@ -1,0 +1,81 @@
+--- a/tests/typing/whole_programs/bouncing.py
++++ b/tests/typing/whole_programs/bouncing.py
+@@ -4,23 +4,23 @@
+ 
+ 
+ class Vector:
+-    def __init__(self, x=0.0, y=0.0):
++    def __init__(self, x: int | float = 0.0, y: int | float = 0.0) -> None:
+         self.x = x
+         self.y = y
+ 
+-    def __add__(self, other):
++    def __add__(self, other: Vector) -> Vector:
+         return Vector(self.x + other.x, self.y + other.y)
+ 
+-    def __sub__(self, other):
++    def __sub__(self, other: Vector) -> Vector:  # typhon guessed: other
+         return Vector(self.x - other.x, self.y - other.y)
+ 
+-    def __mul__(self, factor):
++    def __mul__(self, factor: float) -> Vector:
+         return Vector(self.x * factor, self.y * factor)
+ 
+-    def length(self):
++    def length(self) -> float:
+         return math.sqrt(self.x**2 + self.y**2)
+ 
+-    def __repr__(self):
++    def __repr__(self) -> str:
+         return f"({self.x:.3f}, {self.y:.3f})"
+ 
+ 
+@@ -30,15 +30,15 @@
+ class Ball:
+     count = 0
+ 
+-    def __init__(self, position, velocity, radius=0.5):
++    def __init__(self, position: Vector, velocity: Vector, radius: int | float = 0.5) -> None:
+         self.position = position
+         self.velocity = velocity
+         self.radius = radius
+         self.bounces = 0
+         Ball.count += 1
+-        self.number = Ball.count
++        self.number: int = Ball.count
+ 
+-    def update(self, dt):
++    def update(self, dt: float) -> None:
+         self.velocity = self.velocity + GRAVITY * dt
+         self.position = self.position + self.velocity * dt
+         if self.position.y < self.radius:
+@@ -46,23 +46,23 @@
+             self.velocity.y = -self.velocity.y * 0.8
+             self.bounces += 1
+ 
+-    def energy(self):
++    def energy(self) -> float:
+         v = self.velocity.length()
+         return v * v / 2 - GRAVITY.y * self.position.y
+ 
+ 
+ class World:
+-    def __init__(self, *balls):
++    def __init__(self, *balls: Ball) -> None:
+         self.balls = list(balls)
+-        self.time = 0
++        self.time: int | float = 0
+ 
+-    def run(self, seconds, dt=0.01):
++    def run(self, seconds: int, dt: float = 0.01) -> None:
+         while self.time < seconds:
+             for ball in self.balls:
+                 ball.update(dt)
+             self.time += dt
+ 
+-    def highest(self):
++    def highest(self) -> int | float:
+         return max((b.position.y for b in self.balls), default=0)
+ 
+ 
+

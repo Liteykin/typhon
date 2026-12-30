@@ -1,0 +1,41 @@
+--- a/tests/typing/whole_programs/graph.py
++++ b/tests/typing/whole_programs/graph.py
+@@ -2,19 +2,19 @@
+ 
+ 
+ class Graph:
+-    def __init__(self):
+-        self.edges = {}
++    def __init__(self) -> None:
++        self.edges: dict[str, list[tuple[str, int]]] = {}
+ 
+-    def add(self, a, b, cost=1):
++    def add(self, a: str, b: str, cost: int = 1) -> None:
+         self.edges.setdefault(a, []).append((b, cost))
+         self.edges.setdefault(b, []).append((a, cost))
+ 
+-    def neighbours(self, node):
++    def neighbours(self, node: str) -> list[tuple[str, int]]:
+         return self.edges.get(node, [])
+ 
+-    def bfs(self, start):
++    def bfs(self, start: str) -> list[str]:
+         seen = {start}
+-        order = []
++        order: list[str] = []
+         queue = [start]
+         while queue:
+             node = queue.pop(0)
+@@ -25,9 +25,9 @@
+                     queue.append(other)
+         return order
+ 
+-    def shortest(self, start, end):
++    def shortest(self, start: str, end: str) -> tuple[int | None, list[str]]:
+         costs = {start: 0}
+-        previous = {}
++        previous: dict[str, str] = {}
+         todo = [(0, start)]
+         while todo:
+             todo.sort()
+

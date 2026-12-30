@@ -1,0 +1,17 @@
+error[E0201]: a `list[Log]` can't be copied
+   --> tests/errors/files/copies_of_files.py:15:10
+    |
+ 15 |     copy.deepcopy([log])
+    |          ^^^^^^^^
+    |
+help: Python can't copy files, or what has one in it
+
+error[E0201]: a `TextIOWrapper` can't be copied
+   --> tests/errors/files/copies_of_files.py:16:10
+    |
+ 16 |     copy.copy(file)
+    |          ^^^^
+    |
+help: Python can't copy files, or what has one in it
+
+2 errors in tests/errors/files/copies_of_files.py

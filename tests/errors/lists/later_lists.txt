@@ -1,0 +1,9 @@
+error[E0203]: Python would print the address of a `Callable[[int | str], int]`
+   --> tests/errors/lists/later_lists.py:10:7
+    |
+ 10 | print(double, "{}".format(xs))
+    |       ^^^^^^ different in every run
+    |
+help: `double` is a function, and `double(...)` calls it
+
+1 error in tests/errors/lists/later_lists.py

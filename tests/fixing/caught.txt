@@ -1,0 +1,42 @@
+--- a/tests/fixing/caught.py
++++ b/tests/fixing/caught.py
+@@ -2,13 +2,13 @@
+ 
+ 
+ class Shelf:
+-    def __init__(self):
+-        self.top = None
++    def __init__(self) -> None:
++        self.top: str | None = None
+ 
+-    def put(self, name):
++    def put(self, name: str) -> None:
+         self.top = name
+ 
+-    def take(self):
++    def take(self) -> str:
+         found = self.top.upper()
+         self.top = None
+         return found
+@@ -21,4 +21,4 @@
+     print(shelf.take())
+ except AttributeError as error:
+     print("empty:", error)
+-print(shelf.top == None)
++print(shelf.top is None)
+
+error[E0206]: `self.top` might be `None` here
+   --> tests/fixing/caught.py:12:17
+    |
+  6 |         self.top: str | None = None
+    |              --- this is a `str | None`
+...
+ 12 |         found = self.top.upper()
+    |                 ^^^^^^^^
+    |
+help: test it first, for example with `if self.top is not None:`, or say that it always is there
+    |
+ 12 +         assert self.top is not None
+ 13 |         found = self.top.upper()
+
+1 error in tests/fixing/caught.py

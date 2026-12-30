@@ -1,0 +1,66 @@
+--- a/tests/typing/whole_programs/units.py
++++ b/tests/typing/whole_programs/units.py
+@@ -1,5 +1,6 @@
+ """Turns lengths, weights and temperatures into other units."""
+ 
++from collections.abc import Iterable
+ import math
+ 
+ FACTORS = {
+@@ -8,14 +9,14 @@
+ }
+ 
+ 
+-def find_kind(unit):
++def find_kind(unit: str) -> str:
+     for kind, units in FACTORS.items():
+         if unit in units:
+             return kind
+     raise KeyError(unit)
+ 
+ 
+-def convert(value, source, target):
++def convert(value: float, source: str, target: str) -> float:
+     if source in ("C", "F") and target in ("C", "F"):
+         return convert_temperature(value, source, target)
+     kind = find_kind(source)
+@@ -25,25 +26,25 @@
+     return value * units[source] / units[target]
+ 
+ 
+-def convert_temperature(value, source, target):
++def convert_temperature(value: float, source: str, target: str) -> float:
+     if source == target:
+         return value
+     return value * 9 / 5 + 32 if source == "C" else (value - 32) * 5 / 9
+ 
+ 
+-def rounded(value, digits=3):
++def rounded(value: float, digits: int = 3) -> float:
+     if value == 0:
+         return 0.0
+     size = len(str(int(abs(value))))
+     return round(value, max(digits - size, 0))
+ 
+ 
+-def parse(text):
++def parse(text: str) -> tuple[float, str, str]:
+     words = text.split()
+     return float(words[0]), words[1], words[3]
+ 
+ 
+-def ask(questions):
++def ask(questions: list[str]) -> None:
+     for question in questions:
+         try:
+             value, source, target = parse(question)
+@@ -52,7 +53,7 @@
+             print(f"{question}: {type(e).__name__}: {e}")
+ 
+ 
+-def distance(a, b):
++def distance[T](a: Iterable[T], b: Iterable[T]) -> float:
+     return math.sqrt(sum((p - q) ** 2 for p, q in zip(a, b)))
+ 
+ 
+

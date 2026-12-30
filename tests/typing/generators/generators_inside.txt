@@ -1,0 +1,25 @@
+--- a/tests/typing/generators/generators_inside.py
++++ b/tests/typing/generators/generators_inside.py
+@@ -1,8 +1,10 @@
+ """A generator inside of a function, which uses what is around it."""
+ 
++from collections.abc import Iterator
+ 
+-def search(words, least):
+-    def long():
++
++def search(words: list[str], least: int) -> str | None:
++    def long() -> Iterator[tuple[int, str]]:
+         if skip is not None:
+             yield 0, skip
+         for word in words:
+@@ -10,7 +12,7 @@
+                 yield len(word), word
+ 
+     skip = words[0] if words else None
+-    best = None
++    best: str | None = None
+     for size, word in long():
+         if best is None or size > len(best):
+             best = word
+

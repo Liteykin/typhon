@@ -1,0 +1,514 @@
+//! Classes with a built-in type as their base. The library has a class for each of these types,
+//! whose only attribute is one of that type. It stands for the object wherever the class has
+//! nothing of its own.
+
+use crate::walk::Checker;
+use crate::*;
+use typhon_base::{Diagnostic, Source};
+use typhon_syntax::{Arg, Builtin, ClassKind, Expr, ExprId, Given, MethodKind, StmtKind, Sym};
+
+impl Checker<'_, '_> {
+    /// Whether the class of an object has a built-in type as its base. A value that is either such
+    /// an object or one of that type counts too.
+    pub(crate) fn is_based(&self, ty: Ty) -> bool {
+        match ty {
+            Ty::Class(class) => self.out.known.based(class).is_some(),
+            Ty::Union(_) => self.common_base(ty).is_some(),
+            _ => false,
+        }
+    }
+
+    /// The type that all objects of a union stand for.
+    pub(crate) fn common_base(&self, union: Ty) -> Option<Ty> {
+        let all = match union {
+            Ty::Class(class) if self.out.known.classes[class as usize].kind == ClassKind::Union => {
+                self.out.known.alternatives(union)
+            }
+            _ => self.out.known.choices(union),
+        };
+        if self.out.known.is_any(union) || !all.iter().any(|&ty| matches!(ty, Ty::Class(_)) && self.is_based(ty)) {
+            return None;
+        }
+        let mut plain = all.iter().map(|&ty| self.plain_type(ty));
+        let first = plain.next()?;
+        plain.all(|ty| ty == first).then_some(first)
+    }
+
+    /// Lets each object that a value can be stand for what it is in Python too.
+    pub(crate) fn all_plain(&mut self, id: ExprId, ty: Ty, plain: Ty) -> Ty {
+        for ty in self.out.known.alternatives(ty) {
+            if let Ty::Class(class) = ty
+                && let Some(method) = self.out.known.method_for(class, plain)
+            {
+                self.note_use(id, method);
+            }
+        }
+        self.out.plain.insert(id, (Plain::ByClass, ty));
+        self.out.types[id.index()] = plain;
+        plain
+    }
+
+    /// Whether an object of such a class can have a method of its own with one of these names.
+    pub(crate) fn has_own(&self, ty: Ty, names: &[Sym]) -> bool {
+        if let Ty::Union(_) = ty {
+            return self.is_based(ty) && self.out.known.choices(ty).iter().any(|&ty| self.has_own(ty, names));
+        }
+        let Ty::Class(class) = ty else { return false };
+        let is_flag = self.tree.classes[class as usize].is_flag;
+        (is_flag || self.out.known.based(class).is_some()) && names.iter().any(|&name| self.any_own(ty, name))
+    }
+
+    /// The type of a value that goes where another type is wanted: that of what it stands for, if
+    /// no class is wanted.
+    pub(crate) fn plain_or_own(&self, id: ExprId, wanted: Ty) -> Ty {
+        let ty = self.out.types[id.index()];
+        let is_plain = self.is_based(ty) && !matches!(self.out.known.sure(wanted), Ty::Class(_));
+        if is_plain { self.plain_type(ty) } else { ty }
+    }
+
+    /// Whether an `__init__` needs the list or the like that its object has, because it doesn't
+    /// start by calling that of its base.
+    fn needs_start(&self, class: u16, init: u32) -> bool {
+        if self.is_from_base(init) {
+            return false;
+        }
+        let tree = self.tree;
+        let code = self.code_of(init);
+        let Some(own) = tree.params(code).first().map(|param| param.name.sym) else { return true };
+        let is_own = |id: ExprId| matches!(tree[id], Expr::Name(sym) if sym == own);
+        let is_super =
+            |id: ExprId| matches!(tree[id], Expr::Call { callee, .. } if callee.builtin() == Some(Builtin::Super));
+        let mut at = code.body.0;
+        let mut places = 0;
+        while at < code.body.1 {
+            match tree[at].kind {
+                StmtKind::Expr(call)
+                    if let Expr::Method { name: Sym::DUNDER_INIT, args } = tree[call]
+                        && is_super(tree.args[args.start as usize].value) =>
+                {
+                    let before = (code.exprs.0 as usize..call.index()).filter(|&id| is_own(ExprId::new(id))).count();
+                    let base = self.out.known.classes[class as usize].base;
+                    let next = base.and_then(|base| Some((base, self.out.known.classes[base as usize].init?)));
+                    return before != places || next.is_none_or(|(base, init)| self.needs_start(base, init));
+                }
+                StmtKind::Put { place, .. } | StmtKind::PutTyped { place, .. }
+                    if let Expr::Attribute { object, name } = tree[place]
+                        && is_own(object)
+                        && self.out.known.classes[class as usize].method(name).is_none() =>
+                {
+                    places += 1;
+                }
+                StmtKind::Expr(_) | StmtKind::Assign { .. } | StmtKind::Declare { .. } => {}
+                _ => return true,
+            }
+            at = tree[at].end;
+        }
+        true
+    }
+
+    /// Notes at the start of an `__init__` that its object already has what its class has as its
+    /// base.
+    pub(crate) fn has_start(&mut self, init: u32) {
+        let Some(class) = self.code_of(init).class.map(|class| class as u16) else { return };
+        if let Some(group) = self.group_above(class) {
+            return self.base_is_set(self.tree.name_span(self.code_of(init).name), group);
+        }
+        if let Some(base) = self.out.known.built_in_base(class)
+            && self.needs_start(class, init)
+        {
+            self.base_is_set(self.tree.name_span(self.code_of(init).name), base);
+        }
+    }
+
+    /// Notes what gives a new object what its class has as its base, if its own `__init__` doesn't.
+    pub(crate) fn start_of(&mut self, id: ExprId, class: u16, args: &[Arg]) {
+        let Some(base) = self.out.known.built_in_base(class) else { return };
+        let known = &self.out.known;
+        let Some(init) = known.classes[class as usize].init else { return };
+        if !self.needs_start(class, init) {
+            return;
+        }
+        let first = known.classes[base as usize].init.expect("the library has one");
+        let takes_value = self.out.known.is_fixed(class) && !args.is_empty();
+        let mut start = first;
+        if takes_value {
+            let taken = self.out.signatures[init as usize].params.get(1).copied().unwrap_or(Ty::Unknown);
+            start = self.version_for(first, Sym::DUNDER_INIT, taken).0;
+            let wanted = self.out.signatures[start as usize].params[1];
+            let is_one =
+                args.len() == 1 && args[0].name.is_none() && !matches!(self.tree[args[0].value], Expr::Spread(_));
+            if !is_one || taken != Ty::Unknown && taken != wanted {
+                let what =
+                    format!("{} that isn't made of a single `{}` is", self.a(Ty::Class(class)), known.name(wanted));
+                let problem = Diagnostic::unsupported(&what, self.tree.span(id));
+                return self.report(problem.help("the type below it gets the same arguments as `__init__`"));
+            }
+        }
+        self.note_call(id, start);
+        self.out.starts.insert((id, class), (start, takes_value));
+    }
+
+    /// Whether this is one of several forms of an `__init__` in the library.
+    fn is_init_form(&self, function: u32) -> bool {
+        self.name_of_first(function) == Sym::DUNDER_INIT
+            && Source::is_library(self.source.file_of(self.tree.functions[function as usize].name.at))
+            && self.has_versions(function)
+    }
+
+    /// The `__init__` that takes these arguments. That of a dictionary has several forms.
+    pub(crate) fn init_for(&mut self, id: ExprId, class: u16, init: u32, args: &[Arg]) -> u32 {
+        if !self.is_from_base(init) && !self.is_init_form(init) {
+            return init;
+        }
+        let best = self.version(id, init, args);
+        self.out.versions.remove(&id);
+        if best != init {
+            self.out.inits.insert((id, class), best);
+            self.note_call(id, best);
+        }
+        let params = self.tree.params(self.code_of(best));
+        if params.iter().any(|param| param.given == Given::Others)
+            && let Ty::Dict(_) = self.plain_type(Ty::Class(class))
+            && let Some((key, _)) = self.out.known.entry(self.plain_type(Ty::Class(class)))
+            && !matches!(key, Ty::Str | Ty::Unknown)
+        {
+            let title =
+                format!("the names of arguments are texts, and this has keys of type `{}`", self.out.known.name(key));
+            self.report(Diagnostic::new("E0201", title, self.tree.span(id), ""));
+        }
+        best
+    }
+
+    /// Whether an item of this object is what `op=` changes here.
+    pub(crate) fn is_changed_item(&self, object: ExprId) -> bool {
+        let StmtKind::Change { place, .. } = self.tree[self.at].kind else { return false };
+        matches!(self.tree[place], Expr::Item { object: of, .. } if of == object)
+    }
+
+    /// Both sides of an operator, where an object stands for what its class has as its base. The
+    /// `names` are those of the methods that Python asks on the left and on the right side.
+    pub(crate) fn plain_sides(&mut self, sides: [ExprId; 2], names: [Sym; 2]) -> (Ty, Ty) {
+        let types = sides.map(|side| self.out.known.sure(self.out.types[side.index()]));
+        let known = &self.out.known;
+        // The one that Python asks, if its class has something else than the built-in type.
+        let has_own = |side: usize| match self.is_based(types[side]) {
+            true => self.has_own(types[side], &[names[side]]),
+            false => known.special(types[side], names[side]).is_some(),
+        };
+        let is_same_base = self.plain_type(types[0]) == self.plain_type(types[1]);
+        let is_below = match types {
+            [Ty::Class(left), Ty::Class(right)] => left != right && known.is_below(right, left),
+            _ => is_same_base && !matches!(types[0], Ty::Class(_)),
+        };
+        let asked = match [has_own(0), has_own(1)] {
+            [_, true] if is_below => Some(1),
+            [true, _] => Some(0),
+            [false, true] if !is_same_base => Some(1),
+            _ => None,
+        };
+        let takes = |side: usize, other: Ty| {
+            let Some((_, first)) = known.special(types[side], names[side]) else { return false };
+            let (function, _) = self.version_for(first, names[side], other);
+            self.out.signatures[function as usize].params.get(1).is_some_and(|&ty| known.fits(other, ty))
+        };
+        let stays = [0, 1].map(|side| match asked {
+            Some(asked) => side == asked || takes(asked, types[side]),
+            None => false,
+        });
+        let [left, right] = [0, 1].map(|side| match stays[side] || !self.is_based(types[side]) {
+            true => self.out.types[sides[side].index()],
+            false => self.plain_or_none(sides[side]),
+        });
+        (left, right)
+    }
+
+    /// A class below this one that has its own order, but not for all objects that can be there.
+    pub(crate) fn takes_other(&self, class: u16, name: Sym) -> Option<Ty> {
+        let known = &self.out.known;
+        known.built_in_base(class)?;
+        let is_other = |&below: &u16| {
+            let method = known.classes[below as usize].method(name).filter(|&method| !self.is_from_base(method));
+            let takes = method.and_then(|method| self.out.signatures[method as usize].params.get(1));
+            takes.is_some_and(|&takes| !known.fits(Ty::Class(class), takes))
+        };
+        known.family(class).find(is_other).map(Ty::Class)
+    }
+
+    /// Finds the classes that a value can have and that Python has below one of those that
+    /// `isinstance` asks for, while their objects only have one of that inside. `dict` has some
+    /// classes of the library below it too.
+    pub(crate) fn find_stand_ins(&mut self, ty: Ty, classes: ExprId) {
+        self.out.asked_too.remove(&classes);
+        // The functions for an `Any` use the methods of what isn't a plain one, and one with a
+        // branch for each type means exactly that type.
+        let is_split = self.current.is_some_and(|function| self.code_of(function).remarks.is_split);
+        if is_split || self.source.file_of(self.tree.span(classes).lo) == Source::ANY {
+            return;
+        }
+        let wanted = self.tested_classes(classes);
+        let is_pattern = matches!(self.tree[classes], Expr::Fits { .. });
+        let known = &self.out.known;
+        let generic = |class: u16| self.tree.classes[class as usize].generic;
+        let is_one_of = |plain: u16, class: u16| {
+            let is_same = |above: u16| above == class || generic(above).is_some() && generic(above) == generic(class);
+            known.above(plain).any(is_same)
+        };
+        let is_it = |&below: &u16| {
+            if self.tree.is_only_base(below.into()) {
+                return false;
+            }
+            let plain = match known.based(below) {
+                Some(_) => self.plain_type(Ty::Class(below)),
+                None => Ty::Class(below),
+            };
+            let Ty::Class(plain) = plain else { return false };
+            wanted.iter().any(|wanted| match *wanted {
+                Ty::Type(class) => plain != below && is_one_of(plain, class),
+                Ty::BuiltIn(Builtin::Dict) if is_pattern => known.above(plain).any(|above| self.is_mapping(above)),
+                // A `frozendict` or a section of a `ConfigParser` is only like one.
+                Ty::BuiltIn(Builtin::Dict) => {
+                    let names = ["OrderedDict", "defaultdict", "Counter", "_attributes"];
+                    self.own_dict(plain).is_some() && names.contains(&self.name_of_class(plain))
+                }
+                _ => false,
+            })
+        };
+        let all = known.alternatives(ty).into_iter().filter_map(|ty| known.class_number(ty));
+        let mut found: Vec<u16> = all.flat_map(|above| known.family(above)).filter(is_it).collect();
+        found.sort();
+        found.dedup();
+        if !found.is_empty() {
+            self.out.asked_too.insert(classes, found.into_iter().map(Ty::Type).collect());
+        }
+    }
+
+    fn name_of_class(&self, class: u16) -> &str {
+        self.tree.name(self.tree.classes[class as usize].name)
+    }
+
+    /// Whether a class of the library has the pattern `{key: value}` in Python.
+    fn is_mapping(&self, class: u16) -> bool {
+        self.own_dict(class).is_some() || self.is_from_library(class) && self.name_of_class(class) == "UserDict"
+    }
+
+    /// The class of an object that can be there and that has the pattern of a sequence in Python,
+    /// while it isn't a list or a tuple here.
+    pub(crate) fn other_sequence(&self, ty: Ty) -> Option<Ty> {
+        const NAMES: [&str; 4] = ["deque", "UserList", "array", "memoryview"];
+        let known = &self.out.known;
+        let is_one = |above: u16| {
+            known.range == Some(above) || self.is_from_library(above) && NAMES.contains(&self.name_of_class(above))
+        };
+        let has_it = |class: u16| {
+            let plain = known.based(class).map(|_| self.plain_type(Ty::Class(class)));
+            let above = plain.and_then(|plain| known.class_number(plain)).unwrap_or(class);
+            known.above(above).any(is_one)
+        };
+        let all = known.alternatives(ty).into_iter().filter_map(|ty| known.class_number(ty));
+        let mut all = all.flat_map(|class| known.family(class));
+        all.find(|&class| !self.tree.is_only_base(class.into()) && has_it(class)).map(Ty::Class)
+    }
+
+    /// Lets an object below a class like a dictionary stand for one of that, for `dict(...)` and
+    /// the like. Python asks it for its keys and then for each value.
+    pub(crate) fn plain_dict(&mut self, id: ExprId) {
+        let ty = self.out.types[id.index()];
+        let (true, Ty::Class(_)) = (self.is_based(ty), self.plain_type(ty)) else { return };
+        if let Ty::Class(_) = self.plain_for(id, &[Sym::ITER, Sym::GET_ITEM])
+            && self.is_based(self.out.types[id.index()])
+        {
+            let what = format!("a dictionary of {}, which says itself what is in it, is", self.a(ty));
+            let object = self.source.snippet(self.tree.span(id));
+            let help = format!("`{{key: {object}[key] for key in {object}}}` makes one");
+            self.report(Diagnostic::unsupported(&what, self.tree.span(id)).help(help));
+            self.plain(id);
+        }
+    }
+
+    /// Whether a method of the library is only there for `super()`, so that another one in its place
+    /// doesn't have to work like it.
+    pub(crate) fn is_only_for_super(&self, method: u32) -> bool {
+        const ASKED: [Sym; 5] = [Sym::MISSING_ITEM, Sym::REPR, Sym::STR, Sym::HASH, Sym::EQ];
+        self.is_from_base(method) && !ASKED.contains(&self.name_of_first(method)) || self.is_init_form(method)
+    }
+
+    /// `super().append(item)`, where the base only has the method from its built-in type.
+    pub(crate) fn super_as_plain(&mut self, object: ExprId, class: u16, name: Sym) -> bool {
+        let known = &self.out.known;
+        let Some(base) = known.classes[class as usize].base else { return false };
+        let is_object = self
+            .current
+            .is_some_and(|function| matches!(self.code_of(function).kind, MethodKind::Object | MethodKind::Property));
+        let (Some(method), None) = (known.based(base), known.classes[base as usize].method(name)) else { return false };
+        let plain = self.plain_type(Ty::Class(base));
+        if !is_object || name == Sym::DUNDER_INIT || !self.plain_has(plain, name) {
+            return false;
+        }
+        self.note_call(object, method);
+        self.out.plain.insert(object, (Plain::By(method), Ty::Class(base)));
+        self.out.types[object.index()] = plain;
+        true
+    }
+
+    /// Whether what an object stands for has a method.
+    fn plain_has(&self, plain: Ty, name: Sym) -> bool {
+        match plain {
+            Ty::Class(plain) => self.out.known.classes[plain as usize].method(name).is_some(),
+            _ => self.is_built_in(plain, self.tree.symbols.name(name)),
+        }
+    }
+
+    /// Whether the class of an object, or one below it, has its own method instead of one of its
+    /// built-in type.
+    pub(crate) fn has_other(&self, object: ExprId, name: Sym) -> bool {
+        let ty = self.out.known.sure(self.out.types[object.index()]);
+        self.is_based(ty) && self.any_own(ty, name)
+    }
+
+    /// Whether any object of a type can have its own method with this name.
+    pub(crate) fn any_own(&self, ty: Ty, name: Sym) -> bool {
+        let known = &self.out.known;
+        let is_own = |class: u16| known.classes[class as usize].method(name).is_some_and(|m| !self.is_from_base(m));
+        let mut classes = known.alternatives(ty).into_iter().filter_map(|ty| known.class_number(ty));
+        classes.any(|class| known.family(class).any(is_own))
+    }
+
+    /// Lets an object stand for what its class has as its base, where only that is wanted. Nothing
+    /// there would call a method that the class has instead of one of the built-in type.
+    pub(crate) fn stands_for(&mut self, id: ExprId, wanted: Ty) -> bool {
+        let ty = self.out.types[id.index()];
+        if self.out.known.is_union(ty)
+            && let Some(plain) = self.common_base(ty)
+            && self.out.known.fits(plain, wanted)
+            && !self.out.known.fits(ty, wanted)
+        {
+            // One that already is what is wanted keeps all it has.
+            let all = self.out.known.alternatives(ty).into_iter().filter(|&ty| self.is_based(ty));
+            let classes: Vec<u16> = all.filter_map(|ty| self.out.known.class_number(ty)).collect();
+            let is_free = classes.iter().all(|&class| self.own_instead(class).is_none());
+            if is_free {
+                // A comparison in the library only looks at them.
+                let current = self.current.map(|function| self.code_of(function));
+                let is_library = self.source.is_built_in(self.tree.span(id));
+                if !is_library || current.is_none_or(|code| code.name.sym != Sym::EQ) {
+                    self.handed.extend(classes);
+                }
+                self.all_plain(id, ty, plain);
+            }
+            return is_free;
+        }
+        let Ty::Class(class) = self.out.known.sure(ty) else { return false };
+        let plain = self.plain_type(Ty::Class(class));
+        if !self.is_based(Ty::Class(class))
+            || !self.out.known.fits(plain, wanted)
+            || self.out.known.fits(ty, wanted)
+            || self.own_instead(class).is_some() && !self.is_viewed(id)
+            || ty != Ty::Class(class) && !matches!(wanted, Ty::Maybe(_))
+        {
+            return false;
+        }
+        self.plain_or_none(id);
+        self.handed.push(class);
+        true
+    }
+
+    /// Whether this is the dictionary behind what `keys`, `values` or `items` gives. Those go over
+    /// what is in it, whatever methods its class has.
+    fn is_viewed(&self, id: ExprId) -> bool {
+        let is_view = |callee: Sym| {
+            let Use::Class(class) = self.out.scope.get(callee) else { return false };
+            let name = self.tree.classes[class as usize].name;
+            matches!(self.tree.name(name), "dict_keys" | "dict_values" | "dict_items")
+                && self.source.file_of(name.at) == Source::FUNCTIONS
+        };
+        self.tree.exprs.iter().any(|expr| match *expr {
+            Expr::Call { callee, args } => {
+                self.tree.args[args.range()].iter().any(|arg| arg.value == id) && is_view(callee)
+            }
+            _ => false,
+        })
+    }
+
+    /// Says that a sequence with its own `__iter__` or the like has no pattern yet.
+    pub(crate) fn has_own_pattern(&mut self, id: ExprId, value: ExprId) -> bool {
+        let ty = self.out.known.sure(self.out.types[value.index()]);
+        if !self.is_based(ty) || !self.has_own(ty, &[Sym::ITER, Sym::LEN, Sym::GET_ITEM]) {
+            return false;
+        }
+        let what = format!("the pattern of a sequence for {}, which says itself what is in it, is", self.a(ty));
+        self.report(Diagnostic::unsupported(&what, self.tree.span(id)).help("`list(...)` makes a list of it"));
+        true
+    }
+
+    /// A method that a class or one below it has instead of one of the built-in type.
+    pub(crate) fn own_instead(&self, class: u16) -> Option<(u16, u32)> {
+        let known = &self.out.known;
+        let plain = self.plain_type(Ty::Class(class));
+        known.family(class).find_map(|class| {
+            let is_own = |&(name, method): &(Sym, u32)| {
+                let text = self.tree.symbols.name(name);
+                let is_free = matches!(name, Sym::DUNDER_INIT | Sym::CALL | Sym::ENTER | Sym::EXIT | Sym::BASED);
+                let is_special = text.starts_with("__") && text.ends_with("__") && !is_free;
+                !self.is_from_base(method) && (is_special || self.plain_has(plain, name))
+            };
+            let method = known.classes[class as usize].methods.iter().find(|method| is_own(method))?;
+            Some((class, method.1))
+        })
+    }
+
+    /// Explains why an object can't stand for what its class has as its base.
+    pub(crate) fn not_plain(&self, id: ExprId, wanted: Ty) -> Option<Diagnostic> {
+        let ty = self.out.known.sure(self.out.types[id.index()]);
+        let Ty::Class(class) = ty else { return None };
+        if !self.is_based(ty) || !self.out.known.fits(self.plain_type(ty), wanted) {
+            return None;
+        }
+        let (own, method) = self.own_instead(class)?;
+        let name = self.tree.functions[method as usize].name;
+        let what = format!("{} where {} is wanted is", self.a(ty), self.a(wanted));
+        let label = format!("`{}` has its own", self.out.known.name(Ty::Class(own)));
+        let problem = Diagnostic::unsupported(&what, self.tree.span(id)).also(self.tree.name_span(name), label);
+        Some(problem.help(format!("take {} there, so that it calls this method", self.a(ty))))
+    }
+
+    /// Notes that something asks for the class of a value, or only whether it is `wanted`.
+    pub(crate) fn asks_class(&mut self, id: ExprId, ty: Ty, wanted: Option<Ty>) {
+        if self.clues.is_none() && !self.source.is_built_in(self.tree.span(id)) {
+            self.class_asked.push((id, ty, wanted));
+        }
+    }
+
+    /// An object that went where its base is wanted has lost its class there.
+    pub(crate) fn check_handed(&mut self) {
+        let mut handed = std::mem::take(&mut self.handed);
+        handed.sort_unstable();
+        handed.dedup();
+        for (id, ty, wanted) in std::mem::take(&mut self.class_asked) {
+            let known = &self.out.known;
+            let can_be = |&&class: &&u16| {
+                let plain = self.plain_type(Ty::Class(class));
+                known.alternatives(ty).into_iter().any(|ty| ty == plain)
+                    && wanted.is_none_or(|wanted| known.fits(Ty::Class(class), wanted))
+            };
+            let Some(&class) = handed.iter().find(can_be) else { continue };
+            let asks_id = matches!(self.tree[id], Expr::Call { callee, .. } if callee == Sym::of(Builtin::Id));
+            let asked = if asks_id { "the address" } else { "the class" };
+            let what = format!("asking for {asked} of {} that can be {} is", self.a(ty), self.a(Ty::Class(class)));
+            let help = format!("take `{}` where it is known to be one", known.name(Ty::Class(class)));
+            self.report(Diagnostic::unsupported(&what, self.tree.span(id)).help(help));
+        }
+    }
+
+    /// Whether a method is one that the library has for all classes with a built-in type as their
+    /// base.
+    pub(crate) fn is_from_base(&self, method: u32) -> bool {
+        self.tree.functions[method as usize].class.is_some_and(|class| self.tree.is_only_base(class))
+    }
+}
+
+impl Checked {
+    /// Whether a class below `dict` says itself what its items are.
+    pub fn has_own_items(&self, tree: &Tree, class: u16) -> bool {
+        self.known.classes[class as usize].methods.iter().any(|method| tree.symbols.name(method.0) == "items")
+    }
+}

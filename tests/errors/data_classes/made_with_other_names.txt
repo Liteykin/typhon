@@ -1,0 +1,9 @@
+error[E0304]: two attributes are named `x`
+  --> tests/errors/data_classes/made_with_other_names.py:3:41
+   |
+ 3 | Point = make_dataclass("Point", ["x", ("x", int)])
+   |                                   -     ^
+   |                                   |
+   |                                   the first one
+
+1 error in tests/errors/data_classes/made_with_other_names.py

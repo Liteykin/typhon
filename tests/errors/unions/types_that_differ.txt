@@ -1,0 +1,129 @@
+error[E0206]: `more` might be an `int` here
+   --> tests/errors/unions/types_that_differ.py:24:11
+    |
+ 24 |     print(more["a"])
+    |           ^^^^
+    |
+help: find out what it is first, for example with `if isinstance(more, dict):`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/unions/types_that_differ.py:25:18
+    |
+ 25 |     print(values[1])
+    |                  ^ this is an `int`
+
+error[E0201]: expected a `str`, found a `tuple[str, str]`
+   --> tests/errors/unions/types_that_differ.py:26:18
+    |
+ 26 |     print(values["a", "b"])
+    |                  ^^^^^^^^ this is a `tuple[str, str]`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/unions/types_that_differ.py:27:39
+    |
+ 27 |     print(values.get("a"), values.get(5))
+    |                                       ^ this is an `int`
+
+error[E0303]: `values` can be a `Settings`, which has no `keys`
+   --> tests/errors/unions/types_that_differ.py:28:18
+    |
+ 28 |     print(values.keys())
+    |                  ^^^^
+    |
+help: find out what it is first, for example with `if isinstance(values, dict):`
+
+error[E0206]: `values` might be a `Settings` here
+   --> tests/errors/unions/types_that_differ.py:32:5
+    |
+ 32 |     values["a"] = 1
+    |     ^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(values, dict):`
+
+error[E0206]: `values` might be a `Settings` here
+   --> tests/errors/unions/types_that_differ.py:36:5
+    |
+ 36 |     values["a"] += 1
+    |     ^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(values, dict):`
+
+error[E0206]: `values` might be a `Settings` here
+   --> tests/errors/unions/types_that_differ.py:40:9
+    |
+ 40 |     del values["a"]
+    |         ^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(values, dict):`
+
+error[E0206]: `values` might be a `Settings` here
+   --> tests/errors/unions/types_that_differ.py:44:17
+    |
+ 44 |     for name in values:
+    |                 ^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(values, dict):`
+
+error[E0206]: `values` might be a `Settings` here
+   --> tests/errors/unions/types_that_differ.py:49:19
+    |
+ 49 |     return "a" in values
+    |                   ^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(values, dict):`
+
+error[E0206]: `values` might be a `Settings` here
+   --> tests/errors/unions/types_that_differ.py:53:17
+    |
+ 53 |     return dict(values)
+    |                 ^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(values, dict):`
+
+error[E0206]: `values` might be a `Settings` here
+   --> tests/errors/unions/types_that_differ.py:57:26
+    |
+ 57 |     return list(reversed(values))
+    |                          ^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(values, dict):`
+
+error[E0206]: `money` might be a `str` here
+   --> tests/errors/unions/types_that_differ.py:61:11
+    |
+ 61 |     print(money + 1)
+    |           ^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(money, Money):`
+
+error[E0206]: `more` might be a `Money` here
+   --> tests/errors/unions/types_that_differ.py:62:12
+    |
+ 62 |     print(-more)
+    |            ^^^^
+    |
+help: find out what it is first, for example with `if isinstance(more, int):`
+
+error[E0203]: a `Money | int` can't be put in order with a `str`
+   --> tests/errors/unions/types_that_differ.py:66:26
+    |
+ 66 |     print(more < 1, more < "a")
+    |                          ^
+
+error[E0206]: `more` might be a `Money` here
+   --> tests/errors/unions/types_that_differ.py:70:15
+    |
+ 70 |     print(max(more, more))
+    |               ^^^^
+    |
+help: find out what it is first, for example with `if isinstance(more, int):`
+
+error[E0206]: `more` might be a `Money` here
+   --> tests/errors/unions/types_that_differ.py:70:21
+    |
+ 70 |     print(max(more, more))
+    |                     ^^^^
+    |
+help: find out what it is first, for example with `if isinstance(more, int):`
+
+17 errors in tests/errors/unions/types_that_differ.py

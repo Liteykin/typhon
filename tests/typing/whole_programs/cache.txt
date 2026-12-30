@@ -1,0 +1,63 @@
+--- a/tests/typing/whole_programs/cache.py
++++ b/tests/typing/whole_programs/cache.py
+@@ -1,15 +1,17 @@
+ """A cache that forgets what was used longest ago, and functions that remember their results."""
+ 
++from collections.abc import Callable
+ 
++
+ class LRU:
+     """Keeps the results that were used last."""
+ 
+-    def __init__(self, size):
++    def __init__(self, size: int) -> None:
+         self.size = size
+-        self.values = {}
++        self.values: dict[str, str | None] = {}
+         self.hits = self.misses = 0
+ 
+-    def get(self, key):
++    def get(self, key: str) -> str | None:
+         if key not in self.values:
+             self.misses += 1
+             return None
+@@ -18,7 +20,7 @@
+         self.values[key] = value
+         return value
+ 
+-    def put(self, key, value):
++    def put(self, key: str, value: str) -> None:
+         self.values.pop(key, None)
+         if len(self.values) >= self.size:
+             oldest = next(iter(self.values))
+@@ -26,10 +28,10 @@
+         self.values[key] = value
+ 
+ 
+-def memoize(function):
+-    cache = {}
++def memoize(function: Callable[[int], int]) -> Callable[[int], int]:
++    cache: dict[int, int] = {}
+ 
+-    def wrapper(n):
++    def wrapper(n: int) -> int:
+         if n not in cache:
+             cache[n] = function(n)
+         return cache[n]
+@@ -38,12 +40,12 @@
+ 
+ 
+ @memoize
+-def fib(n):
++def fib(n: int) -> int:
+     return n if n < 2 else fib(n - 1) + fib(n - 2)
+ 
+ 
+-def cached(cache, compute):
+-    def lookup(key):
++def cached(cache: LRU, compute: Callable[[str], str]) -> Callable[[str], str]:
++    def lookup(key: str) -> str:
+         value = cache.get(key)
+         if value is None:
+             value = compute(key)
+

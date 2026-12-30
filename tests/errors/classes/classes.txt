@@ -1,0 +1,177 @@
+error[E0205]: `y` needs a default, because `x` has one
+  --> tests/errors/classes/classes.py:9:5
+   |
+ 8 |     x: float = 0.0
+   |     - this one can be left out
+ 9 |     y: float
+   |     ^
+
+error[E0201]: `by` is always the object itself
+   --> tests/errors/classes/classes.py:11:19
+    |
+ 11 |     def moved(by: float) -> Point:
+    |                   ^^^^^
+    |
+help: leave out its type
+
+error[E0205]: this call to `Point` is missing `y`
+   --> tests/errors/classes/classes.py:12:16
+    |
+  7 | class Point:
+    |       ----- defined here
+...
+ 12 |         return Point(self.x + by)
+    |                ^^^^^^^^^^^^^^^^^^
+
+error[E0303]: `self` isn't defined
+   --> tests/errors/classes/classes.py:12:22
+    |
+ 12 |         return Point(self.x + by)
+    |                      ^^^^
+
+error[E0201]: the items of a list must have the same type
+   --> tests/errors/classes/classes.py:21:31
+    |
+ 21 |         self.values = [start, 1.5]
+    |                        -----  ^^^ this is a `float`
+    |                        |
+    |                        this is an `int`
+    |
+help: make both a `float`
+    |
+ 21 |         self.values = [float(start), 1.5]
+    |                        ++++++     +
+
+error[E0301]: `self.limit` might not be set when `self` is used here
+   --> tests/errors/classes/classes.py:22:9
+    |
+ 16 |     limit: int
+    |     ----- this attribute
+...
+ 22 |         self.show()
+    |         ^^^^^^^^^^^
+    |
+help: every attribute needs a value on every path
+
+error[E0303]: `undefined` isn't defined
+   --> tests/errors/classes/classes.py:23:21
+    |
+ 23 |         self.step = undefined
+    |                     ^^^^^^^^^
+
+error[E0303]: a `Counter` has no attribute `cuont`
+   --> tests/errors/classes/classes.py:26:20
+    |
+ 15 | class Counter:
+    |       ------- defined here
+...
+ 26 |         print(self.cuont)
+    |                    ^^^^^
+    |
+help: did you mean `count`?
+    |
+ 26 |         print(self.count)
+    |                    ~~~~~
+
+error[E0304]: `show` is defined twice
+   --> tests/errors/classes/classes.py:31:9
+    |
+ 25 |     def show(self) -> None:
+    |         ---- first defined here
+...
+ 31 |     def show(self) -> None:
+    |         ^^^^ defined again here
+
+error[E0201]: expected a `float`, found an `int`
+   --> tests/errors/classes/classes.py:35:11
+    |
+  8 |     x: float = 0.0
+    |        ----- declared here
+...
+ 35 | p = Point(1, y=2.5, z=3.0)
+    |           ^ this is an `int`
+    |
+    = note: Python would keep it as `int`, and print it differently from `float`
+help: convert it
+    |
+ 35 | p = Point(1.0, y=2.5, z=3.0)
+    |            ++
+
+error[E0205]: `Point` has no parameter named `z`
+   --> tests/errors/classes/classes.py:35:21
+    |
+  7 | class Point:
+    |       ----- defined here
+...
+ 35 | p = Point(1, y=2.5, z=3.0)
+    |                     ^
+
+error[E0201]: expected a `float`, found an `int`
+   --> tests/errors/classes/classes.py:36:7
+    |
+  8 |     x: float = 0.0
+    |     - this decides its type
+...
+ 36 | p.x = 1
+    |       ^ this is an `int`
+    |
+    = note: Python would keep it as `int`, and print it differently from `float`
+help: convert it
+    |
+ 36 | p.x = 1.0
+    |        ++
+
+error[E0303]: a `Point` has no attribute `move`
+   --> tests/errors/classes/classes.py:37:3
+    |
+  7 | class Point:
+    |       ----- defined here
+...
+ 37 | p.move(1.0)
+    |   ^^^^
+    |
+help: did you mean `moved`?
+    |
+ 37 | p.moved(1.0)
+    |   ~~~~~
+
+error[E0205]: this call to `Counter` is missing `start`
+   --> tests/errors/classes/classes.py:38:11
+    |
+ 18 |     def __init__(self, start: int) -> None:
+    |         -------- defined here
+...
+ 38 | counter = Counter()
+    |           ^^^^^^^^^
+
+error[E0203]: Python would print the address of a `Counter`
+   --> tests/errors/classes/classes.py:39:7
+    |
+ 39 | print(counter, Counter.limit, counter < counter, counter.show)
+    |       ^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0901]: reading the default of an attribute from its class is not supported yet
+   --> tests/errors/classes/classes.py:39:16
+    |
+ 39 | print(counter, Counter.limit, counter < counter, counter.show)
+    |                ^^^^^^^^^^^^^
+
+error[E0203]: a `Counter` doesn't come before or after another one
+   --> tests/errors/classes/classes.py:39:31
+    |
+ 39 | print(counter, Counter.limit, counter < counter, counter.show)
+    |                               ^^^^^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: Python would print the address of a `Callable[[], None]`
+   --> tests/errors/classes/classes.py:39:50
+    |
+ 39 | print(counter, Counter.limit, counter < counter, counter.show)
+    |                                                  ^^^^^^^^^^^^ different in every run
+    |
+help: `counter.show` is a function, and `counter.show(...)` calls it
+
+18 errors in tests/errors/classes/classes.py

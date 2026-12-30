@@ -1,0 +1,12 @@
+error[E0901]: taking turns between this generator and what uses its items is not supported yet
+   --> tests/errors/library/readers_of_generators.py:13:23
+    |
+ 13 | for row in csv.reader(lines()):
+    |                       ^^^^^^^
+    |
+help: compute all items first
+    |
+ 13 | for row in csv.reader(list(lines())):
+    |                       +++++       +
+
+1 error in tests/errors/library/readers_of_generators.py

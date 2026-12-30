@@ -1,0 +1,17 @@
+error[E0403]: this could end the program with `TypeError`
+   --> tests/strict/calls_of_any.py:13:7
+    |
+ 13 | print(thing("four"))
+    |       ^^^^^^^^^^^^^ this can fail
+    |
+help: catch it with `except TypeError:`
+
+error[E0403]: this could end the program with `TypeError`
+   --> tests/strict/calls_of_any.py:16:15
+    |
+ 16 | length: int = thing("four")
+    |               ^^^^^^^^^^^^^ this can fail
+    |
+help: catch it with `except TypeError:`
+
+2 errors in tests/strict/calls_of_any.py

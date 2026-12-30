@@ -1,0 +1,50 @@
+--- a/tests/typing/generators/over_any_items.py
++++ b/tests/typing/generators/over_any_items.py
+@@ -1,8 +1,10 @@
+ """Generators and functions that go over anything, whatever its items are."""
+ 
++from collections.abc import Callable, Collection, Iterable, Iterator
+ 
+-def chunks(items, size):
+-    chunk = []
++
++def chunks[T](items: Iterable[T], size: int) -> Iterator[list[T]]:
++    chunk: list[T] = []
+     for item in items:
+         chunk.append(item)
+         if len(chunk) == size:
+@@ -12,27 +14,27 @@
+         yield chunk
+ 
+ 
+-def flatten(rows):
++def flatten(rows: Iterable[list[int]]) -> Iterator[int]:
+     for row in rows:
+         yield from row
+ 
+ 
+-def numbered(items, start=1):
++def numbered(items: Iterable[str], start: int = 1) -> Iterator[str]:
+     for number, item in enumerate(items, start):
+         yield f"{number}. {item}"
+ 
+ 
+-def apply(function, items):
++def apply[T](function: Callable[[int], T], items: Iterable[int]) -> Iterator[T]:
+     for item in items:
+         yield function(item)
+ 
+ 
+-def keep(items, test):
++def keep[T](items: Iterable[T], test: Callable[[T], bool]) -> list[T]:
+     return [item for item in items if test(item)]
+ 
+ 
+-def take(items, n):
+-    out = []
++def take[T](items: Collection[T], n: int) -> list[T]:
++    out: list[T] = []
+     for item in items:
+         if len(out) >= n:
+             break
+

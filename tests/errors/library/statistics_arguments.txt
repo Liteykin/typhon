@@ -1,0 +1,33 @@
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/library/statistics_arguments.py:6:18
+   |
+ 6 | statistics.mean(["a", "b"])
+   |                  ^^^ this is a `str`
+
+error[E0203]: a `list[int]` can't be a key
+  --> tests/errors/library/statistics_arguments.py:7:12
+   |
+ 7 | statistics.mode([[1], [2]])
+   |            ^^^^ it could change later
+   |
+   = note: `T` is a `list[int]` here
+help: a tuple can be a key: `tuple[...]`
+
+error[E0205]: `wrap` has no parameter named `widht`
+  --> tests/errors/library/statistics_arguments.py:8:20
+   |
+ 8 | textwrap.wrap("a", widht=5)
+   |                    ^^^^^
+   |
+help: did you mean `width`?
+   |
+ 8 | textwrap.wrap("a", width=5)
+   |                    ~~~~~
+
+error[E0201]: expected a `str`, found an `int`
+  --> tests/errors/library/statistics_arguments.py:9:15
+   |
+ 9 | textwrap.fill(5)
+   |               ^ this is an `int`
+
+4 errors in tests/errors/library/statistics_arguments.py

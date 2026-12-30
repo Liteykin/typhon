@@ -1,0 +1,42 @@
+error[E0102]: `:=` can't set `x`, which this comprehension goes over
+  --> tests/errors/variables/later_named.py:5:13
+   |
+ 5 |     return [x := x + 1 for x in xs]
+   |             ^
+
+error[E0102]: `:=` is only for a variable inside of an expression
+  --> tests/errors/variables/later_named.py:9:7
+   |
+ 9 |     n := a + 1
+   |       ^^
+   |
+help: use `=`
+   |
+ 9 |     n = a + 1
+   |       ~
+
+error[E0901]: `:=` after the second part of a comparison is not supported yet
+   --> tests/errors/variables/later_named.py:14:21
+    |
+ 14 |     return 0 < a < (b := 10)
+    |                     ^^^^^^^
+
+error[E0901]: `:=` in a `lambda` is not supported yet
+   --> tests/errors/variables/later_named.py:17:18
+    |
+ 17 | key = lambda x: (y := x) + y
+    |                  ^^^^^^
+
+error[E0102]: `:=` needs parentheses around it here
+   --> tests/errors/variables/later_named.py:21:11
+    |
+ 21 |     b = c := a
+    |           ^^
+
+error[E0102]: `:=` needs parentheses around it here
+   --> tests/errors/variables/later_named.py:26:15
+    |
+ 26 | print(ten(a=b := 3))
+    |               ^^
+
+6 errors in tests/errors/variables/later_named.py

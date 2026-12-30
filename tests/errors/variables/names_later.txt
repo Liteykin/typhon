@@ -1,0 +1,17 @@
+error[E0901]: `__import__` is not supported yet
+   --> tests/errors/variables/names_later.py:12:34
+    |
+ 12 | print(issubclass(Point, object), __import__("sys"), getattr)
+    |                                  ^^^^^^^^^^
+    |
+help: all code is compiled before the program starts, so it has to be written in the program
+
+error[E0901]: `getattr` is not supported yet
+   --> tests/errors/variables/names_later.py:12:53
+    |
+ 12 | print(issubclass(Point, object), __import__("sys"), getattr)
+    |                                                     ^^^^^^^
+    |
+help: it only works in a call
+
+2 errors in tests/errors/variables/names_later.py

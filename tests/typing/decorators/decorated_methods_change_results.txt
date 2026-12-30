@@ -1,0 +1,40 @@
+--- a/tests/typing/decorators/decorated_methods_change_results.py
++++ b/tests/typing/decorators/decorated_methods_change_results.py
+@@ -1,15 +1,17 @@
+ """Two decorators on one method, of which one puts the result into a list."""
+ 
++from collections.abc import Callable
+ 
+-def listed(func):
+-    def wrapper(*args, **kwargs):
++
++def listed[**P](func: Callable[P, float]) -> Callable[P, list[float]]:
++    def wrapper(*args: P.args, **kwargs: P.kwargs) -> list[float]:
+         return [func(*args, **kwargs)]
+ 
+     return wrapper
+ 
+ 
+-def traced(func):
+-    def wrapper(*args, **kwargs):
++def traced[**P, R](func: Callable[P, R]) -> Callable[P, R]:
++    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+         return func(*args, **kwargs)
+ 
+     return wrapper
+@@ -17,12 +19,12 @@
+ 
+ class Shape:
+     @traced
+-    def area(self):
++    def area(self) -> float:
+         return 1.5
+ 
+     @traced
+     @listed
+-    def scaled(self, by=2.0):
++    def scaled(self, by: float = 2.0) -> float:
+         return self.area() * by
+ 
+ 
+

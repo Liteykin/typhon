@@ -1,0 +1,9 @@
+error[E0901]: calling `make_dataclass` inside other code is not supported yet
+  --> tests/errors/data_classes/made_in_a_function.py:5:11
+   |
+ 5 |     print(make_dataclass("Point", ["x"]))
+   |           ^^^^^^^^^^^^^^
+   |
+help: at the start of a line, write `Name = make_dataclass("Name", ...)`
+
+1 error in tests/errors/data_classes/made_in_a_function.py

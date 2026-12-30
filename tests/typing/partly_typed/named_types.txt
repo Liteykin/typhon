@@ -1,0 +1,84 @@
+--- a/tests/typing/partly_typed/named_types.py
++++ b/tests/typing/partly_typed/named_types.py
+@@ -1,19 +1,21 @@
+ """A program that has names for some of its types already. Those are used where they fit."""
+ 
++from collections.abc import Callable
+ 
++
+ class Circle:
+-    def __init__(self, radius):
++    def __init__(self, radius: float) -> None:
+         self.radius = radius
+ 
+-    def area(self):
++    def area(self) -> float:
+         return 3.0 * self.radius * self.radius
+ 
+ 
+ class Square:
+-    def __init__(self, side):
++    def __init__(self, side: float) -> None:
+         self.side = side
+ 
+-    def area(self):
++    def area(self) -> float:
+         return self.side * self.side
+ 
+ 
+@@ -24,45 +26,45 @@
+ # Nothing says which other numbers are a size.
+ limit: Size = 100.0
+ # This is no name for a type.
+-calls = []
++calls: list[int] = []
+ 
+ 
+-def count(words):
+-    found = {}
++def count(words: list[str]) -> Names:
++    found: Names = {}
+     for word in words:
+         found[word] = found.get(word, 0) + 1
+     return found
+ 
+ 
+-def show(names):
++def show(names: Names) -> None:
+     for name, number in names.items():
+         print(name, number)
+ 
+ 
+-def total(shapes):
++def total(shapes: list[Shape]) -> float:
+     return sum(shape.area() for shape in shapes)
+ 
+ 
+-def first(shapes, size):
++def first(shapes: list[Shape], size: float) -> Shape | None:
+     for shape in shapes:
+         if shape.area() > size:
+             return shape
+     return None
+ 
+ 
+-def moved(point, by):
++def moved(point: Point, by: float) -> Point:
+     x, y = point
+     return x + by, y + by
+ 
+ 
+-def path(start, steps):
++def path(start: Point, steps: int) -> list[Point]:
+     all = [start]
+     for _ in range(steps):
+         all.append(moved(all[-1], 0.5))
+     return all
+ 
+ 
+-def call(function):
++def call(function: Callable[[], int]) -> int:
+     calls.append(function())
+     return len(calls)
+ 
+

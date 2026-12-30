@@ -1,0 +1,65 @@
+--- a/tests/typing/classes/names_and_texts.py
++++ b/tests/typing/classes/names_and_texts.py
+@@ -1,40 +1,42 @@
+ """Types that come from `__name__`, `__doc__` and `__class__`."""
+ 
++from collections.abc import Callable
+ 
++
+ class Animal:
+     """An animal."""
+ 
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+ 
+-    def about(self):
++    def about(self) -> str:
+         return self.__class__.__name__
+ 
+-    def text(self):
++    def text(self) -> str:
+         return self.__doc__
+ 
+-    def again(self):
++    def again(self) -> Animal:
+         return self.__class__(self.name)
+ 
+-    def kind(self):
++    def kind(self) -> str:
+         return __class__.__qualname__
+ 
+ 
+ class Plain:
+-    def text(self):
++    def text(self) -> None:
+         return self.__doc__
+ 
+ 
+-def name_of(thing):
++def name_of(thing: Animal) -> str:
+     return type(thing).__qualname__
+ 
+ 
+-def called(f):
++def called(f: Callable[[Animal], str]) -> str:
+     return f.__name__
+ 
+ 
+-def logged(f):
+-    def wrapper(n):
++def logged(f: Callable[[int], int]) -> Callable[[int], int]:
++    def wrapper(n: int) -> int:
+         return f(n)
+ 
+     wrapper.__name__ = f.__name__
+@@ -43,7 +45,7 @@
+ 
+ 
+ @logged
+-def double(n):
++def double(n: int) -> int:
+     """Doubles."""
+     return n * 2
+ 
+

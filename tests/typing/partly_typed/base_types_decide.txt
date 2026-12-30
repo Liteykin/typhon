@@ -1,0 +1,40 @@
+--- a/tests/typing/partly_typed/base_types_decide.py
++++ b/tests/typing/partly_typed/base_types_decide.py
+@@ -13,30 +13,30 @@
+ 
+ 
+ class First(Rule):
+-    def apply(self, rest, taken=None):
++    def apply(self, rest: list[int], taken: list[str] | None = None) -> tuple[bool, list[int], list[str]]:
+         taken = [] if taken is None else taken
+         if rest:
+             return False, rest, taken
+         return True, rest[1:], taken + ["x"]
+ 
+-    def parts(self, *types):
++    def parts(self, *types: type[Rule]) -> list[Rule]:
+         return [self] if not types or type(self) in types else []
+ 
+-    def named(self, **types):
++    def named(self, **types: int) -> int:
+         return len(types)
+ 
+ 
+ class Every(Rule):
+-    def __init__(self, *rules):
++    def __init__(self, *rules: First) -> None:
+         self.rules = list(rules)
+ 
+-    def apply(self, rest, taken=None):
++    def apply(self, rest: list[int], taken: list[str] | None = None) -> tuple[bool, list[int], list[str]]:
+         taken = [] if taken is None else taken
+         for rule in self.rules:
+             done, rest, taken = rule.apply(rest, taken)
+         return True, rest, taken
+ 
+-    def parts(self, *types):
++    def parts(self, *types: type[Rule]) -> list[Rule]:
+         return sum([rule.parts(*types) for rule in self.rules], [])
+ 
+ 
+

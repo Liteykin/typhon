@@ -1,0 +1,25 @@
+error[E0901]: `del` of `total` is not supported yet
+   --> tests/errors/variables/deleted_names.py:21:9
+    |
+ 21 |     del total
+    |         ^^^^^
+
+error[E0901]: `del` of `f` is not supported yet
+   --> tests/errors/variables/deleted_names.py:25:5
+    |
+ 25 | del f
+    |     ^
+
+error[E0901]: `del` of `os` is not supported yet
+   --> tests/errors/variables/deleted_names.py:26:5
+    |
+ 26 | del os
+    |     ^^
+
+error[E0901]: `del` of `A` is not supported yet
+   --> tests/errors/variables/deleted_names.py:27:5
+    |
+ 27 | del A
+    |     ^
+
+4 errors in tests/errors/variables/deleted_names.py

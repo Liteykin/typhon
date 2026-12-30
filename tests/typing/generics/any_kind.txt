@@ -1,0 +1,138 @@
+--- a/tests/typing/generics/any_kind.py
++++ b/tests/typing/generics/any_kind.py
+@@ -1,31 +1,33 @@
+ """Containers and helpers that work for anything."""
+ 
++from collections.abc import Callable
+ 
+-class Node:
+-    def __init__(self, value, next=None):
++
++class Node[T]:
++    def __init__(self, value: T, next: Node[T] | None = None) -> None:
+         self.value = value
+         self.next = next
+ 
+ 
+-class LinkedList:
+-    def __init__(self):
+-        self.head = None
++class LinkedList[T]:
++    def __init__(self) -> None:
++        self.head: Node[T] | None = None
+         self.size = 0
+ 
+-    def add(self, value):
++    def add(self, value: T) -> None:
+         self.head = Node(value, self.head)
+         self.size += 1
+ 
+-    def to_list(self):
+-        out = []
++    def to_list(self) -> list[T]:
++        out: list[T] = []
+         node = self.head
+         while node is not None:
+             out.append(node.value)
+             node = node.next
+         return out
+ 
+-    def reversed(self):
+-        result = LinkedList()
++    def reversed(self) -> LinkedList[T]:
++        result = LinkedList[T]()
+         node = self.head
+         while node is not None:
+             result.add(node.value)
+@@ -33,13 +35,13 @@
+         return result
+ 
+ 
+-class Cache:
+-    def __init__(self, size):
++class Cache[T, U]:
++    def __init__(self, size: int) -> None:
+         self.size = size
+-        self.items = {}
+-        self.order = []
++        self.items: dict[T, U] = {}
++        self.order: list[T] = []
+ 
+-    def get(self, key, make):
++    def get(self, key: T, make: Callable[[T], U]) -> U:
+         if key in self.items:
+             return self.items[key]
+         value = make(key)
+@@ -51,57 +53,57 @@
+         return value
+ 
+ 
+-def choice(items):
++def choice[T](items: list[T]) -> T:
+     return items[len(items) // 2]
+ 
+ 
+-def swap(pair):
++def swap[T, U](pair: tuple[T, U]) -> tuple[U, T]:
+     a, b = pair
+     return b, a
+ 
+ 
+-def chunks(items, size):
++def chunks[T](items: list[T], size: int) -> list[list[T]]:
+     return [items[i:i + size] for i in range(0, len(items), size)]
+ 
+ 
+-def first(items, default=None):
++def first[T](items: list[T], default: T | None = None) -> T | None:
+     return items[0] if items else default
+ 
+ 
+-def group(items, key):
+-    out = {}
++def group[T](items: list[T], key: Callable[[T], int]) -> dict[int, list[T]]:
++    out: dict[int, list[T]] = {}
+     for item in items:
+         out.setdefault(key(item), []).append(item)
+     return out
+ 
+ 
+-def largest(items, key):
+-    best = None
++def largest[T](items: list[T], key: Callable[[T], int]) -> T | None:
++    best: T | None = None
+     for item in items:
+         if best is None or key(item) > key(best):
+             best = item
+     return best
+ 
+ 
+-def double(x):
++def double[T](x: T) -> T:
+     return x * 2
+ 
+ 
+-def show(title, box):
++def show[T](title: str, box: LinkedList[T]) -> None:
+     print(title, box.to_list(), box.size)
+ 
+ 
+-numbers = LinkedList()
++numbers = LinkedList[int]()
+ for i in range(3):
+     numbers.add(i * i)
+-words = LinkedList()
++words = LinkedList[str]()
+ words.add("one")
+ words.add("two")
+ show("numbers", numbers)
+ show("words", words.reversed())
+-lengths = Cache(2)
++lengths = Cache[str, int](2)
+ print(lengths.get("abc", len), lengths.get("de", len), lengths.get("f", len), lengths.order)
+-squares = Cache(3)
++squares = Cache[int, float](3)
+ print(squares.get(4, lambda n: n * 0.5), squares.get(4, lambda n: n * 2.0))
+ print(choice([7]), choice(["x"]).upper())
+ print(swap((1, "a")), swap(("b", 2.5)))
+

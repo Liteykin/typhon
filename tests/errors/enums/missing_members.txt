@@ -1,0 +1,16 @@
+error[E0201]: `_missing_` has to return a `Color` or `None`
+   --> tests/errors/enums/missing_members.py:10:42
+    |
+ 10 |     def _missing_(cls, value: object) -> str:
+    |                                          ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/enums/missing_members.py:22:22
+    |
+ 18 |     def _missing_(cls, value: str) -> "Text | None":
+    |                               --- declared here
+...
+ 22 | print(Color(2), Text(3), Text("A"))
+    |                      ^ this is an `int`
+
+2 errors in tests/errors/enums/missing_members.py

@@ -1,0 +1,25 @@
+error[E0204]: `Generator` needs the types of what is in it
+  --> tests/errors/generators/generators_without_items.py:6:18
+   |
+ 6 | def numbers() -> Generator:
+   |                  ^^^^^^^^^
+   |
+help: for example, `Generator[int]`
+
+error[E0204]: `Iterator` needs the types of what is in it
+   --> tests/errors/generators/generators_without_items.py:11:27
+    |
+ 11 |     def __iter__(self) -> Iterator:
+    |                           ^^^^^^^^
+    |
+help: for example, `Iterator[int]`
+
+error[E0204]: `Iterator` needs the types of what is in it
+   --> tests/errors/generators/generators_without_items.py:15:7
+    |
+ 15 | rows: Iterator = Row()
+    |       ^^^^^^^^
+    |
+help: for example, `Iterator[int]`
+
+3 errors in tests/errors/generators/generators_without_items.py

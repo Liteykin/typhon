@@ -1,0 +1,59 @@
+--- a/tests/typing/generators/over_items.py
++++ b/tests/typing/generators/over_items.py
+@@ -1,14 +1,16 @@
+ """Functions that only go over their parameter take any `Iterable`."""
+ 
++from collections.abc import Iterable, Iterator
+ 
+-def count(items):
++
++def count[T](items: Iterable[T]) -> int:
+     n = 0
+     for _ in items:
+         n += 1
+     return n
+ 
+ 
+-def longest(words):
++def longest(words: Iterable[str]) -> str:
+     best = ""
+     for word in words:
+         if len(word) > len(best):
+@@ -16,13 +18,13 @@
+     return best
+ 
+ 
+-def first(items):
++def first(items: Iterable[int]) -> int | None:
+     for item in items:
+         return item
+     return None
+ 
+ 
+-def mean(values):
++def mean(values: Iterable[float]) -> float:
+     total = 0.0
+     n = 0
+     for value in values:
+@@ -31,17 +33,17 @@
+     return total / n if n else 0.0
+ 
+ 
+-def evens(limit):
++def evens(limit: int) -> Iterator[int]:
+     for i in range(limit):
+         if i % 2 == 0:
+             yield i
+ 
+ 
+ class Numbers:
+-    def __init__(self, upto):
++    def __init__(self, upto: int) -> None:
+         self.upto = upto
+ 
+-    def __iter__(self):
++    def __iter__(self) -> Iterator[float]:
+         for i in range(self.upto):
+             yield i * 1.5
+ 
+

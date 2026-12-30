@@ -1,0 +1,90 @@
+--- a/tests/typing/whole_programs/shortest_ways.py
++++ b/tests/typing/whole_programs/shortest_ways.py
+@@ -1,29 +1,31 @@
+ """Shortest ways, components and a topological order."""
+ 
++from collections.abc import Iterator
+ 
++
+ class Graph:
+-    def __init__(self, directed=False):
++    def __init__(self, directed: bool = False) -> None:
+         self.directed = directed
+-        self.edges = {}
++        self.edges: dict[str, dict[str, int]] = {}
+ 
+-    def add(self, a, b, weight=1):
++    def add(self, a: str, b: str, weight: int = 1) -> None:
+         self.edges.setdefault(a, {})[b] = weight
+         self.edges.setdefault(b, {})
+         if not self.directed:
+             self.edges[b][a] = weight
+ 
+-    def nodes(self):
++    def nodes(self) -> list[str]:
+         return sorted(self.edges)
+ 
+-    def neighbours(self, node):
++    def neighbours(self, node: str) -> Iterator[tuple[str, int]]:
+         return self.edges[node].items()
+ 
+ 
+-def dijkstra(graph, start):
++def dijkstra(graph: Graph, start: str) -> tuple[dict[str, int], dict[str, str]]:
+     distances = {start: 0}
+-    previous = {}
++    previous: dict[str, str] = {}
+     todo = [start]
+-    done = set()
++    done: set[str] = set()
+     while todo:
+         todo.sort(key=lambda n: distances[n])
+         node = todo.pop(0)
+@@ -39,7 +41,7 @@
+     return distances, previous
+ 
+ 
+-def path(previous, end):
++def path(previous: dict[str, str], end: str) -> list[str]:
+     result = [end]
+     while end in previous:
+         end = previous[end]
+@@ -47,11 +49,11 @@
+     return result[::-1]
+ 
+ 
+-def components(graph):
+-    seen = set()
+-    found = []
++def components(graph: Graph) -> list[list[str]]:
++    seen: set[str] = set()
++    found: list[list[str]] = []
+ 
+-    def visit(node, group):
++    def visit(node: str, group: list[str]) -> None:
+         if node in seen:
+             return
+         seen.add(node)
+@@ -61,16 +63,18 @@
+ 
+     for node in graph.nodes():
+         if node not in seen:
+-            group = []
++            group: list[str] = []  # typhon guessed: group
+             visit(node, group)
+             found.append(group)
+     return found
+ 
+ 
+-def order(graph):
++def order(graph: Graph) -> list[str] | None:
++    result: list[str]
++    state: dict[str, str]
+     result, state = [], {}
+ 
+-    def visit(node):
++    def visit(node: str) -> bool:
+         if state.get(node) == "done":
+             return True
+         if state.get(node) == "open":
+

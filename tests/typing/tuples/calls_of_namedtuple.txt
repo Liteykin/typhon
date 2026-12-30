@@ -1,0 +1,110 @@
+--- a/tests/typing/tuples/calls_of_namedtuple.py
++++ b/tests/typing/tuples/calls_of_namedtuple.py
+@@ -1,59 +1,85 @@
+ """Named tuples without types."""
++from collections.abc import Iterator
++from typing import NamedTuple
+ import sys
+-from collections import deque, namedtuple
++from collections import deque
+ 
+ # A step from one field to another.
+-Move = namedtuple("Move", "start end piece")
+-Entry = namedtuple("Entry", ["lower", "upper"], defaults=(0, 0))
++class Move(NamedTuple):
++    start: int
++    end: int
++    piece: str
++
++
++class Entry(NamedTuple):
++    lower: int = 0
++    upper: int = 0
++
++
+ SIZE = 8
+-Step = namedtuple(
+-    "Step",
+-    "number, name, note",
+-    defaults=[None],
+-)
+ 
+-Size = namedtuple("Size", ("width", "height"), rename=True); print("sized")
+ 
++class Step(NamedTuple):
++    number: int
++    name: str
++    note: str | None = None
+ 
+-class Position(namedtuple("Position", "board score")):
++
++class Size(NamedTuple):
++    width: int
++    height: int
++
++
++print("sized")
++
++
++class Position(NamedTuple):
+     """A board and what it is worth."""
+-    __slots__ = ()
+ 
+-    def moves(self):
++    board: str
++    score: int
++
++    def moves(self) -> Iterator[Move]:
+         for start, piece in enumerate(self.board):
+             if piece != ".":
+                 yield Move(start, start + 1, piece)
+ 
+-    def move(self, move):
++    def move(self, move: Move) -> Position:
+         start, end, piece = move
+         board = self.board[:start] + "." + piece + self.board[end + 1 :]
+         return self._replace(board=board, score=self.score + self.value(move))
+ 
+-    def value(self, move):
++    def value(self, move: Move) -> int:
+         return SIZE - move.end
+ 
+ 
+-class Pair(namedtuple("Pair", "left right")):
+-    pass
++class Pair(NamedTuple):
++    left: str
++    right: int | float
+ 
+ 
+-class Named(namedtuple("Named", "name size")): pass
++class Named(NamedTuple):
++    name: str
++    size: tuple[int, int]
+ 
+ 
+-class Point(namedtuple("Point", "x y")):
++class Point(NamedTuple):
++    x: int
++    y: int
++
+     # The start of everything.
+     ORIGIN = 0
+ 
+     @property
+-    def length(self):
++    def length(self) -> int:
+         return abs(self.x) + abs(self.y)
+ 
+ 
+-def best(entries):
++def best(entries: list[Entry]) -> Entry:
+     return max(entries, key=lambda entry: entry.upper)
+ 
+ 
+-def sizes(all):
++def sizes(all: list[tuple[int, int]]) -> dict[Size, int]:
+     return {Size(w, h): w * h for w, h in all}
+ 
+ 
+

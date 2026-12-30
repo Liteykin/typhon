@@ -1,0 +1,9 @@
+error[E0901]: calling `TextIOWrapper` by another name is not supported yet
+  --> tests/errors/library/files_by_other_names.py:4:7
+   |
+ 4 | print(Text(io.BytesIO(b"a")).read())
+   |       ^^^^
+   |
+help: use the name that it has in `io`
+
+1 error in tests/errors/library/files_by_other_names.py

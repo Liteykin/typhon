@@ -1,0 +1,71 @@
+--- a/tests/typing/whole_programs/lru.py
++++ b/tests/typing/whole_programs/lru.py
+@@ -2,34 +2,37 @@
+ 
+ 
+ class Entry:
+-    def __init__(self, key=None, value=None):
++    def __init__(self, key: str | None = None, value: int | None = None) -> None:
+         self.key = key
+         self.value = value
+-        self.prev = None
+-        self.next = None
++        self.prev: Entry | None = None
++        self.next: Entry | None = None
+ 
+ 
+ class LRUCache:
+-    def __init__(self, capacity=3):
++    def __init__(self, capacity: int = 3) -> None:
+         self.capacity = capacity
+-        self.entries = {}
++        self.entries: dict[str, Entry] = {}
+         self.head = Entry()
+         self.tail = Entry()
+         self.head.next = self.tail
+         self.tail.prev = self.head
+         self.hits = self.misses = 0
+ 
+-    def _remove(self, entry):
++    def _remove(self, entry: Entry) -> None:
++        assert entry.prev is not None
+         entry.prev.next = entry.next
++        assert entry.next is not None
+         entry.next.prev = entry.prev
+ 
+-    def _push(self, entry):
++    def _push(self, entry: Entry) -> None:
+         entry.prev = self.head
+         entry.next = self.head.next
++        assert self.head.next is not None
+         self.head.next.prev = entry
+         self.head.next = entry
+ 
+-    def get(self, key, default=None):
++    def get(self, key: str, default: int | None = None) -> int | None:
+         entry = self.entries.get(key)
+         if entry is None:
+             self.misses += 1
+@@ -39,18 +42,19 @@
+         self._push(entry)
+         return entry.value
+ 
+-    def put(self, key, value):
++    def put(self, key: str, value: int) -> None:
+         if key in self.entries:
+             self._remove(self.entries[key])
+         elif len(self.entries) >= self.capacity:
+             last = self.tail.prev
++            assert last is not None
+             self._remove(last)
+             del self.entries[last.key]
+         entry = Entry(key, value)
+         self.entries[key] = entry
+         self._push(entry)
+ 
+-    def __len__(self):
++    def __len__(self) -> int:
+         return len(self.entries)
+ 
+ 
+

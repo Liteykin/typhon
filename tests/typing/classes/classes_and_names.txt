@@ -1,0 +1,60 @@
+--- a/tests/typing/classes/classes_and_names.py
++++ b/tests/typing/classes/classes_and_names.py
+@@ -2,15 +2,15 @@
+ 
+ 
+ class Shape:
+-    def __init__(self, size):
++    def __init__(self, size: int) -> None:
+         self.size = size
+ 
+-    def area(self):
++    def area(self) -> int:
+         return 0
+ 
+ 
+ class Square(Shape):
+-    def area(self):
++    def area(self) -> int:
+         return self.size * self.size
+ 
+ 
+@@ -18,11 +18,11 @@
+     pass
+ 
+ 
+-def build(kind, size):
++def build(kind: type[Shape], size: int) -> Shape:
+     return kind(size)
+ 
+ 
+-def build_all(kinds, size):
++def build_all(kinds: list[type[Shape]], size: int) -> list[Shape]:
+     return [kind(size) for kind in kinds]
+ 
+ 
+@@ -33,19 +33,19 @@
+ print(KINDS["square"](5).area())
+ 
+ 
+-def options():
++def options() -> dict[str, int]:
+     return dict(width=3, height=4)
+ 
+ 
+-def merged(first, more):
++def merged(first: dict[str, int], more: dict[str, int]) -> dict[str, int]:
+     result = dict(first)
+     result.update(more)
+     result.update(depth=5)
+     return result
+ 
+ 
+-def names():
+-    d = {}
++def names() -> dict[str, str]:
++    d: dict[str, str] = {}
+     d.update(a="x", b="y")
+     return d
+ 
+

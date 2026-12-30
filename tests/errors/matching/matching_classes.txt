@@ -1,0 +1,9 @@
+error[E0102]: `Plain` doesn't say which attribute this is
+   --> tests/errors/matching/matching_classes.py:11:20
+    |
+ 11 |         case Plain(1):
+    |                    ^
+    |
+help: write `name=` before it
+
+1 error in tests/errors/matching/matching_classes.py

@@ -1,0 +1,76 @@
+error[E0203]: a `complex` can't be put in order with an `int`
+  --> tests/errors/values/complex_numbers.py:6:9
+   |
+ 6 | print(z < 2, sorted([z, 1j]), max(z, 1j))
+   |         ^
+
+error[E0203]: a `complex` doesn't come before or after another one
+  --> tests/errors/values/complex_numbers.py:6:14
+   |
+ 6 | print(z < 2, sorted([z, 1j]), max(z, 1j))
+   |              ^^^^^^^^^^^^^^^
+
+error[E0203]: a `complex` doesn't come before or after another one
+  --> tests/errors/values/complex_numbers.py:6:35
+   |
+ 6 | print(z < 2, sorted([z, 1j]), max(z, 1j))
+   |                                   ^
+
+error[E0203]: `//` doesn't work on a `complex` and an `int`
+  --> tests/errors/values/complex_numbers.py:7:7
+   |
+ 7 | print(z // 2, z % 2, int(z), round(z))
+   |       ^^^^^^
+
+error[E0203]: `%` doesn't work on a `complex` and an `int`
+  --> tests/errors/values/complex_numbers.py:7:15
+   |
+ 7 | print(z // 2, z % 2, int(z), round(z))
+   |               ^^^^^
+
+error[E0201]: a `complex` has no `__int__`
+  --> tests/errors/values/complex_numbers.py:7:26
+   |
+ 7 | print(z // 2, z % 2, int(z), round(z))
+   |                          ^ `int` needs it
+
+error[E0203]: this needs a number, not a `complex`
+  --> tests/errors/values/complex_numbers.py:7:36
+   |
+ 7 | print(z // 2, z % 2, int(z), round(z))
+   |                                    ^
+
+error[E0203]: `real` is a property, so nobody can set it
+  --> tests/errors/values/complex_numbers.py:8:1
+   |
+ 8 | z.real = 1.0
+   | ^^^^^^
+
+error[E0201]: expected a `complex`, found a `str`
+  --> tests/errors/values/complex_numbers.py:9:18
+   |
+ 9 | print(cmath.sqrt("4"))
+   |                  ^^^ this is a `str`
+
+error[E0201]: expected a `float`, found a `str`
+   --> tests/errors/values/complex_numbers.py:10:15
+    |
+ 10 | print(complex("1", 2), [1, 2][z])
+    |               ^^^ this is a `str`
+
+error[E0203]: a list is indexed with a whole number, not a `complex`
+   --> tests/errors/values/complex_numbers.py:10:31
+    |
+ 10 | print(complex("1", 2), [1, 2][z])
+    |                               ^
+
+error[E0201]: expected a `complex`, found an `int`
+   --> tests/errors/values/complex_numbers.py:18:12
+    |
+ 14 | def turn(z: complex) -> complex:
+    |             ------- declared here
+...
+ 18 | print(turn(1), (-8.0) ** 0.5)
+    |            ^ this is an `int`
+
+12 errors in tests/errors/values/complex_numbers.py

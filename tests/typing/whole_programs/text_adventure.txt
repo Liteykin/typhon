@@ -1,0 +1,86 @@
+--- a/tests/typing/whole_programs/text_adventure.py
++++ b/tests/typing/whole_programs/text_adventure.py
+@@ -1,31 +1,33 @@
+ """A small game with rooms, exits and things to pick up."""
+ 
++from collections.abc import Callable
+ 
++
+ class Room:
+-    def __init__(self, name, description):
++    def __init__(self, name: str, description: str) -> None:
+         self.name = name
+         self.description = description
+-        self.exits = {}
+-        self.items = []
++        self.exits: dict[str, Room] = {}
++        self.items: list[str] = []
+ 
+-    def connect(self, direction, other):
++    def connect(self, direction: str, other: Room) -> None:
+         opposite = {"north": "south", "south": "north", "east": "west", "west": "east"}
+         self.exits[direction] = other
+         other.exits[opposite[direction]] = self
+ 
+ 
+ class Player:
+-    def __init__(self, room):
++    def __init__(self, room: Room) -> None:
+         self.room = room
+-        self.bag = []
++        self.bag: list[str] = []
+         self.moves = 0
+ 
+-    def carries(self, item):
++    def carries(self, item: str) -> bool:
+         return item in self.bag
+ 
+ 
+ class Game:
+-    def __init__(self):
++    def __init__(self) -> None:
+         hall = Room("Hall", "A cold hall.")
+         kitchen = Room("Kitchen", "It smells of soup.")
+         cellar = Room("Cellar", "Too dark to see.")
+@@ -35,9 +37,9 @@
+         cellar.items.append("gold")
+         self.player = Player(hall)
+         self.is_over = False
+-        self.commands = {"go": self.go, "take": self.take, "look": self.look, "quit": self.leave}
++        self.commands: dict[str, Callable[[str], str]] = {"go": self.go, "take": self.take, "look": self.look, "quit": self.leave}
+ 
+-    def go(self, where):
++    def go(self, where: str) -> str:
+         room = self.player.room.exits.get(where)
+         if not room:
+             return "You can't go there."
+@@ -45,7 +47,7 @@
+         self.player.moves += 1
+         return self.look("")
+ 
+-    def take(self, what):
++    def take(self, what: str) -> str:
+         room = self.player.room
+         if room.name == "Cellar" and not self.player.carries("lamp"):
+             return "You see nothing."
+@@ -58,16 +60,16 @@
+             return "You win!"
+         return "Taken."
+ 
+-    def look(self, _):
++    def look(self, _: str) -> str:
+         room = self.player.room
+         items = ", ".join(room.items) or "nothing"
+         return f"{room.name}: {room.description} Items: {items}. Exits: {', '.join(sorted(room.exits))}"
+ 
+-    def leave(self, _):
++    def leave(self, _: str) -> str:
+         self.is_over = True
+         return "Bye."
+ 
+-    def handle(self, line):
++    def handle(self, line: str) -> str:
+         verb, _, rest = line.strip().partition(" ")
+         command = self.commands.get(verb)
+         if command is None:
+

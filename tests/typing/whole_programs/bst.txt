@@ -1,0 +1,79 @@
+--- a/tests/typing/whole_programs/bst.py
++++ b/tests/typing/whole_programs/bst.py
+@@ -1,20 +1,22 @@
+ """A binary search tree with keys and values."""
+ 
++from collections.abc import Callable
+ 
++
+ class Node:
+-    def __init__(self, key, value):
++    def __init__(self, key: str, value: int) -> None:
+         self.key = key
+         self.value = value
+-        self.left = None
+-        self.right = None
++        self.left: Node | None = None
++        self.right: Node | None = None
+ 
+ 
+ class Tree:
+-    def __init__(self):
+-        self.root = None
++    def __init__(self) -> None:
++        self.root: Node | None = None
+         self.size = 0
+ 
+-    def insert(self, key, value):
++    def insert(self, key: str, value: int) -> None:
+         if self.root is None:
+             self.root = Node(key, value)
+             self.size = 1
+@@ -36,7 +38,7 @@
+                 node = node.right
+         self.size += 1
+ 
+-    def find(self, key, default=None):
++    def find(self, key: str, default: int | None = None) -> int | None:
+         node = self.root
+         while node:
+             if key == node.key:
+@@ -44,16 +46,16 @@
+             node = node.left if key < node.key else node.right
+         return default
+ 
+-    def height(self):
++    def height(self) -> int:
+         return self._height(self.root)
+ 
+-    def _height(self, node):
++    def _height(self, node: Node | None) -> int:
+         if node is None:
+             return 0
+         return 1 + max(self._height(node.left), self._height(node.right))
+ 
+-    def walk(self, visit):
+-        def go(node):
++    def walk(self, visit: Callable[[str, int], None]) -> None:
++        def go(node: Node | None) -> None:
+             if node:
+                 go(node.left)
+                 visit(node.key, node.value)
+@@ -61,7 +63,7 @@
+ 
+         go(self.root)
+ 
+-    def smallest(self):
++    def smallest(self) -> str:
+         node = self.root
+         if node is None:
+             raise KeyError("empty")
+@@ -75,6 +77,6 @@
+     tree.insert(word, len(word))
+ print(tree.size, tree.height(), tree.smallest())
+ print(tree.find("fox"), tree.find("cat"), tree.find("cat", -1))
+-found = []
++found: list[str] = []
+ tree.walk(lambda key, value: found.append(f"{key}={value}"))
+ print(found)
+

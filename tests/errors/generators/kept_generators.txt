@@ -1,0 +1,23 @@
+error[E0901]: keeping what `nothing` returns is not supported yet
+   --> tests/errors/generators/kept_generators.py:15:7
+    |
+  6 | def nothing(n: int) -> Iterator[None]:
+    |     ------- it gives nothing but `None`
+...
+ 15 | two = nothing(2)
+    |       ^^^^^^^^^^
+    |
+help: with `list(...)` around it, it is a list
+    |
+ 15 | two = list(nothing(2))
+    |       +++++          +
+
+error[E0201]: expected an `Iterator[str]`, found an `Iterator[int]`
+   --> tests/errors/generators/kept_generators.py:17:28
+    |
+ 17 |     seven: Iterator[str] = numbers(item)
+    |     -----                  ^^^^^^^^^^^^^ this is an `Iterator[int]`
+    |     |
+    |     declared here
+
+2 errors in tests/errors/generators/kept_generators.py

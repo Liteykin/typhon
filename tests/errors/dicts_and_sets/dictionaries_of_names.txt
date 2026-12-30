@@ -1,0 +1,43 @@
+error[E0201]: a name is a text, and this is a `dict[int, int]`
+  --> tests/errors/dicts_and_sets/dictionaries_of_names.py:5:10
+   |
+ 5 | c.update(a=1)
+   |          ^
+
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/dicts_and_sets/dictionaries_of_names.py:7:12
+   |
+ 7 | d.update(a="x")
+   |            ^^^ this is a `str`
+
+error[E0205]: `a` is given twice
+  --> tests/errors/dicts_and_sets/dictionaries_of_names.py:8:15
+   |
+ 8 | d.update(a=1, a=2)
+   |               ^
+
+error[E0901]: `update` with names and anything but a dictionary of the same type is not supported yet
+  --> tests/errors/dicts_and_sets/dictionaries_of_names.py:9:10
+   |
+ 9 | d.update([("a", 1)], b=2)
+   |          ^^^^^^^^^^
+
+error[E0901]: `**` for `update` is not supported yet
+   --> tests/errors/dicts_and_sets/dictionaries_of_names.py:10:12
+    |
+ 10 | d.update(**{"a": 1})
+    |            ^^^^^^^^
+
+error[E0901]: `dict` with names and anything but a dictionary is not supported yet
+   --> tests/errors/dicts_and_sets/dictionaries_of_names.py:11:10
+    |
+ 11 | e = dict([("a", 1)], b=2)
+    |          ^^^^^^^^^^
+
+error[E0205]: `dict` takes 1 argument, not 2
+   --> tests/errors/dicts_and_sets/dictionaries_of_names.py:12:5
+    |
+ 12 | f = dict(1, 2)
+    |     ^^^^^^^^^^
+
+7 errors in tests/errors/dicts_and_sets/dictionaries_of_names.py

@@ -1,0 +1,9 @@
+error[E0102]: `return` can't leave a `finally`
+  --> tests/errors/syntax/finally_return.py:8:9
+   |
+ 8 |         return 2
+   |         ^^^^^^ an exception would get lost here
+   |
+help: move it after the whole `try`
+
+1 error in tests/errors/syntax/finally_return.py

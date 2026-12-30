@@ -1,0 +1,115 @@
+error[E0901]: a pattern with `n`, which objects can lack, is not supported yet
+   --> tests/errors/classes/attributes_deleted.py:45:22
+    |
+ 45 |         case Plain(n=1):
+    |                      ^
+    |
+help: `hasattr` tells whether an object has an attribute
+
+error[E0203]: `Frozen` is frozen, so nobody can delete `a`
+   --> tests/errors/classes/attributes_deleted.py:50:5
+    |
+  8 | class Frozen:
+    |       ------ defined here
+...
+ 50 | del frozen.a
+    |     ^^^^^^^^
+
+error[E0203]: `Row` is frozen, so nobody can delete `a`
+   --> tests/errors/classes/attributes_deleted.py:52:5
+    |
+ 12 | class Row(NamedTuple):
+    |       --- defined here
+...
+ 52 | del row.a
+    |     ^^^^^
+
+error[E0901]: deleting `a` of a data class is not supported yet
+   --> tests/errors/classes/attributes_deleted.py:54:5
+    |
+ 54 | del data.a
+    |     ^^^^^^
+    |
+help: a type like `int | None` and the value `None` say that nothing is there
+
+error[E0303]: a `Plain` has no attribute `wrong`
+   --> tests/errors/classes/attributes_deleted.py:56:11
+    |
+ 21 | class Plain:
+    |       ----- defined here
+...
+ 56 | del plain.wrong
+    |           ^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: `double` is a property, so nobody can delete it
+   --> tests/errors/classes/attributes_deleted.py:57:5
+    |
+ 29 |     def double(self) -> int:
+    |         ------ defined here
+...
+ 57 | del plain.double
+    |     ^^^^^^^^^^^^
+
+error[E0203]: `kind` belongs to the class, so an object can't delete it
+   --> tests/errors/classes/attributes_deleted.py:58:5
+    |
+ 58 | del plain.kind
+    |     ^^^^^^^^^^ this always raises `AttributeError`
+
+error[E0303]: `__slots__` of `Slots` has no `other`
+   --> tests/errors/classes/attributes_deleted.py:63:1
+    |
+ 36 | class Slots:
+    |       ----- defined here
+...
+ 63 | slots.other = 1
+    | ^^^^^^^^^^^ this always raises `AttributeError`
+    |
+help: add the name there
+
+error[E0303]: a `Slots` has no attribute `other`
+   --> tests/errors/classes/attributes_deleted.py:64:13
+    |
+ 36 | class Slots:
+    |       ----- defined here
+...
+ 64 | print(slots.other)
+    |             ^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0303]: an `int` has no attribute `real`
+   --> tests/errors/classes/attributes_deleted.py:66:12
+    |
+ 66 | del number.real
+    |            ^^^^
+
+error[E0303]: a `Plain` has no attribute `wrong`
+   --> tests/errors/classes/attributes_deleted.py:67:9
+    |
+ 21 | class Plain:
+    |       ----- defined here
+...
+ 67 | delattr(plain, "wrong")
+    |         ^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/classes/attributes_deleted.py:68:24
+    |
+ 26 |         self.text = "text"
+    |              ---- this decides its type
+...
+ 68 | setattr(plain, "text", 5)
+    |                        ^ this is an `int`
+
+error[E0203]: `show` belongs to the class, so an object can't delete it
+   --> tests/errors/classes/attributes_deleted.py:69:5
+    |
+ 69 | del plain.show
+    |     ^^^^^^^^^^ this always raises `AttributeError`
+
+13 errors in tests/errors/classes/attributes_deleted.py

@@ -1,0 +1,17 @@
+error[E0403]: this could end the program with `AttributeError`
+   --> tests/strict/attributes_beyond_the_class.py:13:7
+    |
+ 13 | print(settings.width)
+    |       ^^^^^^^^^^^^^^ this is raised here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0403]: this could end the program with `KeyError`
+   --> tests/strict/attributes_beyond_the_class.py:19:11
+    |
+ 19 |     print(settings.__dict__["width"])
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is raised here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+2 errors in tests/strict/attributes_beyond_the_class.py

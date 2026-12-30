@@ -1,0 +1,40 @@
+--- a/tests/typing/functions/functions_as_values.py
++++ b/tests/typing/functions/functions_as_values.py
+@@ -1,29 +1,30 @@
+ """Parameters that are functions, given as names, classes, methods and lambdas."""
+ 
++from collections.abc import Callable
+ from functools import reduce
+ 
+ 
+-def double(x):
++def double(x: int) -> int:
+     return x * 2
+ 
+ 
+-def show(x):
++def show(x: int) -> str:
+     return f"<{x}>"
+ 
+ 
+-def every(function, items):
++def every[T](function: Callable[[int], T], items: list[int]) -> list[T]:
+     return [function(item) for item in items]
+ 
+ 
+-def convert(text, kind):
++def convert[T](text: str, kind: Callable[[str], T]) -> T:
+     return kind(text)
+ 
+ 
+-def longer(best, word):
++def longer(best: str, word: str) -> str:
+     return word if len(word) > len(best) else best
+ 
+ 
+-def add_up(total, item):
++def add_up(total: int, item: tuple[str, int]) -> int:
+     return total + item[1]
+ 
+ 
+

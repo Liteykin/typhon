@@ -1,0 +1,83 @@
+error[E0204]: the parameter `options` needs a type
+   --> tests/errors/functions/options.py:12:15
+    |
+ 12 | def untyped(**options) -> None:
+    |               ^^^^^^^
+    |
+help: for example, `options: int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/functions/options.py:18:13
+    |
+  4 | def show(title: str, **options: int) -> None:
+    |                                 --- declared here
+...
+ 18 | show("a", x="b")
+    |             ^^^ this is a `str`
+
+error[E0205]: `x` is given twice
+   --> tests/errors/functions/options.py:19:16
+    |
+ 19 | show("a", x=1, x=2)
+    |                ^
+
+error[E0201]: `**options` takes an `int`, not a `str`
+   --> tests/errors/functions/options.py:20:13
+    |
+  4 | def show(title: str, **options: int) -> None:
+    |                        ------- declared here
+...
+ 20 | show("a", **words)
+    |             ^^^^^ this is a `dict[str, str]`
+
+error[E0901]: a second `**` in one call is not supported yet
+   --> tests/errors/functions/options.py:21:22
+    |
+ 21 | show("a", **names, **names)
+    |                      ^^^^^
+    |
+help: write `**{**first, **second}`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/functions/options.py:22:6
+    |
+  4 | def show(title: str, **options: int) -> None:
+    |                 --- declared here
+...
+ 22 | show(1, **names)
+    |      ^ this is an `int`
+
+error[E0205]: `show` takes 1 argument without a name, not 2
+   --> tests/errors/functions/options.py:24:11
+    |
+  4 | def show(title: str, **options: int) -> None:
+    |     ---- defined here
+...
+ 24 | show("a", "b", c=1)
+    |           ^^^ not expected
+
+error[E0901]: unpacking a dictionary for `print` is not supported yet
+   --> tests/errors/functions/options.py:27:12
+    |
+ 27 | print("a", **names)
+    |            ^^
+
+error[E0901]: unpacking a dictionary for `sorted` is not supported yet
+   --> tests/errors/functions/options.py:28:19
+    |
+ 28 | print(sorted([1], **names))
+    |                   ^^
+
+error[E0901]: unpacking a dictionary for `sort` is not supported yet
+   --> tests/errors/functions/options.py:29:10
+    |
+ 29 | [1].sort(**names)
+    |          ^^
+
+error[E0901]: unpacking a dictionary for `split` is not supported yet
+   --> tests/errors/functions/options.py:30:11
+    |
+ 30 | "a".split(**names)
+    |           ^^
+
+11 errors in tests/errors/functions/options.py

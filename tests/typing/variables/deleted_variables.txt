@@ -1,0 +1,12 @@
+--- a/tests/typing/variables/deleted_variables.py
++++ b/tests/typing/variables/deleted_variables.py
+@@ -1,7 +1,7 @@
+ """Functions that delete their variables."""
+ 
+ 
+-def shift(xs, n):
++def shift(xs: list[int], n: int) -> int:
+     first = xs[0]
+     for i in range(n):
+         last = xs.pop()
+

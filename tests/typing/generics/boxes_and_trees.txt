@@ -1,0 +1,74 @@
+--- a/tests/typing/generics/boxes_and_trees.py
++++ b/tests/typing/generics/boxes_and_trees.py
+@@ -1,38 +1,38 @@
+ """Classes that hold anything get a type parameter, and so do methods that take anything."""
+ 
+ 
+-class Box:
+-    def __init__(self, value):
++class Box[T]:
++    def __init__(self, value: T) -> None:
+         self.value = value
+ 
+-    def pair(self, other):
++    def pair[U](self, other: U) -> tuple[T, U]:
+         return (self.value, other)
+ 
+-    def describe(self, note):
++    def describe[U](self, note: U) -> U:
+         print(note, self.value)
+         return note
+ 
+ 
+ class Store:
+-    def __init__(self):
++    def __init__(self) -> None:
+         self.count = 0
+ 
+-    def pick(self, items, at=0):
++    def pick[T](self, items: list[T], at: int = 0) -> T:
+         self.count += 1
+         return items[at]
+ 
+-    def twice(self, x):
++    def twice[T](self, x: T) -> list[T]:
+         return [x, x]
+ 
+ 
+-class Tree:
+-    def __init__(self, key, value):
++class Tree[T, U]:
++    def __init__(self, key: T, value: U) -> None:
+         self.key = key
+         self.value = value
+-        self.left = None
+-        self.right = None
++        self.left: Tree[T, U] | None = None
++        self.right: Tree[T, U] | None = None
+ 
+-    def insert(self, key, value):
++    def insert(self, key: T, value: U) -> None:
+         if key == self.key:
+             self.value = value
+         elif key < self.key:
+@@ -45,8 +45,8 @@
+         else:
+             self.right.insert(key, value)
+ 
+-    def items(self):
+-        out = []
++    def items(self) -> list[tuple[T, U]]:
++        out: list[tuple[T, U]] = []
+         if self.left is not None:
+             out += self.left.items()
+         out.append((self.key, self.value))
+@@ -55,7 +55,7 @@
+         return out
+ 
+ 
+-def build(pairs):
++def build[T, U](pairs: list[tuple[T, U]]) -> Tree[T, U]:
+     first, second = pairs[0]
+     tree = Tree(first, second)
+     for key, value in pairs[1:]:
+

@@ -1,0 +1,22 @@
+[package]
+name = "typhon"
+description = "Turns fully typed Python into native code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+typhon-base.workspace = true
+typhon-check.workspace = true
+typhon-insight.workspace = true
+typhon-ir.workspace = true
+typhon-llvm.workspace = true
+typhon-lower.workspace = true
+typhon-native.workspace = true
+typhon-runtime.workspace = true
+typhon-syntax.workspace = true
+
+[lints]
+workspace = true

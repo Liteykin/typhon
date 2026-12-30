@@ -1,0 +1,53 @@
+--- a/tests/typing/generators/over_own_items.py
++++ b/tests/typing/generators/over_own_items.py
+@@ -1,38 +1,40 @@
+ """Classes with `__iter__`, and functions that go over their objects."""
+ 
++from collections.abc import Iterable, Iterator
+ 
++
+ class Countdown:
+-    def __init__(self, start):
++    def __init__(self, start: int) -> None:
+         self.start = start
+ 
+-    def __iter__(self):
++    def __iter__(self) -> Iterator[int]:
+         n = self.start
+         while n > 0:
+             yield n
+             n -= 1
+ 
+ 
+-class Deck:
+-    def __init__(self, cards):
++class Deck[T]:
++    def __init__(self, cards: list[T]) -> None:
+         self.cards = cards
+ 
+-    def __iter__(self):
++    def __iter__(self) -> Iterator[T]:
+         return iter(self.cards)
+ 
+ 
+-def total(items):
++def total(items: Iterable[int]) -> int:
+     result = 0
+     for item in items:
+         result += item
+     return result
+ 
+ 
+-def show(items):
++def show[T](items: Iterable[T]) -> None:
+     print(", ".join(str(item) for item in items))
+ 
+ 
+-def unique(items):
+-    seen = set()
++def unique[T](items: Iterable[T]) -> Iterator[T]:
++    seen: set[T] = set()
+     for item in items:
+         if item not in seen:
+             seen.add(item)
+

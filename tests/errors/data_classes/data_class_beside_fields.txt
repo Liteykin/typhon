@@ -1,0 +1,21 @@
+error[E0901]: a value for all objects in `log`, where one can set its own, is not supported yet
+   --> tests/errors/data_classes/data_class_beside_fields.py:10:5
+    |
+ 10 |     log = [""]
+    |     ^^^
+    |
+help: set it in `__init__`, or use a number or a text here
+
+error[E0901]: a new field below `Account`, whose objects set `total`, is not supported yet
+   --> tests/errors/data_classes/data_class_beside_fields.py:18:15
+    |
+ 18 | class Savings(Account):
+    |               ^^^^^^^
+
+error[E0901]: `eq=False` below a data class that is compared by its values is not supported yet
+   --> tests/errors/data_classes/data_class_beside_fields.py:31:7
+    |
+ 31 | class Place(Point):
+    |       ^^^^^
+
+3 errors in tests/errors/data_classes/data_class_beside_fields.py

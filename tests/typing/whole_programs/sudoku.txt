@@ -1,0 +1,62 @@
+--- a/tests/typing/whole_programs/sudoku.py
++++ b/tests/typing/whole_programs/sudoku.py
+@@ -13,11 +13,11 @@
+ """
+ 
+ 
+-def read(text):
++def read(text: str) -> list[list[int]]:
+     return [[int(c) if c != "." else 0 for c in line] for line in text.split()]
+ 
+ 
+-def candidates(board, row, column):
++def candidates(board: list[list[int]], row: int, column: int) -> list[int]:
+     used = set(board[row])
+     used.update(board[r][column] for r in range(9))
+     top, left = row // 3 * 3, column // 3 * 3
+@@ -27,8 +27,8 @@
+     return [n for n in range(1, 10) if n not in used]
+ 
+ 
+-def next_empty(board):
+-    best = None
++def next_empty(board: list[list[int]]) -> tuple[int, int, list[int]] | None:
++    best: tuple[int, int, list[int]] | None = None
+     for r in range(9):
+         for c in range(9):
+             if board[r][c] == 0:
+@@ -38,7 +38,7 @@
+     return best
+ 
+ 
+-def solve(board, stats):
++def solve(board: list[list[int]], stats: dict[str, int]) -> bool:
+     stats["calls"] = stats.get("calls", 0) + 1
+     empty = next_empty(board)
+     if empty is None:
+@@ -52,7 +52,7 @@
+     return False
+ 
+ 
+-def show(board):
++def show(board: list[list[int]]) -> None:
+     for i, row in enumerate(board):
+         if i % 3 == 0 and i:
+             print("------+-------+------")
+@@ -60,13 +60,13 @@
+         print(" | ".join(parts))
+ 
+ 
+-def is_valid(board):
++def is_valid(board: list[list[int]]) -> bool:
+     wanted = set(range(1, 10))
+     columns = [[row[i] for row in board] for i in range(9)]
+     return all(set(line) == wanted for line in board + columns)
+ 
+ 
+ board = read(PUZZLE)
+-stats = {}
++stats: dict[str, int] = {}  # typhon guessed: stats
+ print(solve(board, stats), stats["calls"], is_valid(board))
+ show(board)
+

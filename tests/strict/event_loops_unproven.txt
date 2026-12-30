@@ -1,0 +1,34 @@
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/event_loops_unproven.py:20:9
+    |
+ 20 |         raise ValueError(n)
+    |         ^^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 49 | asyncio.run(fine())
+    | ------------------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0403]: this could end the program with `RuntimeError` or `TimeoutError`
+   --> tests/strict/event_loops_unproven.py:25:16
+    |
+ 25 |     async with asyncio.timeout(n):
+    |                ^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 49 | asyncio.run(fine())
+    | ------------------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0403]: this could end the program with `QueueEmpty`
+   --> tests/strict/event_loops_unproven.py:39:11
+    |
+ 39 |     print(queue.get_nowait())
+    |           ^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 49 | asyncio.run(fine())
+    | ------------------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+3 errors in tests/strict/event_loops_unproven.py

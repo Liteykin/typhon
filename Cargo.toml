@@ -1,0 +1,57 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+typhon-abi = { path = "crates/abi" }
+typhon-base = { path = "crates/base" }
+typhon-check = { path = "crates/check" }
+typhon-insight = { path = "crates/insight" }
+typhon-ir = { path = "crates/ir" }
+typhon-llvm = { path = "crates/llvm" }
+typhon-lower = { path = "crates/lower" }
+typhon-native = { path = "crates/native" }
+typhon-runtime = { path = "crates/runtime" }
+typhon-syntax = { path = "crates/syntax" }
+cranelift-codegen = { version = "=0.139.1", default-features = false, features = ["std", "host-arch"] }
+
+[workspace.lints.cargo]
+unused_dependencies = "warn"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+cloned_instead_of_copied = "warn"
+dbg_macro = "warn"
+explicit_iter_loop = "warn"
+implicit_clone = "warn"
+manual_let_else = "warn"
+semicolon_if_nothing_returned = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unnecessary_semicolon = "warn"
+# A failed parse carries a whole explanation. It happens once per run.
+result_large_err = "allow"
+
+# Speed first: one unit for the whole program, and no code for unwinding.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+trim-paths = "object"
+
+# Tests run many small programs, so keep Cranelift itself fast in debug builds.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

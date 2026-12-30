@@ -1,0 +1,74 @@
+error[E0901]: `replace` for a class that others are based on is not supported yet
+   --> tests/errors/data_classes/replaced_objects.py:25:7
+    |
+ 25 | print(replace(A(1), x=2), replace(B(1), z=2), replace(B(1), x="a"), replace(B(1), 3))
+    |       ^^^^^^^^^^^^^^^^^^
+
+error[E0205]: `B` has no parameter named `z`
+   --> tests/errors/data_classes/replaced_objects.py:25:41
+    |
+ 13 | class B(A):
+    |       - defined here
+...
+ 25 | print(replace(A(1), x=2), replace(B(1), z=2), replace(B(1), x="a"), replace(B(1), 3))
+    |                                         ^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/data_classes/replaced_objects.py:25:63
+    |
+  9 |     x: int
+    |        --- declared here
+...
+ 25 | print(replace(A(1), x=2), replace(B(1), z=2), replace(B(1), x="a"), replace(B(1), 3))
+    |                                                               ^^^ this is a `str`
+
+error[E0205]: `B` takes `x` only with its name
+   --> tests/errors/data_classes/replaced_objects.py:25:83
+    |
+ 13 | class B(A):
+    |       - defined here
+...
+ 25 | print(replace(A(1), x=2), replace(B(1), z=2), replace(B(1), x="a"), replace(B(1), 3))
+    |                                                                                   ^
+    |
+help: name it
+    |
+ 25 | print(replace(A(1), x=2), replace(B(1), z=2), replace(B(1), x="a"), replace(B(1), x=3))
+    |                                                                                   ++
+
+error[E0203]: `C` is no data class, so nothing in it can be replaced
+   --> tests/errors/data_classes/replaced_objects.py:26:15
+    |
+ 17 | class C:
+    |       - defined here
+...
+ 26 | print(replace(C(), x=1), replace(3, x=1), T(1)._replace(y=2), A(3)._replace(x=2))
+    |               ^^^
+
+error[E0203]: `replace` needs an object of a data class, not an `int`
+   --> tests/errors/data_classes/replaced_objects.py:26:34
+    |
+ 26 | print(replace(C(), x=1), replace(3, x=1), T(1)._replace(y=2), A(3)._replace(x=2))
+    |                                  ^
+
+error[E0205]: `T` has no parameter named `y`
+   --> tests/errors/data_classes/replaced_objects.py:26:57
+    |
+ 21 | class T(NamedTuple):
+    |       - defined here
+...
+ 26 | print(replace(C(), x=1), replace(3, x=1), T(1)._replace(y=2), A(3)._replace(x=2))
+    |                                                         ^
+
+error[E0303]: an `A` has no attribute `_replace`
+   --> tests/errors/data_classes/replaced_objects.py:26:68
+    |
+  8 | class A:
+    |       - defined here
+...
+ 26 | print(replace(C(), x=1), replace(3, x=1), T(1)._replace(y=2), A(3)._replace(x=2))
+    |                                                                    ^^^^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+8 errors in tests/errors/data_classes/replaced_objects.py

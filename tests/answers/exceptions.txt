@@ -1,0 +1,65 @@
+tests/answers/exceptions.py: 2636 bytes of machine code, 1 of 4 checks proven unnecessary
+
+Nothing inside a loop is checked or slow.
+
+def read(text: str) -> int
+  --> tests/answers/exceptions.py:4
+
+        code in place of every call
+   called by safe, logged
+     affects safe, logged, <module>
+    can fail ValueError, line 5
+
+def safe(text: str) -> int
+  --> tests/answers/exceptions.py:8
+
+        code 352 bytes
+       calls read
+   called by <module>
+    can fail never, and that is proven
+
+def logged(text: str) -> int
+  --> tests/answers/exceptions.py:15
+
+        code 444 bytes
+       calls read
+   called by <module>
+      prints yes
+    can fail ValueError, line 5
+
+def at(xs: list[int], i: int) -> int
+  --> tests/answers/exceptions.py:23
+
+        code in place of every call
+   called by first
+     affects first, <module>
+    can fail IndexError, line 24
+
+def part(d: dict[str, int], k: str, sep: str) -> int
+  --> tests/answers/exceptions.py:27
+
+        code in place of every call
+   called by <module>
+    can fail KeyError, line 28
+             ValueError, line 29
+             ZeroDivisionError, line 30
+
+def first(xs: list[int]) -> int
+  --> tests/answers/exceptions.py:33
+
+        code 568 bytes
+       calls at
+   called by <module>
+      prints yes
+    can fail never, and that is proven
+
+the module's own code
+  --> tests/answers/exceptions.py:1
+
+        code 1272 bytes
+       calls safe, logged, first, part
+      prints yes
+    can fail ValueError, line 5
+             KeyError, line 28
+             ZeroDivisionError, line 30
+

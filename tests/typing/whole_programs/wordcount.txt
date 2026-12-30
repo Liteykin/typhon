@@ -1,0 +1,80 @@
+--- a/tests/typing/whole_programs/wordcount.py
++++ b/tests/typing/whole_programs/wordcount.py
+@@ -1,5 +1,6 @@
+ """Counts words with a generator, and prints them as a histogram."""
+ 
++from collections.abc import Iterable, Iterator
+ import sys
+ 
+ STOP = {"the", "a", "of", "and"}
+@@ -8,7 +9,7 @@
+ A story of a dog and a fox."""
+ 
+ 
+-def words(text):
++def words(text: str) -> Iterator[str]:
+     current = ""
+     for c in text.lower():
+         if c.isalpha():
+@@ -20,25 +21,25 @@
+         yield current
+ 
+ 
+-def count(items):
+-    counts = {}
++def count(items: Iterable[str]) -> dict[str, int]:
++    counts: dict[str, int] = {}
+     for item in items:
+         counts[item] = counts.get(item, 0) + 1
+     return counts
+ 
+ 
+-def top(counts, n=3):
++def top(counts: dict[str, int], n: int = 3) -> list[tuple[str, int]]:
+     return sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:n]
+ 
+ 
+-def histogram(counts, width=20):
++def histogram(counts: dict[str, int], width: int = 20) -> None:
+     most = max(counts.values())
+     for word, n in top(counts, 5):
+         bar = "#" * (n * width // most)
+         print(f"{word:>8} {bar} {n}")
+ 
+ 
+-def longest(items):
++def longest(items: dict[str, int]) -> str:
+     best = ""
+     for item in items:
+         if len(item) > len(best):
+@@ -46,14 +47,14 @@
+     return best
+ 
+ 
+-def by_length(items):
+-    groups = {}
++def by_length(items: dict[str, int]) -> dict[int, set[str]]:
++    groups: dict[int, set[str]] = {}
+     for item in items:
+         groups.setdefault(len(item), set()).add(item)
+     return groups
+ 
+ 
+-def main(args):
++def main(args: list[str]) -> None:
+     text = " ".join(args) if args else TEXT
+     counts = count(w for w in words(text) if w not in STOP)
+     print(top(counts))
+
+error[E0901]: sorting by a `tuple[int, set[str]]` is not supported yet
+   --> tests/typing/whole_programs/wordcount.py:63:24
+    |
+ 63 |     for size, group in sorted(by_length(counts).items()):
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: the keys are all different, so they are enough
+    |
+ 63 |     for size, group in sorted(by_length(counts).items(), key=lambda item: item[0]):
+    |                                                        ++++++++++++++++++++++++++
+
+1 error in tests/typing/whole_programs/wordcount.py

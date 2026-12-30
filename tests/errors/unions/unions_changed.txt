@@ -1,0 +1,133 @@
+error[E0206]: `m.state` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:35:15
+    |
+ 34 |         print(m.size)
+    |               ------ this can change it
+ 35 |         print(m.state + 1)
+    |               ^^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(m.state, int):`
+
+error[E0206]: `m.state` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:38:15
+    |
+ 37 |         print(len(m))
+    |               ------ this can change it
+ 38 |         print(m.state + 1)
+    |               ^^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(m.state, int):`
+
+error[E0206]: `m.state` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:41:15
+    |
+ 40 |         later()
+    |         ------- this can change it
+ 41 |         print(m.state + 1)
+    |               ^^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(m.state, int):`
+
+error[E0206]: `m.state` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:43:15
+    |
+ 42 |     if isinstance(m.state, int) and m.flip():
+    |                                     -------- this can change it
+ 43 |         print(m.state + 1)
+    |               ^^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(m.state, int):`
+
+error[E0206]: `m.state` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:46:15
+    |
+ 45 |         print(xs and m.flip())
+    |                      -------- this can change it
+ 46 |         print(m.state + 1)
+    |               ^^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(m.state, int):`
+
+error[E0206]: `m.state` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:49:15
+    |
+ 48 |         print([m.flip() for x in xs])
+    |                -------- this can change it
+ 49 |         print(m.state + 1)
+    |               ^^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(m.state, int):`
+
+error[E0206]: `m.state` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:51:17
+    |
+ 51 |         print([(m.state + 1, m.flip()) for x in xs])
+    |                 ^^^^^^^      -------- this can change it
+    |
+help: find out what it is first, for example with `if isinstance(m.state, int):`
+
+error[E0206]: `m.state` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:54:19
+    |
+ 54 |             print(m.state + 1)
+    |                   ^^^^^^^
+ 55 |             print(m.size)
+    |                   ------ this can change it
+    |
+help: find out what it is first, for example with `if isinstance(m.state, int):`
+
+error[E0206]: `m.state` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:60:19
+    |
+ 58 |             print(m.flip())
+    |                   -------- this can change it
+ 59 |         except ValueError:
+ 60 |             print(m.state + 1)
+    |                   ^^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(m.state, int):`
+
+error[E0206]: `m.state` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:63:11
+    |
+ 61 |     with m:
+    |          - this can change it
+ 62 |         assert isinstance(m.state, int)
+ 63 |     print(m.state + 1)
+    |           ^^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(m.state, int):`
+
+error[E0206]: `value` might be a `str` here
+   --> tests/errors/unions/unions_changed.py:73:11
+    |
+ 73 |     print(value + 1)
+    |           ^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(value, int):`
+
+error[E0901]: taking a `tuple[str, int] | tuple[int, int, int]` apart is not supported yet
+   --> tests/errors/unions/unions_changed.py:77:5
+    |
+ 77 | for a, b in wrong:
+    |     ^^^^
+    |
+help: find out which of them it is first, for example with `match`
+
+error[E0204]: nothing says what `T` of `Box` is here
+   --> tests/errors/unions/unions_changed.py:86:7
+    |
+ 86 | box = Box(None)
+    |       ^^^
+    |
+help: for example, `Box[int](...)`
+
+error[E0201]: expected a `Box[int | str]`, found a `Box[float]`
+   --> tests/errors/unions/unions_changed.py:87:25
+    |
+ 87 | texts: Box[int | str] = Box(1.5)
+    | -----                   ^^^^^^^^ this is a `Box[float]`
+    | |
+    | declared here
+
+14 errors in tests/errors/unions/unions_changed.py

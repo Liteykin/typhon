@@ -1,0 +1,9 @@
+error[E0901]: `warnings.filters` is not supported yet
+  --> tests/errors/library/warnings_later.py:5:16
+   |
+ 5 | print(warnings.filters)
+   |                ^^^^^^^
+   |
+help: `warnings.catch_warnings()` brings the filters back at the end of its block
+
+1 error in tests/errors/library/warnings_later.py

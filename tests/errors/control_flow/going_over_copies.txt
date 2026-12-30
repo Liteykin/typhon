@@ -1,0 +1,82 @@
+error[E0901]: going over a dictionary that could change meanwhile is not supported yet
+   --> tests/errors/control_flow/going_over_copies.py:32:6
+    |
+ 17 |     ages[x + 10] = "cid"
+    |     -------------------- this could change it
+...
+ 32 | show(ages)
+    |      ^^^^
+    |
+help: go over a copy
+    |
+ 32 | show(list(ages))
+    |      +++++    +
+
+error[E0901]: going over a list that could change meanwhile is not supported yet
+   --> tests/errors/control_flow/going_over_copies.py:34:8
+    |
+ 29 |         rows += [x]
+    |         ----------- this could change it
+...
+ 34 | places(enumerate(rows))
+    |        ^^^^^^^^^^^^^^^
+    |
+help: go over a copy
+    |
+ 34 | places(list(enumerate(rows)))
+    |        +++++               +
+
+error[E0901]: going over a set that could change meanwhile is not supported yet
+   --> tests/errors/control_flow/going_over_copies.py:35:16
+    |
+ 35 | for x in evens(seen):
+    |                ^^^^
+ 36 |     seen.discard(x)
+    |     --------------- this could change it
+    |
+help: go over a copy
+    |
+ 35 | for x in evens(list(seen)):
+    |                +++++    +
+
+error[E0901]: going over a dictionary that could change meanwhile is not supported yet
+   --> tests/errors/control_flow/going_over_copies.py:39:37
+    |
+ 39 | for key, group in itertools.groupby(ages.items(), key=lambda pair: pair[0] % 2):
+    |                                     ^^^^^^^^^^^^
+ 40 |     del ages[key]
+    |     ------------- this could change it
+    |
+help: go over a copy
+    |
+ 39 | for key, group in itertools.groupby(list(ages.items()), key=lambda pair: pair[0] % 2):
+    |                                     +++++            +
+
+error[E0901]: going over a set that could change meanwhile is not supported yet
+   --> tests/errors/control_flow/going_over_copies.py:41:25
+    |
+ 36 |     seen.discard(x)
+    |     --------------- this could change it
+...
+ 41 | again = itertools.cycle(seen)
+    |                         ^^^^
+    |
+help: go over a copy
+    |
+ 41 | again = itertools.cycle(list(seen))
+    |                         +++++    +
+
+error[E0901]: going over a set that could change meanwhile is not supported yet
+   --> tests/errors/control_flow/going_over_copies.py:42:35
+    |
+ 42 | print([seen.add(x) for x in evens(seen)])
+    |        -----------                ^^^^
+    |        |
+    |        this could change it
+    |
+help: go over a copy
+    |
+ 42 | print([seen.add(x) for x in evens(list(seen))])
+    |                                   +++++    +
+
+6 errors in tests/errors/control_flow/going_over_copies.py

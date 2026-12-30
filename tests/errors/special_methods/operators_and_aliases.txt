@@ -1,0 +1,41 @@
+error[E0205]: `__radd__` takes one value besides `self`
+  --> tests/errors/special_methods/operators_and_aliases.py:8:5
+   |
+ 8 |     __radd__ = add
+   |     ^^^^^^^^
+
+error[E0205]: `__len__` takes nothing besides `self`
+  --> tests/errors/special_methods/operators_and_aliases.py:9:5
+   |
+ 9 |     __len__ = add
+   |     ^^^^^^^
+
+error[E0203]: `@` doesn't work on an `int` and an `int`
+   --> tests/errors/special_methods/operators_and_aliases.py:12:7
+    |
+ 12 | print(3 @ 4, [1] @ [2])
+    |       ^^^^^
+    |
+help: `*` multiplies numbers
+
+error[E0203]: `@` doesn't work on a `list[int]` and a `list[int]`
+   --> tests/errors/special_methods/operators_and_aliases.py:12:14
+    |
+ 12 | print(3 @ 4, [1] @ [2])
+    |              ^^^^^^^^^
+
+error[E0203]: `@` doesn't work on an `int` and a `float`
+   --> tests/errors/special_methods/operators_and_aliases.py:14:1
+    |
+ 14 | x @= 2.5
+    | ^^^^^^^^
+    |
+help: `*` multiplies numbers
+
+error[E0203]: `@` doesn't work on an `A` and an `A`
+   --> tests/errors/special_methods/operators_and_aliases.py:15:7
+    |
+ 15 | print(A() @ A())
+    |       ^^^^^^^^^
+
+6 errors in tests/errors/special_methods/operators_and_aliases.py

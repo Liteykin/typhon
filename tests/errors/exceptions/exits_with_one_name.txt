@@ -1,0 +1,9 @@
+error[E0901]: this use of what `__exit__` gets is not supported yet
+  --> tests/errors/exceptions/exits_with_one_name.py:9:15
+   |
+ 9 |         print(args)
+   |               ^^^^
+   |
+help: give each of the three a name: `kind`, `error` and `trace`
+
+1 error in tests/errors/exceptions/exits_with_one_name.py

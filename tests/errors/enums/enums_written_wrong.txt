@@ -1,0 +1,49 @@
+error[E0304]: `B` has the same value as `A`
+  --> tests/errors/enums/enums_written_wrong.py:9:5
+   |
+ 8 |     A = 1
+   |     - the first one
+ 9 |     B = 1
+   |     ^
+   |
+help: `@unique` allows each value only once
+
+error[E0102]: `auto()` has to come after members that are numbers
+   --> tests/errors/enums/enums_written_wrong.py:14:9
+    |
+ 14 |     B = auto()
+    |         ^^^^^^
+
+error[E0204]: the type of the value of `A` isn't clear here
+   --> tests/errors/enums/enums_written_wrong.py:18:9
+    |
+ 18 |     A = [1, 2]
+    |         ^^^^^^
+    |
+help: say what all values are at the start of the class, for example `_value_: int`
+
+error[E0102]: `b` of an enum needs a value
+   --> tests/errors/enums/enums_written_wrong.py:23:5
+    |
+ 23 |     b: int
+    |     ^
+
+error[E0102]: `@unique` is only for an enum
+   --> tests/errors/enums/enums_written_wrong.py:27:7
+    |
+ 27 | class Plain:
+    |       ^^^^^
+
+error[E0901]: `__init__` in an enum is not supported yet
+   --> tests/errors/enums/enums_written_wrong.py:34:9
+    |
+ 34 |     def __init__(self, number: int) -> None:
+    |         ^^^^^^^^
+
+error[E0901]: `__add__` in an enum is not supported yet
+   --> tests/errors/enums/enums_written_wrong.py:41:9
+    |
+ 41 |     def __add__(self, other: int) -> int:
+    |         ^^^^^^^
+
+7 errors in tests/errors/enums/enums_written_wrong.py

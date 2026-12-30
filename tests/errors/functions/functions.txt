@@ -1,0 +1,135 @@
+error[E0201]: expected a `Callable[[int], int]`, found a `Callable[[str], str]`
+   --> tests/errors/functions/functions.py:18:13
+    |
+  6 | def twice(f: Callable[[int], int], x: int) -> int:
+    |              -------------------- declared here
+...
+ 18 | print(twice(shout, 3))
+    |             ^^^^^ this is a `Callable[[str], str]`
+
+error[E0201]: expected a `Callable[[int], int]`, found a `Callable[[int, int], int]`
+   --> tests/errors/functions/functions.py:19:13
+    |
+  6 | def twice(f: Callable[[int], int], x: int) -> int:
+    |              -------------------- declared here
+...
+ 19 | print(twice(pair, 3))
+    |             ^^^^ this is a `Callable[[int, int], int]`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/functions/functions.py:20:23
+    |
+ 20 | print(twice(lambda x: str(x), 3))
+    |                       ^^^^^^ this is a `str`
+
+error[E0201]: expected a `Callable[[int], int]`, found an `int`
+   --> tests/errors/functions/functions.py:21:13
+    |
+  6 | def twice(f: Callable[[int], int], x: int) -> int:
+    |              -------------------- declared here
+...
+ 21 | print(twice(5, 3))
+    |             ^ this is an `int`
+
+error[E0201]: expected a `Callable[[int], int]`, found a `str`
+   --> tests/errors/functions/functions.py:22:13
+    |
+  6 | def twice(f: Callable[[int], int], x: int) -> int:
+    |              -------------------- declared here
+...
+ 22 | print(twice(shout("a"), 3))
+    |             ^^^^^^^^^^ this is a `str`
+
+error[E0204]: the type of `x` isn't clear here
+   --> tests/errors/functions/functions.py:23:18
+    |
+ 23 | handler = lambda x: x
+    |                  ^
+    |
+help: write down what the function takes, for example `name: Callable[[int], int] = lambda ...`, or make it a `def`
+
+error[E0205]: this call to `pair` is missing `b`
+   --> tests/errors/functions/functions.py:25:16
+    |
+ 14 | def pair(a: int, b: int) -> int:
+    |     ---- defined here
+...
+ 25 | print(list(map(pair, [1, 2])))
+    |                ^^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/functions/functions.py:26:26
+    |
+ 10 | def shout(text: str) -> str:
+    |                 --- declared here
+...
+ 26 | print(list(filter(shout, [1, 2])))
+    |                          ^^^^^^ each item is an `int`
+
+error[E0205]: this call to `pair` is missing `b`
+   --> tests/errors/functions/functions.py:27:26
+    |
+ 14 | def pair(a: int, b: int) -> int:
+    |     ---- defined here
+...
+ 27 | print(sorted([3, 1], key=pair))
+    |                          ^^^^
+
+error[E0301]: `n` is used before it is set
+   --> tests/errors/functions/functions.py:34:9
+    |
+ 34 |         n += 1
+    |         ^ it is only set here
+    |
+    = note: setting `n` anywhere in a function gives it a variable of its own
+help: `nonlocal n` at the start of this function makes it the one of `count`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/functions/functions.py:41:31
+    |
+ 41 | wrong: Callable[[int], str] = abs
+    |                               ^^^ this is an `int`
+
+error[E0205]: `twice` has no parameter named `y`
+   --> tests/errors/functions/functions.py:42:20
+    |
+  6 | def twice(f: Callable[[int], int], x: int) -> int:
+    |     ----- defined here
+...
+ 42 | print(twice(f=abs, y=3))
+    |                    ^
+
+error[E0901]: an attribute of a function is not supported yet
+   --> tests/errors/functions/functions.py:43:7
+    |
+ 43 | twice.calls = 1
+    |       ^^^^^
+    |
+help: a class with a method `__call__` can have both
+
+error[E0203]: Python would print the address of a `Callable[[str], str]`
+   --> tests/errors/functions/functions.py:44:23
+    |
+ 44 | print(shout == shout, {shout: 1})
+    |                       ^^^^^^^^^^ different in every run
+    |
+help: print what they return, or their names
+
+error[E0301]: `total` is used before it is set
+   --> tests/errors/functions/functions.py:51:5
+    |
+ 51 |     total += x
+    |     ^^^^^ it is only set here
+    |
+    = note: setting `total` anywhere in a function gives it a variable of its own
+help: `global total` at the start of this function makes it the one of the module
+
+error[E0203]: Python would print the address of a `Callable[[str], str]`
+   --> tests/errors/functions/functions.py:56:32
+    |
+ 56 | print(list(map(sqrt, [1, 2])), {a: 1 for a in [shout]})
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: print what they return, or their names
+
+16 errors in tests/errors/functions/functions.py

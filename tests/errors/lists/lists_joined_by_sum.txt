@@ -1,0 +1,31 @@
+error[E0901]: joining lists to one like this is not supported yet
+  --> tests/errors/lists/lists_joined_by_sum.py:5:15
+   |
+ 5 | print(sum(xs, base))
+   |               ^^^^
+   |
+help: `sum(xs, [])` works
+
+error[E0201]: `sum` needs numbers, not a `list[int]`
+  --> tests/errors/lists/lists_joined_by_sum.py:6:11
+   |
+ 6 | print(sum(xs))
+   |           ^^
+   |
+help: a start joins lists to one: `sum(xs, [])`
+
+error[E0201]: `sum` needs numbers, not a `str`
+  --> tests/errors/lists/lists_joined_by_sum.py:7:11
+   |
+ 7 | print(sum(["a", "b"]))
+   |           ^^^^^^^^^^
+   |
+help: `"".join(xs)` joins texts
+
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/lists/lists_joined_by_sum.py:8:16
+   |
+ 8 | print(sum(xs, [""]))
+   |                ^^ this is a `str`
+
+4 errors in tests/errors/lists/lists_joined_by_sum.py

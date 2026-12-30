@@ -1,0 +1,46 @@
+error[E0201]: expected a `bytes | bytearray`, found a `str`
+  --> tests/errors/files/files_with_bytes.py:6:15
+   |
+ 6 |     out.write("text")
+   |               ^^^^^^ this is a `str`
+   |
+help: convert it
+   |
+ 6 |     out.write(b"text")
+   |               +
+
+error[E0201]: expected a `bytes | None`, found a `str`
+  --> tests/errors/files/files_with_bytes.py:9:26
+   |
+ 9 |         print(line.split(","), line + "\n")
+   |                          ^^^ this is a `str`
+   |
+help: convert it
+   |
+ 9 |         print(line.split(b","), line + "\n")
+   |                          +
+
+error[E0203]: only text can be added to text, not a `bytes`
+  --> tests/errors/files/files_with_bytes.py:9:32
+   |
+ 9 |         print(line.split(","), line + "\n")
+   |                                ^^^^
+   |
+help: read it as text
+   |
+ 9 |         print(line.split(","), line.decode() + "\n")
+   |                                    +++++++++
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/files/files_with_bytes.py:10:18
+    |
+ 10 |     numbers.seek("a")
+    |                  ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/files/files_with_bytes.py:11:21
+    |
+ 11 | open("numbers.bin", 5)
+    |                     ^ this is an `int`
+
+5 errors in tests/errors/files/files_with_bytes.py

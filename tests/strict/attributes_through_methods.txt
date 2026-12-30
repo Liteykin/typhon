@@ -1,0 +1,20 @@
+error[E0403]: this could end the program with `AttributeError`
+   --> tests/strict/attributes_through_methods.py:13:13
+    |
+ 13 |             raise AttributeError(name)
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 29 | print(settings.size, settings.width)
+    |                      -------------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0401]: this could stop the program
+   --> tests/strict/attributes_through_methods.py:31:15
+    |
+ 31 | number: int = proxy.width
+    |               ^^^^^^^^^^^ an `Any` is used as something that it isn't
+    |
+help: test it with `isinstance` first, or say what it is instead of `Any`
+
+2 errors in tests/strict/attributes_through_methods.py

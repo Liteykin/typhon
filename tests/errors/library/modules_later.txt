@@ -1,0 +1,9 @@
+error[E0901]: showing `os.environ` as a text is not supported yet
+  --> tests/errors/library/modules_later.py:5:7
+   |
+ 5 | print(os.environ, f"{dict(os.environ)}")
+   |       ^^^^^^^^^^
+   |
+help: `dict(os.environ)` makes a dictionary to show
+
+1 error in tests/errors/library/modules_later.py

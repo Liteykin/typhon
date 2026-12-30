@@ -1,0 +1,38 @@
+error[E0901]: running a file of your own inside other code is not supported yet
+   --> tests/errors/imports/import_inside/main.py:17:12
+    |
+ 17 |     import loud
+    |            ^^^^
+    |
+   ::: tests/errors/imports/import_inside/loud.py:1:1
+    |
+  1 | print("loud")
+    | ------------- this would run too early
+    |
+help: import it at the start of the file, so that it runs once and first
+
+error[E0901]: importing `f`, which is something else in a function before this, is not supported yet
+   --> tests/errors/imports/import_inside/main.py:20:20
+    |
+ 20 | from second import f
+    |                    ^
+    |
+help: give it another name, as in `import ... as other_f`
+
+error[E0901]: importing `time`, which is something else in a function before this, is not supported yet
+   --> tests/errors/imports/import_inside/main.py:21:18
+    |
+ 21 | from time import time
+    |                  ^^^^
+    |
+help: give it another name, as in `import ... as other_time`
+
+error[E0901]: importing `time`, which is something else in a function before this, is not supported yet
+   --> tests/errors/imports/import_inside/main.py:24:22
+    |
+ 24 |     import second as time
+    |                      ^^^^
+    |
+help: give it another name, as in `import ... as other_time`
+
+4 errors in tests/errors/imports/import_inside/main.py

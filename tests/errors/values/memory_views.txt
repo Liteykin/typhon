@@ -1,0 +1,178 @@
+error[E0203]: Python would print the address of a `memoryview`
+  --> tests/errors/values/memory_views.py:7:7
+   |
+ 7 | print(memoryview("text"), memoryview([1, 2]))
+   |       ^^^^^^^^^^^^^^^^^^ different in every run
+   |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0201]: expected a `bytes | bytearray | memoryview`, found a `str`
+  --> tests/errors/values/memory_views.py:7:18
+   |
+ 7 | print(memoryview("text"), memoryview([1, 2]))
+   |                  ^^^^^^ this is a `str`
+
+error[E0203]: Python would print the address of a `memoryview`
+  --> tests/errors/values/memory_views.py:7:27
+   |
+ 7 | print(memoryview("text"), memoryview([1, 2]))
+   |                           ^^^^^^^^^^^^^^^^^^ different in every run
+   |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0201]: expected a `bytes | bytearray | memoryview`, found a `list[int]`
+  --> tests/errors/values/memory_views.py:7:38
+   |
+ 7 | print(memoryview("text"), memoryview([1, 2]))
+   |                                      ^^^^^^ this is a `list[int]`
+
+error[E0203]: `+` doesn't work on a `memoryview` and a `bytes`
+  --> tests/errors/values/memory_views.py:8:7
+   |
+ 8 | print(view + b"a", view < view, view.name, view == 3)
+   |       ^^^^^^^^^^^
+
+error[E0203]: a `memoryview` doesn't come before or after another one
+  --> tests/errors/values/memory_views.py:8:20
+   |
+ 8 | print(view + b"a", view < view, view.name, view == 3)
+   |                    ^^^^
+
+error[E0303]: a `memoryview` has no attribute `name`
+  --> tests/errors/values/memory_views.py:8:38
+   |
+ 8 | print(view + b"a", view < view, view.name, view == 3)
+   |                                      ^^^^
+   |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: a `memoryview` is never equal to an `int`
+  --> tests/errors/values/memory_views.py:8:49
+   |
+ 8 | print(view + b"a", view < view, view.name, view == 3)
+   |                                                 ^^
+
+error[E0203]: a `memoryview` has no `__delitem__`
+  --> tests/errors/values/memory_views.py:9:5
+   |
+ 9 | del view[0]
+   |     ^^^^
+
+error[E0201]: expected an `int | bytes | bytearray | memoryview`, found a `str`
+   --> tests/errors/values/memory_views.py:10:11
+    |
+ 10 | view[0] = "a"
+    |           ^^^ this is a `str`
+
+error[E0203]: `format` is a property, so nobody can set it
+   --> tests/errors/values/memory_views.py:11:1
+    |
+ 11 | view.format = "I"
+    | ^^^^^^^^^^^
+
+error[E0901]: a `memoryview` as the bytes for this is not supported yet
+   --> tests/errors/values/memory_views.py:12:11
+    |
+ 12 | buffer += view
+    |           ^^^^
+    |
+help: make some of it
+    |
+ 12 | buffer += bytes(view)
+    |           ++++++    +
+
+error[E0901]: a `memoryview` as the bytes for this is not supported yet
+   --> tests/errors/values/memory_views.py:13:15
+    |
+ 13 | buffer.extend(view)
+    |               ^^^^
+    |
+help: make some of it
+    |
+ 13 | buffer.extend(bytes(view))
+    |               ++++++    +
+
+error[E0901]: a `memoryview` as the bytes for this is not supported yet
+   --> tests/errors/values/memory_views.py:14:15
+    |
+ 14 | buffer[0:2] = view
+    |               ^^^^
+    |
+help: make some of it
+    |
+ 14 | buffer[0:2] = bytes(view)
+    |               ++++++    +
+
+error[E0901]: a `memoryview` as the bytes for this is not supported yet
+   --> tests/errors/values/memory_views.py:15:22
+    |
+ 15 | print(int.from_bytes(view), b"".join([view]), b"a" in view, view in b"abc")
+    |                      ^^^^
+    |
+help: make some of it
+    |
+ 15 | print(int.from_bytes(bytes(view)), b"".join([view]), b"a" in view, view in b"abc")
+    |                      ++++++    +
+
+error[E0201]: expected a `bytes`, found a `memoryview`
+   --> tests/errors/values/memory_views.py:15:39
+    |
+ 15 | print(int.from_bytes(view), b"".join([view]), b"a" in view, view in b"abc")
+    |                                       ^^^^ this is a `memoryview`
+    |
+help: convert it
+    |
+ 15 | print(int.from_bytes(view), b"".join([bytes(view)]), b"a" in view, view in b"abc")
+    |                                       ++++++    +
+
+error[E0203]: a `memoryview` only looks for an `int`, not for a `bytes`
+   --> tests/errors/values/memory_views.py:15:55
+    |
+ 15 | print(int.from_bytes(view), b"".join([view]), b"a" in view, view in b"abc")
+    |                                                       ^^^^
+
+error[E0201]: expected an `int`, found a `memoryview`
+   --> tests/errors/values/memory_views.py:15:61
+    |
+ 15 | print(int.from_bytes(view), b"".join([view]), b"a" in view, view in b"abc")
+    |                                                             ^^^^ this is a `memoryview`
+
+error[E0203]: Python would print the address of a `memoryview`
+   --> tests/errors/values/memory_views.py:17:7
+    |
+ 17 | print(view)
+    |       ^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0901]: the pattern of a sequence for a `memoryview` is not supported yet
+   --> tests/errors/values/memory_views.py:19:11
+    |
+ 19 |     case [first, *_]:
+    |           ^^^^^^^^^
+    |
+help: `list(...)` makes a list of it, which can have this pattern
+
+error[E0901]: the pattern of a sequence for a `range` is not supported yet
+   --> tests/errors/values/memory_views.py:22:11
+    |
+ 22 |     case [first, *_]:
+    |           ^^^^^^^^^
+    |
+help: `list(...)` makes a list of it, which can have this pattern
+
+error[E0201]: expected a `bytes`, found a `memoryview`
+   --> tests/errors/values/memory_views.py:30:12
+    |
+ 26 | def size(data: bytes) -> int:
+    |                ----- declared here
+...
+ 30 | print(size(view))
+    |            ^^^^ this is a `memoryview`
+    |
+help: convert it
+    |
+ 30 | print(size(bytes(view)))
+    |            ++++++    +
+
+22 errors in tests/errors/values/memory_views.py

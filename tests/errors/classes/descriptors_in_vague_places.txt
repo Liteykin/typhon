@@ -1,0 +1,31 @@
+error[E0901]: a `Both` where the type is a `Read` is not supported yet
+   --> tests/errors/classes/descriptors_in_vague_places.py:26:11
+    |
+ 26 |     two = shared
+    |           ^^^^^^
+    |
+help: only one of the two has these methods of a descriptor
+
+error[E0901]: a `Read` where the type is a `Plain` is not supported yet
+   --> tests/errors/classes/descriptors_in_vague_places.py:31:19
+    |
+ 31 |     four: Plain = Read(5)
+    |                   ^^^^^^^
+    |
+help: only one of the two has these methods of a descriptor
+
+error[E0901]: a `Both` where the type is a `Read` is not supported yet
+   --> tests/errors/classes/descriptors_in_vague_places.py:35:15
+    |
+ 35 | First.three = Both(6)
+    |               ^^^^^^^
+    |
+help: only one of the two has these methods of a descriptor
+
+error[E0901]: setting a descriptor for one class, where others have one of another type, is not supported yet
+   --> tests/errors/classes/descriptors_in_vague_places.py:50:1
+    |
+ 50 | Fourth.five = Both(2)
+    | ^^^^^^^^^^^
+
+4 errors in tests/errors/classes/descriptors_in_vague_places.py

@@ -1,0 +1,90 @@
+error[E0201]: `count` has a `yield`, so it returns an `Iterator[...]`
+  --> tests/errors/generators/generators.py:7:22
+   |
+ 7 | def count(n: int) -> list[int]:
+   |                      ^^^^^^^^^ this is a `list[int]`
+   |
+help: say what it gives
+   |
+ 7 | def count(n: int) -> Iterator[int]:
+   |                      ~~~~~~~~~~~~~
+
+error[E0204]: `missing` needs a return type
+   --> tests/errors/generators/generators.py:12:5
+    |
+ 12 | def missing(n: int):
+    |     ^^^^^^^
+    |
+help: it gives one value after the other; import `Iterator` from `collections.abc`
+    |
+ 12 | def missing(n: int) -> Iterator[int]:
+    |                    +++++++++++++++++
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/generators/generators.py:17:11
+    |
+ 16 | def wrong(n: int) -> Iterator[int]:
+    |                      ------------- the type of the items is declared here
+ 17 |     yield str(n)
+    |           ^^^^^^ this is a `str`
+
+error[E0201]: `StopIteration` in a generator is a `RuntimeError` in Python
+   --> tests/errors/generators/generators.py:22:5
+    |
+ 22 |     raise StopIteration
+    |     ^^^^^^^^^^^^^^^^^^^
+    |
+help: to end it, return
+    |
+ 22 |     return
+    |     ~~~~~~
+
+error[E0201]: this has items of the type `str`
+   --> tests/errors/generators/generators.py:46:12
+    |
+ 45 | def gives(n: int) -> Iterator[int]:
+    |                      ------------- the function promises `int`
+ 46 |     return ["a"]
+    |            ^^^^^
+
+error[E0201]: `__iter__` has to return an iterator
+   --> tests/errors/generators/generators.py:54:9
+    |
+ 54 |     def __iter__(self) -> int:
+    |         ^^^^^^^^
+    |
+help: either `Iterator[...]`, or an object with a `__next__`
+
+error[E0201]: `__iter__` returns a `Plain`, which has no `__next__`
+   --> tests/errors/generators/generators.py:59:9
+    |
+ 59 |     def __iter__(self) -> Plain:
+    |         ^^^^^^^^
+
+error[E0203]: a loop can't go over a `Plain`
+   --> tests/errors/generators/generators.py:65:14
+    |
+ 65 |     for x in Plain():
+    |              ^^^^^^^
+    |
+help: its class needs the method `__iter__`
+
+error[E0201]: `next` needs an iterator, not an `int`
+   --> tests/errors/generators/generators.py:73:16
+    |
+ 73 |     print(next(5))
+    |                ^
+
+error[E0201]: an `Iterator[int]` has no length
+   --> tests/errors/generators/generators.py:74:15
+    |
+ 74 |     print(len(gives(3)))
+    |               ^^^^^^^^
+
+error[E0203]: an `Iterator[int]` has no items
+   --> tests/errors/generators/generators.py:75:11
+    |
+ 75 |     print(gives(3)[0])
+    |           ^^^^^^^^
+
+11 errors in tests/errors/generators/generators.py

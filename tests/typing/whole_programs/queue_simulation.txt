@@ -1,0 +1,108 @@
+--- a/tests/typing/whole_programs/queue_simulation.py
++++ b/tests/typing/whole_programs/queue_simulation.py
+@@ -1,45 +1,48 @@
+ """Customers in a shop that wait at several counters, with random numbers of its own."""
+ 
++from collections.abc import Callable
+ 
++
+ class Random:
+     """A simple generator, so that every run is the same."""
+ 
+-    def __init__(self, seed):
++    def __init__(self, seed: int) -> None:
+         self.state = seed
+ 
+-    def next(self):
++    def next(self) -> int:
+         self.state = (self.state * 1103515245 + 12345) % 2**31
+         return self.state
+ 
+-    def between(self, low, high):
++    def between(self, low: int, high: int) -> int:
+         return low + self.next() % (high - low + 1)
+ 
+-    def choice(self, items):
++    def choice[T](self, items: list[T]) -> T:
+         return items[self.next() % len(items)]
+ 
+ 
+ class Customer:
+-    def __init__(self, number, arrival, items):
++    def __init__(self, number: int, arrival: int, items: int) -> None:
+         self.number = number
+         self.arrival = arrival
+         self.items = items
+-        self.served = None
++        self.served: int | None = None
+ 
+-    def waited(self):
++    def waited(self) -> int:
++        assert self.served is not None
+         return self.served - self.arrival
+ 
+ 
+ class Counter:
+-    def __init__(self, speed):
++    def __init__(self, speed: int) -> None:
+         self.speed = speed
+-        self.queue = []
+-        self.current = None
++        self.queue: list[Customer] = []
++        self.current: Customer | None = None
+         self.left = 0
+ 
+-    def join(self, customer):
++    def join(self, customer: Customer) -> None:
+         self.queue.append(customer)
+ 
+-    def tick(self, now, done):
++    def tick(self, now: int, done: Callable[[Customer | None], None]) -> None:
+         if self.left > 0:
+             self.left -= 1
+             if self.left == 0:
+@@ -50,14 +53,14 @@
+             self.current.served = now
+             self.left = max(1, self.current.items // self.speed)
+ 
+-    def __len__(self):
++    def __len__(self) -> int:
+         return len(self.queue) + (self.current is not None)
+ 
+ 
+-def simulate(minutes, speeds, seed=42):
++def simulate(minutes: int, speeds: list[int], seed: int = 42) -> tuple[list[Customer | None], int]:
+     random = Random(seed)
+     counters = [Counter(speed) for speed in speeds]
+-    finished = []
++    finished: list[Customer | None] = []
+     number = 0
+     for now in range(minutes):
+         if random.between(1, 3) == 1:
+@@ -70,7 +73,7 @@
+     return finished, sum(len(c) for c in counters)
+ 
+ 
+-def report(finished):
++def report(finished: list[Customer | None]) -> dict[str, int]:
+     waits = [c.waited() for c in finished]
+     return {"count": len(waits), "longest": max(waits), "total": sum(waits)}
+ 
+
+error[E0206]: `c` might be `None` here
+   --> tests/typing/whole_programs/queue_simulation.py:77:14
+    |
+ 77 |     waits = [c.waited() for c in finished]
+    |              ^              - this is a `Customer | None`
+    |
+help: test it first, for example with `if c is not None:`
+
+error[E0206]: `c` might be `None` here
+   --> tests/typing/whole_programs/queue_simulation.py:83:8
+    |
+ 83 | print([c.number for c in finished][:12])
+    |        ^            - this is a `Customer | None`
+    |
+help: test it first, for example with `if c is not None:`
+
+2 errors in tests/typing/whole_programs/queue_simulation.py

@@ -1,0 +1,17 @@
+error[E0901]: using what `yield` gives back in a function that promises an `Iterator[...]` is not supported yet
+   --> tests/errors/generators/later_generators.py:11:9
+    |
+ 11 |     x = yield n
+    |         ^^^^^^^
+    |
+help: `Generator[int, str]` gives numbers, and its `send` takes texts
+
+error[E0201]: expected an `int`, found `None`
+   --> tests/errors/generators/later_generators.py:16:5
+    |
+ 15 | def h(n: int) -> Iterator[int]:
+    |                  ------------- the type of the items is declared here
+ 16 |     yield
+    |     ^^^^^ this is `None`
+
+2 errors in tests/errors/generators/later_generators.py

@@ -1,0 +1,9 @@
+error[E0203]: `with` doesn't work for a `Track`
+  --> tests/errors/library/decorator_without_enter.py:4:7
+   |
+ 4 | class Track(ContextDecorator):
+   |       ^^^^^
+   |
+help: its class needs the methods `__enter__` and `__exit__`
+
+1 error in tests/errors/library/decorator_without_enter.py

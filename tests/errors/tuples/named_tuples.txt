@@ -1,0 +1,109 @@
+error[E0201]: expected a `tuple[float, float]`, found a `Vec`
+   --> tests/errors/tuples/named_tuples.py:58:12
+    |
+ 57 | def gives(n: int) -> tuple[float, float]:
+    |                      ------------------- the return type is declared here
+ 58 |     return Vec(float(n), 2.0)
+    |            ^^^^^^^^^^^^^^^^^^ this is a `Vec`
+    |
+    = note: Python would keep it as `Vec`, and print it differently from `tuple[float, float]`
+help: convert it
+    |
+ 58 |     return tuple(Vec(float(n), 2.0))
+    |            ++++++                  +
+
+error[E0201]: expected a `tuple[str, str, int]`, found a `Token`
+   --> tests/errors/tuples/named_tuples.py:70:13
+    |
+ 53 | def takes(t: tuple[str, str, int]) -> str:
+    |              -------------------- declared here
+...
+ 70 | print(takes(token), gives(3), total(Vec(1.5, 2.5)))
+    |             ^^^^^ this is a `Token`
+    |
+    = note: Python would keep it as `Token`, and print it differently from `tuple[str, str, int]`
+help: convert it
+    |
+ 70 | print(takes(tuple(token)), gives(3), total(Vec(1.5, 2.5)))
+    |             ++++++     +
+
+error[E0201]: expected a `tuple[float, ...]`, found a `Vec`
+   --> tests/errors/tuples/named_tuples.py:70:37
+    |
+ 61 | def total(xs: tuple[float, ...]) -> float:
+    |               ----------------- declared here
+...
+ 70 | print(takes(token), gives(3), total(Vec(1.5, 2.5)))
+    |                                     ^^^^^^^^^^^^^ this is a `Vec`
+    |
+    = note: Python would keep it as `Vec`, and print it differently from `tuple[float, ...]`
+help: convert it
+    |
+ 70 | print(takes(token), gives(3), total(tuple(Vec(1.5, 2.5))))
+    |                                     ++++++             +
+
+error[E0201]: this has 3 parts, but 2 names wait for them
+   --> tests/errors/tuples/named_tuples.py:71:8
+    |
+ 71 | a, b = token
+    | -      ^^^^^ this is a `tuple[str, str, int]`
+    | |
+    | the first name
+
+error[E0201]: expected a `tuple[int, int]`, found a `Token`
+   --> tests/errors/tuples/named_tuples.py:72:22
+    |
+ 72 | x: tuple[int, int] = token
+    | -                    ^^^^^ this is a `Token`
+    | |
+    | declared here
+
+error[E0203]: `Token` is frozen, so nobody can set `kind`
+   --> tests/errors/tuples/named_tuples.py:73:1
+    |
+  7 | class Token(NamedTuple):
+    |       ----- defined here
+...
+ 73 | token.kind = "x"
+    | ^^^^^^^^^^
+
+error[E0203]: a tuple with 3 parts has no part 3
+   --> tests/errors/tuples/named_tuples.py:74:13
+    |
+ 74 | print(token[3], token + 1, token.foo, token == 3)
+    |             ^
+    |
+    = note: the first one is number 0
+
+error[E0203]: `+` doesn't work on a `tuple[str, str, int]` and an `int`
+   --> tests/errors/tuples/named_tuples.py:74:17
+    |
+ 74 | print(token[3], token + 1, token.foo, token == 3)
+    |                 ^^^^^^^^^
+
+error[E0303]: a `Token` has no attribute `foo`
+   --> tests/errors/tuples/named_tuples.py:74:34
+    |
+  7 | class Token(NamedTuple):
+    |       ----- defined here
+...
+ 74 | print(token[3], token + 1, token.foo, token == 3)
+    |                                  ^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: a `tuple[str, str, int]` is never equal to an `int`
+   --> tests/errors/tuples/named_tuples.py:74:45
+    |
+ 74 | print(token[3], token + 1, token.foo, token == 3)
+    |                                             ^^
+
+error[E0301]: `y` never gets a value
+   --> tests/errors/tuples/named_tuples.py:82:5
+    |
+ 82 |     y: int
+    |     ^ this only declares its type
+    |
+help: a class that is based on a named tuple has the same parts
+
+11 errors in tests/errors/tuples/named_tuples.py

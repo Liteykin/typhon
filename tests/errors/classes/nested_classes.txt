@@ -1,0 +1,51 @@
+error[E0303]: `In` isn't defined
+   --> tests/errors/classes/nested_classes.py:11:21
+    |
+ 11 |         return len([In()]) + LIMIT
+    |                     ^^ it belongs to a class
+    |
+help: only the lines right in the class see it like this
+    |
+ 11 |         return len([C.In()]) + LIMIT
+    |                     ~~~~
+
+error[E0303]: `LIMIT` isn't defined
+   --> tests/errors/classes/nested_classes.py:11:30
+    |
+ 11 |         return len([In()]) + LIMIT
+    |                              ^^^^^ it belongs to a class
+    |
+help: only the lines right in the class see it like this
+    |
+ 11 |         return len([In()]) + C.LIMIT
+    |                              ~~~~~~~
+
+error[E0303]: `In` isn't defined
+   --> tests/errors/classes/nested_classes.py:15:9
+    |
+ 15 |     x = In()
+    |         ^^
+    |
+help: did you mean `In`?
+    |
+ 15 |     x = In()
+    |         ~~
+
+error[E0303]: `LIMIT` isn't defined
+   --> tests/errors/classes/nested_classes.py:25:18
+    |
+ 25 |         x: int = LIMIT
+    |                  ^^^^^
+
+error[E0901]: reaching a class through an object is not supported yet
+   --> tests/errors/classes/nested_classes.py:29:7
+    |
+ 29 |     c.In()
+    |       ^^
+    |
+help: `C.In` is the same class
+    |
+ 29 |     C.In()
+    |     ~~~~
+
+5 errors in tests/errors/classes/nested_classes.py

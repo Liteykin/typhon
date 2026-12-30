@@ -1,0 +1,38 @@
+error[E0205]: this function takes no arguments, not 1
+   --> tests/errors/decorators/decorators_wrong.py:19:16
+    |
+ 19 |         return func(1, *args, **kwargs)
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0303]: `quiett` isn't defined
+   --> tests/errors/decorators/decorators_wrong.py:25:6
+    |
+ 25 |     @quiett
+    |      ^^^^^^
+    |
+help: did you mean `quiet`?
+    |
+ 25 |     @quiet
+    |      ~~~~~
+
+error[E0204]: `f` needs a return type
+   --> tests/errors/decorators/decorators_wrong.py:31:5
+    |
+ 31 | def f(a: int):
+    |     ^
+    |
+help: it returns an `int`
+    |
+ 31 | def f(a: int) -> int:
+    |              +++++++
+
+error[E0205]: this call to `quiet` is missing `func`
+   --> tests/errors/decorators/decorators_wrong.py:35:2
+    |
+ 10 | def quiet(func: Callable[P, R]) -> Callable[P, R]:
+    |     ----- defined here
+...
+ 35 | @quiet()
+    |  ^^^^^^^
+
+4 errors in tests/errors/decorators/decorators_wrong.py

@@ -1,0 +1,73 @@
+--- a/tests/typing/classes/own_class_or_not.py
++++ b/tests/typing/classes/own_class_or_not.py
+@@ -1,41 +1,42 @@
+ """Methods that return an object of one certain class, which isn't `Self`."""
+ 
++from typing import Self
+ from abc import ABC, abstractmethod
+ from dataclasses import dataclass
+ 
+ 
+ class Shape(ABC):
+     @abstractmethod
+-    def scaled(self, by):
++    def scaled(self, by: int) -> Shape:
+         ...
+ 
+     @abstractmethod
+-    def area(self):
++    def area(self) -> int:
+         ...
+ 
+-    def doubled(self):
++    def doubled(self) -> Shape:
+         return self.scaled(2)
+ 
+ 
+ class Square(Shape):
+-    def __init__(self, side):
++    def __init__(self, side: int) -> None:
+         self.side = side
+ 
+-    def scaled(self, by):
++    def scaled(self, by: int) -> Shape:
+         return Square(self.side * by)
+ 
+-    def area(self):
++    def area(self) -> int:
+         return self.side ** 2
+ 
+ 
+ class Circle(Shape):
+-    def __init__(self, radius):
++    def __init__(self, radius: int) -> None:
+         self.radius = radius
+ 
+-    def scaled(self, by):
++    def scaled(self, by: int) -> Shape:
+         return Circle(self.radius * by)
+ 
+-    def area(self):
++    def area(self) -> int:
+         return 3 * self.radius ** 2
+ 
+ 
+@@ -43,7 +44,7 @@
+ class Base:
+     name: str = ""
+ 
+-    def named(self, name):
++    def named(self, name: str) -> Self:
+         self.name = name
+         return self
+ 
+@@ -52,7 +53,7 @@
+ class Button(Base):
+     size: int = 1
+ 
+-    def sized(self, size):
++    def sized(self, size: int) -> Button:
+         self.size = size
+         return self
+ 
+

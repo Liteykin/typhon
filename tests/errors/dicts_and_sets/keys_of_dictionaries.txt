@@ -1,0 +1,29 @@
+error[E0203]: a `list[int]` can't be a key
+  --> tests/errors/dicts_and_sets/keys_of_dictionaries.py:3:28
+   |
+ 3 | from_lists = dict.fromkeys([[1], [2]], 0)
+   |                            ^^^^^^^^^^ it could change later
+   |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: a loop can't go over an `int`
+  --> tests/errors/dicts_and_sets/keys_of_dictionaries.py:4:29
+   |
+ 4 | from_number = dict.fromkeys(5, 0)
+   |                             ^
+   |
+help: to count, use `range(...)`
+
+error[E0303]: a `dict[int, int]` has no attribute `fromkeys`
+  --> tests/errors/dicts_and_sets/keys_of_dictionaries.py:5:17
+   |
+ 5 | from_other = {}.fromkeys(["a"], 1)
+   |                 ^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/dicts_and_sets/keys_of_dictionaries.py:7:14
+   |
+ 7 | names["b"] = "c"
+   |              ^^^ this is a `str`
+
+4 errors in tests/errors/dicts_and_sets/keys_of_dictionaries.py

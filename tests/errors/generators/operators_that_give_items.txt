@@ -1,0 +1,9 @@
+error[E0901]: a `__add__` that gives one item after the other is not supported yet
+   --> tests/errors/generators/operators_that_give_items.py:22:10
+    |
+ 22 | for x in lines + 3:
+    |          ^^^^^^^^^
+    |
+help: let it return a list, or call a method with another name
+
+1 error in tests/errors/generators/operators_that_give_items.py

@@ -1,0 +1,58 @@
+--- a/tests/typing/whole_programs/ini.py
++++ b/tests/typing/whole_programs/ini.py
+@@ -2,33 +2,34 @@
+ 
+ 
+ class Config:
+-    def __init__(self, sections=None):
+-        self.sections = sections or {}
++    def __init__(self, sections: dict[str, dict[str, str]] | None = None) -> None:
++        self.sections: dict[str, dict[str, str]] = sections or {}
+ 
+-    def get(self, section, name, default=None):
++    def get(self, section: str, name: str, default: str | None = None) -> str | None:
+         values = self.sections.get(section)
+         if values is None:
+             return default
+         return values.get(name, default)
+ 
+-    def get_int(self, section, name, default=0):
++    def get_int(self, section: str, name: str, default: int = 0) -> int:
+         text = self.get(section, name)
+         return int(text) if text else default
+ 
+-    def get_bool(self, section, name):
++    def get_bool(self, section: str, name: str) -> bool:
+         value = self.get(section, name, "no")
++        assert value is not None
+         return value.lower() in ("yes", "true", "1")
+ 
+-    def get_list(self, section, name, separator=","):
++    def get_list(self, section: str, name: str, separator: str = ",") -> list[str]:
+         value = self.get(section, name)
+         if not value:
+             return []
+         return [part.strip() for part in value.split(separator)]
+ 
+ 
+-def parse(text):
+-    sections = {}
+-    current = None
++def parse(text: str) -> Config:
++    sections: dict[str, dict[str, str]] = {}
++    current: dict[str, str] | None = None
+     for raw in text.splitlines():
+         line = raw.split("#")[0].strip()
+         if not line:
+@@ -46,8 +47,8 @@
+     return Config(sections)
+ 
+ 
+-def write(config):
+-    out = []
++def write(config: Config) -> str:
++    out: list[str] = []
+     for name, values in config.sections.items():
+         out.append(f"[{name}]")
+         out.extend(f"{key} = {value}" for key, value in values.items())
+

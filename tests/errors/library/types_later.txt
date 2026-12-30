@@ -1,0 +1,23 @@
+error[E0901]: importing `ModuleType` is not supported yet
+  --> tests/errors/library/types_later.py:2:19
+   |
+ 2 | from types import ModuleType
+   |                   ^^^^^^^^^^
+   |
+help: an object of a class of your own can stand for a module
+
+error[E0901]: `FunctionType` of `types` is not supported yet
+  --> tests/errors/library/types_later.py:6:36
+   |
+ 6 |     return isinstance(value, types.FunctionType)
+   |                                    ^^^^^^^^^^^^
+   |
+help: `callable(value)` says whether something can be called
+
+error[E0901]: `new_class` of `types` is not supported yet
+  --> tests/errors/library/types_later.py:9:33
+   |
+ 9 | print(is_function(print), types.new_class("Name"))
+   |                                 ^^^^^^^^^
+
+3 errors in tests/errors/library/types_later.py

@@ -1,0 +1,13 @@
+error[E0901]: a method of a flag without members is not supported yet
+   --> tests/errors/enums/bases_later.py:13:9
+    |
+ 13 |     def tell(self) -> str:
+    |         ^^^^
+
+error[E0901]: a base of an enum with its own `name` is not supported yet
+   --> tests/errors/enums/bases_later.py:17:7
+    |
+ 17 | class Color(Named, Enum):
+    |       ^^^^^
+
+2 errors in tests/errors/enums/bases_later.py

@@ -1,0 +1,71 @@
+error[E0302]: `one` can end without returning a `str`
+   --> tests/errors/matching/matching.py:12:20
+    |
+ 12 | def one(n: int) -> str:
+    |                    ^^^ promises a `str`
+ 13 |     match n:
+ 14 |         case 1:
+    |         ------- some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+error[E0203]: an `int` is never equal to a `str`
+   --> tests/errors/matching/matching.py:16:14
+    |
+ 16 |         case "two":
+    |              ^^^^^
+
+error[E0206]: `other` might be `None` here
+   --> tests/errors/matching/matching.py:25:20
+    |
+ 24 |         case other:
+    |              ----- this is a `Point | None`
+ 25 |             return other.x
+    |                    ^^^^^
+    |
+help: test it first, for example with `if other is not None:`, or say that it always is there
+    |
+ 25 +             assert other is not None
+ 26 |             return other.x
+
+error[E0203]: a `str` is never a sequence
+   --> tests/errors/matching/matching.py:30:15
+    |
+ 30 |         case [a, b]:
+    |               ^^^^
+
+error[E0203]: a `str` is never a `dict`
+   --> tests/errors/matching/matching.py:32:14
+    |
+ 32 |         case {"a": 1}:
+    |              ^^^^^^^^
+
+error[E0303]: a `Point` has no attribute `z`
+   --> tests/errors/matching/matching.py:39:22
+    |
+  7 | class Point:
+    |       ----- defined here
+...
+ 39 |         case Point(z=1):
+    |                      ^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: a `tuple[int, int]` is never a sequence with 3 parts
+   --> tests/errors/matching/matching.py:48:15
+    |
+ 48 |         case (a, b, c):
+    |               ^^^^^^^
+
+error[E0302]: `six` can end without returning an `int`
+   --> tests/errors/matching/matching.py:54:39
+    |
+ 54 | def six(flag: bool, xs: list[int]) -> int:
+    |                                       ^^^ promises an `int`
+ 55 |     match flag:
+ 56 |         case True:
+    |         ---------- some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+8 errors in tests/errors/matching/matching.py

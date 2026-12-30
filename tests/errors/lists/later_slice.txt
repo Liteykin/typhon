@@ -1,0 +1,37 @@
+error[E0901]: `+=` on a slice is not supported yet
+  --> tests/errors/lists/later_slice.py:4:1
+   |
+ 4 | xs[1:2] += [5]
+   | ^^^^^^^
+
+error[E0203]: nobody can change a text
+  --> tests/errors/lists/later_slice.py:6:1
+   |
+ 6 | word[0] = "x"
+   | ^^^^^^^
+   |
+help: make a new one
+
+error[E0203]: nobody can change a text
+  --> tests/errors/lists/later_slice.py:7:5
+   |
+ 7 | del word[1:]
+   |     ^^^^^^^^
+   |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+  --> tests/errors/lists/later_slice.py:9:5
+   |
+ 9 | del pair[0]
+   |     ^^^^^^^
+   |
+help: make a new one
+
+error[E0201]: expected a `list[int]`, found an `int`
+   --> tests/errors/lists/later_slice.py:11:11
+    |
+ 11 | xs[1:2] = 5
+    |           ^ this is an `int`
+
+5 errors in tests/errors/lists/later_slice.py

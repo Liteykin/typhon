@@ -1,0 +1,97 @@
+error[E0205]: the `__new__` of `object` only takes the class
+  --> tests/errors/special_methods/making_and_showing.py:8:37
+   |
+ 8 |         return super().__new__(cls, n)
+   |                                     ^ this always raises `TypeError`
+   |
+help: leave it out: `__init__` gets all arguments anyway
+
+error[E0205]: `__new__` needs the class of the new object
+   --> tests/errors/special_methods/making_and_showing.py:13:16
+    |
+ 13 |         return super().__new__()
+    |                ^^^^^^^^^^^^^^^^^ this always raises `TypeError`
+
+error[E0201]: `__new__` needs the class of the new object, not an `int`
+   --> tests/errors/special_methods/making_and_showing.py:18:32
+    |
+ 18 |         return super().__new__(3)
+    |                                ^
+
+error[E0201]: the `__new__` of `A` can't make a `C`
+   --> tests/errors/special_methods/making_and_showing.py:23:26
+    |
+ 23 |         return A.__new__(C, n)
+    |                          ^ this always raises `TypeError`
+
+error[E0205]: this call to `__new__` is missing `n`
+   --> tests/errors/special_methods/making_and_showing.py:39:1
+    |
+  7 |     def __new__(cls, n: int) -> Self:
+    |         ------- defined here
+...
+ 39 | A()
+    | ^^^
+
+error[E0205]: this call to `E` is missing `m`
+   --> tests/errors/special_methods/making_and_showing.py:40:1
+    |
+ 30 |     def __init__(self, n: int, m: int) -> None:
+    |         -------- defined here
+...
+ 40 | E(1)
+    | ^^^^
+
+error[E0205]: `__new__` takes 1 argument, not 2
+   --> tests/errors/special_methods/making_and_showing.py:41:6
+    |
+ 27 |     def __new__(cls, n: int) -> Self:
+    |         ------- defined here
+...
+ 41 | E(1, 2)
+    |      ^ not expected
+
+error[E0901]: a `__new__` for `G` is not supported yet
+   --> tests/errors/special_methods/making_and_showing.py:45:9
+    |
+ 45 |     def __new__(cls, n: int) -> Self:
+    |         ^^^^^^^
+
+error[E0901]: making a `G` with `__new__` is not supported yet
+   --> tests/errors/special_methods/making_and_showing.py:46:16
+    |
+ 46 |         return super().__new__(cls)
+    |                ^^^^^^^^^^^^^^^^^^^^
+
+error[E0204]: `__new__` needs a return type
+   --> tests/errors/special_methods/making_and_showing.py:50:9
+    |
+ 50 |     def __new__(cls, n: int):
+    |         ^^^^^^^
+    |
+help: it returns a `H`
+    |
+ 50 |     def __new__(cls, n: int) -> H:
+    |                             +++++
+
+error[E0201]: `__buffer__` has to return a `memoryview`
+   --> tests/errors/special_methods/making_and_showing.py:58:41
+    |
+ 58 |     def __buffer__(self, flags: int) -> bytes:
+    |                                         ^^^^^ this is a `bytes`
+
+error[E0201]: expected a `bytes | bytearray | memoryview`, found a `Plain`
+   --> tests/errors/special_methods/making_and_showing.py:66:12
+    |
+ 66 | memoryview(Plain())
+    |            ^^^^^^^ this is a `Plain`
+
+error[E0203]: a loop can't go over a `Plain`
+   --> tests/errors/special_methods/making_and_showing.py:67:7
+    |
+ 67 | bytes(Plain())
+    |       ^^^^^^^
+    |
+help: its class needs the method `__iter__`
+
+13 errors in tests/errors/special_methods/making_and_showing.py

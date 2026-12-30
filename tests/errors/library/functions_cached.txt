@@ -1,0 +1,76 @@
+error[E0203]: a `list[int]` can't be a key
+  --> tests/errors/library/functions_cached.py:7:2
+   |
+ 7 | @cache
+   |  ^^^^^ it could change later
+   |
+   = note: `K` is a `list[int]` here
+help: a tuple can be a key: `tuple[...]`
+
+error[E0201]: expected an `int | None`, found a `str`
+   --> tests/errors/library/functions_cached.py:12:20
+    |
+ 12 | @lru_cache(maxsize="a")
+    |                    ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/library/functions_cached.py:22:13
+    |
+ 22 | print(third("a"), third(), third.cache_infos())
+    |             ^^^ this is a `str`
+
+error[E0205]: this call to `__call__` is missing `a`
+   --> tests/errors/library/functions_cached.py:22:19
+    |
+ 22 | print(third("a"), third(), third.cache_infos())
+    |                   ^^^^^^^
+
+error[E0303]: a `_lru_cache_wrapper[int, int]` has no attribute `cache_infos`
+   --> tests/errors/library/functions_cached.py:22:34
+    |
+ 22 | print(third("a"), third(), third.cache_infos())
+    |                                  ^^^^^^^^^^^
+    |
+help: did you mean `cache_info`?
+    |
+ 22 | print(third("a"), third(), third.cache_info())
+    |                                  ~~~~~~~~~~
+
+error[E0203]: Python would print the address of a `Callable[[], int]`
+   --> tests/errors/library/functions_cached.py:23:7
+    |
+ 23 | print(partial(third, 1), partial(third, 1)())
+    |       ^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: `partial(third, 1)` is a function, and `partial(third, 1)(...)` calls it
+
+error[E0203]: only text can be added to text, not an `int`
+   --> tests/errors/library/functions_cached.py:24:27
+    |
+ 24 | print(reduce(lambda a, b: a + b, ["a", "b"], 0))
+    |                           ^
+    |
+help: turn it into text
+    |
+ 24 | print(reduce(lambda a, b: str(a) + b, ["a", "b"], 0))
+    |                           ~~~~~~
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/library/functions_cached.py:35:22
+    |
+ 27 | def shout(text: str) -> str:
+    |                 --- declared here
+...
+ 35 | print(partial(shout, 1)(), partial(shout)(2))
+    |                      ^ this is an `int`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/library/functions_cached.py:35:43
+    |
+ 27 | def shout(text: str) -> str:
+    |                 --- declared here
+...
+ 35 | print(partial(shout, 1)(), partial(shout)(2))
+    |                                           ^ this is an `int`
+
+9 errors in tests/errors/library/functions_cached.py

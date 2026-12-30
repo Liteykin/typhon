@@ -1,0 +1,13 @@
+error[E0901]: `raise` on its own outside of an `except` is not supported yet
+  --> tests/errors/syntax/raise_alone.py:5:5
+   |
+ 5 |     raise
+   |     ^^^^^
+
+error[E0901]: `raise` on its own outside of an `except` is not supported yet
+  --> tests/errors/syntax/raise_alone.py:7:1
+   |
+ 7 | raise
+   | ^^^^^
+
+2 errors in tests/errors/syntax/raise_alone.py

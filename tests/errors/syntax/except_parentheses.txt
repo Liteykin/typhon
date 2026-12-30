@@ -1,0 +1,12 @@
+error[E0102]: several classes before `as` need parentheses
+  --> tests/errors/syntax/except_parentheses.py:7:12
+   |
+ 7 |     except ValueError, TypeError as e:
+   |            ^^^^^^^^^^^^^^^^^^^^^
+   |
+help: add them
+   |
+ 7 |     except (ValueError, TypeError) as e:
+   |            +                     +
+
+1 error in tests/errors/syntax/except_parentheses.py

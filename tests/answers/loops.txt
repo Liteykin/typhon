@@ -1,0 +1,79 @@
+tests/answers/loops.py: 2792 bytes of machine code, 0 of 2 checks proven unnecessary
+
+tests/answers/loops.py:9, inside 1 loop
+ 9 | both = out + w
+   |        ^^^^^^^
+   | slow: makes a text
+
+tests/answers/loops.py:10, inside 1 loop
+ 10 | n = d[w]
+    |     ^^^^
+    | slow: looks up a key
+
+tests/answers/loops.py:11, inside 1 loop
+ 11 | d[w] = n + 1
+    |        ^^^^^
+    | checked: could need more than 64 bits: `n` can be any number
+
+tests/answers/loops.py:12, inside 1 loop
+ 12 | print(both, w in words, w + "!", str(n))
+    |             ^^^^^^^^^^
+    | slow: looks at one item after the other; a `set` finds it at once
+    |                         ^^^^^^^
+    | slow: makes a text
+    |                                  ^^^^^^
+    | slow: makes a text
+
+tests/answers/loops.py:13, inside 1 loop
+ 13 | s = set(words)
+    |     ^^^^^^^^^^
+    | slow: makes a set, and looks up every key
+
+tests/answers/loops.py:14, inside 1 loop
+ 14 | t = {n: w}
+    |     ^^^^^^
+    | slow: makes a dictionary
+
+tests/answers/loops.py:15, inside 1 loop
+ 15 | u = s | {w}
+    |     ^^^^^^^
+    | slow: makes a set, and looks up every key
+    |         ^^^
+    | slow: makes a set
+
+tests/answers/loops.py:16, inside 1 loop
+ 16 | k = [n] * 3
+    |     ^^^^^^^
+    | slow: makes a list
+
+tests/answers/loops.py:17, inside 1 loop
+ 17 | k.insert(0, 1)
+    | ^^^^^^^^^^^^^^
+    | slow: moves all items that come after this one
+
+tests/answers/loops.py:18, inside 1 loop
+ 18 | k.pop(0)
+    | ^^^^^^^^
+    | checked: could have nothing to take, if the list is empty
+    | slow: moves all items that come after this one
+
+`typhon check --strict tests/answers/loops.py` shows what would prove these checks
+
+def f(words: list[str], d: dict[str, int]) -> str
+  --> tests/answers/loops.py:4
+
+        code 2064 bytes
+   called by <module>
+      prints yes
+    can fail KeyError, line 10
+             IndexError, line 18
+
+the module's own code
+  --> tests/answers/loops.py:1
+
+        code 728 bytes
+       calls f
+      prints yes
+    can fail KeyError, line 10
+             IndexError, line 18
+

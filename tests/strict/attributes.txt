@@ -1,0 +1,28 @@
+error[E0401]: this might not be there
+   --> tests/strict/attributes.py:14:13
+    |
+ 14 |         del self.names
+    |             ^^^^^^^^^^ not every path gives it a value, or a `del` takes it away
+    |
+help: give `self.names` a value on every path, such as `None`
+
+error[E0401]: this might not be there
+   --> tests/strict/attributes.py:26:11
+    |
+ 26 |     print(reader.names)
+    |           ^^^^^^^^^^^^ not every path gives it a value, or a `del` takes it away
+    |
+help: give `reader.names` a value on every path, such as `None`
+
+error[E0403]: this could end the program with `AttributeError`
+   --> tests/strict/attributes.py:27:11
+    |
+ 27 |     print(getattr(reader, name))
+    |           ^^^^^^^^^^^^^^^^^^^^^ this can fail
+...
+ 38 | show(one, "names")
+    | ------------------ nothing catches it up to here
+    |
+help: catch it with `except AttributeError:`
+
+3 errors in tests/strict/attributes.py

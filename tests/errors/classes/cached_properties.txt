@@ -1,0 +1,74 @@
+error[E0303]: an object of `Slim` has no place to keep `area`
+   --> tests/errors/classes/cached_properties.py:13:9
+    |
+  6 | class Slim:
+    |       ---- defined here
+...
+ 13 |     def area(self) -> int:
+    |         ^^^^ this always raises `TypeError`
+    |
+help: add `__dict__` to its `__slots__`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/cached_properties.py:27:16
+    |
+ 26 |     def wrong(self) -> int:
+    |                        --- the return type is declared here
+ 27 |         return "text"
+    |                ^^^^^^ this is a `str`
+
+error[E0205]: this call to `more` is missing `x`
+   --> tests/errors/classes/cached_properties.py:30:9
+    |
+ 30 |     def more(self, x: int) -> int:
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ defined here
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/cached_properties.py:35:10
+    |
+ 22 |     def area(self) -> int:
+    |                       --- declared here
+...
+ 35 | a.area = "x"
+    |          ^^^ this is a `str`
+
+error[E0901]: a property itself, without an object, is not supported yet
+   --> tests/errors/classes/cached_properties.py:36:7
+    |
+ 36 | print(A.area)
+    |       ^^^^^^
+
+error[E0203]: `area` is a property, so it is read without parentheses
+   --> tests/errors/classes/cached_properties.py:37:3
+    |
+ 37 | a.area()
+    |   ^^^^
+
+error[E0303]: an `A` has no attribute `aera`
+   --> tests/errors/classes/cached_properties.py:38:9
+    |
+ 17 | class A:
+    |       - defined here
+...
+ 38 | print(a.aera)
+    |         ^^^^
+    |
+help: did you mean `area`?
+    |
+ 38 | print(a.area)
+    |         ~~~~
+
+error[E0303]: an object of `Slim` has no place to keep `area`
+  --> <built-in>:1:1
+   |
+ 1 | # Values that most programs only write down where something uses them at once: a `range` or `slice`
+   | ^ this always raises `TypeError`
+   |
+  ::: tests/errors/classes/cached_properties.py:6:7
+   |
+ 6 | class Slim:
+   |       ---- defined here
+   |
+help: add `__dict__` to its `__slots__`
+
+8 errors in tests/errors/classes/cached_properties.py and other files

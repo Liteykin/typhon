@@ -1,0 +1,10 @@
+error[E0303]: `a` has no `x` yet, because it is still being read
+  --> tests/errors/imports/import_circle/b.py:1:15
+   |
+ 1 | from a import x
+   |               ^
+   |
+   = note: these files import each other, so one of them starts without the other
+help: move what both need into a file of its own, or import it under `if TYPE_CHECKING:` if only types need it
+
+1 error in tests/errors/imports/import_circle/b.py

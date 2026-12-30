@@ -1,0 +1,82 @@
+error[E0201]: a `set[int]` can't be written as JSON
+   --> tests/errors/library/json_types.py:18:6
+    |
+ 18 | json.dumps({1, 2})
+    |      ^^^^^
+    |
+help: `sorted(...)` makes a list of it
+
+error[E0201]: a `Point` can't be written as JSON
+   --> tests/errors/library/json_types.py:19:6
+    |
+ 19 | json.dumps([Point(1)])
+    |      ^^^^^
+    |
+help: that works for dictionaries, lists, tuples, texts, numbers, bools and `None`
+
+error[E0201]: a `dict[tuple[int, int], int]` can't be written as JSON
+   --> tests/errors/library/json_types.py:20:6
+    |
+ 20 | json.dumps({(1, 2): 3})
+    |      ^^^^^
+    |
+help: a key has to be a text, a number, a bool or `None`
+
+error[E0901]: writing a `Counter[str]` as JSON is not supported yet
+   --> tests/errors/library/json_types.py:21:6
+    |
+ 21 | json.dumps(Counter("abc"))
+    |      ^^^^^
+    |
+help: `dict(...)` makes a dictionary of it, which works
+
+error[E0901]: writing a `Color` as JSON is not supported yet
+   --> tests/errors/library/json_types.py:22:6
+    |
+ 22 | json.dumps({"color": Color.RED})
+    |      ^^^^^
+    |
+help: its `value` works
+
+error[E0201]: JSON never gives a `tuple[int, int]`
+   --> tests/errors/library/json_types.py:25:30
+    |
+ 25 | pair: tuple[int, int] = json.loads("[1, 2]")
+    |                              ^^^^^
+    |
+help: it has lists: `list[...]`
+
+error[E0201]: JSON never gives a `dict[int, str]`
+   --> tests/errors/library/json_types.py:26:32
+    |
+ 26 | numbers: dict[int, str] = json.loads("{}")
+    |                                ^^^^^
+    |
+help: the keys are always texts: `dict[str, ...]`
+
+error[E0201]: JSON never gives a `Point`
+   --> tests/errors/library/json_types.py:27:21
+    |
+ 27 | point: Point = json.loads("{}")
+    |                     ^^^^^
+    |
+help: read a dictionary, and make the object from what is in it
+
+error[E0901]: telling the types in `list[int] | list[str]` apart in JSON is not supported yet
+   --> tests/errors/library/json_types.py:28:38
+    |
+ 28 | either: list[int] | list[str] = json.loads("[]")
+    |                                      ^^^^^
+
+error[E0205]: `dumps` has no parameter named `indents`
+   --> tests/errors/library/json_types.py:29:17
+    |
+ 29 | json.dumps([1], indents=2)
+    |                 ^^^^^^^
+    |
+help: did you mean `indent`?
+    |
+ 29 | json.dumps([1], indent=2)
+    |                 ~~~~~~
+
+10 errors in tests/errors/library/json_types.py

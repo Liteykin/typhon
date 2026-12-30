@@ -1,0 +1,13 @@
+error[E0901]: `ContextDecorator` at this place is not supported yet
+  --> tests/errors/library/decorator_as_a_type.py:4:15
+   |
+ 4 | def use(what: ContextDecorator) -> None:
+   |               ^^^^^^^^^^^^^^^^
+
+error[E0901]: `ContextDecorator` at this place is not supported yet
+  --> tests/errors/library/decorator_as_a_type.py:8:21
+   |
+ 8 | print(isinstance(3, ContextDecorator))
+   |                     ^^^^^^^^^^^^^^^^
+
+2 errors in tests/errors/library/decorator_as_a_type.py

@@ -1,0 +1,7 @@
+error[E0402]: this always raises `UnboundLocalError`
+  --> tests/errors/variables/deleted_and_read.py:6:12
+   |
+ 6 |     return n
+   |            ^ cannot access local variable 'n' where it is not associated with a value
+
+1 error in tests/errors/variables/deleted_and_read.py

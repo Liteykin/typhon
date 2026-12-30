@@ -1,0 +1,37 @@
+--- a/tests/typing/classes/attributes_found_by_name.py
++++ b/tests/typing/classes/attributes_found_by_name.py
+@@ -1,26 +1,27 @@
+ """A class whose attributes come and go, and are also asked for by a name."""
+ 
++from typing import Self
+ import sys
+ 
+ 
+ class Job:
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+-        self.steps = []
++        self.steps: list[str] = []
+ 
+-    def start(self, at):
++    def start(self, at: int) -> Self:
+         self.started = at
+         return self
+ 
+-    def add(self, step):
++    def add(self, step: str) -> None:
+         self.steps.append(step)
+ 
+-    def reset(self):
++    def reset(self) -> None:
+         del self.started
+ 
+ 
+ class Timed(Job):
+-    def __init__(self, name, limit):
++    def __init__(self, name: str, limit: int) -> None:
+         super().__init__(name)
+         self.limit = limit
+ 
+

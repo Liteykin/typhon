@@ -1,0 +1,44 @@
+error[E0301]: `item` might not be set here
+  --> tests/strict/not_always_set.py:9:12
+   |
+ 7 |     for item in items:
+   |         ---- this line doesn't always run
+ 8 |         pass
+ 9 |     return item
+   |            ^^^^
+   |
+help: give `item` a value before this point on every path
+
+error[E0301]: `b` might not be set here
+   --> tests/strict/not_always_set.py:15:12
+    |
+ 13 |     if a > 3 and (b := a // 2) > 7:
+    |                   - this part doesn't always run
+ 14 |         print(b)
+ 15 |     return b
+    |            ^
+    |
+help: give `b` a value before this point on every path
+
+error[E0301]: `x` might not be set here
+   --> tests/strict/not_always_set.py:23:12
+    |
+ 20 |         x = int(text)
+    |         - this line doesn't always run
+...
+ 23 |     return x
+    |            ^
+    |
+help: give `x` a value before this point on every path
+
+error[E0301]: `y` might not be set here
+   --> tests/strict/not_always_set.py:38:7
+    |
+ 37 |     y = i
+    |     - this line doesn't always run
+ 38 | print(y)
+    |       ^
+    |
+help: give `y` a value before this point on every path
+
+4 errors in tests/strict/not_always_set.py

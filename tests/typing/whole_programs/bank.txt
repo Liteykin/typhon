@@ -1,0 +1,78 @@
+--- a/tests/typing/whole_programs/bank.py
++++ b/tests/typing/whole_programs/bank.py
+@@ -8,49 +8,49 @@
+ class Account:
+     count = 0
+ 
+-    def __init__(self, owner, balance=0):
++    def __init__(self, owner: str, balance: int = 0) -> None:
+         self.owner = owner
+-        self.balance = balance
+-        self.history = []
++        self.balance: int | float = balance
++        self.history: list[tuple[str, int | float]] = []
+         Account.count += 1
+ 
+-    def deposit(self, amount):
++    def deposit(self, amount: int | float) -> None:
+         if amount <= 0:
+             raise ValueError("amount must be positive")
+         self.balance += amount
+         self.history.append(("deposit", amount))
+ 
+-    def withdraw(self, amount):
++    def withdraw(self, amount: int) -> None:
+         if amount > self.balance:
+             raise InsufficientFunds(f"{self.owner} has only {self.balance}")
+         self.balance -= amount
+         self.history.append(("withdraw", amount))
+ 
+-    def __lt__(self, other):
++    def __lt__(self, other: Account) -> bool:
+         return self.balance < other.balance
+ 
+-    def __eq__(self, other):
++    def __eq__(self, other: object) -> bool:  # typhon guessed: other
+         return isinstance(other, Account) and self.owner == other.owner
+ 
+ 
+ class Savings(Account):
+-    def __init__(self, owner, balance=0, rate=0.05):
++    def __init__(self, owner: str, balance: int = 0, rate: float = 0.05) -> None:
+         super().__init__(owner, balance)
+         self.rate = rate
+ 
+-    def add_interest(self):
++    def add_interest(self) -> None:
+         self.deposit(self.balance * self.rate)
+ 
+ 
+ class Bank:
+-    def __init__(self):
+-        self.accounts = {}
++    def __init__(self) -> None:
++        self.accounts: dict[str, Account] = {}
+ 
+-    def open(self, account):
++    def open(self, account: Account) -> Account:
+         self.accounts[account.owner] = account
+         return account
+ 
+-    def transfer(self, source, target, amount):
++    def transfer(self, source: str, target: str, amount: int) -> bool:
+         try:
+             self.accounts[source].withdraw(amount)
+         except InsufficientFunds as error:
+
+error[E0303]: an `Account` has no attribute `add_interest`
+   --> tests/typing/whole_programs/bank.py:68:5
+    |
+  8 | class Account:
+    |       ------- defined here
+...
+ 68 | bob.add_interest()
+    |     ^^^^^^^^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+1 error in tests/typing/whole_programs/bank.py

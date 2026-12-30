@@ -1,0 +1,71 @@
+error[E0901]: calling this method of a frozen class is not supported yet
+   --> tests/errors/data_classes/fields_of_others.py:18:9
+    |
+ 18 |         super().__setattr__("x", self.x + 1)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: `object.__setattr__(self, ...)` changes the object
+
+error[E0203]: `fields` needs a data class or an object of one
+   --> tests/errors/data_classes/fields_of_others.py:31:14
+    |
+ 31 | print(fields(3), fields(Plain()), fields(Plain))
+    |              ^ this is an `int`
+
+error[E0203]: `fields` needs a data class or an object of one
+   --> tests/errors/data_classes/fields_of_others.py:31:25
+    |
+ 31 | print(fields(3), fields(Plain()), fields(Plain))
+    |                         ^^^^^^^ this is a `Plain`
+
+error[E0203]: `fields` needs a data class or an object of one
+   --> tests/errors/data_classes/fields_of_others.py:31:42
+    |
+ 31 | print(fields(3), fields(Plain()), fields(Plain))
+    |                                          ^^^^^ this is a class
+
+error[E0203]: `Point` is frozen, so nobody can set `x`
+   --> tests/errors/data_classes/fields_of_others.py:32:1
+    |
+  9 | class Point:
+    |       ----- defined here
+...
+ 32 | Below(1).x = 3
+    | ^^^^^^^^^^
+
+error[E0203]: `Point` is frozen, so nobody can set `x`
+   --> tests/errors/data_classes/fields_of_others.py:33:1
+    |
+  9 | class Point:
+    |       ----- defined here
+...
+ 33 | Point(1).__setattr__("x", 3)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0205]: this call to `Scaled` is missing `scale`
+   --> tests/errors/data_classes/fields_of_others.py:34:7
+    |
+ 26 | class Scaled:
+    |       ------ defined here
+...
+ 34 | print(replace(Scaled(1, 2), x=3), Scaled(1, 2).scale)
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0303]: a `Scaled` has no attribute `scale`
+   --> tests/errors/data_classes/fields_of_others.py:34:48
+    |
+ 26 | class Scaled:
+    |       ------ defined here
+...
+ 34 | print(replace(Scaled(1, 2), x=3), Scaled(1, 2).scale)
+    |                                                ^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0901]: asking whether a `Plain` is a class is not supported yet
+   --> tests/errors/data_classes/fields_of_others.py:35:7
+    |
+ 35 | print(isinstance(Plain(), type))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+9 errors in tests/errors/data_classes/fields_of_others.py

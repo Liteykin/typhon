@@ -1,0 +1,35 @@
+error[E0901]: something else in place of the `cached_property` `area` is not supported yet
+   --> tests/errors/classes/cached_properties_replaced.py:14:9
+    |
+ 14 |     def area(self) -> int:
+    |         ^^^^
+    |
+help: use `@cached_property` here, too
+
+error[E0304]: nobody can set `area`, because it is a property
+   --> tests/errors/classes/cached_properties_replaced.py:33:5
+    |
+  8 |     def area(self) -> int:
+    |         ---- defined here
+...
+ 33 |     area = 5
+    |     ^^^^
+
+error[E0304]: `area` is another kind of method in `A`
+   --> tests/errors/classes/cached_properties_replaced.py:37:9
+    |
+  8 |     def area(self) -> int:
+    |         ---- defined there
+...
+ 37 |     def area(self) -> int:
+    |         ^^^^
+
+error[E0901]: something else in place of the `cached_property` `area` is not supported yet
+   --> tests/errors/classes/cached_properties_replaced.py:37:9
+    |
+ 37 |     def area(self) -> int:
+    |         ^^^^
+    |
+help: use `@cached_property` here, too
+
+4 errors in tests/errors/classes/cached_properties_replaced.py

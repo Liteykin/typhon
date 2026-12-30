@@ -1,0 +1,13 @@
+error[E0901]: this decorator is not supported yet
+  --> tests/errors/classes/deleters_with_other_names.py:9:6
+   |
+ 9 |     @x.getter
+   |      ^^^^^^^^
+
+error[E0901]: a deleter with another name than `x` is not supported yet
+   --> tests/errors/classes/deleters_with_other_names.py:20:9
+    |
+ 20 |     def y(self) -> None:
+    |         ^
+
+2 errors in tests/errors/classes/deleters_with_other_names.py

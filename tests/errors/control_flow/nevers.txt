@@ -1,0 +1,96 @@
+error[E0302]: `fail` can return, but says that it never does
+   --> tests/errors/control_flow/nevers.py:14:5
+    |
+ 13 | def fail(text: str) -> NoReturn:
+    | ------------------------------- declared here
+ 14 |     if text:
+    |     ^^^^^^^^ some path gets past this
+
+error[E0302]: `leave` can return, but says that it never does
+   --> tests/errors/control_flow/nevers.py:19:5
+    |
+ 18 | def leave() -> NoReturn:
+    | ----------------------- declared here
+ 19 |     return None
+    |     ^^^^^^^^^^^ some path gets past this
+
+error[E0201]: `color` can still be `Color.GREEN` or `Color.BLUE` here
+   --> tests/errors/control_flow/nevers.py:25:18
+    |
+ 25 |     assert_never(color)
+    |                  ^^^^^ nothing should be left of it
+    |
+help: deal with it before this
+
+error[E0201]: `x` can still be `str` or `None` here
+   --> tests/errors/control_flow/nevers.py:32:22
+    |
+ 32 |         assert_never(x)
+    |                      ^ nothing should be left of it
+    |
+help: deal with it before this
+
+error[E0201]: `k` can still be `"b"` or `"c"` here
+   --> tests/errors/control_flow/nevers.py:40:26
+    |
+ 40 |             assert_never(k)
+    |                          ^ nothing should be left of it
+    |
+help: deal with it before this
+
+error[E0201]: `error` has to say that it never returns: `-> NoReturn`
+   --> tests/errors/control_flow/nevers.py:49:24
+    |
+ 44 |     def error(self) -> NoReturn:
+    |         ----- this replaces the method of `Parser`
+...
+ 49 |     def error(self) -> None:
+    |                        ^^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/control_flow/nevers.py:54:21
+    |
+ 54 |     print(cast(str, x), cast(float, x), cast(list[float], xs), cast(bool | str, y), cast(Any, y))
+    |                ---  ^ this is an `int`
+    |                |
+    |                the `cast` says so
+
+error[E0201]: expected a `float`, found an `int`
+   --> tests/errors/control_flow/nevers.py:54:37
+    |
+ 54 |     print(cast(str, x), cast(float, x), cast(list[float], xs), cast(bool | str, y), cast(Any, y))
+    |                              -----  ^ this is an `int`
+    |                              |
+    |                              the `cast` says so
+    |
+    = note: Python would keep it as `int`, and print it differently from `float`
+help: convert it
+    |
+ 54 |     print(cast(str, x), cast(float, float(x)), cast(list[float], xs), cast(bool | str, y), cast(Any, y))
+    |                                     ++++++ +
+
+error[E0201]: expected a `list[float]`, found a `list[int]`
+   --> tests/errors/control_flow/nevers.py:54:59
+    |
+ 54 |     print(cast(str, x), cast(float, x), cast(list[float], xs), cast(bool | str, y), cast(Any, y))
+    |                                              -----------  ^^ this is a `list[int]`
+    |                                              |
+    |                                              the `cast` says so
+
+error[E0206]: `y` might be an `int` here
+   --> tests/errors/control_flow/nevers.py:54:81
+    |
+ 54 |     print(cast(str, x), cast(float, x), cast(list[float], xs), cast(bool | str, y), cast(Any, y))
+    |                                                                                 ^
+    |
+help: find out what it is first, for example with `if isinstance(y, str):`
+
+error[E0201]: expected `"a"`, found `"b"`
+   --> tests/errors/control_flow/nevers.py:55:30
+    |
+ 55 |     print(cast(Literal["a"], "b"))
+    |                ------------  ^^^
+    |                |
+    |                the `cast` says so
+
+11 errors in tests/errors/control_flow/nevers.py

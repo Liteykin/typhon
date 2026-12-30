@@ -1,0 +1,36 @@
+error[E0102]: this `except` is never reached
+   --> tests/errors/exceptions/except_unreachable.py:13:12
+    |
+ 11 |     except LookupError:
+    |            ----------- every `KeyError` is also a `LookupError`, so this one handles it
+ 12 |         return 0
+ 13 |     except KeyError:
+    |            ^^^^^^^^
+    |
+help: the first `except` that fits is the one that runs, so put this one above it
+
+error[E0102]: this `except` is never reached
+   --> tests/errors/exceptions/except_unreachable.py:22:12
+    |
+ 20 |     except (ValueError, Missing) as e:
+    |             ----------  ------- this one already handles it
+    |             |
+    |             every `UnicodeError` is also a `ValueError`, so this one handles it
+ 21 |         print(e)
+ 22 |     except (Missing, UnicodeError):
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: the first `except` that fits is the one that runs, so put this one above it
+
+error[E0102]: this `except` is never reached
+   --> tests/errors/exceptions/except_unreachable.py:26:12
+    |
+ 24 |     except KeyError:
+    |            -------- this one already handles it
+ 25 |         print("key")
+ 26 |     except KeyError:
+    |            ^^^^^^^^
+    |
+help: remove it, or let one of them handle something else
+
+3 errors in tests/errors/exceptions/except_unreachable.py

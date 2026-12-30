@@ -1,0 +1,12 @@
+error[E0102]: Python has no `++`
+  --> tests/errors/syntax/syntax_increment.py:4:2
+   |
+ 4 | x++
+   |  ^^
+   |
+help: add one with `+=`
+   |
+ 4 | x += 1
+   |  ~~~~~
+
+1 error in tests/errors/syntax/syntax_increment.py

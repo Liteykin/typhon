@@ -1,0 +1,33 @@
+error[E0901]: a `cached_property` for this kind of method is not supported yet
+  --> tests/errors/classes/cached_properties_unsupported.py:8:15
+   |
+ 8 |     async def later(self) -> int:
+   |               ^^^^^
+   |
+help: write it for a plain method that returns the value
+
+error[E0901]: a `cached_property` for this kind of method is not supported yet
+   --> tests/errors/classes/cached_properties_unsupported.py:13:9
+    |
+ 13 |     def shared() -> int:
+    |         ^^^^^^
+    |
+help: write it for a plain method that returns the value
+
+error[E0901]: a `cached_property` for this kind of method is not supported yet
+   --> tests/errors/classes/cached_properties_unsupported.py:17:9
+    |
+ 17 |     def each(self) -> "Iterator[int]":
+    |         ^^^^
+    |
+help: write it for a plain method that returns the value
+
+error[E0901]: a `lambda` as a `cached_property` is not supported yet
+   --> tests/errors/classes/cached_properties_unsupported.py:20:29
+    |
+ 20 |     short = cached_property(lambda self: 1)
+    |                             ^^^^^^
+    |
+help: write a method with `@cached_property`
+
+4 errors in tests/errors/classes/cached_properties_unsupported.py

@@ -1,0 +1,12 @@
+error[E0901]: a `Upper` where a `dict[str, int]` is wanted is not supported yet
+   --> tests/errors/classes/based_with_own_methods.py:19:9
+    |
+  7 |     def __getitem__(self, key: str) -> int:
+    |         ----------- `Upper` has its own
+...
+ 19 | print(f(u))
+    |         ^
+    |
+help: take a `Upper` there, so that it calls this method
+
+1 error in tests/errors/classes/based_with_own_methods.py

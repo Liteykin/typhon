@@ -1,0 +1,130 @@
+--- a/tests/typing/whole_programs/chat/commands.py
++++ b/tests/typing/whole_programs/chat/commands.py
+@@ -1,15 +1,22 @@
+-def who(room, user, rest):
++from typing import TYPE_CHECKING
++
++if TYPE_CHECKING:
++    from room import Room
++    from users import User
++
++
++def who(room: Room, user: User, rest: str) -> str:
+     return ", ".join(sorted(u.name for u in room.users))
+ 
+ 
+-def nick(room, user, rest):
++def nick(room: Room, user: User, rest: str) -> str:
+     if not user.can_rename():
+         return "guests keep their name"
+     old, user.name = user.name, rest
+     return f"{old} is now {rest}"
+ 
+ 
+-def leave(room, user, rest):
++def leave(room: Room, user: User, rest: str) -> str:
+     room.leave(user)
+     return f"{user.name} left: {rest}"
+ 
+@@ -17,7 +24,7 @@
+ COMMANDS = {"who": who, "nick": nick, "quit": leave}
+ 
+ 
+-def handle(room, user, text):
++def handle(room: Room, user: User, text: str) -> str:
+     if not text.startswith("/"):
+         return room.say(user, text)
+     word, _, rest = text[1:].partition(" ")
+--- a/tests/typing/whole_programs/chat/main.py
++++ b/tests/typing/whole_programs/chat/main.py
+@@ -7,7 +7,7 @@
+ import commands
+ 
+ 
+-def run(lines):
++def run(lines: list[tuple[str, str]]) -> Room:
+     room = Room("lobby")
+     ann, bob = User("ann"), Guest()
+     room.join(ann)
+--- a/tests/typing/whole_programs/chat/room.py
++++ b/tests/typing/whole_programs/chat/room.py
+@@ -1,28 +1,34 @@
++from typing import TYPE_CHECKING
++
++if TYPE_CHECKING:
++    from users import User
++
++
+ class Message:
+-    def __init__(self, sender, text):
++    def __init__(self, sender: User, text: str) -> None:
+         self.sender = sender
+         self.text = text
+ 
+ 
+ class Room:
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+-        self.users = []
+-        self.history = []
++        self.users: list[User] = []
++        self.history: list[Message] = []
+ 
+-    def join(self, user):
++    def join(self, user: User) -> None:
+         self.users.append(user)
+         user.room = self
+ 
+-    def leave(self, user):
++    def leave(self, user: User) -> None:
+         self.users.remove(user)
+         user.room = None
+ 
+-    def say(self, user, text):
++    def say(self, user: User, text: str) -> str:
+         self.history.append(Message(user, text))
+         return f"<{user.name}> {text}"
+ 
+-    def last_from(self, name):
++    def last_from(self, name: str) -> Message | None:
+         for message in reversed(self.history):
+             if message.sender.name == name:
+                 return message
+--- a/tests/typing/whole_programs/chat/users.py
++++ b/tests/typing/whole_programs/chat/users.py
+@@ -1,21 +1,27 @@
++from typing import TYPE_CHECKING
++
++if TYPE_CHECKING:
++    from room import Room
++
++
+ class User:
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+-        self.room = None
++        self.room: Room | None = None
+ 
+-    def can_rename(self):
++    def can_rename(self) -> bool:
+         return True
+ 
+ 
+ class Guest(User):
+-    def __init__(self):
++    def __init__(self) -> None:
+         super().__init__("guest")
+ 
+-    def can_rename(self):
++    def can_rename(self) -> bool:
+         return False
+ 
+ 
+-def find(users, name):
++def find(users: list[User], name: str) -> User | None:
+     for user in users:
+         if user.name == name:
+             return user
+

@@ -1,0 +1,28 @@
+--- a/tests/typing/classes/replaced_without_return.py
++++ b/tests/typing/classes/replaced_without_return.py
+@@ -10,20 +10,20 @@
+ 
+ 
+ class Quiet(Base):
+-    def ends(self, line):
++    def ends(self, line: str) -> None:
+         print("got", line)
+ 
+-    def text(self):
++    def text(self) -> None:
+         pass
+ 
+ 
+ class Early(Base):
+-    def ends(self, line):
++    def ends(self, line: str) -> None:
+         if line == "end":
+             return
+         print("goes on")
+ 
+-    def text(self):
++    def text(self) -> str | None:
+         return "early"
+ 
+ 
+

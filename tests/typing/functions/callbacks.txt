@@ -1,0 +1,35 @@
+--- a/tests/typing/functions/callbacks.py
++++ b/tests/typing/functions/callbacks.py
+@@ -7,11 +7,11 @@
+     return f(start)
+ 
+ 
+-def half(x):
++def half(x: float) -> float:
+     return x
+ 
+ 
+-def double(x):
++def double(x: float) -> float:
+     return x * 2
+ 
+ 
+@@ -19,7 +19,7 @@
+     return [change(word, at) for at, word in enumerate(words)]
+ 
+ 
+-def numbered(word, at):
++def numbered(word: str, at: int) -> str:
+     return f"{at}: {word}"
+ 
+ 
+@@ -36,7 +36,7 @@
+ 
+ print(area(half, 12.0), area(double, 12.0))
+ print(apply(["a", "b"], numbered))
+-mixed = Stack()
++mixed: Stack[int | str] = Stack()
+ mixed.push(5)
+ mixed.push("python")
+ print(mixed.pop(), mixed.pop())
+

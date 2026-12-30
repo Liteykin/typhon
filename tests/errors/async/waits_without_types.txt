@@ -1,0 +1,65 @@
+error[E0204]: `Generator` needs the types of what is in it
+  --> tests/errors/async/waits_without_types.py:5:12
+   |
+ 5 | def a() -> Generator:
+   |            ^^^^^^^^^
+   |
+help: for example, `Generator[int]`
+
+error[E0204]: `Coroutine` needs the types of what is in it
+  --> tests/errors/async/waits_without_types.py:9:10
+   |
+ 9 | def b(x: Coroutine) -> None: pass
+   |          ^^^^^^^^^
+   |
+help: for example, `Coroutine[Any, Any, int]`
+
+error[E0204]: `Awaitable` needs the type of its `T`
+   --> tests/errors/async/waits_without_types.py:12:10
+    |
+ 12 | def c(x: Awaitable) -> None: pass
+    |          ^^^^^^^^^
+    |
+help: for example, `Awaitable[int]`
+
+error[E0204]: `AsyncIterator` needs the type of its `Y`
+   --> tests/errors/async/waits_without_types.py:15:10
+    |
+ 15 | def d(x: AsyncIterator) -> None: pass
+    |          ^^^^^^^^^^^^^
+    |
+help: for example, `AsyncIterator[int]`
+
+error[E0204]: `AsyncGenerator` needs the types of what is in it
+   --> tests/errors/async/waits_without_types.py:18:18
+    |
+ 18 | async def e() -> AsyncGenerator:
+    |                  ^^^^^^^^^^^^^^
+    |
+help: for example, `AsyncGenerator[int]`
+
+error[E0204]: `Task` needs the type of its `T`
+   --> tests/errors/async/waits_without_types.py:22:10
+    |
+ 22 | def f(x: asyncio.Task) -> None: pass
+    |          ^^^^^^^^^^^^
+    |
+help: for example, `Task[int]`
+
+error[E0204]: `Future` needs the type of its `T`
+   --> tests/errors/async/waits_without_types.py:25:10
+    |
+ 25 | def g(x: asyncio.Future) -> None: pass
+    |          ^^^^^^^^^^^^^^
+    |
+help: for example, `Future[int]`
+
+error[E0204]: `Queue` needs the type of its `T`
+   --> tests/errors/async/waits_without_types.py:28:10
+    |
+ 28 | def h(x: asyncio.Queue) -> None: pass
+    |          ^^^^^^^^^^^^^
+    |
+help: for example, `Queue[int]`
+
+8 errors in tests/errors/async/waits_without_types.py

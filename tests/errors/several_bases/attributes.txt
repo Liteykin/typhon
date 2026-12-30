@@ -1,0 +1,30 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/several_bases/attributes.py:6:21
+    |
+  6 |         self.name = name
+    |                     ^^^^ this is a `str`
+...
+ 12 |         self.name = 5
+    |              ---- this decides its type
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/several_bases/attributes.py:28:30
+    |
+ 16 |     def __init__(self, size: int) -> None:
+    |                              --- declared here
+...
+ 28 |         Sized.__init__(self, "b")
+    |                              ^^^ this is a `str`
+
+error[E0303]: a `Both` has no attribute `nothing`
+   --> tests/errors/several_bases/attributes.py:37:55
+    |
+ 25 | class Both(Named, Sized):
+    |       ---- defined here
+...
+ 37 | print(Forgets().name, Both().size, Odd().name, Both().nothing)
+    |                                                       ^^^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+3 errors in tests/errors/several_bases/attributes.py

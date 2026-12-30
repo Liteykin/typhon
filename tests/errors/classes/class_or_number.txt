@@ -1,0 +1,9 @@
+error[E0901]: the type `int | type[A] | None` is not supported yet
+  --> tests/errors/classes/class_or_number.py:8:10
+   |
+ 8 | def f(x: int | type[A] | None) -> None:
+   |          ^^^^^^^^^^^^^^^^^^^^
+   |
+help: a value can't be a class or an `int`, so keep them in two places
+
+1 error in tests/errors/classes/class_or_number.py

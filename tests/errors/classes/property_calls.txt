@@ -1,0 +1,85 @@
+error[E0901]: a property without a method that reads it is not supported yet
+   --> tests/errors/classes/property_calls.py:34:17
+    |
+ 34 |     a = property()
+    |                 ^^
+
+error[E0901]: a property without a method that reads it is not supported yet
+   --> tests/errors/classes/property_calls.py:35:17
+    |
+ 35 |     b = property(doc="x")
+    |                 ^^^^^^^^^
+
+error[E0901]: this as a part of a property is not supported yet
+   --> tests/errors/classes/property_calls.py:36:18
+    |
+ 36 |     c = property(_nope)
+    |                  ^^^^^
+    |
+help: give it a method of this class or a function, by its name
+
+error[E0901]: this as a part of a property is not supported yet
+   --> tests/errors/classes/property_calls.py:37:18
+    |
+ 37 |     d = property(limit)
+    |                  ^^^^^
+    |
+help: give it a method of this class or a function, by its name
+
+error[E0102]: `property` takes at most four values
+   --> tests/errors/classes/property_calls.py:38:43
+    |
+ 38 |     e = property(_get, _set, None, "doc", 5)
+    |                                           ^
+
+error[E0102]: `property` has no parameter `setter`
+   --> tests/errors/classes/property_calls.py:39:24
+    |
+ 39 |     f = property(_get, setter=_set)
+    |                        ^^^^^^
+
+error[E0901]: this as a part of a property is not supported yet
+   --> tests/errors/classes/property_calls.py:43:24
+    |
+ 43 |     j = property(_get, lambda self, v: None)
+    |                        ^^^^^^
+    |
+help: give it a method of this class or a function, by its name
+
+error[E0102]: this gets the object and nothing else
+   --> tests/errors/classes/property_calls.py:44:18
+    |
+ 44 |     k = property(lambda self, v: 1)
+    |                  ^^^^^^
+
+error[E0901]: this as a part of a property is not supported yet
+   --> tests/errors/classes/property_calls.py:45:18
+    |
+ 45 |     l = property(_static)
+    |                  ^^^^^^^
+    |
+help: give it a method of this class or a function, by its name
+
+error[E0901]: a method of a property is not supported yet
+   --> tests/errors/classes/property_calls.py:50:23
+    |
+ 50 |     q = property(_get).setter(_set)
+    |                       ^
+
+error[E0901]: a `lambda` as a `cached_property` is not supported yet
+   --> tests/errors/classes/property_calls.py:51:25
+    |
+ 51 |     r = cached_property(lambda self: self._get() * 2)
+    |                         ^^^^^^
+    |
+help: write a method with `@cached_property`
+
+error[E0901]: this as a part of a property is not supported yet
+   --> tests/errors/classes/property_calls.py:56:18
+    |
+ 56 |     x = property(module_get)
+    |                  ^^^^^^^^^^
+    |
+help: give it a method of this class or a function, by its name
+
+12 errors in tests/errors/classes/property_calls.py

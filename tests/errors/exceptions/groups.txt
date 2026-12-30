@@ -1,0 +1,41 @@
+error[E0201]: expected an `Exception`, found a `KeyboardInterrupt`
+  --> tests/errors/exceptions/groups.py:3:47
+   |
+ 3 | both = ExceptionGroup("both", [ValueError(1), KeyboardInterrupt()])
+   |                                               ^^^^^^^^^^^^^^^^^^^ this is a `KeyboardInterrupt`
+
+error[E0201]: expected an `Exception`, found a `str`
+  --> tests/errors/exceptions/groups.py:4:32
+   |
+ 4 | text = ExceptionGroup("text", ["not an exception"])
+   |                                ^^^^^^^^^^^^^^^^^^ this is a `str`
+
+error[E0205]: `BaseExceptionGroup.__new__()` takes exactly 2 arguments (1 given)
+  --> tests/errors/exceptions/groups.py:5:11
+   |
+ 5 | message = ExceptionGroup("message")
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: only the message and the exceptions, without their names
+
+error[E0201]: expected a `str`, found an `int`
+  --> tests/errors/exceptions/groups.py:6:25
+   |
+ 6 | number = ExceptionGroup(1, [ValueError()])
+   |                         ^ this is an `int`
+
+error[E0204]: an `ExceptionGroup` only has exceptions in it
+   --> tests/errors/exceptions/groups.py:10:17
+    |
+ 10 | def tell(group: ExceptionGroup[int]) -> None:
+    |                 ^^^^^^^^^^^^^^^^^^^
+
+error[E0303]: an `Exception` has no attribute `errno`
+   --> tests/errors/exceptions/groups.py:12:21
+    |
+ 12 |         print(error.errno)
+    |                     ^^^^^
+    |
+help: `str(...)` gives the text of an exception
+
+6 errors in tests/errors/exceptions/groups.py

@@ -1,0 +1,253 @@
+error[E0205]: a text needs an encoding to become bytes
+   --> tests/errors/bytes/bytes.py:16:13
+    |
+ 16 | print(bytes("x"))
+    |             ^^^
+    |
+help: the usual one is
+    |
+ 16 | print(bytes("x", "utf-8"))
+    |                +++++++++
+
+error[E0203]: nobody can change `bytes`
+   --> tests/errors/bytes/bytes.py:17:1
+    |
+ 17 | data[0] = 1
+    | ^^^^^^^
+    |
+help: a `bytearray` can change
+
+error[E0203]: only bytes can be added to a `bytearray`, not a `list[int]`
+   --> tests/errors/bytes/bytes.py:18:10
+    |
+ 18 | grown += [1, 2]
+    |          ^^^^^^
+    |
+help: `grown.extend(...)` takes all numbers of a list
+
+error[E0201]: expected a `bytes`, found a `bytearray`
+   --> tests/errors/bytes/bytes.py:19:12
+    |
+  6 | def size(data: bytes) -> int:
+    |                ----- declared here
+...
+ 19 | print(size(grown))
+    |            ^^^^^ this is a `bytearray`
+    |
+help: convert it
+    |
+ 19 | print(size(bytes(grown)))
+    |            ++++++     +
+
+error[E0201]: expected a `bytes`, found a `str`
+   --> tests/errors/bytes/bytes.py:20:12
+    |
+  6 | def size(data: bytes) -> int:
+    |                ----- declared here
+...
+ 20 | print(size("text"))
+    |            ^^^^^^ this is a `str`
+    |
+help: convert it
+    |
+ 20 | print(size(b"text"))
+    |            +
+
+error[E0201]: expected a `str`, found a `bytes`
+   --> tests/errors/bytes/bytes.py:21:13
+    |
+ 10 | def shout(text: str) -> str:
+    |                 --- declared here
+...
+ 21 | print(shout(b"text"))
+    |             ^^^^^^^ this is a `bytes`
+    |
+help: convert it
+    |
+ 21 | print(shout(b"text".decode()))
+    |                    +++++++++
+
+error[E0203]: only text can be added to text, not a `bytes`
+   --> tests/errors/bytes/bytes.py:22:7
+    |
+ 22 | print(b"a" + "b")
+    |       ^^^^
+    |
+help: read it as text
+    |
+ 22 | print(b"a".decode() + "b")
+    |           +++++++++
+
+error[E0203]: only text can be added to text, not a `bytes`
+   --> tests/errors/bytes/bytes.py:23:13
+    |
+ 23 | print("a" + b"b")
+    |             ^^^^
+    |
+help: read it as text
+    |
+ 23 | print("a" + b"b".decode())
+    |                 +++++++++
+
+error[E0201]: only values of the same type can be equal
+   --> tests/errors/bytes/bytes.py:24:17
+    |
+ 24 | print(b"abc" == "abc", b"abc" == [97, 98, 99])
+    |       ------    ^^^^^ this is a `str`
+    |       |
+    |       this is a `bytes`
+    |
+help: make both a `bytes`
+    |
+ 24 | print(b"abc" == b"abc", b"abc" == [97, 98, 99])
+    |                 +
+
+error[E0201]: only values of the same type can be equal
+   --> tests/errors/bytes/bytes.py:24:34
+    |
+ 24 | print(b"abc" == "abc", b"abc" == [97, 98, 99])
+    |                        ------    ^^^^^^^^^^^^ this is a `list[int]`
+    |                        |
+    |                        this is a `bytes`
+    |
+help: make both a `bytes`
+    |
+ 24 | print(b"abc" == "abc", b"abc" == bytes([97, 98, 99]))
+    |                                  ++++++            +
+
+error[E0203]: nobody can change `bytes`
+   --> tests/errors/bytes/bytes.py:25:6
+    |
+ 25 | data.append(1)
+    |      ^^^^^^
+    |
+help: a `bytearray` can change
+
+error[E0303]: a `bytes` has no attribute `finds`
+   --> tests/errors/bytes/bytes.py:26:12
+    |
+ 26 | print(data.finds(b"a"))
+    |            ^^^^^
+    |
+help: did you mean `find`?
+    |
+ 26 | print(data.find(b"a"))
+    |            ~~~~
+
+error[E0201]: `bytes` needs whole numbers, not a `str`
+   --> tests/errors/bytes/bytes.py:27:13
+    |
+ 27 | print(bytes(["a"]))
+    |             ^^^^^
+
+error[E0203]: a `bytearray` can't be a key
+   --> tests/errors/bytes/bytes.py:28:8
+    |
+ 28 | print({grown: 1})
+    |        ^^^^^ it could change later
+
+error[E0201]: a `bytes` can't be written as JSON
+   --> tests/errors/bytes/bytes.py:30:12
+    |
+ 30 | print(json.dumps({"a": data}))
+    |            ^^^^^
+    |
+help: `.hex()` or `.decode()` makes text of it
+
+error[E0201]: expected a `bytes`, found a `str`
+   --> tests/errors/bytes/bytes.py:31:7
+    |
+ 31 | print("abc" in data)
+    |       ^^^^^ this is a `str`
+    |
+help: convert it
+    |
+ 31 | print(b"abc" in data)
+    |       +
+
+error[E0201]: expected a `bytes | None`, found a `str`
+   --> tests/errors/bytes/bytes.py:32:18
+    |
+ 32 | print(data.split(","))
+    |                  ^^^ this is a `str`
+    |
+help: convert it
+    |
+ 32 | print(data.split(b","))
+    |                  +
+
+error[E0203]: a loop can't go over a `float`
+   --> tests/errors/bytes/bytes.py:33:13
+    |
+ 33 | print(bytes(1.5))
+    |             ^^^
+
+error[E0201]: `join` needs a `bytes` or a `bytearray` here
+   --> tests/errors/bytes/bytes.py:34:12
+    |
+ 34 | print(b",".join(["a", "b"]))
+    |            ^^^^ here it is a `str`
+
+error[E0201]: `join` puts texts together, and these are of type `bytes`
+   --> tests/errors/bytes/bytes.py:35:16
+    |
+ 35 | print(",".join([b"a", b"b"]))
+    |                ^^^^^^^^^^^^
+
+error[E0303]: a `bytes` has no attribute `sort`
+   --> tests/errors/bytes/bytes.py:36:12
+    |
+ 36 | print(data.sort())
+    |            ^^^^
+
+error[E0303]: a `str` has no attribute `decode`
+   --> tests/errors/bytes/bytes.py:37:5
+    |
+ 37 | "x".decode()
+    |     ^^^^^^
+    |
+help: did you mean `encode`?
+    |
+ 37 | "x".encode()
+    |     ~~~~~~
+
+error[E0201]: expected a `bytes`, found a `str`
+   --> tests/errors/bytes/bytes.py:38:12
+    |
+ 38 | x: bytes = "a"
+    | -          ^^^ this is a `str`
+    | |
+    | declared here
+    |
+help: convert it
+    |
+ 38 | x: bytes = b"a"
+    |            +
+
+error[E0201]: expected a `bytearray`, found a `bytes`
+   --> tests/errors/bytes/bytes.py:39:16
+    |
+ 39 | y: bytearray = b"a"
+    | -              ^^^^ this is a `bytes`
+    | |
+    | declared here
+    |
+help: convert it
+    |
+ 39 | y: bytearray = bytearray(b"a")
+    |                ++++++++++    +
+
+error[E0201]: expected a `list[int]`, found a `bytes`
+   --> tests/errors/bytes/bytes.py:40:16
+    |
+ 40 | z: list[int] = b"abc"
+    | -              ^^^^^^ this is a `bytes`
+    | |
+    | declared here
+    |
+help: convert it
+    |
+ 40 | z: list[int] = list(b"abc")
+    |                +++++      +
+
+25 errors in tests/errors/bytes/bytes.py

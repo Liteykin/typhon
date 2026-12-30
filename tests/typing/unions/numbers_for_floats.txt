@@ -1,0 +1,76 @@
+--- a/tests/typing/unions/numbers_for_floats.py
++++ b/tests/typing/unions/numbers_for_floats.py
+@@ -4,40 +4,40 @@
+ from dataclasses import dataclass
+ 
+ 
+-def area(side: float) -> float:
++def area(side: int | float) -> int | float:
+     return side * side
+ 
+ 
+-def zero(x: float) -> float:
++def zero(x: float) -> int | float:
+     if x < 0:
+         return 0
+     return x
+ 
+ 
+-def pair(x: float) -> tuple[float, float]:
++def pair(x: float) -> tuple[int | float, int | float]:
+     return x, 0
+ 
+ 
+ @dataclass
+ class Point:
+-    x: float
+-    y: float = 0
++    x: int | float
++    y: int | float = 0
+ 
+ 
+ class Ball:
+-    def __init__(self, r: float) -> None:
+-        self.r: float = 1
++    def __init__(self, r: int | float) -> None:
++        self.r: int | float = 1
+         self.r = 2
+ 
+ 
+-def mean(xs: list[float]) -> float:
+-    total: float = 0
++def mean(xs: list[int | float]) -> float:
++    total: int | float = 0
+     for x in xs:
+         total += x
+     return total / len(xs)
+ 
+ 
+-def apply(f: Callable[[float], float], x: float) -> float:
++def apply(f: Callable[[int | float], int | float], x: int | float) -> int | float:
+     return f(x)
+ 
+ 
+@@ -45,8 +45,8 @@
+     return n + 1
+ 
+ 
+-ints = [1, 2]
+-table: dict[str, float] = {"a": 1}
+-row: list[float] = [1, 2.5]
++ints: list[int | float] = [1, 2]
++table: dict[str, int | float] = {"a": 1}
++row: list[int | float] = [1, 2.5]
+ row.append(3)
+ print(area(5), zero(1.0), pair(1.0), Point(1, 2), Ball(1).r, mean([1, 2]), mean(ints), apply(inc, 1), table, row)
+
+error[E0201]: expected a `Callable[[int | float], int | float]`, found a `Callable[[int], int]`
+   --> tests/typing/unions/numbers_for_floats.py:52:94
+    |
+ 40 | def apply(f: Callable[[int | float], int | float], x: int | float) -> int | float:
+    |              ------------------------------------ declared here
+...
+ 52 | print(area(5), zero(1.0), pair(1.0), Point(1, 2), Ball(1).r, mean([1, 2]), mean(ints), apply(inc, 1), table, row)
+    |                                                                                              ^^^ this is a `Callable[[int], int]`
+
+1 error in tests/typing/unions/numbers_for_floats.py

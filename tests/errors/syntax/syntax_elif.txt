@@ -1,0 +1,12 @@
+error[E0102]: `else if` is written `elif` in Python
+  --> tests/errors/syntax/syntax_elif.py:5:1
+   |
+ 5 | else if 2:
+   | ^^^^^^^
+   |
+help: use `elif`
+   |
+ 5 | elif 2:
+   | ~~~~
+
+1 error in tests/errors/syntax/syntax_elif.py

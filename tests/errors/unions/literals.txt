@@ -1,0 +1,163 @@
+error[E0302]: `half` can end without returning a `str`
+   --> tests/errors/unions/literals.py:21:25
+    |
+ 21 | def half(mode: Mode) -> str:
+    |                         ^^^ promises a `str`
+ 22 |     if mode == "read":
+    |     ------------------ `"write"` gets past this
+    |
+help: return something for it
+
+error[E0201]: expected `"read"` or `"write"`, found `"a"`
+   --> tests/errors/unions/literals.py:27:19
+    |
+ 14 | def opened(mode: Mode, level: Literal[1, 2] = 1) -> str:
+    |                  ---- declared here
+...
+ 27 |     return opened(mode)
+    |                   ^^^^ this can be `"a"`
+
+error[E0201]: expected `"read"` or `"write"`, found `"raed"`
+   --> tests/errors/unions/literals.py:37:12
+    |
+ 36 | def bad() -> Mode:
+    |              ---- the return type is declared here
+ 37 |     return "raed"
+    |            ^^^^^^
+    |
+help: did you mean `read`?
+    |
+ 37 |     return "read"
+    |            ~~~~~~
+
+error[E0201]: expected `"read"` or `"write"`, found `"red"`
+   --> tests/errors/unions/literals.py:42:27
+    |
+ 42 |         self.mode: Mode = "red"
+    |                    ----   ^^^^^
+    |                    |
+    |                    declared here
+    |
+help: did you mean `read`?
+    |
+ 42 |         self.mode: Mode = "read"
+    |                           ~~~~~~
+
+error[E0201]: expected `"read"` or `"write"`, found `"raed"`
+   --> tests/errors/unions/literals.py:61:8
+    |
+ 14 | def opened(mode: Mode, level: Literal[1, 2] = 1) -> str:
+    |                  ---- declared here
+...
+ 61 | opened("raed")
+    |        ^^^^^^
+    |
+help: did you mean `read`?
+    |
+ 61 | opened("read")
+    |        ~~~~~~
+
+error[E0201]: expected `"read"` or `"write"`, found `"wriet"`
+   --> tests/errors/unions/literals.py:62:8
+    |
+ 14 | def opened(mode: Mode, level: Literal[1, 2] = 1) -> str:
+    |                  ---- declared here
+...
+ 62 | opened('wriet')
+    |        ^^^^^^^
+    |
+help: did you mean `write`?
+    |
+ 62 | opened('write')
+    |        ~~~~~~~
+
+error[E0201]: expected `1` or `2`, found `3`
+   --> tests/errors/unions/literals.py:63:16
+    |
+ 14 | def opened(mode: Mode, level: Literal[1, 2] = 1) -> str:
+    |                               ------------- declared here
+...
+ 63 | opened("read", 3)
+    |                ^
+
+error[E0201]: expected `"read"` or `"write"`, found `"x"`
+   --> tests/errors/unions/literals.py:64:13
+    |
+ 14 | def opened(mode: Mode, level: Literal[1, 2] = 1) -> str:
+    |                  ---- declared here
+...
+ 64 | opened(mode="x", level=2)
+    |             ^^^
+
+error[E0201]: expected `"read"` or `"write"`, found `"rite"`
+   --> tests/errors/unions/literals.py:65:38
+    |
+ 14 | def opened(mode: Mode, level: Literal[1, 2] = 1) -> str:
+    |                  ---- declared here
+...
+ 65 | opened("read" if len("ab") == 2 else "rite")
+    |                                      ^^^^^^
+    |
+help: did you mean `write`?
+    |
+ 65 | opened("read" if len("ab") == 2 else "write")
+    |                                      ~~~~~~~
+
+error[E0201]: expected `"read"` or `"write"`, found `"weird"`
+   --> tests/errors/unions/literals.py:66:30
+    |
+ 66 | modes: list[Mode] = ["read", "weird"]
+    |             ----             ^^^^^^^
+    |             |
+    |             declared here
+
+error[E0201]: expected `"read"` or `"write"`, found `"wirte"`
+   --> tests/errors/unions/literals.py:67:38
+    |
+ 67 | table: dict[Mode, int] = {"read": 1, "wirte": 2}
+    |             ----                     ^^^^^^^
+    |             |
+    |             declared here
+    |
+help: did you mean `write`?
+    |
+ 67 | table: dict[Mode, int] = {"read": 1, "write": 2}
+    |                                      ~~~~~~~
+
+error[E0201]: expected `"a"` or `"b"`, found `"c"`
+   --> tests/errors/unions/literals.py:69:8
+    |
+ 68 | kind: Literal["a", "b"] | None = None
+    |       ------------------------ declared here
+ 69 | kind = "c"
+    |        ^^^
+
+error[E0201]: expected `True`, found a `bool`
+   --> tests/errors/unions/literals.py:71:12
+    |
+ 46 | def load(raw: Literal[True]) -> bytes: ...
+    |               ------------- declared here
+...
+ 71 | print(load(flag))
+    |            ^^^^ this can be something else
+    |
+    = note: there is `def load(raw: Literal[True]) -> bytes` and `def load(raw: Literal[False]) -> str`
+
+error[E0201]: expected `Color.RED`, found `Color.GREEN`
+   --> tests/errors/unions/literals.py:72:6
+    |
+ 57 | def warm(color: Literal[Color.RED]) -> int:
+    |                 ------------------ declared here
+...
+ 72 | warm(Color.GREEN)
+    |      ^^^^^^^^^^^
+
+error[E0204]: `Literal` only takes values that are written out
+   --> tests/errors/unions/literals.py:73:12
+    |
+ 73 | x: Literal[1.5] = 1.5
+    |            ^^^
+    |
+help: a text, a whole number, `True`, `False`, or a member of an enum
+
+15 errors in tests/errors/unions/literals.py

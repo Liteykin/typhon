@@ -1,0 +1,96 @@
+--- a/tests/typing/whole_programs/shapes.py
++++ b/tests/typing/whole_programs/shapes.py
+@@ -5,73 +5,73 @@
+ 
+ 
+ class Shape(ABC):
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+ 
+     @abstractmethod
+-    def area(self):
++    def area(self) -> float:
+         pass
+ 
+     @abstractmethod
+-    def perimeter(self):
++    def perimeter(self) -> float:
+         pass
+ 
+-    def describe(self):
++    def describe(self) -> str:
+         return f"{self.name}: area {self.area():.2f}, perimeter {self.perimeter():.2f}"
+ 
+-    def scaled(self, factor):
++    def scaled(self, factor: float) -> Shape:
+         raise NotImplementedError
+ 
+ 
+ class Circle(Shape):
+-    def __init__(self, radius):
++    def __init__(self, radius: float) -> None:
+         super().__init__("circle")
+         self.radius = radius
+ 
+-    def area(self):
++    def area(self) -> float:
+         return math.pi * self.radius**2
+ 
+-    def perimeter(self):
++    def perimeter(self) -> float:
+         return 2 * math.pi * self.radius
+ 
+-    def scaled(self, factor):
++    def scaled(self, factor: float) -> Shape:
+         return Circle(self.radius * factor)
+ 
+ 
+ class Rectangle(Shape):
+-    def __init__(self, width, height, name="rectangle"):
++    def __init__(self, width: float, height: float, name: str = "rectangle") -> None:
+         super().__init__(name)
+         self.width, self.height = width, height
+ 
+-    def area(self):
++    def area(self) -> float:
+         return self.width * self.height
+ 
+-    def perimeter(self):
++    def perimeter(self) -> float:
+         return 2 * (self.width + self.height)
+ 
+-    def scaled(self, factor):
++    def scaled(self, factor: float) -> Shape:
+         return Rectangle(self.width * factor, self.height * factor)
+ 
+ 
+ class Square(Rectangle):
+-    def __init__(self, side):
++    def __init__(self, side: float) -> None:
+         super().__init__(side, side, "square")
+ 
+ 
+ class Drawing:
+-    def __init__(self, title, shapes=None):
++    def __init__(self, title: str, shapes: list[Shape] | None = None) -> None:  # typhon guessed: shapes
+         self.title = title
+-        self.shapes = shapes if shapes is not None else []
++        self.shapes: list[Shape] = shapes if shapes is not None else []
+ 
+-    def add(self, *shapes):
++    def add(self, *shapes: Shape) -> Drawing:
+         for shape in shapes:
+             self.shapes.append(shape)
+         return self
+ 
+-    def largest(self):
++    def largest(self) -> Shape:
+         return max(self.shapes, key=lambda s: s.area())
+ 
+-    def total(self):
++    def total(self) -> float:
+         total = 0.0
+         for shape in self.shapes:
+             total += shape.area()
+

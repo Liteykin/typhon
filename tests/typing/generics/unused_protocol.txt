@@ -1,0 +1,35 @@
+--- a/tests/typing/generics/unused_protocol.py
++++ b/tests/typing/generics/unused_protocol.py
+@@ -4,7 +4,7 @@
+ 
+ 
+ class Greeter(Protocol):
+-    def greet(self, name): ...
++    def greet(self, name: str): ...  # typhon guessed: name
+ 
+ 
+ class Named(Protocol):
+@@ -12,11 +12,11 @@
+ 
+ 
+ class User:
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+ 
+ 
+-def hello(thing: Named):
++def hello(thing: Named) -> str:
+     return "hello " + thing.name
+ 
+ 
+
+error[E0204]: nothing says what `greet` returns
+  --> tests/typing/generics/unused_protocol.py:7:9
+   |
+ 7 |     def greet(self, name: str): ...
+   |         ^^^^^
+   |
+help: no class here has all that this protocol asks for, so only you can tell
+
+1 error in tests/typing/generics/unused_protocol.py

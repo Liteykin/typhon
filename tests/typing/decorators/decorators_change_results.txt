@@ -1,0 +1,81 @@
+--- a/tests/typing/decorators/decorators_change_results.py
++++ b/tests/typing/decorators/decorators_change_results.py
+@@ -1,17 +1,18 @@
+ """Decorators whose wrapper can also return `None`, or always does."""
+ 
++from collections.abc import Callable
+ import functools
+ import time
+ from typing import Any
+ 
+ 
+-def call_logged(func, *args, **kwargs):
++def call_logged[**P, R](func: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> R:
+     print("calling")
+     return func(*args, **kwargs)
+ 
+ 
+-def silent(func):
+-    def wrapper(*args, **kwargs):
++def silent[**P, R](func: Callable[P, R]) -> Callable[P, R | None]:
++    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R | None:
+         try:
+             return func(*args, **kwargs)
+         except ValueError as error:
+@@ -21,16 +22,16 @@
+     return wrapper
+ 
+ 
+-def quiet(func):
++def quiet[**P, R](func: Callable[P, R]) -> Callable[P, None]:
+     @functools.wraps(func)
+-    def inner(*args: Any, **kwargs: Any) -> Any:
++    def inner(*args: P.args, **kwargs: P.kwargs) -> None:
+         func(*args, **kwargs)
+ 
+     return inner
+ 
+ 
+-def unused(func):
+-    def wrapper(*args, **kwargs):
++def unused[**P, R](func: Callable[P, R]) -> Callable[P, R]:
++    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+         print("never")
+         return func(*args, **kwargs)
+ 
+@@ -38,29 +39,29 @@
+ 
+ 
+ @silent
+-def parse(text, base=10):
++def parse(text: str, base: int = 10) -> int:
+     return int(text, base)
+ 
+ 
+ @quiet
+-def show(name, mark="!"):
++def show(name: str, mark: str = "!") -> None:
+     print(name + mark)
+ 
+ 
+ class Account:
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+         self.total = 0
+ 
+     @silent
+-    def pay(self, amount, note=""):
++    def pay(self, amount: int, note: str = "") -> int:
+         if amount > 100:
+             raise ValueError("too much " + note)
+         self.total += amount
+         return self.total
+ 
+     @quiet
+-    def print_all(self):
++    def print_all(self) -> None:
+         print(self.name, self.total)
+ 
+ 
+

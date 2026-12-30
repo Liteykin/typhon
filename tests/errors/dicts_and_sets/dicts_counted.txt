@@ -1,0 +1,115 @@
+error[E0201]: expected a `dict[str, int]`, found a `Counter[str]`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:16:13
+    |
+ 11 | def total(counts: dict[str, int]) -> int:
+    |                   -------------- declared here
+...
+ 16 | print(total(counts))
+    |             ^^^^^^ this is a `Counter[str]`
+    |
+help: `dict(...)` around it makes one
+
+error[E0201]: only values of the same type can be equal
+   --> tests/errors/dicts_and_sets/dicts_counted.py:18:17
+    |
+ 18 | print(counts == {"a": 2, "b": 1}, {"x": 1} | counts, {**counts})
+    |       ------    ^^^^^^^^^^^^^^^^ this is a `dict[str, int]`
+    |       |
+    |       this is a `Counter[str]`
+    |
+help: `dict(...)` around it makes one
+
+error[E0203]: `|` doesn't work on a `dict[str, int]` and a `Counter[str]`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:18:35
+    |
+ 18 | print(counts == {"a": 2, "b": 1}, {"x": 1} | counts, {**counts})
+    |                                   ^^^^^^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:19:15
+    |
+ 19 | counts["a"] = "b"
+    |               ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:20:14
+    |
+ 20 | print(counts[1], counts.most_common("a"), counts + 1)
+    |              ^ this is an `int`
+
+error[E0201]: expected an `int | None`, found a `str`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:20:37
+    |
+ 20 | print(counts[1], counts.most_common("a"), counts + 1)
+    |                                     ^^^ this is a `str`
+
+error[E0203]: `+` doesn't work on a `Counter[str]` and an `int`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:20:43
+    |
+ 20 | print(counts[1], counts.most_common("a"), counts + 1)
+    |                                           ^^^^^^^^^^
+
+error[E0203]: a `list[int]` can't be a key
+   --> tests/errors/dicts_and_sets/dicts_counted.py:21:7
+    |
+ 21 | print(Counter([[1]]))
+    |       ^^^^^^^ it could change later
+    |
+    = note: `T` is a `list[int]` here
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: Python would print the address of a `Counter[list[int]]`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:21:7
+    |
+ 21 | print(Counter([[1]]))
+    |       ^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: Python would print the address of a `Named`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:22:7
+    |
+ 22 | print(Counter([Named("a")]))
+    |       ^^^^^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0204]: nothing says what `T` of `Counter` is here
+   --> tests/errors/dicts_and_sets/dicts_counted.py:23:9
+    |
+ 23 | empty = Counter()
+    |         ^^^^^^^
+    |
+help: for example, `Counter[int](...)`
+
+error[E0201]: `defaultdict` takes `Callable[[], V] | None` here
+   --> tests/errors/dicts_and_sets/dicts_counted.py:24:25
+    |
+ 24 | by_length = defaultdict(0)
+    |                         ^ this is an `int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:26:20
+    |
+ 26 | groups["a"].append("b")
+    |                    ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:27:8
+    |
+ 27 | groups[0].append(1)
+    |        ^ this is an `int`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/dicts_counted.py:29:19
+    |
+ 29 | order.move_to_end(1)
+    |                   ^ this is an `int`
+
+error[E0203]: an `OrderedDict[str, int]` doesn't come before or after another one
+   --> tests/errors/dicts_and_sets/dicts_counted.py:30:7
+    |
+ 30 | print(order < order)
+    |       ^^^^^
+
+16 errors in tests/errors/dicts_and_sets/dicts_counted.py

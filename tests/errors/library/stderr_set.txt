@@ -1,0 +1,9 @@
+error[E0901]: setting `sys.stderr` is not supported yet
+  --> tests/errors/library/stderr_set.py:4:1
+   |
+ 4 | sys.stderr = io.StringIO()
+   | ^^^^^^^^^^
+   |
+help: `with redirect_stderr(file):` from `contextlib` does it for a block
+
+1 error in tests/errors/library/stderr_set.py

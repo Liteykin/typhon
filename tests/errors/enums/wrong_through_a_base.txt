@@ -1,0 +1,60 @@
+error[E0203]: a `Base` doesn't come before or after another one
+   --> tests/errors/enums/wrong_through_a_base.py:25:11
+    |
+ 25 |     print(base < base, json.dumps(number), base + 1)
+    |           ^^^^
+    |
+help: an `IntEnum` has the order of its values
+
+error[E0901]: writing a `Number` as JSON is not supported yet
+   --> tests/errors/enums/wrong_through_a_base.py:25:29
+    |
+ 25 |     print(base < base, json.dumps(number), base + 1)
+    |                             ^^^^^
+    |
+help: its `value` works
+
+error[E0203]: `+` doesn't work on a `Base` and an `int`
+   --> tests/errors/enums/wrong_through_a_base.py:25:44
+    |
+ 25 |     print(base < base, json.dumps(number), base + 1)
+    |                                            ^^^^^^^^
+
+error[E0303]: a `Base` has no attribute `RED`
+   --> tests/errors/enums/wrong_through_a_base.py:26:16
+    |
+  7 | class Base(Enum):
+    |       ---- defined here
+...
+ 26 |     print(base.RED, sorted([base]))
+    |                ^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: a `Base` doesn't come before or after another one
+   --> tests/errors/enums/wrong_through_a_base.py:26:21
+    |
+ 26 |     print(base.RED, sorted([base]))
+    |                     ^^^^^^^^^^^^^^
+    |
+help: an `IntEnum` has the order of its values
+
+error[E0203]: `name` is a property, so nobody can set it
+   --> tests/errors/enums/wrong_through_a_base.py:27:5
+    |
+  7 | class Base(Enum):
+    |       ---- defined here
+...
+ 27 |     base.name = "x"
+    |     ^^^^^^^^^
+
+error[E0303]: a class has no attribute `RED`
+   --> tests/errors/enums/wrong_through_a_base.py:28:27
+    |
+  7 | class Base(Enum):
+    |       ---- defined here
+...
+ 28 |     print(Base("x"), Base.RED)
+    |                           ^^^
+
+7 errors in tests/errors/enums/wrong_through_a_base.py

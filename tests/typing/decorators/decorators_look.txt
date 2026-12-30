@@ -1,0 +1,41 @@
+--- a/tests/typing/decorators/decorators_look.py
++++ b/tests/typing/decorators/decorators_look.py
+@@ -1,8 +1,10 @@
+ """A decorator that prints the arguments it passes on."""
+ 
++from collections.abc import Callable
+ 
+-def seen(func):
+-    def wrapper(*args, **kwargs):
++
++def seen[**P, R](func: Callable[P, R]) -> Callable[P, R]:
++    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+         print(func.__name__, args)
+         return func(*args, **kwargs)
+ 
+@@ -10,12 +12,12 @@
+ 
+ 
+ @seen
+-def area(w, h):
++def area(w: int, h: int) -> int:
+     return w * h
+ 
+ 
+ @seen
+-def title(text):
++def title(text: str) -> str:
+     return text.title()
+ 
+ 
+
+error[E0901]: calling this in any other way than with all arguments by place is not supported yet
+   --> tests/typing/decorators/decorators_look.py:24:19
+    |
+  7 |     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+    |         ------- this wrapper does more with its arguments than pass them on
+...
+ 24 | print(area(2, 3), area(2, h=4), title("abc"))
+    |                   ^^^^^^^^^^^^
+
+1 error in tests/typing/decorators/decorators_look.py

@@ -1,0 +1,42 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/attributes_through_methods.py:18:7
+    |
+ 18 | i.x = "text"
+    |       ^^^^^^ this is a `str`
+
+error[E0901]: `+=` for an attribute that the class doesn't mention is not supported yet
+   --> tests/errors/classes/attributes_through_methods.py:20:1
+    |
+ 20 | c.other += 1
+    | ^^^^^^^
+    |
+help: write `c.other = c.other + ...` instead
+
+error[E0303]: an `int` has no attribute `missing`
+   --> tests/errors/classes/attributes_through_methods.py:22:15
+    |
+ 22 | print(c.other.missing)
+    |               ^^^^^^^
+
+error[E0205]: `__setattr__` takes the object, a name and a value
+   --> tests/errors/classes/attributes_through_methods.py:23:1
+    |
+ 23 | object.__setattr__(c, "x")
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/attributes_through_methods.py:24:27
+    |
+ 13 |     def __setattr__(self, name: str, value: int) -> None:
+    |                                             --- declared here
+...
+ 24 | Count.__setattr__(c, "x", "y")
+    |                           ^^^ this is a `str`
+
+error[E0303]: the base of `Plain` has no method `__getattr__`
+   --> tests/errors/classes/attributes_through_methods.py:30:17
+    |
+ 30 |         super().__getattr__(name)
+    |                 ^^^^^^^^^^^
+
+6 errors in tests/errors/classes/attributes_through_methods.py

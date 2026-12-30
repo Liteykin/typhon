@@ -1,0 +1,43 @@
+error[E0102]: `continue` can't leave an `except*`
+  --> tests/errors/syntax/except_star.py:9:13
+   |
+ 9 |             continue
+   |             ^^^^^^^^ an exception would get lost here
+   |
+help: move it after the whole `try`
+
+error[E0102]: `return` can't leave an `except*`
+   --> tests/errors/syntax/except_star.py:17:9
+    |
+ 17 |         return 0
+    |         ^^^^^^ an exception would get lost here
+    |
+help: move it after the whole `try`
+
+error[E0102]: `except*` needs the class of an exception
+   --> tests/errors/syntax/except_star.py:23:5
+    |
+ 23 |     except*:
+    |     ^^^^^^^
+
+error[E0102]: `except*` looks into groups, so it can't handle a group itself
+   --> tests/errors/syntax/except_star.py:30:26
+    |
+ 30 |     except* (ValueError, ExceptionGroup):
+    |                          ^^^^^^^^^^^^^^
+    |
+help: use `except` for that
+
+error[E0102]: a `try` has either `except` or `except*`
+   --> tests/errors/syntax/except_star.py:39:5
+    |
+ 39 |     except TypeError:
+    |     ^^^^^^ the ones above have a `*`
+
+error[E0102]: a `try` has either `except` or `except*`
+   --> tests/errors/syntax/except_star.py:48:11
+    |
+ 48 |     except* TypeError:
+    |           ^ the ones above have no `*`
+
+6 errors in tests/errors/syntax/except_star.py

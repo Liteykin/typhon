@@ -1,0 +1,21 @@
+error[E0901]: `value` of a `StopIteration` is not supported yet
+   --> tests/errors/async/coroutines_later.py:20:20
+    |
+ 20 |         print(stop.value)
+    |                    ^^^^^
+    |
+help: `result = yield from ...` gives what a generator returns
+
+error[E0901]: `run_in_executor` of an `AbstractEventLoop` is not supported yet
+   --> tests/errors/async/coroutines_later.py:22:22
+    |
+ 22 |     print(await loop.run_in_executor(None, twice, 1))
+    |                      ^^^^^^^^^^^^^^^
+
+error[E0901]: `cancel` of a `TaskGroup` is not supported yet
+   --> tests/errors/async/coroutines_later.py:24:15
+    |
+ 24 |         group.cancel()
+    |               ^^^^^^
+
+3 errors in tests/errors/async/coroutines_later.py

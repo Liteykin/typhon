@@ -1,0 +1,38 @@
+--- a/tests/typing/library/counted_fractions.py
++++ b/tests/typing/library/counted_fractions.py
+@@ -2,14 +2,14 @@
+ 
+ from collections import Counter, defaultdict
+ 
+-prices = Counter()
++prices: Counter[str] = Counter()
+ prices["a"] += 1.5
+ prices["b"] += 2
+ print(prices["a"], prices["b"])
+ 
+ 
+-def weigh(rows):
+-    total = Counter()
++def weigh(rows: list[tuple[str, float]]) -> Counter[str]:
++    total: Counter[str] = Counter()
+     for name, weight in rows:
+         total[name] += weight
+     return total
+
+error[E0202]: `prices["a"]` is an `int`, so it can't become a `float`
+  --> tests/typing/library/counted_fractions.py:6:1
+   |
+ 6 | prices["a"] += 1.5
+   | ^^^^^^^^^^^^^^^^^^ this makes it a `float`
+   |
+help: a `Counter` only counts in whole numbers, but a `defaultdict(float)` adds up any
+
+error[E0202]: `total[name]` is an `int`, so it can't become a `float`
+   --> tests/typing/library/counted_fractions.py:14:9
+    |
+ 14 |         total[name] += weight
+    |         ^^^^^^^^^^^^^^^^^^^^^ this makes it a `float`
+    |
+help: a `Counter` only counts in whole numbers, but a `defaultdict(float)` adds up any
+
+2 errors in tests/typing/library/counted_fractions.py

@@ -1,0 +1,37 @@
+error[E0901]: inheriting from `tuple` is not supported yet
+  --> tests/errors/classes/based_later.py:3:9
+   |
+ 3 | class P(tuple[int, int]):
+   |         ^^^^^
+
+error[E0901]: a class based on `frozenset` is not supported yet
+  --> tests/errors/classes/based_later.py:7:9
+   |
+ 7 | class F(frozenset[int]):
+   |         ^^^^^^^^^
+
+error[E0901]: inheriting from `bytes` is not supported yet
+   --> tests/errors/classes/based_later.py:11:9
+    |
+ 11 | class Y(bytes):
+    |         ^^^^^
+
+error[E0901]: inheriting from `bytearray` is not supported yet
+   --> tests/errors/classes/based_later.py:15:9
+    |
+ 15 | class Z(bytearray):
+    |         ^^^^^^^^^
+
+error[E0901]: a class based on `complex` is not supported yet
+   --> tests/errors/classes/based_later.py:19:9
+    |
+ 19 | class C(complex):
+    |         ^^^^^^^
+
+error[E0304]: no class can have `range` as its base
+   --> tests/errors/classes/based_later.py:23:9
+    |
+ 23 | class R(range):
+    |         ^^^^^
+
+6 errors in tests/errors/classes/based_later.py

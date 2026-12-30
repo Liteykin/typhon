@@ -1,0 +1,36 @@
+--- a/tests/typing/classes/objects_from_new.py
++++ b/tests/typing/classes/objects_from_new.py
+@@ -1,26 +1,26 @@
+ class Single(object):
+-    _it = None
++    _it: Single | None = None
+ 
+-    def __new__(cls, *args, **kwargs):
++    def __new__(cls, *args: object, **kwargs: object) -> Single:  # typhon guessed: args, kwargs
+         if not cls._it:
+             cls._it = super(Single, cls).__new__(cls)
+             cls._it.count = 0
+-            cls._it.names = []
++            cls._it.names: list[str] = []
+         return cls._it
+ 
+-    def add(self, name):
++    def add(self, name: str) -> None:
+         self.count += 1
+         self.names.append(name)
+ 
+ 
+ class Vec:
+-    def __new__(cls, x, y):
++    def __new__(cls, x: int, y: int) -> Vec:
+         obj = super().__new__(cls)
+         obj.x = x
+         obj.y = y
+         return obj
+ 
+-    def __add__(self, other):
++    def __add__(self, other: Vec) -> Vec:
+         return Vec(self.x + other.x, self.y + other.y)
+ 
+ 
+

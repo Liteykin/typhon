@@ -1,0 +1,45 @@
+--- a/tests/typing/classes/properties_without_types.py
++++ b/tests/typing/classes/properties_without_types.py
+@@ -5,33 +5,33 @@
+ 
+ 
+ class Data:
+-    def __init__(self, items):
++    def __init__(self, items: list[int]) -> None:
+         self.items = items
+ 
+     @cached_property
+-    def total(self):
++    def total(self) -> int:
+         return sum(self.items)
+ 
+     @cached_property
+-    def label(self):
++    def label(self) -> str:
+         return f"{len(self.items)} items"
+ 
+     @property
+-    def size(self):
++    def size(self) -> int:
+         return len(self.items)
+ 
+     @size.setter
+-    def size(self, value):
++    def size(self, value: int) -> None:
+         self.items = self.items[:value]
+ 
+     @size.deleter
+-    def size(self):
++    def size(self) -> None:
+         self.items = []
+ 
+-    def _get(self):
++    def _get(self) -> int:
+         return self.items[0]
+ 
+-    def _set(self, value):
++    def _set(self, value: int) -> None:
+         self.items[0] = value
+ 
+     first = property(_get, _set)
+

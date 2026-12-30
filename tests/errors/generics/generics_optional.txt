@@ -1,0 +1,37 @@
+error[E0201]: `first` takes `Iterable[T]` here
+   --> tests/errors/generics/generics_optional.py:28:13
+    |
+  6 | def first[T](xs: Iterable[T]) -> T | None:
+    |                  ----------- declared here
+...
+ 28 | print(first(text(1)))
+    |             ^^^^^^^ this is a `str | None`
+
+error[E0201]: `first` takes `Iterable[T]` here
+   --> tests/errors/generics/generics_optional.py:29:13
+    |
+  6 | def first[T](xs: Iterable[T]) -> T | None:
+    |                  ----------- declared here
+...
+ 29 | print(first(numbers(1)))
+    |             ^^^^^^^^^^ this is a `list[int] | None`
+
+error[E0201]: `maybe` takes `Iterable[T] | None` here
+   --> tests/errors/generics/generics_optional.py:30:13
+    |
+ 12 | def maybe[T](xs: Iterable[T] | None) -> T | None:
+    |                  ------------------ declared here
+...
+ 30 | print(maybe(number(1)))
+    |             ^^^^^^^^^ this is an `int | None`
+
+error[E0201]: expected a `list[int]`, found `None`
+   --> tests/errors/generics/generics_optional.py:31:13
+    |
+  6 | def first[T](xs: Iterable[T]) -> T | None:
+    |                  ----------- declared here
+...
+ 31 | print(first(None))
+    |             ^^^^ this is `None`
+
+4 errors in tests/errors/generics/generics_optional.py

@@ -1,0 +1,88 @@
+--- a/tests/typing/whole_programs/employees.py
++++ b/tests/typing/whole_programs/employees.py
+@@ -1,67 +1,69 @@
+ """Managers and developers who know their boss and their reports."""
+ 
++from collections.abc import Callable
+ 
++
+ class Employee:
+     raise_factor = 1.05
+-    known = []
++    known: list[Employee] = []
+ 
+-    def __init__(self, name, salary, boss=None):
++    def __init__(self, name: str, salary: int, boss: Manager | None = None) -> None:
+         self.name = name
+         self.salary = salary
+         self.boss = boss
+-        self.reports = []
++        self.reports: list[Employee] = []
+         if boss is not None:
+             boss.reports.append(self)
+         Employee.known.append(self)
+ 
+-    def pay(self):
++    def pay(self) -> float:
+         return self.salary / 12
+ 
+-    def give_raise(self, factor=None):
++    def give_raise(self, factor: int | float | None = None) -> None:
+         if factor is None:
+             factor = self.raise_factor
+         self.salary = int(self.salary * factor)
+ 
+-    def chain(self):
+-        person = self
+-        names = []
++    def chain(self) -> list[str]:
++        person: Employee | None = self
++        names: list[str] = []
+         while person:
+             names.append(person.name)
+             person = person.boss
+         return names
+ 
+-    def __str__(self):
++    def __str__(self) -> str:
+         return f"{type(self).__name__} {self.name}"
+ 
+ 
+ class Manager(Employee):
+     raise_factor = 1.10
+ 
+-    def __init__(self, name, salary, boss=None, bonus=0):
++    def __init__(self, name: str, salary: int, boss: Manager | None = None, bonus: int = 0) -> None:
+         super().__init__(name, salary, boss)
+         self.bonus = bonus
+ 
+-    def pay(self):
++    def pay(self) -> float:
+         return super().pay() + self.bonus / 12
+ 
+ 
+ class Developer(Employee):
+-    def __init__(self, name, salary, boss, languages):
++    def __init__(self, name: str, salary: int, boss: Manager, languages: list[str]) -> None:
+         super().__init__(name, salary, boss)
+         self.languages = languages
+ 
+-    def knows(self, language):
++    def knows(self, language: str) -> bool:
+         return language.lower() in (known.lower() for known in self.languages)
+ 
+ 
+-def tree(person, depth=0):
++def tree(person: Employee, depth: int = 0) -> list[str]:
+     lines = ["  " * depth + str(person)]
+     for report in person.reports:
+         lines += tree(report, depth + 1)
+     return lines
+ 
+ 
+-def average(people, get):
++def average[T](people: list[Employee], get: Callable[[Employee], T]) -> float:
+     values = [get(person) for person in people]
+     return sum(values) / len(values) if values else 0.0
+ 
+

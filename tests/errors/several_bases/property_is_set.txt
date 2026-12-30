@@ -1,0 +1,10 @@
+error[E0304]: nobody can set `name`, because it is a property
+   --> tests/errors/several_bases/property_is_set.py:12:14
+    |
+  6 |     def name(self) -> str:
+    |         ---- defined here
+...
+ 12 |         self.name = "b"
+    |              ^^^^
+
+1 error in tests/errors/several_bases/property_is_set.py

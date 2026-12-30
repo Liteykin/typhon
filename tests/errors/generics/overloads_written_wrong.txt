@@ -1,0 +1,57 @@
+error[E0102]: `alone` has only `@overload`s, but no code
+   --> tests/errors/generics/overloads_written_wrong.py:21:5
+    |
+ 21 | def alone(x: int) -> int: ...
+    |     ^^^^^ write the function itself right after them, without `@overload`
+
+error[E0201]: this `@overload` has no parameter `x`
+   --> tests/errors/generics/overloads_written_wrong.py:29:1
+    |
+ 29 | def less(y: str) -> str: ...
+    | ^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 32 | def less(x: int, z: int) -> int:
+    |          - the function itself needs a value for it
+
+error[E0204]: this `@overload` of `silent` doesn't say what it returns
+   --> tests/errors/generics/overloads_written_wrong.py:37:5
+    |
+ 37 | def silent(x: int): ...
+    |     ^^^^^^
+    |
+help: write that before the `:`, as in `-> int:`
+
+error[E0201]: `y` has a default only here
+   --> tests/errors/generics/overloads_written_wrong.py:45:18
+    |
+ 45 | def more(x: int, y: int = 1) -> int: ...
+    |                  ^
+...
+ 48 | def more(x: int, y: int) -> int:
+    |                  - the function itself needs a value for it
+
+error[E0901]: `@overload` for `__init__` is not supported yet
+   --> tests/errors/generics/overloads_written_wrong.py:89:9
+    |
+ 89 |     def __init__(self, x: int) -> None: ...
+    |         ^^^^^^^^
+
+error[E0901]: `@overload` for `__init__` is not supported yet
+   --> tests/errors/generics/overloads_written_wrong.py:92:9
+    |
+ 92 |     def __init__(self, x: str) -> None: ...
+    |         ^^^^^^^^
+
+error[E0901]: `@overload` inside other code is not supported yet
+    --> tests/errors/generics/overloads_written_wrong.py:100:9
+     |
+ 100 |     def inner(x: int) -> int: ...
+     |         ^^^^^
+
+error[E0901]: a default that has to be computed next to `@overload` is not supported yet
+    --> tests/errors/generics/overloads_written_wrong.py:110:34
+     |
+ 110 | def made(x: int, xs: list[int] = [1]) -> int:
+     |                                  ^^^
+
+8 errors in tests/errors/generics/overloads_written_wrong.py

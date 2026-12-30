@@ -1,0 +1,82 @@
+--- a/tests/typing/unions/mixed_by_mistake.py
++++ b/tests/typing/unions/mixed_by_mistake.py
+@@ -2,34 +2,34 @@
+ 
+ 
+ class Dog:
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+ 
+-    def speak(self):
++    def speak(self) -> str:
+         return self.name + " says wuff"
+ 
+ 
+ class Stone:
+-    def __init__(self, weight):
++    def __init__(self, weight: int) -> None:
+         self.weight = weight
+ 
+ 
+-def total(prices):
++def total(prices: list[int | str]) -> int:
+     result = 0
+     for price in prices:
+         result += price
+     return result
+ 
+ 
+-def is_big(value, limit):
++def is_big(value: int | str, limit: int) -> bool:
+     return value > limit
+ 
+ 
+-def talk(things):
++def talk(things: list[Dog | Stone]):
+     return [thing.speak() for thing in things]
+ 
+ 
+-def line(words):
++def line(words: list[int | str]) -> str:
+     return ", ".join(words)
+ 
+ 
+
+error[E0203]: `+=` doesn't work on an `int` and an `int | str`
+   --> tests/typing/unions/mixed_by_mistake.py:20:9
+    |
+ 20 |         result += price
+    |         ^^^^^^^^^^^^^^^
+
+error[E0206]: `value` might be a `str` here
+   --> tests/typing/unions/mixed_by_mistake.py:25:12
+    |
+ 25 |     return value > limit
+    |            ^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(value, int):`
+
+error[E0204]: nothing says what `talk` returns
+   --> tests/typing/unions/mixed_by_mistake.py:28:5
+    |
+ 28 | def talk(things: list[Dog | Stone]):
+    |     ^^^^
+    |
+help: what it depends on needs a type first
+
+error[E0303]: `thing` can be a `Stone`, which has no `speak`
+   --> tests/typing/unions/mixed_by_mistake.py:29:19
+    |
+ 29 |     return [thing.speak() for thing in things]
+    |                   ^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(thing, Dog):`
+
+error[E0201]: `join` puts texts together, and these are of type `int | str`
+   --> tests/typing/unions/mixed_by_mistake.py:33:22
+    |
+ 33 |     return ", ".join(words)
+    |                      ^^^^^
+
+5 errors in tests/typing/unions/mixed_by_mistake.py

@@ -1,0 +1,9 @@
+error[E0901]: asking for the class of a `list[int]` that can be a `Stack` is not supported yet
+  --> tests/errors/classes/based_class_asked.py:8:12
+   |
+ 8 |     return isinstance(xs, Stack)
+   |            ^^^^^^^^^^^^^^^^^^^^^
+   |
+help: take `Stack` where it is known to be one
+
+1 error in tests/errors/classes/based_class_asked.py

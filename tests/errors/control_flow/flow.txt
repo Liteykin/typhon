@@ -1,0 +1,32 @@
+error[E0302]: `label` can end without returning an `int`
+  --> tests/errors/control_flow/flow.py:4:22
+   |
+ 4 | def label(n: int) -> int:
+   |                      ^^^ promises an `int`
+ 5 |     if n > 3:
+   |     --------- some path gets past this without a `return`
+   |
+help: add a `return` at the end
+
+error[E0301]: `size` uses `WIDTH`, which might not be set yet
+   --> tests/errors/control_flow/flow.py:13:7
+    |
+ 13 | print(size())
+    |       ^^^^ called here
+...
+ 21 | WIDTH = 3
+    | ----- set here
+    |
+help: move this call below the line where `WIDTH` is set
+
+error[E0301]: `size` uses `WIDTH`, which might not be set yet
+   --> tests/errors/control_flow/flow.py:20:7
+    |
+ 20 | print(size())
+    |       ^^^^ called here
+ 21 | WIDTH = 3
+    | ----- set here
+    |
+help: move this call below the line where `WIDTH` is set
+
+3 errors in tests/errors/control_flow/flow.py

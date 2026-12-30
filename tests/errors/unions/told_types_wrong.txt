@@ -1,0 +1,27 @@
+error[E0201]: this is an `int | str | None`, and not an `int | str`
+   --> tests/errors/unions/told_types_wrong.py:11:17
+    |
+ 11 |     assert_type(value, int | str)
+    |                 ^^^^^  --------- the `assert_type` says so
+
+error[E0206]: `value` might be `None` here
+   --> tests/errors/unions/told_types_wrong.py:14:16
+    |
+ 10 | def show(value: int | str | None) -> str:
+    |          ----- this is an `int | str | None`
+...
+ 14 |         return value + 1
+    |                ^^^^^
+    |
+help: test it first, for example with `if value is not None:`, or say that it always is there
+    |
+ 14 +         assert value is not None
+ 15 |         return value + 1
+
+error[E0201]: this is a `str`, and not a `bytes`
+   --> tests/errors/unions/told_types_wrong.py:15:17
+    |
+ 15 |     assert_type(value, bytes)
+    |                 ^^^^^  ----- the `assert_type` says so
+
+3 errors in tests/errors/unions/told_types_wrong.py

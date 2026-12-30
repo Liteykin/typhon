@@ -1,0 +1,123 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/enums/flags_used.py:13:9
+    |
+ 13 |     A = "a"
+    |         ^^^ this is a `str`
+
+error[E0302]: `name` can end without returning a `str`
+   --> tests/errors/enums/flags_used.py:20:25
+    |
+ 20 | def name(perm: Perm) -> str:
+    |                         ^^^ promises a `str`
+ 21 |     match perm:
+ 22 |         case Perm.R:
+    |         ------------ some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+error[E0206]: `perm.name` might be `None` here
+   --> tests/errors/enums/flags_used.py:31:12
+    |
+ 31 |     return perm.name.lower()
+    |            ^^^^^^^^^
+    |
+help: test it first, for example with `if perm.name is not None:`, or say that it always is there
+    |
+ 31 +     assert perm.name is not None
+ 32 |     return perm.name.lower()
+
+error[E0203]: `|` doesn't work on a `Perm` and an `int`
+   --> tests/errors/enums/flags_used.py:34:7
+    |
+ 34 | print(Perm.R | 1, 1 & Perm.W, 1 in Perm.RW, Perm.R < Perm.W, Perm.R + Perm.W)
+    |       ^^^^^^^^^^
+
+error[E0203]: `&` doesn't work on an `int` and a `Perm`
+   --> tests/errors/enums/flags_used.py:34:19
+    |
+ 34 | print(Perm.R | 1, 1 & Perm.W, 1 in Perm.RW, Perm.R < Perm.W, Perm.R + Perm.W)
+    |                   ^^^^^^^^^^
+
+error[E0203]: a `Perm` only looks for a `Perm`, not for an `int`
+   --> tests/errors/enums/flags_used.py:34:36
+    |
+ 34 | print(Perm.R | 1, 1 & Perm.W, 1 in Perm.RW, Perm.R < Perm.W, Perm.R + Perm.W)
+    |                                    ^^^^^^^
+
+error[E0203]: a `Perm` doesn't come before or after another one
+   --> tests/errors/enums/flags_used.py:34:45
+    |
+ 34 | print(Perm.R | 1, 1 & Perm.W, 1 in Perm.RW, Perm.R < Perm.W, Perm.R + Perm.W)
+    |                                             ^^^^^^
+    |
+help: an `IntFlag` has the order of its values
+
+error[E0203]: `+` doesn't work on a `Perm` and a `Perm`
+   --> tests/errors/enums/flags_used.py:34:62
+    |
+ 34 | print(Perm.R | 1, 1 & Perm.W, 1 in Perm.RW, Perm.R < Perm.W, Perm.R + Perm.W)
+    |                                                              ^^^^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/enums/flags_used.py:35:12
+    |
+  6 | class Perm(Flag):
+    |       ---- declared here
+...
+ 35 | print(Perm("R"), Mode.A | "x", Mode.A | True, Mode.A in Perm.R)
+    |            ^^^ this is a `str`
+
+error[E0203]: `|` doesn't work on an `int` and a `str`
+   --> tests/errors/enums/flags_used.py:35:18
+    |
+ 35 | print(Perm("R"), Mode.A | "x", Mode.A | True, Mode.A in Perm.R)
+    |                  ^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `bool`
+   --> tests/errors/enums/flags_used.py:35:41
+    |
+ 35 | print(Perm("R"), Mode.A | "x", Mode.A | True, Mode.A in Perm.R)
+    |                                         ^^^^ this is a `bool`
+    |
+    = note: Python would keep it as `bool`, and print it differently from `int`
+help: convert it
+    |
+ 35 | print(Perm("R"), Mode.A | "x", Mode.A | int(True), Mode.A in Perm.R)
+    |                                         ++++    +
+
+error[E0203]: a `Perm` only looks for a `Perm`, not for a `Mode`
+   --> tests/errors/enums/flags_used.py:35:57
+    |
+ 35 | print(Perm("R"), Mode.A | "x", Mode.A | True, Mode.A in Perm.R)
+    |                                                         ^^^^^^
+
+error[E0303]: `Perm` has no member `X`
+   --> tests/errors/enums/flags_used.py:36:12
+    |
+  6 | class Perm(Flag):
+    |       ---- defined here
+...
+ 36 | print(Perm.X, Perm.R == 1)
+    |            ^
+
+error[E0203]: a `Perm` is never equal to an `int`
+   --> tests/errors/enums/flags_used.py:36:22
+    |
+ 36 | print(Perm.X, Perm.R == 1)
+    |                      ^^
+    |
+help: compare its value
+    |
+ 36 | print(Perm.X, Perm.R.value == 1)
+    |                     ++++++
+
+error[E0304]: `Perm` has members, so no class can have it as its base
+   --> tests/errors/enums/flags_used.py:39:12
+    |
+  6 | class Perm(Flag):
+    |       ---- defined here
+...
+ 39 | class More(Perm):
+    |            ^^^^
+
+15 errors in tests/errors/enums/flags_used.py

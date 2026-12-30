@@ -1,0 +1,11 @@
+[package]
+name = "typhon-abi"
+description = "What compiled code and the runtime have to agree on"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

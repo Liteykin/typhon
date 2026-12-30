@@ -1,0 +1,70 @@
+--- a/tests/typing/partly_typed/documented.py
++++ b/tests/typing/partly_typed/documented.py
+@@ -2,7 +2,7 @@
+ 
+ 
+ class Point:
+-    def __init__(self, x, y):
++    def __init__(self, x: float, y: float) -> None:  # typhon guessed: x, y
+         """Makes a point.
+ 
+         :param float x: from the left
+@@ -13,7 +13,7 @@
+         self.y = y
+ 
+ 
+-def google(rows, table, point=None):
++def google(rows: list[list[int]], table: dict[str, float], point: Point | None = None) -> str:  # typhon guessed: rows, table, point
+     """Joins things.
+ 
+     Args:
+@@ -27,7 +27,7 @@
+     return f"{len(rows)} {len(table)}"
+ 
+ 
+-def numpy_style(weights, size):
++def numpy_style(weights: list[float], size: int) -> float:  # typhon guessed: weights, size, return
+     """
+     Parameters
+     ----------
+@@ -42,19 +42,19 @@
+     return weights[size]
+ 
+ 
+-def commented(a, b, c):
++def commented(a: int, b: tuple[str, int], c: Point | None) -> bool:  # typhon guessed: a, b, c
+     # type: (int, tuple[str, int], Point | None) -> bool
+     return True
+ 
+ 
+-def wrong(text):
++def wrong(text: str) -> str:  # typhon guessed: text
+     """
+     :param int text: it isn't a number
+     """
+     return text.upper()
+ 
+ 
+-def called(x):
++def called(x: int) -> int:
+     """
+     :param str x: it is a number by now
+     """
+
+error[E0204]: nothing says what type `a` has
+   --> tests/typing/partly_typed/documented.py:64:9
+    |
+ 64 | def add(a, b):
+    |         ^
+    |
+help: nobody calls the function, so only you can tell
+
+error[E0204]: nothing says what type `b` has
+   --> tests/typing/partly_typed/documented.py:64:12
+    |
+ 64 | def add(a, b):
+    |            ^
+    |
+help: nobody calls the function, so only you can tell
+
+2 errors in tests/typing/partly_typed/documented.py

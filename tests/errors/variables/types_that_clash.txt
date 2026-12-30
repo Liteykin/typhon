@@ -1,0 +1,138 @@
+error[E0202]: `total` is an `int`, so it can't become a `float`
+   --> tests/errors/variables/types_that_clash.py:10:5
+    |
+  8 | total = 0
+    |         - it starts as an `int` here
+  9 | for i in range(10):
+ 10 |     total += i * 0.5
+    |     ^^^^^^^^^^^^^^^^ this makes it a `float`
+    |
+help: start with a `float`
+    |
+  8 | total = 0.0
+    |          ++
+
+error[E0201]: expected a `float`, found an `int`
+   --> tests/errors/variables/types_that_clash.py:11:15
+    |
+  4 | def average(total: float, count: int) -> float:
+    |                    ----- declared here
+...
+ 11 | print(average(10, 4))
+    |               ^^ this is an `int`
+    |
+    = note: Python would keep it as `int`, and print it differently from `float`
+help: convert it
+    |
+ 11 | print(average(10.0, 4))
+    |                 ++
+
+error[E0205]: `average` has no parameter named `cuont`
+   --> tests/errors/variables/types_that_clash.py:12:26
+    |
+  4 | def average(total: float, count: int) -> float:
+    |     ------- defined here
+...
+ 12 | print(average(total=1.0, cuont=2))
+    |                          ^^^^^
+    |
+help: did you mean `count`?
+    |
+ 12 | print(average(total=1.0, count=2))
+    |                          ~~~~~
+
+error[E0205]: this call to `average` is missing `count`
+   --> tests/errors/variables/types_that_clash.py:13:7
+    |
+  4 | def average(total: float, count: int) -> float:
+    |     ------- defined here
+...
+ 13 | print(average(1.0), average(1.0, 2, 3))
+    |       ^^^^^^^^^^^^
+
+error[E0205]: `average` takes 2 arguments, not 3
+   --> tests/errors/variables/types_that_clash.py:13:37
+    |
+  4 | def average(total: float, count: int) -> float:
+    |     ------- defined here
+...
+ 13 | print(average(1.0), average(1.0, 2, 3))
+    |                                     ^ not expected
+
+error[E0201]: both results must have the same type
+   --> tests/errors/variables/types_that_clash.py:14:24
+    |
+ 14 | rate = 1 if i > 2 else 2.0
+    |        -               ^^^ this is a `float`
+    |        |
+    |        this is an `int`
+    |
+help: make both a `float`
+    |
+ 14 | rate = 1.0 if i > 2 else 2.0
+    |         ++
+
+error[E0201]: expected an `int`, found a `bool`
+   --> tests/errors/variables/types_that_clash.py:15:13
+    |
+ 15 | flag: int = True
+    | ----        ^^^^ this is a `bool`
+    | |
+    | declared here
+    |
+    = note: Python would keep it as `bool`, and print it differently from `int`
+help: convert it
+    |
+ 15 | flag: int = int(True)
+    |             ++++    +
+
+error[E0201]: expected an `int`, found a `float`
+   --> tests/errors/variables/types_that_clash.py:16:14
+    |
+ 16 | whole: int = 2.5
+    | -----        ^^^ this is a `float`
+    | |
+    | declared here
+    |
+help: `int(...)` drops the fraction, `round(...)` goes to the nearest whole number
+
+error[E0203]: `is` asks if two objects are the same, not equal
+   --> tests/errors/variables/types_that_clash.py:17:9
+    |
+ 17 | if flag is 3 and ~(i == 1):
+    |         ^^
+    |
+help: compare values with `==`
+    |
+ 17 | if flag == 3 and ~(i == 1):
+    |         ~~
+
+error[E0203]: `~` doesn't flip a `bool`
+   --> tests/errors/variables/types_that_clash.py:17:18
+    |
+ 17 | if flag is 3 and ~(i == 1):
+    |                  ^^^^^^^^^ this gives -1 or -2, both true
+    |
+help: use `not`
+    |
+ 17 | if flag is 3 and not (i == 1):
+    |                  ~~~~
+
+error[E0203]: `&` only works on whole numbers
+   --> tests/errors/variables/types_that_clash.py:18:24
+    |
+ 18 |     print(max(1, 2.5), 1.5 & 2)
+    |                        ^^^   - this is an `int`
+    |                        |
+    |                        this is a `float`
+
+error[E0205]: `total` is a variable, so it can't be called
+   --> tests/errors/variables/types_that_clash.py:19:1
+    |
+  8 | total = 0
+    | ----- set here
+...
+ 19 | total()
+    | ^^^^^
+
+12 errors in tests/errors/variables/types_that_clash.py

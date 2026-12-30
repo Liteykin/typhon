@@ -1,0 +1,37 @@
+error[E0205]: this call to `two` is missing `b`
+   --> tests/errors/classes/property_calls_with_wrong_functions.py:34:5
+    |
+ 10 | def two(a: "A", b: int) -> int:
+    |     --- defined here
+...
+ 34 |     g = property(two)
+    |     ^^^^^^^^^^^^^^^^
+
+error[E0201]: expected a `str`, found an `A`
+   --> tests/errors/classes/property_calls_with_wrong_functions.py:35:5
+    |
+ 14 | def other(b: str) -> int:
+    |              --- declared here
+...
+ 35 |     h = property(other)
+    |     ^^^^^^^^^^^^^^^^^^ this is an `A`
+
+error[E0205]: `_odd` takes no arguments, not 1
+   --> tests/errors/classes/property_calls_with_wrong_functions.py:36:5
+    |
+ 27 |     def _odd(self) -> int:
+    |         ---- defined here
+...
+ 36 |     i = property(_get, _odd)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^ not expected
+
+error[E0205]: `module_get` takes 1 argument, not 2
+   --> tests/errors/classes/property_calls_with_wrong_functions.py:40:5
+    |
+  6 | def module_get(a: "A") -> int:
+    |     ---------- defined here
+...
+ 40 |     p = property(_get, module_get)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not expected
+
+4 errors in tests/errors/classes/property_calls_with_wrong_functions.py

@@ -1,0 +1,208 @@
+error[E0901]: this use of `xs`, which can be a list, a tuple or something else, is not supported yet
+  --> tests/errors/lists/views.py:7:11
+   |
+ 6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+   |       -- declared here
+ 7 |     print(xs)
+   |           ^^
+   |
+help: make a list of it
+   |
+ 7 |     print(list(xs))
+   |           ~~~~~~~~
+
+error[E0203]: `xs` can only be read, because it is declared as a `Sequence`
+  --> tests/errors/lists/views.py:8:5
+   |
+ 6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+   |       -- declared here
+ 7 |     print(xs)
+ 8 |     xs.append(1)
+   |     ^^
+   |
+help: declare it as a `list[...]`, or change a copy of it
+
+error[E0203]: `xs` can only be read, because it is declared as a `Sequence`
+  --> tests/errors/lists/views.py:9:5
+   |
+ 6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+   |       -- declared here
+...
+ 9 |     xs[0] = 2
+   |     ^^
+   |
+help: declare it as a `list[...]`, or change a copy of it
+
+error[E0203]: `m` can only be read, because it is declared as a `Mapping`
+   --> tests/errors/lists/views.py:10:5
+    |
+  6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+    |                                                - declared here
+...
+ 10 |     m["a"] = 1
+    |     ^
+    |
+help: declare it as a `dict[...]`, or change a copy of it
+
+error[E0203]: `m` can only be read, because it is declared as a `Mapping`
+   --> tests/errors/lists/views.py:11:5
+    |
+  6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+    |                                                - declared here
+...
+ 11 |     m.pop("a")
+    |     ^
+    |
+help: declare it as a `dict[...]`, or change a copy of it
+
+error[E0901]: this use of `xs`, which can be a list, a tuple or something else, is not supported yet
+   --> tests/errors/lists/views.py:12:10
+    |
+  6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+    |       -- declared here
+...
+ 12 |     ys = xs
+    |          ^^
+    |
+help: make a list of it
+    |
+ 12 |     ys = list(xs)
+    |          ~~~~~~~~
+
+error[E0206]: `names` might be an `Iterator[str]` here
+   --> tests/errors/lists/views.py:13:11
+    |
+ 13 |     print(names[0], xs == [1])
+    |           ^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(names, list):`
+
+error[E0901]: this use of `xs`, which can be a list, a tuple or something else, is not supported yet
+   --> tests/errors/lists/views.py:13:21
+    |
+  6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+    |       -- declared here
+...
+ 13 |     print(names[0], xs == [1])
+    |                     ^^
+    |
+help: make a list of it
+    |
+ 13 |     print(names[0], list(xs) == [1])
+    |                     ~~~~~~~~
+
+error[E0901]: this use of `xs`, which can be a list, a tuple or something else, is not supported yet
+   --> tests/errors/lists/views.py:14:12
+    |
+  6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+    |       -- declared here
+...
+ 14 |     return xs
+    |            ^^
+    |
+help: make a list of it
+    |
+ 14 |     return list(xs)
+    |            ~~~~~~~~
+
+error[E0204]: `Iterable` needs the types of what is in it
+   --> tests/errors/lists/views.py:21:11
+    |
+ 21 | def h(xs: Iterable) -> None:
+    |           ^^^^^^^^
+    |
+help: for example, `Iterable[int]`
+
+error[E0201]: the items of a `set[int]` have no place
+   --> tests/errors/lists/views.py:25:3
+    |
+  6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+    |           ------------- declared here
+...
+ 25 | f({1, 2}, ["a"], {})
+    |   ^^^^^^ a `Sequence` is needed here
+    |
+help: `list(...)` or `sorted(...)` puts them in a row
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/lists/views.py:26:9
+    |
+  6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+    |                                 ------------- declared here
+...
+ 26 | f([1], [1], {})
+    |         ^ this is an `int`
+
+error[E0201]: this needs items of type `int`
+   --> tests/errors/lists/views.py:27:3
+    |
+  6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+    |           ------------- declared here
+...
+ 27 | f("abc", "abc", {})
+    |   ^^^^^ these are a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/lists/views.py:29:21
+    |
+  6 | def f(xs: Sequence[int], names: Iterable[str], m: Mapping[str, int]) -> Sequence[int]:
+    |                                                   ----------------- declared here
+...
+ 29 | f([1], ["a"], {"a": "b"})
+    |                     ^^^ this is a `str`
+
+error[E0205]: this call to `rest` is missing `last`
+   --> tests/errors/lists/views.py:36:1
+    |
+ 32 | def rest(a: int, *more: int, last: int) -> None:
+    |     ---- defined here
+...
+ 36 | rest(1, 2, 3)
+    | ^^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/lists/views.py:37:9
+    |
+ 32 | def rest(a: int, *more: int, last: int) -> None:
+    |                         --- declared here
+...
+ 37 | rest(1, "a", last=2)
+    |         ^^^ this is a `str`
+
+error[E0205]: `rest` takes `more` without its name
+   --> tests/errors/lists/views.py:38:11
+    |
+ 32 | def rest(a: int, *more: int, last: int) -> None:
+    |     ---- defined here
+...
+ 38 | rest(a=1, more=3, last=2)
+    |           ^^^^
+
+error[E0201]: `b` has to be a `str`
+   --> tests/errors/lists/views.py:46:5
+    |
+ 41 | def two(a: int, b: str) -> None:
+    |                 - declared here
+...
+ 46 | two(*pair)
+    |     ^^^^^ this gives an `int`
+
+error[E0201]: `b` has to be a `str`
+   --> tests/errors/lists/views.py:47:5
+    |
+ 41 | def two(a: int, b: str) -> None:
+    |                 - declared here
+...
+ 47 | two(*(1, 2))
+    |     ^^^^^^^ this gives an `int`
+
+error[E0205]: `two` takes 2 arguments, not 3
+   --> tests/errors/lists/views.py:48:5
+    |
+ 41 | def two(a: int, b: str) -> None:
+    |     --- defined here
+...
+ 48 | two(*(1, "a", 3))
+    |     ^^^^^^^^^^^^ not expected
+
+20 errors in tests/errors/lists/views.py

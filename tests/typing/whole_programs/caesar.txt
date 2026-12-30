@@ -1,0 +1,54 @@
+--- a/tests/typing/whole_programs/caesar.py
++++ b/tests/typing/whole_programs/caesar.py
+@@ -6,7 +6,7 @@
+ FREQUENT = "etaoinshrdlu"
+ 
+ 
+-def shift_letter(c, by):
++def shift_letter(c: str, by: int) -> str:
+     if c.isupper():
+         return shift_letter(c.lower(), by).upper()
+     if c not in ALPHABET:
+@@ -14,26 +14,26 @@
+     return ALPHABET[(ALPHABET.index(c) + by) % 26]
+ 
+ 
+-def encrypt(text, key):
++def encrypt(text: str, key: int) -> str:
+     return "".join(shift_letter(c, key) for c in text)
+ 
+ 
+-def decrypt(text, key):
++def decrypt(text: str, key: int) -> str:
+     return encrypt(text, -key)
+ 
+ 
+-def score(text):
++def score(text: str) -> int:
+     return sum(text.lower().count(c) for c in FREQUENT)
+ 
+ 
+-def crack(text):
++def crack(text: str) -> tuple[int, str]:
+     options = [(score(decrypt(text, key)), key) for key in range(26)]
+     best = max(options)
+     return best[1], decrypt(text, best[1])
+ 
+ 
+-def vigenere(text, word, sign=1):
+-    out = []
++def vigenere(text: str, word: str, sign: int = 1) -> str:
++    out: list[str] = []
+     i = 0
+     for c in text:
+         if c.lower() in ALPHABET:
+@@ -45,7 +45,7 @@
+     return "".join(out)
+ 
+ 
+-def rot13(text):
++def rot13(text: str) -> str:
+     table = {c: encrypt(c, 13) for c in ALPHABET + ALPHABET.upper()}
+     return "".join(table.get(c, c) for c in text)
+ 
+

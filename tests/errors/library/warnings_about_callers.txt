@@ -1,0 +1,45 @@
+error[E0901]: a warning about this caller is not supported yet
+   --> tests/errors/library/warnings_about_callers.py:15:39
+    |
+ 15 |         warnings.warn("b", stacklevel=2)
+    |                                       ^
+    |
+help: `stacklevel=2` works in functions, methods and `__init__`; without it, the warning is about this line
+
+error[E0901]: a warning about this caller is not supported yet
+   --> tests/errors/library/warnings_about_callers.py:28:35
+    |
+ 28 |     warnings.warn("d", stacklevel=3)
+    |                                   ^
+    |
+help: `stacklevel=2` works in functions, methods and `__init__`; without it, the warning is about this line
+
+error[E0901]: a warning about the caller in a generator expression is not supported yet
+   --> tests/errors/library/warnings_about_callers.py:32:16
+    |
+ 32 |     return sum(warnings.warn("e", stacklevel=2) or 1 for _ in range(2))
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: `@deprecated` for a class is not supported yet
+   --> tests/errors/library/warnings_about_callers.py:40:2
+    |
+ 40 | @warnings.deprecated("g")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: write it above the `__init__` of the class
+
+error[E0901]: `@deprecated` for a function like this is not supported yet
+   --> tests/errors/library/warnings_about_callers.py:45:2
+    |
+ 45 | @warnings.deprecated("h")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: a warning about this caller is not supported yet
+   --> tests/errors/library/warnings_about_callers.py:50:31
+    |
+ 50 | warnings.warn("i", stacklevel=2)
+    |                               ^
+    |
+help: `stacklevel=2` works in functions, methods and `__init__`; without it, the warning is about this line
+
+6 errors in tests/errors/library/warnings_about_callers.py

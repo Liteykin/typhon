@@ -1,0 +1,63 @@
+error[E0102]: this `except` is never reached
+   --> tests/errors/exceptions/raise_wrong.py:17:12
+    |
+ 15 |     except Exception:
+    |            --------- every `ZeroDivisionError` is also an `Exception`, so this one handles it
+ 16 |         return 1
+ 17 |     except ZeroDivisionError:
+    |            ^^^^^^^^^^^^^^^^^
+    |
+help: the first `except` that fits is the one that runs, so put this one above it
+
+error[E0102]: this `except` is never reached
+   --> tests/errors/exceptions/raise_wrong.py:26:12
+    |
+ 24 |     except (ValueError, Mine) as e:
+    |             ---------- every `Mine` is also a `ValueError`, so this one handles it
+ 25 |         return 1
+ 26 |     except Mine:
+    |            ^^^^
+    |
+help: the first `except` that fits is the one that runs, so put this one above it
+
+error[E0201]: only an exception can be raised
+   --> tests/errors/exceptions/raise_wrong.py:31:11
+    |
+ 31 |     raise 3
+    |           ^ this is an `int`
+
+error[E0201]: only an exception can be raised
+   --> tests/errors/exceptions/raise_wrong.py:35:11
+    |
+ 35 |     raise Other()
+    |           ^^^^^^^ this is an `Other`
+    |
+help: its class needs `Exception` as a base
+
+error[E0201]: only an exception can be raised
+   --> tests/errors/exceptions/raise_wrong.py:39:11
+    |
+ 39 |     raise "text"
+    |           ^^^^^^ this is a `str`
+    |
+help: make one with this text
+    |
+ 39 |     raise Exception("text")
+    |           ++++++++++      +
+
+error[E0201]: `int` isn't a class
+   --> tests/errors/exceptions/raise_wrong.py:45:12
+    |
+ 45 |     except int:
+    |            ^^^
+
+error[E0201]: `Other` can't be raised, so there is nothing to handle
+   --> tests/errors/exceptions/raise_wrong.py:52:12
+    |
+  8 | class Other:
+    |       ----- `Exception` isn't its base
+...
+ 52 |     except Other:
+    |            ^^^^^
+
+7 errors in tests/errors/exceptions/raise_wrong.py

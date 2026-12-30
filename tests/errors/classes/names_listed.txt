@@ -1,0 +1,31 @@
+error[E0303]: `sys` isn't defined
+   --> tests/errors/classes/names_listed.py:18:11
+    |
+ 18 | print(dir(sys), dir(Color), dir(Color.RED), dir(range(3)))
+    |           ^^^
+
+error[E0901]: `dir` for a `type[Color]` is not supported yet
+   --> tests/errors/classes/names_listed.py:18:21
+    |
+ 18 | print(dir(sys), dir(Color), dir(Color.RED), dir(range(3)))
+    |                     ^^^^^
+
+error[E0901]: `dir` for a `Color` is not supported yet
+   --> tests/errors/classes/names_listed.py:18:33
+    |
+ 18 | print(dir(sys), dir(Color), dir(Color.RED), dir(range(3)))
+    |                                 ^^^^^^^^^
+
+error[E0203]: a `Point` has no attributes that it keeps in a dictionary
+   --> tests/errors/classes/names_listed.py:19:12
+    |
+ 19 | print(vars(Point()), Point().__dict__)
+    |            ^^^^^^^
+
+error[E0203]: a `Point` has no attributes that it keeps in a dictionary
+   --> tests/errors/classes/names_listed.py:19:22
+    |
+ 19 | print(vars(Point()), Point().__dict__)
+    |                      ^^^^^^^
+
+5 errors in tests/errors/classes/names_listed.py

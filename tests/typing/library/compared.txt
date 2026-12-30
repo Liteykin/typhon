@@ -1,0 +1,24 @@
+--- a/tests/typing/library/compared.py
++++ b/tests/typing/library/compared.py
+@@ -3,17 +3,17 @@
+ from functools import cmp_to_key
+ 
+ 
+-def compare(a, b):
++def compare(a: int, b: int) -> int:
+     return (a > b) - (a < b)
+ 
+ 
+-def by_length(a, b):
++def by_length(a: str, b: str) -> int:
+     if len(a) != len(b):
+         return len(a) - len(b)
+     return -1 if a < b else int(a > b)
+ 
+ 
+-def by_price(one, other):
++def by_price(one: tuple[str, int], other: tuple[str, int]) -> int:
+     return compare(one[1], other[1])
+ 
+ 
+

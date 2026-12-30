@@ -1,0 +1,44 @@
+error[E0401]: this could stop the program
+  --> tests/strict/anything_unproven.py:7:17
+   |
+ 7 |     text: str = value
+   |                 ^^^^^ an `Any` is used as something that it isn't
+   |
+help: test it with `isinstance` first, or say what it is instead of `Any`
+
+error[E0401]: this could stop the program
+   --> tests/strict/anything_unproven.py:12:12
+    |
+ 12 |     return value
+    |            ^^^^^ an `Any` is used as something that it isn't
+    |
+help: test it with `isinstance` first, or say what it is instead of `Any`
+
+error[E0401]: this could stop the program
+   --> tests/strict/anything_unproven.py:16:12
+    |
+ 16 |     return value + 1
+    |            ^^^^^^^^^ an `Any` is used as something that it isn't
+    |
+help: test it with `isinstance` first, or say what it is instead of `Any`
+
+error[E0403]: this could end the program with `TypeError`
+   --> tests/strict/anything_unproven.py:16:12
+    |
+ 16 |     return value + 1
+    |            ^^^^^^^^^ this is raised here
+...
+ 20 | print(first(things[0]), second(things[1]), third(things[1]))
+    |                                            ---------------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0401]: this could stop the program
+   --> tests/strict/anything_unproven.py:21:15
+    |
+ 21 | number: int = things[1]
+    |               ^^^^^^^^^ an `Any` is used as something that it isn't
+    |
+help: test it with `isinstance` first, or say what it is instead of `Any`
+
+5 errors in tests/strict/anything_unproven.py

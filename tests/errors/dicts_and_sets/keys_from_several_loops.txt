@@ -1,0 +1,9 @@
+error[E0203]: a `list[int]` can't be a key
+  --> tests/errors/dicts_and_sets/keys_from_several_loops.py:3:8
+   |
+ 3 | print({[x]: y for x in range(3) for y in range(3)})
+   |        ^^^ it could change later
+   |
+help: a tuple can be a key: `tuple[...]`
+
+1 error in tests/errors/dicts_and_sets/keys_from_several_loops.py

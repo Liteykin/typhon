@@ -1,0 +1,15 @@
+error[E0201]: `aiter` takes `AsyncIterable[Y]` here
+   --> tests/errors/async/async_iterators.py:14:15
+    |
+ 14 |     a = aiter(Steps())
+    |               ^^^^^^^ this is a `Steps`
+
+error[E0203]: `async for` can't go over a `Steps`
+   --> tests/errors/async/async_iterators.py:15:20
+    |
+ 15 |     async for x in Steps():
+    |                    ^^^^^^^
+    |
+help: its class needs the methods `__aiter__` and `__anext__`
+
+2 errors in tests/errors/async/async_iterators.py

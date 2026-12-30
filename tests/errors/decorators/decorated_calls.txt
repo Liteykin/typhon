@@ -1,0 +1,77 @@
+error[E0205]: this function takes 2 arguments, not 3
+   --> tests/errors/decorators/decorated_calls.py:19:16
+    |
+ 19 |         return func(1, *args, **kwargs)
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/decorators/decorated_calls.py:34:5
+    |
+ 25 | def add(a: int, b: int = 1) -> int:
+    |            --- declared here
+...
+ 34 | add("x", 2)
+    |     ^^^ this is a `str`
+
+error[E0205]: `add` takes 2 arguments, not 3
+   --> tests/errors/decorators/decorated_calls.py:35:11
+    |
+ 25 | def add(a: int, b: int = 1) -> int:
+    |     --- defined here
+...
+ 35 | add(1, 2, 3)
+    |           ^ not expected
+
+error[E0205]: `add` has no parameter named `c`
+   --> tests/errors/decorators/decorated_calls.py:36:8
+    |
+ 25 | def add(a: int, b: int = 1) -> int:
+    |     --- defined here
+...
+ 36 | add(1, c=2)
+    |        ^
+
+error[E0205]: this call to `add` is missing `a`
+   --> tests/errors/decorators/decorated_calls.py:37:1
+    |
+ 25 | def add(a: int, b: int = 1) -> int:
+    |     --- defined here
+...
+ 37 | add()
+    | ^^^^^
+
+error[E0203]: Python would print the address of a `Callable[[int, int], int]`
+   --> tests/errors/decorators/decorated_calls.py:38:7
+    |
+ 38 | print(add)
+    |       ^^^ different in every run
+    |
+help: `add` is a function, and `add(...)` calls it
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/decorators/decorated_calls.py:39:13
+    |
+ 39 | text: str = add(1)
+    | ----        ^^^^^^ this is an `int`
+    | |
+    | declared here
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/decorators/decorated_calls.py:51:11
+    |
+ 47 |     def get(self, a: int) -> int:
+    |                      --- declared here
+...
+ 51 | Bag().get("x")
+    |           ^^^ this is a `str`
+
+error[E0205]: this call to `get` is missing `a`
+   --> tests/errors/decorators/decorated_calls.py:52:1
+    |
+ 47 |     def get(self, a: int) -> int:
+    |         --- defined here
+...
+ 52 | Bag().get()
+    | ^^^^^^^^^^^
+
+9 errors in tests/errors/decorators/decorated_calls.py

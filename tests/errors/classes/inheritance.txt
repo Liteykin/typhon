@@ -1,0 +1,150 @@
+error[E0201]: `x` has to accept an `int` here
+   --> tests/errors/classes/inheritance.py:25:17
+    |
+ 10 |     def f(self, x: int) -> int: ...
+    |         - this replaces the method of `A`
+...
+ 25 |     def f(self, x: str) -> int:
+    |                 ^ this is a `str`
+
+error[E0205]: `y` needs a default, because `A.g` works without it
+   --> tests/errors/classes/inheritance.py:30:17
+    |
+ 12 |     def g(self) -> int:
+    |         - this replaces the method of `A`
+...
+ 30 |     def g(self, y: int) -> int:
+    |                 ^
+
+error[E0304]: no base of `C` has a method `gg`
+   --> tests/errors/classes/inheritance.py:34:9
+    |
+ 34 |     def gg(self) -> int:
+    |         ^^ `@override` says that this replaces one
+
+error[E0304]: nobody can set `p`, because it is a property
+   --> tests/errors/classes/inheritance.py:39:5
+    |
+ 16 |     def p(self) -> int:
+    |         - defined here
+...
+ 39 |     p = 3
+    |     ^
+
+error[E0304]: `z` is final in `A`, so no class below can replace it
+   --> tests/errors/classes/inheritance.py:41:9
+    |
+ 20 |     def z(self) -> None:
+    |         - defined there
+...
+ 41 |     def z(self) -> None:
+    |         ^
+
+error[E0205]: `A` has no objects of its own, because `f` is abstract
+   --> tests/errors/classes/inheritance.py:50:5
+    |
+ 10 |     def f(self, x: int) -> int: ...
+    |         - a class below has to define this
+...
+ 50 | a = A()
+    |     ^
+
+error[E0205]: `C` has no objects of its own, because `f` is abstract
+   --> tests/errors/classes/inheritance.py:51:5
+    |
+ 10 |     def f(self, x: int) -> int: ...
+    |         - a class below has to define this
+...
+ 51 | c = C()
+    |     ^
+
+error[E0303]: a `B` has no attribute `q`
+   --> tests/errors/classes/inheritance.py:53:3
+    |
+ 24 | class B(A):
+    |       - defined here
+...
+ 53 | b.q
+    |   ^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: `p` is a property, so nobody can set it
+   --> tests/errors/classes/inheritance.py:54:1
+    |
+ 16 |     def p(self) -> int:
+    |         - defined here
+...
+ 54 | b.p = 3
+    | ^^^
+
+error[E0203]: `P` is frozen, so nobody can set `x`
+   --> tests/errors/classes/inheritance.py:55:1
+    |
+ 46 | class P:
+    |       - defined here
+...
+ 55 | P(1).x = 2
+    | ^^^^^^
+
+error[E0205]: `super` only works in a method
+   --> tests/errors/classes/inheritance.py:58:1
+    |
+ 58 | super().f(1)
+    | ^^^^^^^
+
+error[E0303]: `E` is used before it is defined
+   --> tests/errors/classes/inheritance.py:61:9
+    |
+ 61 | class E(E):
+    |         ^
+
+error[E0901]: inheriting from `bytes` is not supported yet
+   --> tests/errors/classes/inheritance.py:65:9
+    |
+ 65 | class F(bytes):
+    |         ^^^^^
+
+error[E0201]: expected a `D`, found a `B`
+   --> tests/errors/classes/inheritance.py:71:12
+    |
+ 71 |     d: D = b
+    |     -      ^ this is a `B`
+    |     |
+    |     declared here
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/classes/inheritance.py:72:9
+    |
+ 25 |     def f(self, x: str) -> int:
+    |                    --- declared here
+...
+ 72 |     a.f(1)
+    |         ^ this is an `int`
+
+error[E0304]: `H` is not frozen, but its base is frozen
+   --> tests/errors/classes/inheritance.py:79:9
+    |
+ 79 | class H(P):
+    |         ^
+
+error[E0205]: `z` needs a default, because `y` has one
+   --> tests/errors/classes/inheritance.py:81:5
+    |
+ 80 |     y: int = 0
+    |     - this one can be left out
+ 81 |     z: str
+    |     ^
+
+error[E0304]: all objects would have the same list in `a`
+   --> tests/errors/classes/inheritance.py:86:20
+    |
+ 86 |     a: list[int] = []
+    |                    ^^
+    |
+help: make a new one for each object, with `field` from `dataclasses`
+    |
+ 86 |     a: list[int] = field(default_factory=list)
+    |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+18 errors in tests/errors/classes/inheritance.py

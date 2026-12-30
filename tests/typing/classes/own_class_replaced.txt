@@ -1,0 +1,102 @@
+--- a/tests/typing/classes/own_class_replaced.py
++++ b/tests/typing/classes/own_class_replaced.py
+@@ -1,27 +1,30 @@
+ """Methods with `Self` that a class below replaces, some of them by its own class."""
+ 
++from collections.abc import Iterator
++from typing import Self
+ 
++
+ class Animal:
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+ 
+-    def copy(self):
++    def copy(self) -> Self:
+         raise NotImplementedError
+ 
+-    def me(self):
++    def me(self) -> Self:
+         return self
+ 
+ 
+ class Dog(Animal):
+-    def copy(self):
++    def copy(self) -> Self:
+         return type(self)(self.name + "'")
+ 
+-    def bark(self):
++    def bark(self) -> str:
+         return self.name + " barks"
+ 
+ 
+ class Puppy(Dog):
+-    def play(self):
++    def play(self) -> str:
+         return "plays"
+ 
+ 
+@@ -32,48 +35,48 @@
+ 
+ 
+ class Builder:
+-    def __init__(self):
+-        self.parts = {}
+-        self.parent = None
++    def __init__(self) -> None:
++        self.parts: dict[str, int] = {}
++        self.parent: Builder | None = None
+ 
+-    def set(self, key, value):
++    def set(self, key: str, value: int) -> Self:
+         self.parts[key] = value
+         return self
+ 
+-    def child(self):
++    def child(self) -> Self:
+         new = self.__class__()
+         new.parent = self
+         return new
+ 
+-    def root(self):
++    def root(self) -> Builder:
+         node = self
+         while node.parent is not None:
+             node = node.parent
+         return node
+ 
+-    def either(self, other):
++    def either(self, other: Builder) -> Builder:  # typhon guessed: other
+         return other or self
+ 
+-    def fresh(self):
++    def fresh(self) -> Builder:
+         return Builder()
+ 
+     @property
+-    def me(self):
++    def me(self) -> Self:
+         return self
+ 
+-    def __iter__(self):
++    def __iter__(self) -> Iterator[str]:
+         return iter(self.parts)
+ 
+-    def __eq__(self, other):
++    def __eq__(self, other: object) -> bool:  # typhon guessed: other
+         return isinstance(other, Builder) and self.parts == other.parts
+ 
+ 
+ class Loud(Builder):
+-    def shout(self):
++    def shout(self) -> Loud:
+         print(self.parts)
+         return self
+ 
+-    def set(self, key, value):
++    def set(self, key: str, value: int) -> Self:
+         print("set", key)
+         return super().set(key, value)
+ 
+

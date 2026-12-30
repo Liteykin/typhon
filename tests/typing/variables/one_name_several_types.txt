@@ -1,0 +1,35 @@
+--- a/tests/typing/variables/one_name_several_types.py
++++ b/tests/typing/variables/one_name_several_types.py
+@@ -1,24 +1,24 @@
+ """Untyped: one name for several things."""
+ 
+ 
+-def words(source):
+-    source = source.split("\n")
+-    result = []
++def words(source: str) -> list[list[str]]:
++    source: list[str] = source.split("\n")
++    result: list[list[str]] = []
+     for line in source:
+         line = line.split()
+         result.append(line)
+     return result
+ 
+ 
+-def total(items):
+-    items = [int(item) for item in items]
++def total(items: list[str]) -> str:
++    items: list[int] = [int(item) for item in items]
+     value = sum(items)
+     value = "sum " + str(value)
+     return value
+ 
+ 
+-def swap(pairs):
+-    pairs = dict(pairs)
++def swap(pairs: list[tuple[str, int]]) -> int:
++    pairs: dict[str, int] = dict(pairs)
+     return pairs["a"]
+ 
+ 
+

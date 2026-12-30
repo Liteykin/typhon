@@ -1,0 +1,30 @@
+--- a/tests/typing/partly_typed/half_generic.py
++++ b/tests/typing/partly_typed/half_generic.py
+@@ -2,8 +2,8 @@
+ 
+ 
+ def rev[T](xs: list[T]) -> list[T]:
+-    out = []
+-    best = None
++    out: list[T] = []
++    best: T | None = None
+     for x in xs:
+         out.insert(0, x)
+         best = x
+@@ -13,12 +13,12 @@
+ 
+ class Bag[T]:
+     def __init__(self) -> None:
+-        self.items = []
++        self.items: list[T] = []  # typhon guessed: items
+ 
+-    def add(self, item: T):
++    def add(self, item: T) -> None:
+         self.items.append(item)
+ 
+-    def last(self):
++    def last(self) -> T:  # typhon guessed: return
+         return self.items[-1]
+ 
+ 
+

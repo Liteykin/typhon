@@ -1,0 +1,37 @@
+--- a/tests/typing/variables/several_at_once.py
++++ b/tests/typing/variables/several_at_once.py
+@@ -2,23 +2,29 @@
+ 
+ 
+ class Slow:
+-    def __init__(self):
++    def __init__(self) -> None:
++        self.a: int | None
++        self.b: str | None
+         self.a = self.b = None
+         self.c = 1
+ 
+-    def fill(self):
++    def fill(self) -> None:
+         self.a = 1
+         self.b = "x"
+ 
+ 
+-def test():
++def test() -> tuple[int | None, str | None, list[int], int | None, str | None]:
+     slow = Slow()
++    x: int | None
++    y: str | None
+     x = y = None
+     if slow.c:
+         x = 1
+     if x:
+         y = "a"
+-    first = second = []
++    first: list[int]
++    second: list[int]
++    first = second = []  # typhon guessed: second
+     first.append(3)
+     slow.fill()
+     return x, y, second, slow.a, slow.b
+

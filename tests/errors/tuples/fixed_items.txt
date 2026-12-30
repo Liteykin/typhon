@@ -1,0 +1,25 @@
+error[E0203]: nobody can change a text
+  --> tests/errors/tuples/fixed_items.py:4:1
+   |
+ 4 | word[0] += "x"
+   | ^^^^^^^
+   |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+  --> tests/errors/tuples/fixed_items.py:6:1
+   |
+ 6 | pair[0] += 1
+   | ^^^^^^^
+   |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+  --> tests/errors/tuples/fixed_items.py:7:1
+   |
+ 7 | pair[0] = 2
+   | ^^^^^^^
+   |
+help: make a new one
+
+3 errors in tests/errors/tuples/fixed_items.py

@@ -1,0 +1,17 @@
+error[E0204]: `list` needs the type of its `T`
+  --> tests/errors/classes/based_without_types.py:4:9
+   |
+ 4 | class A(list):
+   |         ^^^^^
+   |
+help: for example, `list[int]`
+
+error[E0204]: `dict` needs types for its K, V
+  --> tests/errors/classes/based_without_types.py:8:9
+   |
+ 8 | class D(dict):
+   |         ^^^^^
+   |
+help: for example, `dict[int, int]`
+
+2 errors in tests/errors/classes/based_without_types.py

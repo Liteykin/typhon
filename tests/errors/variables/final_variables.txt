@@ -1,0 +1,9 @@
+error[E0203]: `A` is `Final`, so it gets its value only once
+  --> tests/errors/variables/final_variables.py:6:1
+   |
+ 5 | A: Final[int] = 3
+   | - declared here
+ 6 | A = 4
+   | ^ this is another one
+
+1 error in tests/errors/variables/final_variables.py

@@ -1,0 +1,64 @@
+error[E0205]: this call to `__init_subclass__` is missing `size`
+  --> tests/errors/special_methods/methods_of_classes.py:8:1
+   |
+ 4 |     def __init_subclass__(cls, /, size: int) -> None:
+   |         ----------------- defined here
+...
+ 8 | class A(Base):
+   | ^^^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/special_methods/methods_of_classes.py:12:20
+    |
+  4 |     def __init_subclass__(cls, /, size: int) -> None:
+    |                                         --- declared here
+...
+ 12 | class B(Base, size="big"):
+    |                    ^^^^^ this is a `str`
+
+error[E0205]: `__init_subclass__` has no parameter named `colour`
+   --> tests/errors/special_methods/methods_of_classes.py:16:23
+    |
+  4 |     def __init_subclass__(cls, /, size: int) -> None:
+    |         ----------------- defined here
+...
+ 16 | class C(Base, size=1, colour="red"):
+    |                       ^^^^^^
+
+error[E0205]: `__class_getitem__` takes one value besides `cls`
+   --> tests/errors/special_methods/methods_of_classes.py:25:9
+    |
+ 25 |     def __class_getitem__(cls) -> int:
+    |         ^^^^^^^^^^^^^^^^^
+
+error[E0201]: `__index__` has to return an `int`
+   --> tests/errors/special_methods/methods_of_classes.py:28:28
+    |
+ 28 |     def __index__(self) -> str:
+    |                            ^^^ this is a `str`
+
+error[E0201]: `__length_hint__` has to return an `int`
+   --> tests/errors/special_methods/methods_of_classes.py:31:34
+    |
+ 31 |     def __length_hint__(self) -> float:
+    |                                  ^^^^^ this is a `float`
+
+error[E0201]: `__bytes__` has to return a `bytes`
+   --> tests/errors/special_methods/methods_of_classes.py:34:28
+    |
+ 34 |     def __bytes__(self) -> str:
+    |                            ^^^ this is a `str`
+
+error[E0205]: `__init_subclass__` takes only named options besides `cls`
+   --> tests/errors/special_methods/methods_of_classes.py:39:9
+    |
+ 39 |     def __init_subclass__(cls, size: int, /) -> None:
+    |         ^^^^^^^^^^^^^^^^^
+
+error[E0203]: a class has no items
+   --> tests/errors/special_methods/methods_of_classes.py:47:7
+    |
+ 47 | print(H[1])
+    |       ^
+
+9 errors in tests/errors/special_methods/methods_of_classes.py

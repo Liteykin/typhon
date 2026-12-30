@@ -1,0 +1,173 @@
+error[E0205]: not every `scaled` has the parameter `by`
+   --> tests/errors/generics/protocols.py:68:38
+    |
+ 63 |     def scaled(self, factor: float) -> "OtherWord":
+    |         ------ this one doesn't
+...
+ 68 |     print(shape.area(), shape.scaled(by=2.0), shape.corners)
+    |                                      ^^
+    |
+help: leave the name out
+
+error[E0303]: a `Shape` has no attribute `corners`
+   --> tests/errors/generics/protocols.py:68:53
+    |
+  7 | class Shape(Protocol):
+    |       ----- defined here
+...
+ 68 |     print(shape.area(), shape.scaled(by=2.0), shape.corners)
+    |                                                     ^^^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0201]: expected a `Shape`, found a `NoArea`
+   --> tests/errors/generics/protocols.py:71:6
+    |
+ 10 |     def area(self) -> float: ...
+    |         ---- `NoArea` has no `area`
+...
+ 67 | def show(shape: Shape) -> None:
+    |                 ----- declared here
+...
+ 71 | show(NoArea())
+    |      ^^^^^^^^ this is a `NoArea`
+
+error[E0201]: expected a `Shape`, found an `IntArea`
+   --> tests/errors/generics/protocols.py:72:6
+    |
+ 27 |     def area(self) -> int:
+    |                       --- `area` has to return a `float`: this is an `int`
+...
+ 67 | def show(shape: Shape) -> None:
+    |                 ----- declared here
+...
+ 72 | show(IntArea())
+    |      ^^^^^^^^^ this is an `IntArea`
+
+error[E0201]: expected a `Shape`, found an `OtherName`
+   --> tests/errors/generics/protocols.py:73:6
+    |
+  8 |     name: str
+    |     ---- this is what it needs
+...
+ 36 |         self.name = 1
+    |              ---- this isn't the same in `OtherName`
+...
+ 67 | def show(shape: Shape) -> None:
+    |                 ----- declared here
+...
+ 73 | show(OtherName())
+    |      ^^^^^^^^^^^ this is an `OtherName`
+
+error[E0201]: expected a `Shape`, found an `OtherParam`
+   --> tests/errors/generics/protocols.py:74:6
+    |
+ 52 |     def scaled(self, factor: str) -> "OtherParam":
+    |                      ------ `factor` has to accept a `float` here: this is a `str`
+...
+ 67 | def show(shape: Shape) -> None:
+    |                 ----- declared here
+...
+ 74 | show(OtherParam())
+    |      ^^^^^^^^^^^^ this is an `OtherParam`
+
+error[E0201]: expected a `Shape`, found an `int`
+   --> tests/errors/generics/protocols.py:75:6
+    |
+ 12 |     def scaled(self, by: float) -> "Shape": ...
+    |         ------ an `int` has no `scaled`
+...
+ 67 | def show(shape: Shape) -> None:
+    |                 ----- declared here
+...
+ 75 | show(3)
+    |      ^ this is an `int`
+
+error[E0201]: expected a `Shape`, found `None`
+   --> tests/errors/generics/protocols.py:76:6
+    |
+ 67 | def show(shape: Shape) -> None:
+    |                 ----- declared here
+...
+ 76 | show(None)
+    |      ^^^^ this is `None`
+
+error[E0205]: `Shape` is a protocol, so it has no objects of its own
+   --> tests/errors/generics/protocols.py:77:1
+    |
+ 77 | Shape()
+    | ^^^^^
+
+error[E0201]: expected a `Shape`, found a `NoArea`
+   --> tests/errors/generics/protocols.py:78:24
+    |
+ 10 |     def area(self) -> float: ...
+    |         ---- `NoArea` has no `area`
+...
+ 78 | shapes: list[Shape] = [NoArea(), IntArea()]
+    | ------                 ^^^^^^^^ this is a `NoArea`
+    | |
+    | declared here
+
+error[E0205]: `Missing` has no objects of its own, because `scaled` is abstract
+   --> tests/errors/generics/protocols.py:86:6
+    |
+ 12 |     def scaled(self, by: float) -> "Shape": ...
+    |         ------ a class below has to define this
+...
+ 86 | show(Missing())
+    |      ^^^^^^^
+
+error[E0205]: `isinstance` only works for `Shape` with `@runtime_checkable`
+   --> tests/errors/generics/protocols.py:90:26
+    |
+  7 | class Shape(Protocol):
+    |       ----- write it above this class
+...
+ 90 |     return isinstance(x, Shape)
+    |                          ^^^^^
+
+error[E0901]: asking for `HasSize`, whose names `TextSize` has with other types, is not supported yet
+    --> tests/errors/generics/protocols.py:103:30
+     |
+ 103 | print(isinstance(TextSize(), HasSize))
+     |                              ^^^^^^^
+
+error[E0201]: the `T` of `smallest` has to be a `Comparable`
+    --> tests/errors/generics/protocols.py:114:1
+     |
+ 107 |     def __lt__(self, other: Any) -> bool: ...
+     |         ------ `NoArea` has no `__lt__`
+...
+ 110 | def smallest[T: Comparable](items: list[T]) -> T:
+     |              - declared here
+...
+ 114 | smallest([NoArea()])
+     | ^^^^^^^^ here it is a `NoArea`
+
+error[E0201]: the `T` of `smallest` has to be a `Comparable`
+    --> tests/errors/generics/protocols.py:115:1
+     |
+ 110 | def smallest[T: Comparable](items: list[T]) -> T:
+     |              - declared here
+...
+ 115 | smallest([{"a": 1}])
+     | ^^^^^^^^ here it is a `dict[str, int]`
+
+error[E0901]: `Comparable`, which has an `Any`, as anything but a bound is not supported yet
+    --> tests/errors/generics/protocols.py:116:7
+     |
+ 116 | some: Comparable = 1
+     |       ^^^^^^^^^^
+
+error[E0201]: expected a `Handler`, found a `Callable[[str, int], str]`
+    --> tests/errors/generics/protocols.py:127:20
+     |
+ 127 | handler: Handler = twice
+     | -------            ^^^^^ this is a `Callable[[str, int], str]`
+     | |
+     | declared here
+     |
+     = note: in this version, a function can only stand for a protocol with one `__call__` that takes everything by position
+
+17 errors in tests/errors/generics/protocols.py

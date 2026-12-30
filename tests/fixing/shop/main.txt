@@ -1,0 +1,41 @@
+--- a/tests/fixing/shop/main.py
++++ b/tests/fixing/shop/main.py
+@@ -5,4 +5,5 @@
+ stock = Stock()
+ stock.put("pen", 3)
+ stock.put("cup", 5)
++assert stock.last is not None
+ print(stock.last.name, cheapest(stock).name)
+--- a/tests/fixing/shop/stock.py
++++ b/tests/fixing/shop/stock.py
+@@ -1,23 +1,24 @@
+ class Item:
+-    def __init__(self, name: str, price: int):
++    def __init__(self, name: str, price: int) -> None:
+         self.name = name
+         self.price = price
+ 
+ 
+ class Stock:
+-    def __init__(self):
++    def __init__(self) -> None:
+         self.items: list[Item] = []
+         self.last: Item | None = None
+ 
+-    def put(self, name: str, price: int):
++    def put(self, name: str, price: int) -> None:
+         self.last = Item(name, price)
+         self.items.append(self.last)
+ 
+ 
+-def cheapest(stock: Stock):
+-    best = None
++def cheapest(stock: Stock) -> Item:
++    best: Item | None = None
+     for item in stock.items:
+         if best is None or item.price < best.price:
+             best = item
++    assert best is not None
+     print(best.price)
+     return best
+

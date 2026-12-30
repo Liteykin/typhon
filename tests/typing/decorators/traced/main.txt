@@ -1,0 +1,33 @@
+--- a/tests/typing/decorators/traced/main.py
++++ b/tests/typing/decorators/traced/main.py
+@@ -5,12 +5,12 @@
+ 
+ 
+ @logged
+-def add(a, b=1):
++def add(a: int, b: int = 1) -> int:
+     return a + b
+ 
+ 
+ @tools.logged
+-def shout(text):
++def shout(text: str) -> str:
+     return text.upper()
+ 
+ 
+--- a/tests/typing/decorators/traced/tools.py
++++ b/tests/typing/decorators/traced/tools.py
+@@ -1,9 +1,10 @@
++from collections.abc import Callable
+ import functools
+ 
+ 
+-def logged(func):
++def logged[**P, R](func: Callable[P, R]) -> Callable[P, R]:
+     @functools.wraps(func)
+-    def wrapper(*args, **kwargs):
++    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+         print("->", func.__name__)
+         return func(*args, **kwargs)
+ 
+

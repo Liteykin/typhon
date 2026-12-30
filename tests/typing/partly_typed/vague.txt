@@ -1,0 +1,36 @@
+--- a/tests/typing/partly_typed/vague.py
++++ b/tests/typing/partly_typed/vague.py
+@@ -6,24 +6,24 @@
+ 
+ 
+ class Shelf:
+-    def __init__(self, names: list, sizes: Dict[str, Any]) -> None:
+-        self.names: List = names
+-        self.sizes: dict = sizes
+-        self.seen: set = set()
++    def __init__(self, names: list[str], sizes: dict[str, int]) -> None:
++        self.names: list[str] = names
++        self.sizes: dict[str, int] = sizes
++        self.seen: set[str | None] = set()
+ 
+-    def biggest(self) -> Any:
+-        best: Any = None
++    def biggest(self) -> str | None:
++        best: str | None = None
+         for name in self.names:
+             if best is None or self.sizes[name] > self.sizes[best]:
+                 best = name
+         self.seen.add(best)
+         return best
+ 
+-    def pairs(self) -> list:
++    def pairs(self) -> list[tuple[str, int]]:
+         return [(name, self.sizes[name]) for name in self.names]
+ 
+ 
+-def total(values: List[Any], start: Any = 0) -> Any:
++def total(values: list[int], start: int = 0) -> int:
+     for value in values:
+         start += value
+     return start
+

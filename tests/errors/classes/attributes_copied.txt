@@ -1,0 +1,9 @@
+error[E0901]: a copy of an `A`, whose objects can get attributes with any name, is not supported yet
+   --> tests/errors/classes/attributes_copied.py:14:10
+    |
+ 14 | b = copy.copy(a)
+    |          ^^^^
+    |
+help: `copy.deepcopy` works
+
+1 error in tests/errors/classes/attributes_copied.py

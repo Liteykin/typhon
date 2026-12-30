@@ -1,0 +1,39 @@
+--- a/tests/fixing/chain.py
++++ b/tests/fixing/chain.py
+@@ -13,25 +13,31 @@
+     def __init__(self) -> None:
+         self.head: Node | None = None
+ 
+-    def add(self, value: int):
++    def add(self, value: int) -> None:
+         self.head = Node(value, self.head)
+ 
+-    def first(self):
++    def first(self) -> int:
++        assert self.head is not None
+         return self.head.value
+ 
+     def second(self) -> int:
++        assert self.head is not None
++        assert self.head.next is not None
+         return self.head.next.value
+ 
+     def double(self) -> int:
++        assert self.head is not None
+         total = self.head.value
++        assert self.head.next is not None
+         total += self.head.next.value
+         return total
+ 
+ 
+-def start():
+-    found = None
++def start() -> str:
++    found: str | None = None
+     for word in sys.argv:
+         found = word
++    assert found is not None
+     return found.upper()
+ 
+ 
+

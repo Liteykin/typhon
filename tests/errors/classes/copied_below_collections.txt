@@ -1,0 +1,34 @@
+error[E0205]: `copy` can't make a `Two`
+   --> tests/errors/classes/copied_below_collections.py:22:7
+    |
+  7 |     def __init__(self, a: int) -> None:
+    |         -------- this takes something else
+...
+ 22 | print(Two(1).copy())
+    |       ^^^^^^^^^^^^^ Python calls `Two` with nothing for that
+    |
+help: give `Two` a `copy` of its own
+
+error[E0901]: `copy` of a `Fixed`, which goes to its own `__init__`, is not supported yet
+   --> tests/errors/classes/copied_below_collections.py:23:7
+    |
+ 13 |     def __init__(self, items: list[int]) -> None:
+    |                        ----- this takes a `list[int]`
+...
+ 23 | print(Fixed([1]).copy())
+    |       ^^^^^^^^^^^^^^^^^
+    |
+help: give `Fixed` a `copy` of its own
+
+error[E0205]: `copy` can't make an `Own`
+   --> tests/errors/classes/copied_below_collections.py:24:7
+    |
+ 18 |     def __init__(self) -> None:
+    |         -------- this takes something else
+...
+ 24 | print(Own().copy())
+    |       ^^^^^^^^^^^^ Python calls `Own` with two arguments for that
+    |
+help: give `Own` a `copy` of its own
+
+3 errors in tests/errors/classes/copied_below_collections.py

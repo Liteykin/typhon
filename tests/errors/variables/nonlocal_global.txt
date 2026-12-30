@@ -1,0 +1,9 @@
+error[E0102]: no function around this one has a variable `count`
+   --> tests/errors/variables/nonlocal_global.py:10:18
+    |
+ 10 |         nonlocal count
+    |                  ^^^^^ in `outer`, it is the one of the module
+    |
+help: `global count` is what sets that
+
+1 error in tests/errors/variables/nonlocal_global.py

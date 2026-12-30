@@ -1,0 +1,85 @@
+error[E0901]: `asdict` for `Node`, which contains itself, is not supported yet
+   --> tests/errors/data_classes/as_dicts.py:40:7
+    |
+ 40 | print(asdict(Node(1)))
+    |       ^^^^^^^^^^^^^^^
+    |
+    = note: the type of the result would have no end
+help: give the class a method that makes what you need of it, such as a text
+
+error[E0901]: `astuple` for `Node`, which contains itself, is not supported yet
+   --> tests/errors/data_classes/as_dicts.py:41:7
+    |
+ 41 | print(astuple(Node(1)))
+    |       ^^^^^^^^^^^^^^^^
+    |
+    = note: the type of the result would have no end
+help: give the class a method that makes what you need of it, such as a text
+
+error[E0901]: `asdict` for `Shape`, which other classes are based on, is not supported yet
+   --> tests/errors/data_classes/as_dicts.py:42:7
+    |
+ 42 | print(asdict(Shape("a")))
+    |       ^^^^^^^^^^^^^^^^^^
+
+error[E0201]: `asdict` can't make a dictionary of the keys in a `dict[Key, int]`
+   --> tests/errors/data_classes/as_dicts.py:43:7
+    |
+ 43 | print(asdict(Table({Key("a"): 1})))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: a dictionary can't be a key
+
+error[E0901]: `astuple` for the keys in a `dict[Key, int]` is not supported yet
+   --> tests/errors/data_classes/as_dicts.py:44:7
+    |
+ 44 | print(astuple(Table({Key("a"): 1})))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0203]: `asdict` needs an object of a data class, not a `Plain`
+   --> tests/errors/data_classes/as_dicts.py:45:14
+    |
+ 45 | print(asdict(Plain()))
+    |              ^^^^^^^
+
+error[E0203]: `asdict` needs an object of a data class, not an `int`
+   --> tests/errors/data_classes/as_dicts.py:46:14
+    |
+ 46 | print(asdict(5))
+    |              ^
+
+error[E0203]: `asdict` needs an object of a data class, not the class itself
+   --> tests/errors/data_classes/as_dicts.py:47:14
+    |
+ 47 | print(asdict(Key))
+    |              ^^^
+
+error[E0206]: this might be `None`
+   --> tests/errors/data_classes/as_dicts.py:48:14
+    |
+ 48 | print(asdict(find("a")))
+    |              ^^^^^^^^^
+    |
+help: give it a name, then test that with `is not None`
+
+error[E0203]: `asdict` needs an object of a data class, not a `list[Key]`
+   --> tests/errors/data_classes/as_dicts.py:49:14
+    |
+ 49 | print(asdict([Key("a")]))
+    |              ^^^^^^^^^^
+
+error[E0205]: this call to `asdict` is missing `obj`
+   --> tests/errors/data_classes/as_dicts.py:50:7
+    |
+ 50 | print(asdict())
+    |       ^^^^^^^^
+
+error[E0206]: this might be a `str`
+   --> tests/errors/data_classes/as_dicts.py:53:17
+    |
+ 53 | length: float = both["radius"]
+    |                 ^^^^^^^^^^^^^^
+    |
+help: give it a name, then ask with `isinstance` what it is
+
+12 errors in tests/errors/data_classes/as_dicts.py

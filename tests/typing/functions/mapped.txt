@@ -1,0 +1,62 @@
+--- a/tests/typing/functions/mapped.py
++++ b/tests/typing/functions/mapped.py
+@@ -1,38 +1,40 @@
+ """`map`, `filter`, `sorted(key=...)`, and functions that are passed around."""
+ 
++from collections.abc import Callable
+ 
++
+ class Player:
+-    def __init__(self, name, score, team=None):
++    def __init__(self, name: str, score: int, team: str | None = None) -> None:
+         self.name = name
+         self.score = score
+         self.team = team
+ 
+-    def __repr__(self):
++    def __repr__(self) -> str:
+         return f"{self.name}:{self.score}"
+ 
+ 
+-def by_team(player):
++def by_team(player: Player) -> tuple[str, int]:
+     return (player.team or "", -player.score)
+ 
+ 
+-def names(players):
++def names(players: list[Player]) -> list[str]:
+     return list(map(lambda p: p.name, players))
+ 
+ 
+-def above(players, limit):
++def above(players: list[Player], limit: int) -> list[Player]:
+     return list(filter(lambda p: p.score > limit, players))
+ 
+ 
+-def pick(players, keys, reverse=False):
++def pick(players: list[Player], keys: list[Callable[[Player], int]], reverse: bool = False) -> list[Player]:
+     return [sorted(players, key=key, reverse=reverse)[0] for key in keys]
+ 
+ 
+-def apply(function, items):
++def apply(function: Callable[[str], str], items: list[str]) -> list[str]:
+     return [function(item) for item in items]
+ 
+ 
+-def pipeline(*steps):
+-    def run(value):
++def pipeline(*steps: Callable[[str], str]) -> Callable[[str], str]:
++    def run(value: str) -> str:
+         for step in steps:
+             value = step(value)
+         return value
+@@ -40,7 +42,7 @@
+     return run
+ 
+ 
+-def best(players, key=None):
++def best(players: list[Player], key: Callable[[Player], int] | None = None) -> Player:
+     if key is None:
+         key = lambda p: p.score
+     return max(players, key=key)
+

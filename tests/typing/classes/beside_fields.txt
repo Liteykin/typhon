@@ -1,0 +1,45 @@
+--- a/tests/typing/classes/beside_fields.py
++++ b/tests/typing/classes/beside_fields.py
+@@ -1,30 +1,32 @@
+ """What isn't a field of a data class stays none, and a loop over nothing needs no types."""
++from collections.abc import Iterator
++from typing import ClassVar
+ from dataclasses import dataclass
+ 
+ 
+ @dataclass
+ class Counter:
+     name: str
+-    total = 0
+-    log = []
+-    best = None
++    total: ClassVar[int] = 0
++    log: ClassVar[list[int]] = []
++    best: ClassVar[int | None] = None
+ 
+-    def add(self, amount):
++    def add(self, amount: int) -> None:
+         self.total += amount
+         self.log.append(amount)
+ 
+ 
+ class Plain:
+-    total = 0
+-    log = []
+-    best = None
++    total: int = 0
++    log: list[int] = []
++    best: int | None = None
+ 
+-    def add(self, amount):
++    def add(self, amount: int) -> None:
+         self.total += amount
+         self.log.append(amount)
+ 
+ 
+-def steps(count):
++def steps(count: int) -> Iterator[None]:
+     for i in range(count):
+         print("step", i)
+         yield
+

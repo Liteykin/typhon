@@ -1,0 +1,17 @@
+error[E0901]: an `__init__` for a group that doesn't take its message and its exceptions one by one is not supported yet
+  --> tests/errors/exceptions/groups_early.py:5:9
+   |
+ 5 |     def __init__(self, *parts: object) -> None:
+   |         ^^^^^^^^
+   |
+help: for example, `def __init__(self, message: str, exceptions: Sequence[Exception]) -> None:`
+
+error[E0102]: `except*` looks into groups, so it can't handle a group itself
+   --> tests/errors/exceptions/groups_early.py:11:9
+    |
+ 11 | except* BaseExceptionGroup:
+    |         ^^^^^^^^^^^^^^^^^^
+    |
+help: use `except` for that
+
+2 errors in tests/errors/exceptions/groups_early.py

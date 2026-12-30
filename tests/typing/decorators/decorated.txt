@@ -1,0 +1,23 @@
+--- a/tests/typing/decorators/decorated.py
++++ b/tests/typing/decorators/decorated.py
+@@ -9,16 +9,16 @@
+ 
+ 
+ @same
+-def last(n):
++def last(n: int) -> int:  # typhon guessed: n
+     return 0 if n < 1 else last(n - 1)
+ 
+ 
+ @cache
+-def fib(n):
++def fib(n: int) -> int:
+     return n if n < 2 else fib(n - 1) + fib(n - 2)
+ 
+ 
+-def product(numbers):
++def product(numbers: list[int]) -> int:
+     return reduce(lambda a, b: a * b, numbers, 1)
+ 
+ 
+

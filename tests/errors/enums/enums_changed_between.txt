@@ -1,0 +1,22 @@
+error[E0302]: `f` can end without returning an `int`
+   --> tests/errors/enums/enums_changed_between.py:12:20
+    |
+ 12 | def f(way: Way) -> int:
+    |                    ^^^ promises an `int`
+...
+ 20 |     if way is Way.EAST:
+    |     ------------------- `Way.NORTH` gets past this
+    |
+help: return something for it
+
+error[E0302]: `f` can end without returning an `int`
+   --> tests/errors/enums/enums_changed_between.py:37:20
+    |
+ 37 |     def f(self) -> int:
+    |                    ^^^ promises an `int`
+ 38 |         if self.way is Way.NORTH:
+    |         ------------------------- `Way.NORTH` gets past this
+    |
+help: return something for it
+
+2 errors in tests/errors/enums/enums_changed_between.py

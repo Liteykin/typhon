@@ -1,0 +1,7 @@
+error[E0301]: `Unit.zero` isn't set yet
+   --> tests/errors/classes/class_variables_without_a_value.py:17:7
+    |
+ 17 | print(Unit.zero.x)
+    |       ^^^^^^^^^
+
+1 error in tests/errors/classes/class_variables_without_a_value.py

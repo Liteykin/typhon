@@ -1,0 +1,53 @@
+error[E0901]: `:=` in a default is not supported yet
+  --> tests/errors/functions/set_in_defaults.py:7:21
+   |
+ 7 | def first(p: int = (a := 5)) -> int:
+   |                     ^^^^^^
+   |
+help: set it in a line before
+
+error[E0901]: `:=` in a default is not supported yet
+   --> tests/errors/functions/set_in_defaults.py:12:36
+    |
+ 12 |     def method(self, p: int = 1 + (b := 5)) -> int:
+    |                                    ^^^^^^
+    |
+help: set it in a line before
+
+error[E0901]: `:=` in a default is not supported yet
+   --> tests/errors/functions/set_in_defaults.py:18:15
+    |
+ 18 |     x: int = (c := 4)
+    |               ^^^^^^
+    |
+help: set it in a line before
+
+error[E0901]: `:=` in a default is not supported yet
+   --> tests/errors/functions/set_in_defaults.py:22:25
+    |
+ 22 |     def inner(p: int = (d := n + 1)) -> int:
+    |                         ^^^^^^^^^^
+    |
+help: set it in a line before
+
+error[E0901]: `:=` in a default is not supported yet
+   --> tests/errors/functions/set_in_defaults.py:25:49
+    |
+ 25 |     double: Callable[[int], int] = lambda x, y=(e := n): x + y
+    |                                                 ^^^^^^
+    |
+help: set it in a line before
+
+error[E0901]: `:=` next to the attributes of a class is not supported yet
+   --> tests/errors/functions/set_in_defaults.py:33:10
+    |
+ 33 |     x = (f := 4)
+    |          ^^^^^^
+
+error[E0901]: `:=` next to the attributes of a class is not supported yet
+   --> tests/errors/functions/set_in_defaults.py:34:21
+    |
+ 34 |     y: list[int] = [g := 3, 1]
+    |                     ^^^^^^
+
+7 errors in tests/errors/functions/set_in_defaults.py

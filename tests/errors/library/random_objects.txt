@@ -1,0 +1,29 @@
+error[E0901]: replacing `random` of `Random` is not supported yet
+  --> tests/errors/library/random_objects.py:7:9
+   |
+ 7 |     def random(self) -> float:
+   |         ^^^^^^
+
+error[E0201]: expected an `int | None`, found a `list[int]`
+   --> tests/errors/library/random_objects.py:11:19
+    |
+ 11 | r = random.Random([1])
+    |                   ^^^ this is a `list[int]`
+
+error[E0303]: a `Random` has no attribute `_words`
+   --> tests/errors/library/random_objects.py:12:9
+    |
+ 12 | print(r._words, r.next)
+    |         ^^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0303]: a `Random` has no attribute `next`
+   --> tests/errors/library/random_objects.py:12:19
+    |
+ 12 | print(r._words, r.next)
+    |                   ^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+4 errors in tests/errors/library/random_objects.py

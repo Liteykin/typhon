@@ -1,0 +1,44 @@
+error[E0201]: Python asks `C.__add__` first, which doesn't take a `D`
+   --> tests/errors/special_methods/operators_refused.py:21:7
+    |
+  7 |     def __add__(self, other: "C") -> str:
+    |                               - declared here
+...
+ 21 | print(C() + D())
+    |       ^^^^^^^^^
+    |
+help: let `C.__add__` return `NotImplemented` for everything that it isn't made for
+
+error[E0203]: `+` doesn't work on an `E` and an `E`
+   --> tests/errors/special_methods/operators_refused.py:22:7
+    |
+ 22 | print(E() + E())
+    |       ^^^^^^^^^
+
+error[E0901]: a class in an `Any` is not supported yet
+   --> tests/errors/special_methods/operators_refused.py:30:25
+    |
+ 30 | things: list[Any] = [1, C]
+    |                         ^
+    |
+help: a type like `type[User] | int` can say what else is there
+
+error[E0207]: `q` isn't a valid format
+   --> tests/errors/special_methods/operators_refused.py:31:36
+    |
+ 31 | print(show(things[0]), f"{things[0]:q}")
+    |                                    ^^
+
+error[E0203]: everything is an `object`, so this is always `True`
+   --> tests/errors/special_methods/operators_refused.py:36:14
+    |
+ 36 |         case object():
+    |              ^^^^^^
+
+error[E0203]: everything is an `object`, so this is always `True`
+   --> tests/errors/special_methods/operators_refused.py:37:40
+    |
+ 37 |             return isinstance(x, (int, object))
+    |                                        ^^^^^^
+
+6 errors in tests/errors/special_methods/operators_refused.py

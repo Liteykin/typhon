@@ -1,0 +1,104 @@
+--- a/tests/typing/whole_programs/accounts.py
++++ b/tests/typing/whole_programs/accounts.py
+@@ -8,20 +8,20 @@
+ class Account:
+     interest = 0.01
+ 
+-    def __init__(self, owner, balance=0):
++    def __init__(self, owner: str, balance: int = 0) -> None:
+         self.owner = owner
+         self.balance = balance
+-        self.history = []
+-        self.limit = None
++        self.history: list[tuple[str, int, str | None]] = []
++        self.limit: int | None = None
+ 
+-    def deposit(self, amount, note=None):
++    def deposit(self, amount: int, note: str | None = None) -> int:
+         if amount <= 0:
+             raise ValueError("amount must be positive")
+         self.balance += amount
+         self.history.append(("deposit", amount, note))
+         return self.balance
+ 
+-    def withdraw(self, amount, note=None):
++    def withdraw(self, amount: int, note: str | None = None) -> int:
+         if self.limit is not None and amount > self.limit:
+             raise InsufficientFunds(f"limit is {self.limit}")
+         if amount > self.balance:
+@@ -30,25 +30,25 @@
+         self.history.append(("withdraw", amount, note))
+         return self.balance
+ 
+-    def total(self, kind):
++    def total(self, kind: str) -> int:
+         return sum(amount for what, amount, _ in self.history if what == kind)
+ 
+ 
+ class Bank:
+-    def __init__(self):
+-        self.accounts = {}
+-        self.log = []
++    def __init__(self) -> None:
++        self.accounts: dict[str, Account] = {}
++        self.log: list[str] = []
+ 
+-    def open(self, owner, start=0):
++    def open(self, owner: str, start: int = 0) -> Account:
+         account = Account(owner, start)
+         self.accounts[owner] = account
+         self.log.append(f"open {owner}")
+         return account
+ 
+-    def find(self, owner):
++    def find(self, owner: str) -> Account | None:
+         return self.accounts.get(owner)
+ 
+-    def transfer(self, source, target, amount):
++    def transfer(self, source: str, target: str, amount: int) -> bool:
+         a, b = self.find(source), self.find(target)
+         if a is None or b is None:
+             self.log.append(f"unknown account {source} or {target}")
+@@ -61,16 +61,16 @@
+         b.deposit(amount, f"from {source}")
+         return True
+ 
+-    def richest(self):
+-        best = None
++    def richest(self) -> Account | None:
++        best: Account | None = None
+         for account in self.accounts.values():
+             if best is None or account.balance > best.balance:
+                 best = account
+         return best
+ 
+ 
+-def report(bank):
+-    lines = []
++def report(bank: Bank) -> str:
++    lines: list[str] = []
+     for name, account in sorted(bank.accounts.items()):
+         lines.append(f"{name:<8}{account.balance:>8}")
+         for what, amount, note in account.history:
+@@ -78,7 +78,7 @@
+     return "\n".join(lines)
+ 
+ 
+-def main():
++def main() -> None:
+     bank = Bank()
+     bank.open("ann", 100)
+     bank.open("bob").limit = 50
+
+error[E0203]: an `Account` doesn't come before or after another one
+   --> tests/typing/whole_programs/accounts.py:74:26
+    |
+ 74 |     for name, account in sorted(bank.accounts.items()):
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: the keys are all different, so they are enough
+    |
+ 74 |     for name, account in sorted(bank.accounts.items(), key=lambda item: item[0]):
+    |                                                      ++++++++++++++++++++++++++
+
+1 error in tests/typing/whole_programs/accounts.py

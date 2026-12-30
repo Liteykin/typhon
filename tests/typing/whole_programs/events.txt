@@ -1,0 +1,97 @@
+--- a/tests/typing/whole_programs/events.py
++++ b/tests/typing/whole_programs/events.py
+@@ -1,27 +1,29 @@
+ """An event bus: callbacks kept in lists, closures over counters, decorators."""
+ 
++from collections.abc import Callable
+ 
++
+ class EventBus:
+-    def __init__(self):
+-        self.handlers = {}
+-        self.history = []
++    def __init__(self) -> None:
++        self.handlers: dict[str, list[Callable[[int], int]]] = {}
++        self.history: list[tuple[str, int]] = []
+ 
+-    def on(self, name, handler):
++    def on(self, name: str, handler: Callable[[int], int]) -> Callable[[int], int]:
+         self.handlers.setdefault(name, []).append(handler)
+         return handler
+ 
+-    def emit(self, name, value):
++    def emit(self, name: str, value: int) -> list[int]:
+         self.history.append((name, value))
+-        results = []
++        results: list[int] = []
+         for handler in self.handlers.get(name, []):
+             results.append(handler(value))
+         return results
+ 
+ 
+-def make_counter(start=0):
++def make_counter(start: int = 0):
+     count = start
+ 
+-    def increment(by=1):
++    def increment(by: int = 1) -> int:
+         nonlocal count
+         count += by
+         return count
+@@ -29,8 +31,8 @@
+     return increment
+ 
+ 
+-def logged(function):
+-    def wrapper(value):
++def logged(function: Callable[[int], int]) -> Callable[[int], int]:
++    def wrapper(value: int) -> int:
+         print(f"calling with {value}")
+         result = function(value)
+         print(f"got {result}")
+@@ -39,8 +41,8 @@
+     return wrapper
+ 
+ 
+-def compose(*functions):
+-    def run(value):
++def compose(*functions: Callable[[int], int]) -> Callable[[int], int]:
++    def run(value: int) -> int:
+         for function in functions:
+             value = function(value)
+         return value
+@@ -49,15 +51,15 @@
+ 
+ 
+ @logged
+-def double(value):
++def double(value: int) -> int:
+     return value * 2
+ 
+ 
+-def square(value):
++def square(value: int) -> int:
+     return value * value
+ 
+ 
+-def apply_twice(function, value):
++def apply_twice[T](function: Callable[[T], T], value: T) -> T:
+     return function(function(value))
+ 
+ 
+
+error[E0204]: the function that `make_counter` returns gets different numbers of arguments
+   --> tests/typing/whole_programs/events.py:23:5
+    |
+ 23 | def make_counter(start: int = 0):
+    |     ^^^^^^^^^^^^
+...
+ 70 | bus.on("number", lambda n: total(n))
+    |                            -------- here it is 1
+ 71 | print(bus.emit("number", 5), bus.emit("number", 7), bus.emit("other", 1))
+ 72 | print(total(), total(5))
+    |       ------- here it is 0
+    |
+help: `Callable[...]` always takes the same number, so write down all of them
+
+1 error in tests/typing/whole_programs/events.py

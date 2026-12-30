@@ -1,0 +1,9 @@
+error[E0901]: a function for `push` is not supported yet
+  --> tests/errors/library/exit_stack_with_a_function.py:9:5
+   |
+ 9 |     stack.push(leave)
+   |     ^^^^^^^^^^^^^^^^^
+   |
+help: an object with a method `__exit__` works
+
+1 error in tests/errors/library/exit_stack_with_a_function.py

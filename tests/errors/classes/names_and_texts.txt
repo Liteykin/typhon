@@ -1,0 +1,140 @@
+error[E0901]: setting `__name__` of a `Callable[[int], int]` is not supported yet
+   --> tests/errors/classes/names_and_texts.py:22:11
+    |
+ 22 |     inner.__name__ = f.__name__
+    |           ^^^^^^^^
+    |
+help: it works right after the `def`, if no default has to be computed, and `@functools.wraps(other)` does it as well
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/classes/names_and_texts.py:30:22
+    |
+ 30 |     inner.__name__ = 5
+    |     --------         ^ this is an `int`
+    |     |
+    |     declared here
+
+error[E0303]: an `Animal` has no attribute `__name__`
+   --> tests/errors/classes/names_and_texts.py:35:14
+    |
+  6 | class Animal:
+    |       ------ defined here
+...
+ 35 | print(animal.__name__, animal.__qualname__, (3).__name__)
+    |              ^^^^^^^^
+    |
+help: its class has one: `type(...).__name__`
+
+error[E0303]: an `Animal` has no attribute `__qualname__`
+   --> tests/errors/classes/names_and_texts.py:35:31
+    |
+  6 | class Animal:
+    |       ------ defined here
+...
+ 35 | print(animal.__name__, animal.__qualname__, (3).__name__)
+    |                               ^^^^^^^^^^^^
+    |
+help: its class has one: `type(...).__qualname__`
+
+error[E0303]: an `int` has no attribute `__name__`
+   --> tests/errors/classes/names_and_texts.py:35:49
+    |
+ 35 | print(animal.__name__, animal.__qualname__, (3).__name__)
+    |                                                 ^^^^^^^^
+    |
+help: its class has one: `type(...).__name__`
+
+error[E0901]: reading `__mro__` of a class is not supported yet
+   --> tests/errors/classes/names_and_texts.py:36:14
+    |
+ 36 | print(Animal.__mro__, Animal.__bases__, Animal.__init__)
+    |              ^^^^^^^
+    |
+help: `__name__`, `__qualname__`, `__module__` and `__doc__` work
+
+error[E0901]: reading `__bases__` of a class is not supported yet
+   --> tests/errors/classes/names_and_texts.py:36:30
+    |
+ 36 | print(Animal.__mro__, Animal.__bases__, Animal.__init__)
+    |                              ^^^^^^^^^
+    |
+help: `__name__`, `__qualname__`, `__module__` and `__doc__` work
+
+error[E0901]: reading `__init__` of a class is not supported yet
+   --> tests/errors/classes/names_and_texts.py:36:48
+    |
+ 36 | print(Animal.__mro__, Animal.__bases__, Animal.__init__)
+    |                                                ^^^^^^^^
+    |
+help: `__name__`, `__qualname__`, `__module__` and `__doc__` work
+
+error[E0901]: reading `__code__` of a `Callable[[int], int]` is not supported yet
+   --> tests/errors/classes/names_and_texts.py:37:13
+    |
+ 37 | print(plain.__code__, plain.__defaults__, plain.__nme__, wrap(plain).__dok__)
+    |             ^^^^^^^^
+    |
+help: `__name__`, `__qualname__`, `__module__` and `__doc__` work
+
+error[E0901]: reading `__defaults__` of a `Callable[[int], int]` is not supported yet
+   --> tests/errors/classes/names_and_texts.py:37:29
+    |
+ 37 | print(plain.__code__, plain.__defaults__, plain.__nme__, wrap(plain).__dok__)
+    |                             ^^^^^^^^^^^^
+    |
+help: `__name__`, `__qualname__`, `__module__` and `__doc__` work
+
+error[E0303]: a `Callable[[int], int]` has no attribute `__nme__`
+   --> tests/errors/classes/names_and_texts.py:37:49
+    |
+ 13 | def plain(n: int) -> int:
+    |     ----- defined here
+...
+ 37 | print(plain.__code__, plain.__defaults__, plain.__nme__, wrap(plain).__dok__)
+    |                                                 ^^^^^^^
+    |
+help: did you mean `__name__`?
+    |
+ 37 | print(plain.__code__, plain.__defaults__, plain.__name__, wrap(plain).__dok__)
+    |                                                 ~~~~~~~~
+
+error[E0303]: a `Callable[[int], int]` has no attribute `__dok__`
+   --> tests/errors/classes/names_and_texts.py:37:70
+    |
+ 37 | print(plain.__code__, plain.__defaults__, plain.__nme__, wrap(plain).__dok__)
+    |                                                                      ^^^^^^^
+    |
+help: did you mean `__doc__`?
+    |
+ 37 | print(plain.__code__, plain.__defaults__, plain.__nme__, wrap(plain).__doc__)
+    |                                                                      ~~~~~~~
+
+error[E0901]: reading `__hash__` of a `str` is not supported yet
+   --> tests/errors/classes/names_and_texts.py:38:11
+    |
+ 38 | print("a".__hash__)
+    |           ^^^^^^^^
+
+error[E0901]: setting `__doc__` of a class is not supported yet
+   --> tests/errors/classes/names_and_texts.py:39:8
+    |
+ 39 | Animal.__doc__ = "Another one."
+    |        ^^^^^^^
+    |
+help: write it into the class, as its name or as the text at its start
+
+error[E0901]: setting `__name__` of a class is not supported yet
+   --> tests/errors/classes/names_and_texts.py:40:8
+    |
+ 40 | Animal.__name__ = "Other"
+    |        ^^^^^^^^
+    |
+help: write it into the class, as its name or as the text at its start
+
+error[E0303]: `__class__` isn't defined
+   --> tests/errors/classes/names_and_texts.py:41:7
+    |
+ 41 | print(__class__)
+    |       ^^^^^^^^^
+
+16 errors in tests/errors/classes/names_and_texts.py

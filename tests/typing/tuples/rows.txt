@@ -1,0 +1,61 @@
+--- a/tests/typing/tuples/rows.py
++++ b/tests/typing/tuples/rows.py
+@@ -3,36 +3,36 @@
+ import sys
+ 
+ 
+-def add(*xs):
++def add(*xs: int) -> int:
+     total = 0
+     for x in xs:
+         total += x
+     return total
+ 
+ 
+-def keep(*xs):
++def keep(*xs: int) -> tuple[int, ...]:
+     return xs
+ 
+ 
+ class Node:
+-    def __init__(self, name, children=()):
++    def __init__(self, name: str, children: tuple[Node, ...] = ()) -> None:
+         self.name = name
+         self.children = children
+-        self.log = ()
++        self.log: tuple[str, ...] = ()
+ 
+-    def walk(self):
++    def walk(self) -> tuple[str, ...]:
+         self.log += (self.name,)
+-        out = (self.name,)
++        out: tuple[str, ...] = (self.name,)
+         for c in self.children:
+             out = out + c.walk()
+         return out
+ 
+ 
+-def key(kind, *args):
++def key(kind: str, *args: str) -> tuple[str, ...]:
+     return (kind,) + args
+ 
+ 
+-def pick(n):
++def pick(n: int) -> tuple[int, ...]:
+     if n == 0:
+         return ()
+     if n == 1:
+@@ -40,10 +40,10 @@
+     return (1, 2)
+ 
+ 
+-cache = {}
++cache: dict[tuple[int, ...], int] = {}
+ 
+ 
+-def memo(*args):
++def memo(*args: int) -> int:
+     if args not in cache:
+         cache[args] = sum(args)
+     return cache[args]
+

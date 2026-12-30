@@ -1,0 +1,41 @@
+error[E0205]: the second argument of `isinstance` has to be a class
+  --> tests/errors/unions/class_of_none.py:5:21
+   |
+ 5 | print(isinstance(3, (int, None)))
+   |                     ^^^^^^^^^^^
+
+error[E0901]: using `int` as a value here is not supported yet
+  --> tests/errors/unions/class_of_none.py:5:22
+   |
+ 5 | print(isinstance(3, (int, None)))
+   |                      ^^^
+   |
+help: its place has to say what it takes, for example `Callable[[int], str]`
+
+error[E0901]: `NoneType` at this place is not supported yet
+  --> tests/errors/unions/class_of_none.py:6:8
+   |
+ 6 | kind = NoneType
+   |        ^^^^^^^^
+
+error[E0203]: an `int` is never `None`
+  --> tests/errors/unions/class_of_none.py:8:18
+   |
+ 8 | print(isinstance(number, (str, NoneType)))
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0206]: `value` might be `None` here
+   --> tests/errors/unions/class_of_none.py:13:16
+    |
+ 11 | def first(value: int | str | None) -> int:
+    |           ----- this is an `int | str | None`
+ 12 |     if isinstance(value, (int, NoneType)):
+ 13 |         return value
+    |                ^^^^^
+    |
+help: test it first, for example with `if value is not None:`, or say that it always is there
+    |
+ 13 +         assert value is not None
+ 14 |         return value
+
+5 errors in tests/errors/unions/class_of_none.py

@@ -1,0 +1,53 @@
+error[E0301]: `math` might not be imported at this point
+  --> tests/errors/imports/imports_in_code.py:7:9
+   |
+ 7 |     x = math.pi
+   |         ^^^^ the import makes it a local variable of the whole function
+ 8 |     import math
+   |            ---- imported here
+   |
+help: import it at the start of the function or of the file
+
+error[E0301]: `random` might not be imported at this point
+   --> tests/errors/imports/imports_in_code.py:16:12
+    |
+ 14 |         import random
+    |                ------ imported here
+ 15 |         random.seed(1)
+ 16 |     return random.random()
+    |            ^^^^^^ the import makes it a local variable of the whole function
+    |
+help: import it at the start of the function or of the file
+
+error[E0901]: an import that replaces a variable or a parameter is not supported yet
+   --> tests/errors/imports/imports_in_code.py:20:12
+    |
+ 20 |     import time
+    |            ^^^^
+
+error[E0305]: there is no module `helpers_that_are_missing`
+   --> tests/errors/imports/imports_in_code.py:25:12
+    |
+ 25 |     import helpers_that_are_missing
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: this needs the file `helpers_that_are_missing.py` or `helpers_that_are_missing/__init__.py` next to the program
+
+error[E0901]: this in the body of a class is not supported yet
+   --> tests/errors/imports/imports_in_code.py:29:5
+    |
+ 29 |     import math
+    |     ^^^^^^
+
+error[E0301]: `sqrt` might not be imported at this point
+   --> tests/errors/imports/imports_in_code.py:36:9
+    |
+ 34 |         from math import sqrt
+    |                          ---- imported here
+ 35 |     else:
+ 36 |         sqrt = abs
+    |         ^^^^ the import makes it a local variable of the whole function
+    |
+help: import it at the start of the function or of the file
+
+6 errors in tests/errors/imports/imports_in_code.py

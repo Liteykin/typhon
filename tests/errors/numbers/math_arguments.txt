@@ -1,0 +1,68 @@
+error[E0201]: expected a `float`, found an `int`
+   --> tests/errors/numbers/math_arguments.py:10:13
+    |
+  6 | def width(x: float, y: float) -> float:
+    |              ----- declared here
+...
+ 10 | print(width(2, 1))
+    |             ^ this is an `int`
+    |
+    = note: Python would keep it as `int`, and print it differently from `float`
+help: convert it
+    |
+ 10 | print(width(2.0, 1))
+    |              ++
+
+error[E0201]: expected a `float`, found an `int`
+   --> tests/errors/numbers/math_arguments.py:10:16
+    |
+  6 | def width(x: float, y: float) -> float:
+    |                        ----- declared here
+...
+ 10 | print(width(2, 1))
+    |                ^ this is an `int`
+    |
+    = note: Python would keep it as `int`, and print it differently from `float`
+help: convert it
+    |
+ 10 | print(width(2, 1.0))
+    |                 ++
+
+error[E0201]: expected a `float`, found a `str`
+   --> tests/errors/numbers/math_arguments.py:11:17
+    |
+ 11 | print(math.sqrt("4"))
+    |                 ^^^ this is a `str`
+
+error[E0205]: `log` takes 2 arguments, not 3
+   --> tests/errors/numbers/math_arguments.py:12:26
+    |
+ 12 | print(math.log(8.0, 2.0, 1.0))
+    |                          ^^^ not expected
+
+error[E0201]: expected an `int`, found a `float`
+   --> tests/errors/numbers/math_arguments.py:13:16
+    |
+ 13 | print(math.gcd(1.5, 2))
+    |                ^^^ this is a `float`
+    |
+help: `int(...)` drops the fraction, `round(...)` goes to the nearest whole number
+
+error[E0205]: `sqrt` takes `x` without its name
+   --> tests/errors/numbers/math_arguments.py:14:17
+    |
+ 14 | print(math.sqrt(x=4.0))
+    |                 ^
+
+error[E0205]: `isclose` takes `rel_tol` only with its name
+   --> tests/errors/numbers/math_arguments.py:15:30
+    |
+ 15 | print(math.isclose(1.0, 2.0, 0.5))
+    |                              ^^^
+    |
+help: name it
+    |
+ 15 | print(math.isclose(1.0, 2.0, rel_tol=0.5))
+    |                              ++++++++
+
+7 errors in tests/errors/numbers/math_arguments.py

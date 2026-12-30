@@ -1,0 +1,9 @@
+error[E0102]: this `try` handles nothing
+  --> tests/errors/syntax/try_alone.py:5:5
+   |
+ 5 |     try:
+   |     ^^^
+   |
+help: add an `except` or a `finally` after its block
+
+1 error in tests/errors/syntax/try_alone.py

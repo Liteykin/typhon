@@ -1,0 +1,23 @@
+error[E0203]: a `Nodes` has no `sort`, because what is in it has no order
+   --> tests/errors/classes/user_list_without_order.py:16:7
+    |
+ 16 | nodes.sort()
+    |       ^^^^
+    |
+help: give the class of that a `__lt__`
+
+error[E0203]: a `UserList[Node]` has no `sort`, because what is in it has no order
+   --> tests/errors/classes/user_list_without_order.py:18:7
+    |
+ 18 | other.sort()
+    |       ^^^^
+    |
+help: give the class of that a `__lt__`
+
+error[E0203]: a `UserList[Node]` doesn't come before or after another one
+   --> tests/errors/classes/user_list_without_order.py:19:7
+    |
+ 19 | print(other < other)
+    |       ^^^^^
+
+3 errors in tests/errors/classes/user_list_without_order.py

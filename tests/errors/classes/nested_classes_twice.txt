@@ -1,0 +1,36 @@
+error[E0303]: `SIZE` isn't defined in here
+  --> tests/errors/classes/nested_classes_twice.py:6:13
+   |
+ 6 |     ROWS = [SIZE for _ in range(2)]
+   |             ^^^^ a name of the class around it
+   |
+help: a comprehension is like a function, which can't see the names of a class
+
+error[E0901]: another meaning for `In`, which is a class inside of this one or its base, is not supported yet
+   --> tests/errors/classes/nested_classes_twice.py:21:11
+    |
+ 18 |     class In:
+    |           -- the first one
+...
+ 21 |     class In:
+    |           ^^
+
+error[E0901]: another meaning for `In`, which is a class inside of this one or its base, is not supported yet
+   --> tests/errors/classes/nested_classes_twice.py:27:11
+    |
+ 10 |     class In:
+    |           -- the first one
+...
+ 27 |     class In:
+    |           ^^
+
+error[E0901]: another meaning for `In`, which is a class inside of this one or its base, is not supported yet
+   --> tests/errors/classes/nested_classes_twice.py:35:9
+    |
+ 32 |     class In:
+    |           -- the first one
+...
+ 35 |     def In(self) -> int:
+    |         ^^
+
+4 errors in tests/errors/classes/nested_classes_twice.py

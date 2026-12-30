@@ -1,0 +1,76 @@
+error[E0901]: importing `EJECT` is not supported yet
+  --> tests/errors/enums/flags.py:4:18
+   |
+ 4 | from enum import EJECT
+   |                  ^^^^^
+
+error[E0304]: `C` has the same value as `A`
+   --> tests/errors/enums/flags.py:12:5
+    |
+ 10 |     A = 1
+    |     - the first one
+ 11 |     B = 2
+ 12 |     C = 1
+    |     ^
+    |
+help: `@unique` allows each value only once
+
+error[E0901]: `@unique` for a value that has to be computed is not supported yet
+   --> tests/errors/enums/flags.py:17:9
+    |
+ 17 |     A = os.O_CREAT
+    |         ^^^^^^^^^^
+
+error[E0901]: this `boundary` is not supported yet
+   --> tests/errors/enums/flags.py:20:28
+    |
+ 20 | class Gives(Flag, boundary=EJECT):
+    |                            ^^^^^
+    |
+help: `STRICT`, `CONFORM` and `KEEP` work
+
+error[E0901]: `auto()` after a value that has to be computed is not supported yet
+   --> tests/errors/enums/flags.py:26:9
+    |
+ 26 |     B = auto()
+    |         ^^^^^^
+    |
+help: write the value
+
+error[E0901]: a negative value next to one that has to be computed is not supported yet
+   --> tests/errors/enums/flags.py:31:9
+    |
+ 31 |     B = ~1
+    |         ^^
+
+error[E0901]: a flag with a tuple as its value is not supported yet
+   --> tests/errors/enums/flags.py:35:9
+    |
+ 35 |     A = 1, "one"
+    |         ^^^^^^^^
+
+error[E0901]: another base of a flag is not supported yet
+   --> tests/errors/enums/flags.py:38:18
+    |
+ 38 | class Whole(int, Flag):
+    |                  ^^^^
+
+error[E0901]: `_missing_` in an enum is not supported yet
+   --> tests/errors/enums/flags.py:46:9
+    |
+ 46 |     def _missing_(cls, value: object) -> "Missing":
+    |         ^^^^^^^^^
+
+error[E0102]: no base of `Other` takes `limit`
+   --> tests/errors/enums/flags.py:50:19
+    |
+ 50 | class Other(Flag, limit=3):
+    |                   ^^^^^ a base can take it in a method `__init_subclass__`
+
+error[E0901]: a flag with more than 63 bits is not supported yet
+   --> tests/errors/enums/flags.py:56:9
+    |
+ 56 |     B = auto()
+    |         ^^^^^^
+
+11 errors in tests/errors/enums/flags.py

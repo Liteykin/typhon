@@ -1,0 +1,13 @@
+--- a/tests/typing/unions/mixed_lists_in_places.py
++++ b/tests/typing/unions/mixed_lists_in_places.py
+@@ -1,7 +1,7 @@
+ """Lists of whole numbers and of floats inside of one list or dictionary."""
+ 
+-grid = [[], [1.5], [1]]
++grid: list[list[int | float]] = [[], [1.5], [1]]
+ print(grid)
+-pairs = {"a": [1], "b": [2.5]}
++pairs: dict[str, list[int | float]] = {"a": [1], "b": [2.5]}
+ pairs["a"].append(3)
+ print(pairs)
+

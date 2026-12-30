@@ -1,0 +1,12 @@
+error[E0303]: a `Common` has no attribute `make`
+  --> tests/errors/several_bases/mixins_of_tests.py:8:31
+   |
+ 6 | class Common:
+   |       ------ defined here
+ 7 |     def test_it(self) -> None:
+ 8 |         self.assertEqual(self.make(), 4)
+   |                               ^^^^
+   |
+help: attributes are created in `__init__` or declared in the class
+
+1 error in tests/errors/several_bases/mixins_of_tests.py

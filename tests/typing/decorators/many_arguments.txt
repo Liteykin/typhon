@@ -1,0 +1,39 @@
+--- a/tests/typing/decorators/many_arguments.py
++++ b/tests/typing/decorators/many_arguments.py
+@@ -1,8 +1,10 @@
+ """Functions with `*args` and `**kwargs`, with and without a decorator."""
+ 
++from collections.abc import Callable
+ 
+-def logged(func):
+-    def wrapper(*args, **kwargs):
++
++def logged[**P, R](func: Callable[P, R]) -> Callable[P, R]:
++    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+         print("call")
+         return func(*args, **kwargs)
+ 
+@@ -10,19 +12,19 @@
+ 
+ 
+ @logged
+-def greet(name, *more, mark="!"):
++def greet(name: str, *more: str, mark: str = "!") -> str:
+     return name + ",".join(more) + mark
+ 
+ 
+ @logged
+-def add(a, *rest, **options):
++def add(a: int, *rest: int, **options: int) -> int:
+     return a + sum(rest) + len(options)
+ 
+ 
+ print(greet("a", "b", "c"), greet("a", mark="?"), add(1, 2, 3, x=4))
+ 
+ 
+-def names(*parts, sep="-", **more):
++def names(*parts: str, sep: str = "-", **more: str) -> str:
+     more["added"] = "yes"
+     return sep.join(parts) + str(sorted(more.items()))
+ 
+

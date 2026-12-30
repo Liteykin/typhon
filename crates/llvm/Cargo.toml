@@ -1,0 +1,19 @@
+[package]
+name = "typhon-llvm"
+description = "Turns a program into a file that runs on its own, as fast as LLVM can make it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+typhon-base.workspace = true
+typhon-check.workspace = true
+typhon-ir.workspace = true
+typhon-lower.workspace = true
+typhon-runtime.workspace = true
+typhon-syntax.workspace = true
+
+[lints]
+workspace = true

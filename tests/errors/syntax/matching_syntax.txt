@@ -1,0 +1,67 @@
+error[E0102]: this `case` is never reached
+  --> tests/errors/syntax/matching_syntax.py:8:9
+   |
+ 6 |         case x:
+   |              - this one always fits, so it has to be the last
+ 7 |             print(x)
+ 8 |         case 2:
+   |         ^^^^
+
+error[E0102]: what comes after this `|` is never reached
+   --> tests/errors/syntax/matching_syntax.py:14:16
+    |
+ 14 |         case x | 2:
+    |              - ^
+    |              |
+    |              this always fits
+
+error[E0102]: this pattern sets `a` twice
+   --> tests/errors/syntax/matching_syntax.py:20:18
+    |
+ 20 |         case [a, a]:
+    |                  ^
+
+error[E0102]: all sides of a `|` have to set the same names
+   --> tests/errors/syntax/matching_syntax.py:26:14
+    |
+ 26 |         case [a, 1] | [2, b]:
+    |              ^^^^^^^^^^^^^^^
+
+error[E0102]: only one name can get the rest
+   --> tests/errors/syntax/matching_syntax.py:32:22
+    |
+ 32 |         case [*a, 1, *b]:
+    |               -      ^
+    |               |
+    |               this one gets it
+
+error[E0102]: expected a `case`, found `print`
+   --> tests/errors/syntax/matching_syntax.py:40:9
+    |
+ 40 |         print(2)
+    |         ^^^^^
+
+error[E0102]: this `case` line needs a `:`
+   --> tests/errors/syntax/matching_syntax.py:45:15
+    |
+ 45 |         case 1
+    |               ^
+    |
+help: add it at the end
+    |
+ 45 |         case 1:
+    |               +
+
+error[E0102]: an f-string can't be a pattern
+   --> tests/errors/syntax/matching_syntax.py:51:14
+    |
+ 51 |         case f"{n}":
+    |              ^^
+
+error[E0102]: expected a `case`, found `print`
+   --> tests/errors/syntax/matching_syntax.py:59:9
+    |
+ 59 |         print(n)
+    |         ^^^^^
+
+9 errors in tests/errors/syntax/matching_syntax.py

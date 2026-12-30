@@ -1,0 +1,56 @@
+error[E0304]: nobody could set `x` here any more
+   --> tests/errors/classes/setters.py:20:9
+    |
+ 10 |     def x(self, v: int) -> None:
+    |         - this sets it
+...
+ 20 |     def x(self) -> int:
+    |         ^
+    |
+help: a new property needs its own `@x.setter` too
+
+error[E0301]: `self.b` might not be set yet when this calls the setter
+   --> tests/errors/classes/setters.py:26:9
+    |
+ 26 |         self.a = a
+    |         ^^^^^^
+...
+ 35 |         print(self.b)
+    |               ------ the setter reads it
+    |
+help: give `self.b` a value before this point
+
+error[E0304]: `a` is defined twice
+   --> tests/errors/classes/setters.py:53:9
+    |
+ 48 |     def a(self, v: int) -> None:
+    |         - first defined here
+...
+ 53 |     def a(self, v: int, w: int) -> None:
+    |         ^ defined again here
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/setters.py:58:7
+    |
+ 10 |     def x(self, v: int) -> None:
+    |                    --- declared here
+...
+ 58 | p.x = "a"
+    |       ^^^ this is a `str`
+
+error[E0202]: `p.x` is an `int`, so it can't become a `float`
+   --> tests/errors/classes/setters.py:59:1
+    |
+ 59 | p.x += 1.5
+    | ^^^^^^^^^^ this makes it a `float`
+
+error[E0203]: `y` is a property, so nobody can set it
+   --> tests/errors/classes/setters.py:60:1
+    |
+ 14 |     def y(self) -> int:
+    |         - defined here
+...
+ 60 | p.y = 3
+    | ^^^
+
+6 errors in tests/errors/classes/setters.py

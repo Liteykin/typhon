@@ -1,0 +1,25 @@
+error[E0901]: doing this with `**kwargs` is not supported yet
+   --> tests/errors/decorators/decorators_unsupported.py:26:9
+    |
+ 26 |         kwargs["a"] = 1
+    |         ^^^^^^
+
+error[E0901]: a decorator in a generic class is not supported yet
+   --> tests/errors/decorators/decorators_unsupported.py:55:6
+    |
+ 55 |     @quiet
+    |      ^^^^^
+
+error[E0901]: a decorator for this kind of method is not supported yet
+   --> tests/errors/decorators/decorators_unsupported.py:61:6
+    |
+ 61 |     @quiet
+    |      ^^^^^
+
+error[E0901]: a decorator for this kind of method is not supported yet
+   --> tests/errors/decorators/decorators_unsupported.py:65:6
+    |
+ 65 |     @quiet
+    |      ^^^^^
+
+4 errors in tests/errors/decorators/decorators_unsupported.py

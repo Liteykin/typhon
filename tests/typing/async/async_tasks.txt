@@ -1,0 +1,73 @@
+--- a/tests/typing/async/async_tasks.py
++++ b/tests/typing/async/async_tasks.py
+@@ -1,3 +1,4 @@
++from collections.abc import AsyncGenerator, AsyncIterator
+ import asyncio
+ from contextlib import asynccontextmanager
+ 
+@@ -8,42 +9,42 @@
+         self.delay = delay
+         self.calls = 0
+ 
+-    async def get(self, path):
++    async def get(self, path: str) -> str:
+         self.calls += 1
+         await asyncio.sleep(self.delay)
+         return f"{self.name}:{path}"
+ 
+-    async def __aenter__(self):
++    async def __aenter__(self) -> Client:
+         return self
+ 
+-    async def __aexit__(self, kind: object, error, trace: object):
++    async def __aexit__(self, kind: object, error: BaseException | None, trace: object) -> None:
+         return None
+ 
+ 
+-async def fetch(client, path, limit):
++async def fetch(client: Client, path: str, limit: asyncio.Semaphore) -> str:
+     async with limit:
+         return await client.get(path)
+ 
+ 
+-async def numbers(n):
++async def numbers(n: int) -> AsyncIterator[int]:
+     for i in range(n):
+         await asyncio.sleep(0)
+         yield i
+ 
+ 
+ @asynccontextmanager
+-async def opened(name):
++async def opened(name: str) -> AsyncIterator[str]:
+     yield name.upper()
+ 
+ 
+-async def worker(name, queue, results):
++async def worker(name: str, queue: asyncio.Queue[int], results: list[tuple[str, int]]) -> None:
+     while True:
+         item = await queue.get()
+         results.append((name, item * 2))
+         queue.task_done()
+ 
+ 
+-async def total(items):
++async def total(items: AsyncGenerator[int, None]) -> int:
+     found = 0
+     x: int
+     async for x in items:  # typhon guessed: x
+@@ -51,11 +52,11 @@
+     return found
+ 
+ 
+-async def nothing():
++async def nothing() -> None:
+     print("nothing")
+ 
+ 
+-async def main():
++async def main() -> None:
+     limit = asyncio.Semaphore(2)
+     async with Client("a") as client:
+         texts = await asyncio.gather(*[fetch(client, f"/{i}", limit) for i in range(3)])
+

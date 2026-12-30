@@ -1,0 +1,47 @@
+--- a/tests/typing/decorators/retried.py
++++ b/tests/typing/decorators/retried.py
+@@ -1,12 +1,13 @@
+ """Decorators with and without arguments, on the same function."""
+ 
++from collections.abc import Callable
+ import functools
+ import time
+ 
+ 
+-def timed(func):
++def timed[**P, R](func: Callable[P, R]) -> Callable[P, R]:
+     @functools.wraps(func)
+-    def wrapper(*args, **kwargs):
++    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+         print("start", func.__name__)
+         result = func(*args, **kwargs)
+         print("stop")
+@@ -15,9 +16,9 @@
+     return wrapper
+ 
+ 
+-def retry(times):
+-    def decorator(func):
+-        def wrapper(*args, **kwargs):
++def retry[**P, R](times: int) -> Callable[[Callable[P, R]], Callable[P, R]]:
++    def decorator(func: Callable[P, R]) -> Callable[P, R]:
++        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+             for _ in range(times - 1):
+                 try:
+                     return func(*args, **kwargs)
+@@ -31,12 +32,12 @@
+ 
+ 
+ @timed
+-def add(a, b=2):
++def add(a: int, b: int = 2) -> int:
+     return a + b
+ 
+ 
+ @retry(3)
+-def shout(text):
++def shout(text: str) -> str:
+     return text.upper()
+ 
+ 
+

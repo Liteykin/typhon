@@ -1,0 +1,148 @@
+async/async_tasks: 0 repaired, 0 left
+classes/attributes_beyond_the_class: 0 repaired, 0 left
+classes/attributes_found_by_name: 0 repaired, 0 left
+classes/attributes_through_methods: 0 repaired, 0 left
+classes/bag: 0 repaired, 0 left
+classes/below_built_in_types: 0 repaired, 0 left
+classes/beside_fields: 0 repaired, 0 left
+classes/classes_and_names: 0 repaired, 0 left
+classes/descriptors: 0 repaired, 0 left
+classes/family: 0 repaired, 0 left
+classes/names_and_texts: 0 repaired, 0 left
+classes/nested_classes: 0 repaired, 0 left
+classes/objects_from_new: 0 repaired, 0 left
+classes/old_style: 0 repaired, 0 left
+classes/own_class: 0 repaired, 0 left
+classes/own_class_in_one_line: 0 repaired, 0 left
+classes/own_class_or_not: 0 repaired, 0 left
+classes/own_class_replaced: 0 repaired, 0 left
+classes/properties: 0 repaired, 0 left
+classes/properties_without_types: 0 repaired, 0 left
+classes/replaced_without_return: 0 repaired, 0 left
+classes/setters_and_spreads: 0 repaired, 0 left
+decorators/decorated: 0 repaired, 0 left
+decorators/decorated_methods_change_results: 0 repaired, 0 left
+decorators/decorators: 0 repaired, 0 left
+decorators/decorators_change_results: 0 repaired, 0 left
+decorators/decorators_look: 0 repaired, 1 left
+  line 24: calling this in any other way than with all arguments by place is not supported yet (no suggestion)
+decorators/decorators_named: 0 repaired, 0 left
+decorators/decorators_need_values: 0 repaired, 0 left
+decorators/many_arguments: 0 repaired, 0 left
+decorators/retried: 0 repaired, 0 left
+decorators/wrapped: 0 repaired, 0 left
+dicts_and_sets/keys_with_values: 0 repaired, 0 left
+dicts_and_sets/open_in_classes: 0 repaired, 0 left
+dicts_and_sets/open_in_lists: 0 repaired, 0 left
+dicts_and_sets/open_objects: 0 repaired, 1 left
+  line 77: nothing says what `K` of `defaultdict` is here (for example, `defaultdict[int, list[int]](...)`)
+exceptions/exits: 0 repaired, 0 left
+exceptions/tracebacks: 0 repaired, 0 left
+exceptions/uncaught_after_types: 0 repaired, 0 left
+functions/callbacks: 0 repaired, 0 left
+functions/formats_from_parameters: 0 repaired, 0 left
+functions/functions_as_values: 0 repaired, 0 left
+functions/helpers: 0 repaired, 4 left
+  line 37: nothing says what type `rows` has (nobody calls the function, so only you can tell)
+  line 41: nothing says what type `nested` has (nobody calls the function, so only you can tell)
+  line 45: nothing says what type `a` has (nobody calls the function, so only you can tell)
+  line 45: nothing says what type `b` has (nobody calls the function, so only you can tell)
+functions/mapped: 0 repaired, 0 left
+functions/named_arguments: 0 repaired, 0 left
+functions/uncalled: 0 repaired, 1 left
+  line 8: nothing says what type `value` has (nobody calls the function, so only you can tell)
+generators/generators_inside: 0 repaired, 0 left
+generators/generators_with_values: 0 repaired, 0 left
+generators/over_any_items: 0 repaired, 0 left
+generators/over_items: 0 repaired, 0 left
+generators/over_own_items: 0 repaired, 0 left
+generics/any_kind: 0 repaired, 0 left
+generics/boxes_and_trees: 0 repaired, 0 left
+generics/protocol_in_list: 0 repaired, 0 left
+generics/protocols: 0 repaired, 0 left
+generics/unused_protocol: 0 repaired, 1 left
+  line 7: nothing says what `greet` returns (no class here has all that this protocol asks for, so only you can tell)
+library/compared: 0 repaired, 0 left
+library/counted_fractions: 0 repaired, 2 left
+  line 6: `prices["a"]` is an `int`, so it can't become a `float` (a `Counter` only counts in whole numbers, but a `defaultdict(float)` adds up any)
+  line 14: `total[name]` is an `int`, so it can't become a `float` (a `Counter` only counts in whole numbers, but a `defaultdict(float)` adds up any)
+library/files_with_bytes: 0 repaired, 0 left
+library/packed_numbers: 0 repaired, 0 left
+partly_typed/base_types_decide: 0 repaired, 0 left
+partly_typed/documented: 0 repaired, 2 left
+  line 64: nothing says what type `a` has (nobody calls the function, so only you can tell)
+  line 64: nothing says what type `b` has (nobody calls the function, so only you can tell)
+partly_typed/examples: 0 repaired, 0 left
+partly_typed/half_generic: 0 repaired, 0 left
+partly_typed/half_typed: 0 repaired, 0 left
+partly_typed/named_types: 0 repaired, 0 left
+partly_typed/names_only: 0 repaired, 0 left
+partly_typed/still_reported: 0 repaired, 5 left
+  line 16: an `int` is never equal to a `str` (no suggestion)
+  line 20: expected an `int`, found a `str` (no suggestion)
+  line 24: only values of the same type can be equal (no suggestion)
+  line 27: expected an `int`, found a `str` (no suggestion)
+  line 28: expected a `str`, found an `int` (no suggestion)
+partly_typed/vague: 0 repaired, 0 left
+partly_typed/vague_fields: 0 repaired, 0 left
+tuples/calls_of_namedtuple: 0 repaired, 0 left
+tuples/named_tuples: 0 repaired, 0 left
+tuples/rows: 0 repaired, 0 left
+unions/mixed_by_mistake: 0 repaired, 5 left
+  line 20: `+=` doesn't work on an `int` and an `int | str` (no suggestion)
+  line 25: `value` might be a `str` here (find out what it is first, for example with `if isinstance(value, int):`)
+  line 28: nothing says what `talk` returns (what it depends on needs a type first)
+  line 29: `thing` can be a `Stone`, which has no `speak` (find out what it is first, for example with `if isinstance(thing, Dog):`)
+  line 33: `join` puts texts together, and these are of type `int | str` (no suggestion)
+unions/mixed_lists_in_places: 0 repaired, 0 left
+unions/mixed_numbers: 0 repaired, 0 left
+unions/mixed_numbers_in_places: 0 repaired, 0 left
+unions/mixed_objects: 0 repaired, 0 left
+unions/mixed_values: 0 repaired, 1 left
+  line 24: expected a `list[int | list[int]]`, found a `list[int]` (no suggestion)
+unions/numbers_for_floats: 0 repaired, 1 left
+  line 52: expected a `Callable[[int | float], int | float]`, found a `Callable[[int], int]` (no suggestion)
+variables/deleted_variables: 0 repaired, 0 left
+variables/one_name_several_types: 0 repaired, 0 left
+variables/several_at_once: 0 repaired, 0 left
+variables/walrus: 0 repaired, 0 left
+whole_programs/accounts: 1 repaired, 0 left
+whole_programs/bank: 0 repaired, 1 left
+  line 68: an `Account` has no attribute `add_interest` (attributes are created in `__init__` or declared in the class)
+whole_programs/bouncing: 0 repaired, 0 left
+whole_programs/bst: 0 repaired, 0 left
+whole_programs/cache: 0 repaired, 0 left
+whole_programs/caesar: 0 repaired, 0 left
+whole_programs/calc: 0 repaired, 0 left
+whole_programs/calculator: 0 repaired, 0 left
+whole_programs/csv_report: 1 repaired, 0 left
+whole_programs/diff_tool: 0 repaired, 0 left
+whole_programs/employees: 0 repaired, 0 left
+whole_programs/events: 0 repaired, 1 left
+  line 23: the function that `make_counter` returns gets different numbers of arguments (`Callable[...]` always takes the same number, so write down all of them)
+whole_programs/game_of_life: 0 repaired, 0 left
+whole_programs/graph: 0 repaired, 0 left
+whole_programs/ini: 0 repaired, 0 left
+whole_programs/interpreter: 0 repaired, 0 left
+whole_programs/inventory: 0 repaired, 0 left
+whole_programs/life: 0 repaired, 0 left
+whole_programs/linked_list: 0 repaired, 0 left
+whole_programs/lru: 0 repaired, 0 left
+whole_programs/markdown: 0 repaired, 0 left
+whole_programs/matrix: 0 repaired, 0 left
+whole_programs/option: 0 repaired, 0 left
+whole_programs/queue_simulation: 0 repaired, 2 left
+  line 77: `c` might be `None` here (test it first, for example with `if c is not None:`)
+  line 83: `c` might be `None` here (test it first, for example with `if c is not None:`)
+whole_programs/router: 0 repaired, 0 left
+whole_programs/scheduler: 0 repaired, 0 left
+whole_programs/shapes: 0 repaired, 0 left
+whole_programs/shortest_ways: 0 repaired, 0 left
+whole_programs/statistics_tool: 0 repaired, 0 left
+whole_programs/stock: 0 repaired, 0 left
+whole_programs/sudoku: 0 repaired, 0 left
+whole_programs/text_adventure: 0 repaired, 0 left
+whole_programs/todo: 0 repaired, 0 left
+whole_programs/units: 0 repaired, 0 left
+whole_programs/wordcount: 1 repaired, 0 left
+whole_programs/words: 0 repaired, 0 left

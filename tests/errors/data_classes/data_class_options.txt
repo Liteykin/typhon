@@ -1,0 +1,87 @@
+error[E0301]: `self.x` might not be set at the end of `__init__`
+  --> tests/errors/data_classes/data_class_options.py:7:7
+   |
+ 7 | class A:
+   |       ^^
+ 8 |     x: int = field(init=False)
+   |     - this attribute
+   |
+help: every attribute needs a value on every path
+
+error[E0205]: `B` takes `a` only with its name
+   --> tests/errors/data_classes/data_class_options.py:37:3
+    |
+ 13 | class B:
+    |       -- defined here
+...
+ 37 | B(1)
+    |   ^
+    |
+help: name it
+    |
+ 37 | B(a=1)
+    |   ++
+
+error[E0205]: this call to `B` is missing `a`
+   --> tests/errors/data_classes/data_class_options.py:38:1
+    |
+ 13 | class B:
+    |       -- defined here
+...
+ 38 | B(b="x")
+    | ^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/data_classes/data_class_options.py:39:5
+    |
+ 14 |     a: int
+    |        --- declared here
+...
+ 39 | B(a="x")
+    |     ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/data_classes/data_class_options.py:40:15
+    |
+ 27 |     key: int
+    |          --- declared here
+...
+ 40 | D(1, "a") < D("b", "c")
+    |               ^^^ this is a `str`
+
+error[E0205]: this call to `D` is missing `note`
+   --> tests/errors/data_classes/data_class_options.py:41:1
+    |
+ 26 | class D:
+    |       - defined here
+...
+ 41 | D(1)
+    | ^^^^
+
+error[E0205]: `D` has no parameter named `kee`
+   --> tests/errors/data_classes/data_class_options.py:42:20
+    |
+ 26 | class D:
+    |       - defined here
+...
+ 42 | replace(D(1, "a"), kee=2)
+    |                    ^^^
+    |
+help: did you mean `key`?
+    |
+ 42 | replace(D(1, "a"), key=2)
+    |                    ~~~
+
+error[E0203]: a `D` can't be put in order with an `int`
+   --> tests/errors/data_classes/data_class_options.py:43:17
+    |
+ 43 | print(D(1, "a") < 3)
+    |                 ^
+
+error[E0203]: a `D` can't be a key
+   --> tests/errors/data_classes/data_class_options.py:44:2
+    |
+ 44 | {D(1, "a"): 2}
+    |  ^^^^^^^^^ it has `__eq__`, but no `__hash__`
+
+9 errors in tests/errors/data_classes/data_class_options.py

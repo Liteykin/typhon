@@ -1,0 +1,124 @@
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+  --> tests/errors/texts/patterns.py:6:13
+   |
+ 6 | re.compile("(a")
+   |             ^
+
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+  --> tests/errors/texts/patterns.py:7:17
+   |
+ 7 | re.compile(r"\d+(?P<year>\d{4}")
+   |                 ^
+
+error[E0208]: `re` can't read this pattern: bad character range z-a
+  --> tests/errors/texts/patterns.py:8:17
+   |
+ 8 | re.match("tab\t[z-a]", "x")
+   |                 ^
+
+error[E0208]: `re` can't read this pattern: bad character in group name '1'
+  --> tests/errors/texts/patterns.py:9:18
+   |
+ 9 | re.search(r"é(?P<1>a)", "x")
+   |                  ^
+
+error[E0208]: `re` can't read this pattern: multiple repeat
+   --> tests/errors/texts/patterns.py:10:15
+    |
+ 10 | re.findall("a**", "x", re.I | re.M)
+    |               ^
+
+error[E0208]: `re` can't read this pattern: unknown extension ?q
+   --> tests/errors/texts/patterns.py:12:6
+    |
+ 12 |     (?q)""", "", "x", flags=re.VERBOSE)
+    |      ^
+
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+   --> tests/errors/texts/patterns.py:13:10
+    |
+ 13 | re.split("a" "(b", "x")
+    |          ^^^^^^^^
+
+error[E0208]: `re` can't read this pattern: look-behind requires fixed-width pattern
+   --> tests/errors/texts/patterns.py:14:12
+    |
+ 14 | re.compile("(?<=a+)b")
+    |            ^^^^^^^^^^
+
+error[E0208]: the pattern has no such group
+   --> tests/errors/texts/patterns.py:18:23
+    |
+ 18 |     print(found.group(3))
+    |                       ^
+    |
+help: the groups with names are `year`
+
+error[E0208]: the pattern has no such group
+   --> tests/errors/texts/patterns.py:19:23
+    |
+ 19 |     print(found.group("month"))
+    |                       ^^^^^^^
+    |
+help: the groups with names are `year`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/texts/patterns.py:20:17
+    |
+ 20 |     year: int = found.group(1)
+    |     ----        ^^^^^^^^^^^^^^ this is a `str`
+    |     |
+    |     declared here
+
+error[E0206]: this might be `None`
+   --> tests/errors/texts/patterns.py:21:18
+    |
+ 21 |     month: str = found.group(2)
+    |                  ^^^^^^^^^^^^^^
+    |
+help: give it a name, then test that with `is not None`
+
+error[E0203]: `+` doesn't work on a `tuple[str, str | None]` and an `int`
+   --> tests/errors/texts/patterns.py:22:11
+    |
+ 22 |     print(found.groups() + 1)
+    |           ^^^^^^^^^^^^^^^^^^
+
+error[E0206]: `plain` might be `None` here
+   --> tests/errors/texts/patterns.py:24:7
+    |
+ 23 | plain = re.match("a", "a")
+    | ----- this is a `Match | None`
+ 24 | print(plain.group())
+    |       ^^^^^
+    |
+help: test it first, for example with `if plain is not None:`, or say that it always is there
+    |
+ 24 + assert plain is not None
+ 25 | print(plain.group())
+
+error[E0208]: the pattern has no such group
+   --> tests/errors/texts/patterns.py:26:17
+    |
+ 26 |     print(plain[1])
+    |                 ^
+    |
+help: a group is a part of the pattern between parentheses
+
+error[E0901]: asking for all groups where the pattern isn't known is not supported yet
+   --> tests/errors/texts/patterns.py:30:11
+    |
+ 30 |     print(m.groups())
+    |           ^^^^^^^^^^
+    |
+help: take them one by one: `match.group(1)`
+
+error[E0206]: this might be `None`
+   --> tests/errors/texts/patterns.py:31:12
+    |
+ 31 |     return m.group(1)
+    |            ^^^^^^^^^^
+    |
+help: give it a name, then test that with `is not None`
+
+17 errors in tests/errors/texts/patterns.py

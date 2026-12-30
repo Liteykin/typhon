@@ -1,0 +1,43 @@
+--- a/tests/typing/decorators/decorators_named.py
++++ b/tests/typing/decorators/decorators_named.py
+@@ -7,18 +7,18 @@
+ R = TypeVar("R")
+ 
+ 
+-def logged(func):
++def logged(func: Callable[P, R]) -> Callable[P, R]:
+     @functools.wraps(func)
+-    def wrapper(*args, **kwargs):
++    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+         print("in", func.__name__)
+         return func(*args, **kwargs)
+ 
+     return wrapper
+ 
+ 
+-def repeat(times=2):
+-    def decorator(func: Callable) -> Callable:
+-        def wrapper(*args, **kwargs):
++def repeat(times: int = 2) -> Callable[[Callable[P, R]], Callable[P, list[R]]]:
++    def decorator(func: Callable[P, R]) -> Callable[P, list[R]]:
++        def wrapper(*args: P.args, **kwargs: P.kwargs) -> list[R]:
+             return [func(*args, **kwargs) for _ in range(times)]
+ 
+         return wrapper
+@@ -28,13 +28,13 @@
+ 
+ @logged
+ @repeat(times=3)
+-def square(x):
++def square(x: int) -> int:
+     return x * x
+ 
+ 
+ @repeat()
+ @logged
+-def join(a, b, sep=" "):
++def join(a: str, b: str, sep: str = " ") -> str:
+     return a + sep + b
+ 
+ 
+

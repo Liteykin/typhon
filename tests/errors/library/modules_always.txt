@@ -1,0 +1,7 @@
+error[E0402]: this always raises `ValueError`
+  --> tests/errors/library/modules_always.py:5:1
+   |
+ 5 | time.sleep(-1)
+   | ^^^^^^^^^^^^^^ sleep length must be non-negative
+
+1 error in tests/errors/library/modules_always.py

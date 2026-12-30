@@ -1,0 +1,9 @@
+error[E0901]: a text for `input` in a program that sets `sys.stdout` is not supported yet
+  --> tests/errors/library/redirected_input.py:6:8
+   |
+ 6 | name = input("Name: ")
+   |        ^^^^^
+   |
+help: print it first, with `end=""` and `flush=True`
+
+1 error in tests/errors/library/redirected_input.py

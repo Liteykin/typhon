@@ -1,0 +1,23 @@
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/descriptors.py:16:9
+    |
+ 16 |         raise ValueError("no")
+    |         ^^^^^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 44 | print(thing.loud)
+    |       ---------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/descriptors.py:25:13
+    |
+ 25 |             raise ValueError("too small")
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 43 | thing.picky = len(sys.argv) - 5
+    | ----------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+2 errors in tests/strict/descriptors.py

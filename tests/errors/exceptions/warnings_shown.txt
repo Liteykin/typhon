@@ -1,0 +1,17 @@
+error[E0901]: a warning about this caller is not supported yet
+  --> tests/errors/exceptions/warnings_shown.py:5:36
+   |
+ 5 | warnings.warn("caller", stacklevel=2)
+   |                                    ^
+   |
+help: `stacklevel=2` works in functions, methods and `__init__`; without it, the warning is about this line
+
+error[E0901]: a warning about this caller is not supported yet
+  --> tests/errors/exceptions/warnings_shown.py:6:38
+   |
+ 6 | warnings.warn("caller", UserWarning, 2)
+   |                                      ^
+   |
+help: `stacklevel=2` works in functions, methods and `__init__`; without it, the warning is about this line
+
+2 errors in tests/errors/exceptions/warnings_shown.py

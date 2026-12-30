@@ -1,0 +1,26 @@
+error[E0204]: the parts of `Move` need types
+  --> tests/errors/tuples/named_tuples_untyped.py:7:1
+   |
+ 7 | Move = namedtuple("Move", "start end")
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: `typhon check --fix` turns this into `class Move(NamedTuple):`, with a line such as `start: int` for each part
+
+error[E0204]: the parts of `Entry` need types
+  --> tests/errors/tuples/named_tuples_untyped.py:8:1
+   |
+ 8 | Entry = collections.namedtuple("Entry", ["lower", "upper"], defaults=[0])
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: `typhon check --fix` turns this into `class Entry(NamedTuple):`, with a line such as `lower: int` for each part
+
+error[E0204]: the parts of `Position` need types
+   --> tests/errors/tuples/named_tuples_untyped.py:11:16
+    |
+ 11 | class Position(namedtuple("Position", "board score")):
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: `typhon check --fix` turns this into `class Position(NamedTuple):`, with a line such as `board: int` for each part
+
+3 errors in tests/errors/tuples/named_tuples_untyped.py
+`typhon check --fix tests/errors/tuples/named_tuples_untyped.py` writes the missing types

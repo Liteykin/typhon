@@ -1,0 +1,29 @@
+error[E0201]: `__init__` has to return `None`
+  --> tests/errors/classes/init_returns.py:5:35
+   |
+ 5 |     def __init__(self, n: int) -> int:
+   |                                   ^^^ this is an `int`
+   |
+help: it only sets up the object
+   |
+ 5 |     def __init__(self, n: int) -> None:
+   |                                   ~~~~
+
+error[E0201]: `__init__` has to return `None`
+   --> tests/errors/classes/init_returns.py:11:35
+    |
+ 11 |     def __init__(self, n: int) -> int | None:
+    |                                   ^^^^^^^^^^ this is an `int | None`
+    |
+help: it only sets up the object
+    |
+ 11 |     def __init__(self, n: int) -> None:
+    |                                   ~~~~
+
+error[E0201]: expected `None`, found an `int`
+   --> tests/errors/classes/init_returns.py:18:16
+    |
+ 18 |         return n
+    |                ^ this is an `int`
+
+3 errors in tests/errors/classes/init_returns.py

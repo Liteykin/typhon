@@ -1,0 +1,17 @@
+error[E0201]: expected a `str | bool | float | None`, found an `int`
+  --> tests/errors/unions/unions_in_lists.py:5:57
+   |
+ 5 |     rows: list[str | bool | float | None] = [None, "a", count]
+   |     ----                                                ^^^^^ this is an `int`
+   |     |
+   |     declared here
+
+error[E0201]: expected a `str | None`, found an `int`
+  --> tests/errors/unions/unions_in_lists.py:7:53
+   |
+ 7 |     names: dict[str, str | None] = {"a": None, "b": count}
+   |     -----                                           ^^^^^ this is an `int`
+   |     |
+   |     declared here
+
+2 errors in tests/errors/unions/unions_in_lists.py

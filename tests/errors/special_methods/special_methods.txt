@@ -1,0 +1,99 @@
+error[E0901]: changing a `list[Changes]` while `__repr__` can run is not supported yet
+   --> tests/errors/special_methods/special_methods.py:36:9
+    |
+ 36 |         self.log.append(self)
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0203]: a `NoHash` can't be a key
+   --> tests/errors/special_methods/special_methods.py:50:6
+    |
+ 50 | a = {NoHash(1): 1}
+    |      ^^^^^^^^^ it has `__eq__`, but no `__hash__`
+
+error[E0203]: an `Open` can't be a key
+   --> tests/errors/special_methods/special_methods.py:51:6
+    |
+ 51 | b = {Open(1)}
+    |      ^^^^^^^ it could change later
+    |
+help: `@dataclass(frozen=True)` makes sure that it doesn't
+
+error[E0203]: a `Holds` can't be a key
+   --> tests/errors/special_methods/special_methods.py:52:6
+    |
+ 52 | c = {Holds([1])}
+    |      ^^^^^^^^^^ the `list[int]` in it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: a `HoldsNoHash` can't be a key
+   --> tests/errors/special_methods/special_methods.py:53:6
+    |
+ 53 | d = {HoldsNoHash(NoHash(1))}
+    |      ^^^^^^^^^^^^^^^^^^^^^^ the `NoHash` in it has `__eq__`, but no `__hash__`
+
+error[E0203]: a `list[int]` can't be a key
+   --> tests/errors/special_methods/special_methods.py:55:10
+    |
+ 55 | f = hash([1])
+    |          ^^^ it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: a `tuple[int, Open]` can't be a key
+   --> tests/errors/special_methods/special_methods.py:56:6
+    |
+ 56 | g = {(1, Open(2)): 3}
+    |      ^^^^^^^^^^^^ the `Open` in it could change later
+    |
+help: `@dataclass(frozen=True)` makes sure that it doesn't
+
+error[E0203]: a `NoOrder` doesn't come before or after another one
+   --> tests/errors/special_methods/special_methods.py:58:7
+    |
+ 58 | print(sorted([NoOrder(1)]), max(NoOrder(1), NoOrder(2)))
+    |       ^^^^^^^^^^^^^^^^^^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: Python would print the address of a `NoOrder`
+   --> tests/errors/special_methods/special_methods.py:58:7
+    |
+ 58 | print(sorted([NoOrder(1)]), max(NoOrder(1), NoOrder(2)))
+    |       ^^^^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: a `NoOrder` doesn't come before or after another one
+   --> tests/errors/special_methods/special_methods.py:58:33
+    |
+ 58 | print(sorted([NoOrder(1)]), max(NoOrder(1), NoOrder(2)))
+    |                                 ^^^^^^^^^^
+    |
+help: give the class a `__lt__`
+
+error[E0203]: a `DataNoOrder` doesn't come before or after another one
+   --> tests/errors/special_methods/special_methods.py:59:7
+    |
+ 59 | print(DataNoOrder(1) < DataNoOrder(2))
+    |       ^^^^^^^^^^^^^^
+    |
+help: `@dataclass(order=True)` puts them in order by their attributes
+
+error[E0203]: Python would print the address of a `NoOrder`
+   --> tests/errors/special_methods/special_methods.py:60:7
+    |
+ 60 | print([NoOrder(1)])
+    |       ^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0203]: Python would print the address of a `NoOrder`
+   --> tests/errors/special_methods/special_methods.py:61:7
+    |
+ 61 | print({"a": NoOrder(1)})
+    |       ^^^^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+13 errors in tests/errors/special_methods/special_methods.py

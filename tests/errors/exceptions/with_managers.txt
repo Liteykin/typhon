@@ -1,0 +1,20 @@
+error[E0201]: `__exit__` gets every exception, and `None` if there isn't one
+   --> tests/errors/exceptions/with_managers.py:13:65
+    |
+ 13 |     def __exit__(self, kind: type[BaseException] | None, error: Exception | None, trace: object) -> None:
+    |                                                                 ^^^^^^^^^^^^^^^^ this is an `Exception | None`
+    |
+help: take all of them
+    |
+ 13 |     def __exit__(self, kind: type[BaseException] | None, error: BaseException | None, trace: object) -> None:
+    |                                                                 ~~~~~~~~~~~~~~~~~~~~
+
+error[E0203]: `with` doesn't work for a `list[int]`
+   --> tests/errors/exceptions/with_managers.py:19:6
+    |
+ 19 | with [1] as m:
+    |      ^^^
+    |
+help: its class needs the methods `__enter__` and `__exit__`
+
+2 errors in tests/errors/exceptions/with_managers.py

@@ -1,0 +1,9 @@
+error[E0901]: asking for the address of a `list[int]` that can be a `Stack` is not supported yet
+   --> tests/errors/classes/based_address.py:10:52
+    |
+ 10 | print(s is t, s is u, t is s, s is not t, id(s) == id(t))
+    |                                                    ^^^^^
+    |
+help: take `Stack` where it is known to be one
+
+1 error in tests/errors/classes/based_address.py

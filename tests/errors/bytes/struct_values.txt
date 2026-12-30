@@ -1,0 +1,88 @@
+error[E0201]: this has 2 parts, but 3 names wait for them
+  --> tests/errors/bytes/struct_values.py:9:28
+   |
+ 9 |     first, second, third = struct.unpack(">2I", data)
+   |     -----                  ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a `tuple[int, int]`
+   |     |
+   |     the first name
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/bytes/struct_values.py:13:25
+    |
+ 13 | print(struct.pack(">I", "a"))
+    |                         ^^^ this is a `str`
+
+error[E0201]: expected a `bytes | bytearray`, found a `str`
+   --> tests/errors/bytes/struct_values.py:14:26
+    |
+ 14 | print(struct.pack(">3s", "abc"))
+    |                          ^^^^^ this is a `str`
+    |
+help: convert it
+    |
+ 14 | print(struct.pack(">3s", b"abc"))
+    |                          +
+
+error[E0201]: `unpack` needs a `bytes` or a `bytearray` here
+   --> tests/errors/bytes/struct_values.py:15:14
+    |
+ 15 | print(struct.unpack(">I", "abcd"))
+    |              ^^^^^^ here it is a `str`
+
+error[E0201]: expected a `bytearray`, found a `bytes`
+   --> tests/errors/bytes/struct_values.py:16:24
+    |
+ 16 | struct.pack_into(">I", b"abcd", 0, 5)
+    |                        ^^^^^^^ this is a `bytes`
+    |
+help: convert it
+    |
+ 16 | struct.pack_into(">I", bytearray(b"abcd"), 0, 5)
+    |                        ++++++++++       +
+
+error[E0205]: `pack` takes 2 arguments, not 3
+   --> tests/errors/bytes/struct_values.py:17:27
+    |
+ 17 | print(HEAD.pack(b"ab", 2, 3))
+    |                           ^ not expected
+
+error[E0201]: expected a `str`, found a `bytes`
+   --> tests/errors/bytes/struct_values.py:18:13
+    |
+ 18 | name: str = HEAD.unpack(b"abcdef")[0]
+    | ----        ^^^^^^^^^^^^^^^^^^^^^^^^^ this is a `bytes`
+    | |
+    | declared here
+    |
+help: convert it
+    |
+ 18 | name: str = HEAD.unpack(b"abcdef")[0].decode()
+    |                                      +++++++++
+
+error[E0201]: expected an `int`, found a `float`
+   --> tests/errors/bytes/struct_values.py:19:15
+    |
+ 19 | number: int = struct.unpack("d", bytes(8))[0]
+    | ------        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a `float`
+    | |
+    | declared here
+    |
+help: `int(...)` drops the fraction, `round(...)` goes to the nearest whole number
+
+error[E0203]: a tuple with 2 parts has no part 2
+   --> tests/errors/bytes/struct_values.py:21:15
+    |
+ 21 |     print(row[2])
+    |               ^
+    |
+    = note: the first one is number 0
+
+error[E0901]: `unpack` of a `Struct` is not supported yet
+   --> tests/errors/bytes/struct_values.py:25:29
+    |
+ 25 |     return kind.size + kind.unpack(data)[0]
+    |                             ^^^^^^
+    |
+help: a variable can only have a `Struct` if every `Struct` has the same format
+
+10 errors in tests/errors/bytes/struct_values.py

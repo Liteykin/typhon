@@ -1,0 +1,51 @@
+--- a/tests/typing/generics/protocol_in_list.py
++++ b/tests/typing/generics/protocol_in_list.py
+@@ -4,37 +4,37 @@
+ 
+ 
+ class Shape(Protocol):
+-    def area(self): ...
+-    def scaled(self): ...
++    def area(self) -> float: ...
++    def scaled(self) -> Shape: ...
+ 
+ 
+ class Circle:
+-    def area(self):
++    def area(self) -> float:
+         return 2.0
+ 
+-    def scaled(self):
++    def scaled(self) -> Circle:
+         return self
+ 
+ 
+ class Square:
+-    def area(self):
++    def area(self) -> float:
+         return 1.0
+ 
+-    def scaled(self):
++    def scaled(self) -> Square:
+         return self
+ 
+ 
+ class Explicit(Shape):
+-    def area(self):
++    def area(self) -> float:
+         return 3.0
+ 
+-    def scaled(self):
++    def scaled(self) -> Shape:
+         return self
+ 
+ 
+-def total(shapes):
++def total(shapes: list[Shape]) -> float:
+     return sum(shape.area() for shape in shapes)
+ 
+ 
+-shapes = [Circle(), Square(), Explicit()]
++shapes: list[Shape] = [Circle(), Square(), Explicit()]
+ print(total(shapes))
+

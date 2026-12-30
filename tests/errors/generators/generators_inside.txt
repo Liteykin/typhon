@@ -1,0 +1,31 @@
+error[E0901]: calling a function that gives an iterator, without knowing which it is, is not supported yet
+   --> tests/errors/generators/generators_inside.py:17:16
+    |
+ 17 |     return sum(f())
+    |                ^^^
+    |
+help: let it return a list
+
+error[E0901]: a generator with a name that something else around it has is not supported yet
+   --> tests/errors/generators/generators_inside.py:50:13
+    |
+ 50 |         def go() -> Iterator[int]:
+    |             ^^
+    |
+help: give it a name of its own
+
+error[E0901]: a generator with a name that something else around it has is not supported yet
+   --> tests/errors/generators/generators_inside.py:55:13
+    |
+ 55 |         def go() -> Iterator[int]:
+    |             ^^
+    |
+help: give it a name of its own
+
+error[E0901]: using the generator `outside` as a value is not supported yet
+   --> tests/errors/generators/generators_inside.py:61:41
+    |
+ 61 | print(sum(Steps()()), run(Steps()), run(outside))
+    |                                         ^^^^^^^
+
+4 errors in tests/errors/generators/generators_inside.py

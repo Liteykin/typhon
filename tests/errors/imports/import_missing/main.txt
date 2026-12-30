@@ -1,0 +1,9 @@
+error[E0305]: there is no module `helpers`
+  --> tests/errors/imports/import_missing/main.py:3:8
+   |
+ 3 | import helpers
+   |        ^^^^^^^
+   |
+help: this needs the file `helpers.py` or `helpers/__init__.py` next to the program
+
+1 error in tests/errors/imports/import_missing/main.py

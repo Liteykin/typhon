@@ -1,0 +1,322 @@
+error[E0205]: a `Movie` needs `year`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:22:12
+    |
+  8 |     year: int
+    |     ---- declared here
+...
+ 22 | a: Movie = {"name": "x"}
+    |            ^^^^^^^^^^^^^
+    |
+help: `NotRequired[...]` is for keys that can be missing
+
+error[E0204]: a `Movie` has no key `yeer`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:23:26
+    |
+  6 | class Movie(TypedDict):
+    |       ----- defined here
+...
+ 23 | b: Movie = {"name": "x", "yeer": 1}
+    |                          ^^^^^^
+    |
+help: did you mean `year`?
+    |
+ 23 | b: Movie = {"name": "x", "year": 1}
+    |                          ~~~~~~
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:24:34
+    |
+  8 |     year: int
+    |     ---- declared here
+...
+ 24 | c: Movie = {"name": "x", "year": "1"}
+    |                                  ^^^ this is a `str`
+
+error[E0204]: a `Movie` has no key `nme`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:26:9
+    |
+  6 | class Movie(TypedDict):
+    |       ----- defined here
+...
+ 26 | print(d["nme"], d['yaer'])
+    |         ^^^^^
+    |
+help: did you mean `name`?
+    |
+ 26 | print(d["name"], d['yaer'])
+    |         ~~~~~~
+
+error[E0204]: a `Movie` has no key `yaer`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:26:19
+    |
+  6 | class Movie(TypedDict):
+    |       ----- defined here
+...
+ 26 | print(d["nme"], d['yaer'])
+    |                   ^^^^^^
+    |
+help: did you mean `year`?
+    |
+ 26 | print(d["nme"], d['year'])
+    |                   ~~~~~~
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:27:13
+    |
+ 27 | d["name"] = 5
+    |             ^ this is an `int`
+
+error[E0203]: every `Movie` has `year`, so it can't be taken away
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:28:7
+    |
+  8 |     year: int
+    |     ---- declared here
+...
+ 28 | del d["year"]
+    |       ^^^^^^
+    |
+help: `NotRequired[...]` is for keys that can be missing
+
+error[E0203]: every `Movie` has `name`, so it can't be taken away
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:30:7
+    |
+  7 |     name: str
+    |     ---- declared here
+...
+ 30 | d.pop("name")
+    |       ^^^^^^
+    |
+help: `NotRequired[...]` is for keys that can be missing
+
+error[E0203]: `clear` takes away `name` and `year`, which every `Movie` needs
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:31:1
+    |
+ 31 | d.clear()
+    | ^^^^^^^^^
+
+error[E0204]: a `Movie` has no key `ratng`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:32:7
+    |
+  6 | class Movie(TypedDict):
+    |       ----- defined here
+...
+ 32 | d.get("ratng")
+    |       ^^^^^^^
+    |
+help: did you mean `rating`?
+    |
+ 32 | d.get("rating")
+    |       ~~~~~~~~
+
+error[E0205]: only a key that is written out says what a `Movie` has there
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:34:3
+    |
+ 34 | d[key] = 5
+    |   ^^^
+    |
+help: it has `name`, `year` and `rating`
+
+error[E0204]: a `Movie` has no key `yer`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:36:21
+    |
+  6 | class Movie(TypedDict):
+    |       ----- defined here
+...
+ 36 | e = Movie(name="x", yer=1)
+    |                     ^^^
+    |
+help: did you mean `year`?
+    |
+ 36 | e = Movie(name="x", year=1)
+    |                     ~~~~
+
+error[E0901]: making a `TypedDict` from anything but names is not supported yet
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:37:11
+    |
+ 37 | f = Movie(d)
+    |           ^
+
+error[E0201]: expected `"drama"` or `"comedy"`, found `"drma"`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:38:61
+    |
+ 14 |     kind: Literal["drama", "comedy"]
+    |           -------------------------- declared here
+...
+ 38 | show: Show = {"name": "x", "year": 1, "seasons": 1, "kind": "drma"}
+    |                                                             ^^^^^^
+    |
+help: did you mean `drama`?
+    |
+ 38 | show: Show = {"name": "x", "year": 1, "seasons": 1, "kind": "drama"}
+    |                                                             ~~~~~~~
+
+error[E0205]: `isinstance` can't ask for a `TypedDict`, which is only a dictionary
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:39:21
+    |
+ 39 | print(isinstance(d, Movie))
+    |                     ^^^^^
+    |
+help: ask for `dict`
+
+error[E0901]: a `Show` where a `Movie` is wanted is not supported yet
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:46:7
+    |
+ 46 | first(show)
+    |       ^^^^
+
+error[E0204]: a `Movie` has no key `seasons`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:47:32
+    |
+  6 | class Movie(TypedDict):
+    |       ----- defined here
+...
+ 47 | first({"name": "x", "year": 1, "seasons": 3})
+    |                                ^^^^^^^^^
+
+error[E0201]: expected a `dict[str, int | str]`, found a `Movie`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:48:27
+    |
+ 48 | g: dict[str, int | str] = d
+    | -                         ^ this is a `Movie`
+    | |
+    | declared here
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:49:19
+    |
+  7 |     name: str
+    |     ---- declared here
+...
+ 49 | d.update({"name": 3})
+    |                   ^ this is an `int`
+
+error[E0204]: a `Movie` has no key `nam`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:50:10
+    |
+  6 | class Movie(TypedDict):
+    |       ----- defined here
+...
+ 50 | d.update(nam="x")
+    |          ^^^
+    |
+help: did you mean `name`?
+    |
+ 50 | d.update(name="x")
+    |          ~~~~
+
+error[E0206]: `either` might be a `Movie` here, without a key `length`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:54:34
+    |
+ 54 |     print(either["name"], either["length"])
+    |                                  ^^^^^^^^
+    |
+help: test it first, for example with `if "length" in either:`
+
+error[E0204]: a `Movie` has no key `size`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:55:18
+    |
+  6 | class Movie(TypedDict):
+    |       ----- defined here
+...
+ 55 |     print(either["size"])
+    |                  ^^^^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:56:22
+    |
+ 56 |     either["name"] = 5
+    |                      ^ this is an `int`
+
+error[E0206]: `either` might be a `Movie` here, without a key `length`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:57:12
+    |
+ 57 |     either["length"] = 5
+    |            ^^^^^^^^
+    |
+help: test it first, for example with `if "length" in either:`
+
+error[E0203]: every `Movie` has `name`, so it can't be taken away
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:58:16
+    |
+  7 |     name: str
+    |     ---- declared here
+...
+ 58 |     del either["name"]
+    |                ^^^^^^
+    |
+help: `NotRequired[...]` is for keys that can be missing
+
+error[E0901]: `+=` on an item of a `Movie | Song` is not supported yet
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:59:5
+    |
+ 59 |     either["name"] += "!"
+    |     ^^^^^^^^^^^^^^
+    |
+help: write `either["name"] = either["name"] + ...` instead
+
+error[E0204]: a `Movie` has no key `size`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:60:12
+    |
+  6 | class Movie(TypedDict):
+    |       ----- defined here
+...
+ 60 |     either["size"] = 5
+    |            ^^^^^^
+
+error[E0204]: a `Song` has no key `year`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:62:40
+    |
+ 17 | class Song(TypedDict):
+    |       ---- defined here
+...
+ 62 |         print(either["length"], either["year"])
+    |                                        ^^^^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:66:17
+    |
+ 66 |     either[0] = 5
+    |     ------      ^ this is an `int`
+    |     |
+    |     `either` can be a `list[str]`
+
+error[E0206]: `fixed` might be a `tuple[int, ...]` here
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:67:5
+    |
+ 67 |     fixed[0] = 5
+    |     ^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(fixed, list):`
+
+error[E0201]: expected a `float`, found an `int`
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:71:24
+    |
+ 71 |     either["rating"] = 5
+    |     ------             ^ this is an `int`
+    |     |
+    |     `either` can be a `Movie`
+
+error[E0901]: `clear` of a value that can be `Movie` or `dict[str, int]` is not supported yet
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:72:12
+    |
+ 72 |     either.clear()
+    |            ^^^^^
+    |
+help: the test of a key can say what it is, such as `if value["kind"] == "circle":`
+
+error[E0304]: `x` is an `int` in one class, and a `str` in another
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:80:5
+    |
+ 76 |     x: int
+    |     - the other one
+...
+ 80 |     x: str
+    |     ^
+
+error[E0901]: a `TypedDict` that has nothing but itself inside, like `Endless`, is not supported yet
+   --> tests/errors/dicts_and_sets/typed_dictionaries.py:83:7
+    |
+ 83 | class Endless(TypedDict):
+    |       ^^^^^^^
+
+34 errors in tests/errors/dicts_and_sets/typed_dictionaries.py

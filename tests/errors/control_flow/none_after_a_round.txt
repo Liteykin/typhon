@@ -1,0 +1,57 @@
+error[E0206]: `last` might be `None` here
+   --> tests/errors/control_flow/none_after_a_round.py:18:15
+    |
+ 14 | def item(xs: list[int | None], last: int | None) -> None:
+    |                                ---- this is an `int | None`
+...
+ 18 |         print(last + 1)
+    |               ^^^^
+    |
+help: test it first, for example with `if last is not None:`, or say that it always is there
+    |
+ 18 +         assert last is not None
+ 19 |         print(last + 1)
+
+error[E0206]: `last` might be `None` here
+   --> tests/errors/control_flow/none_after_a_round.py:26:15
+    |
+ 22 | def of_next(it: Iterator[int], last: int | None) -> None:
+    |                                ---- this is an `int | None`
+...
+ 26 |         print(last + 1)
+    |               ^^^^
+    |
+help: test it first, for example with `if last is not None:`, or say that it always is there
+    |
+ 26 +         assert last is not None
+ 27 |         print(last + 1)
+
+error[E0206]: `last` might be `None` here
+   --> tests/errors/control_flow/none_after_a_round.py:34:15
+    |
+ 30 | def largest(rows: list[list[int]], last: int | None) -> None:
+    |                                    ---- this is an `int | None`
+...
+ 34 |         print(last + 1)
+    |               ^^^^
+    |
+help: test it first, for example with `if last is not None:`, or say that it always is there
+    |
+ 34 +         assert last is not None
+ 35 |         print(last + 1)
+
+error[E0206]: `last` might be `None` here
+   --> tests/errors/control_flow/none_after_a_round.py:42:15
+    |
+ 38 | def added(xs: list[Odd], last: Odd | None) -> None:
+    |                          ---- this is an `Odd | None`
+...
+ 42 |         print(last.n)
+    |               ^^^^
+    |
+help: test it first, for example with `if last is not None:`, or say that it always is there
+    |
+ 42 +         assert last is not None
+ 43 |         print(last.n)
+
+4 errors in tests/errors/control_flow/none_after_a_round.py

@@ -1,0 +1,27 @@
+error[E0901]: a class based on `TextIOWrapper` is not supported yet
+  --> tests/errors/library/files_over_others.py:5:11
+   |
+ 5 | class Own(io.TextIOWrapper):
+   |           ^^^^^^^^^^^^^
+
+error[E0901]: `raw` of a `BufferedReader` is not supported yet
+   --> tests/errors/library/files_over_others.py:10:16
+    |
+ 10 |     print(file.raw, open("b.txt").newlines)
+    |                ^^^
+
+error[E0901]: `newlines` of a `TextIOWrapper` is not supported yet
+   --> tests/errors/library/files_over_others.py:10:35
+    |
+ 10 |     print(file.raw, open("b.txt").newlines)
+    |                                   ^^^^^^^^
+
+error[E0901]: `opener` is not supported yet
+   --> tests/errors/library/files_over_others.py:11:7
+    |
+ 11 | print(open("a.txt", opener=lambda path, flags: 3).read())
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: `os.open` returns a number that `open` takes
+
+4 errors in tests/errors/library/files_over_others.py

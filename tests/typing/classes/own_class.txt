@@ -1,0 +1,57 @@
+--- a/tests/typing/classes/own_class.py
++++ b/tests/typing/classes/own_class.py
+@@ -1,42 +1,44 @@
+ """Methods that return `type(self)(...)` or `cls(...)`, which means `Self`."""
+ 
++from typing import Self
+ 
++
+ class Node:
+     count = 0
+ 
+-    def __init__(self, value):
++    def __init__(self, value: str) -> None:
+         self.value = value
+-        self.next = None
++        self.next: Node | None = None
+ 
+-    def clone(self):
++    def clone(self) -> Self:
+         new = type(self)(self.value)
+         new.next = self.next
+         return new
+ 
+     @classmethod
+-    def of(cls, text):
++    def of(cls, text: str) -> Self:
+         made = cls(text.strip())
+         made.value += "!"
+         return made
+ 
+-    def find(self, value):
++    def find(self, value: str) -> Self | None:
+         if self.value == value:
+             return self
+         return None
+ 
+-    def bigger(self, other):
++    def bigger(self, other: Node) -> Node:
+         return self if self.value > other.value else other
+ 
+-    def link(self, other):
++    def link(self, other: Node) -> Node:
+         self.next = other
+         return other
+ 
+ 
+ class Special(Node):
+-    def shout(self):
++    def shout(self) -> str:
+         return self.value.upper()
+ 
+-    def clone(self):
++    def clone(self) -> Self:
+         new = super().clone()
+         new.value += "'"
+         return new
+

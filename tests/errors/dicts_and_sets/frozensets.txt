@@ -1,0 +1,90 @@
+error[E0303]: a `frozenset[int]` has no attribute `add`
+  --> tests/errors/dicts_and_sets/frozensets.py:4:3
+   |
+ 4 | a.add(3)
+   |   ^^^
+   |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: a `list[int]` can't be a key
+  --> tests/errors/dicts_and_sets/frozensets.py:7:5
+   |
+ 7 | xs: frozenset[list[int]] = frozenset()
+   |     ^^^^^^^^^^^^^^^^^^^^ it could change later
+   |
+   = note: `T` is a `list[int]` here
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: `|` doesn't work on a `frozenset[int]` and a `list[int]`
+  --> tests/errors/dicts_and_sets/frozensets.py:8:7
+   |
+ 8 | print(a | [1], a == [1, 2], a < 3)
+   |       ^^^^^^^
+
+error[E0201]: only values of the same type can be equal
+  --> tests/errors/dicts_and_sets/frozensets.py:8:21
+   |
+ 8 | print(a | [1], a == [1, 2], a < 3)
+   |                -    ^^^^^^ this is a `list[int]`
+   |                |
+   |                this is a `frozenset[int]`
+
+error[E0203]: a `frozenset[int]` can't be put in order with an `int`
+  --> tests/errors/dicts_and_sets/frozensets.py:8:31
+   |
+ 8 | print(a | [1], a == [1, 2], a < 3)
+   |                               ^
+
+error[E0201]: expected a `set[int]`, found a `frozenset[int]`
+  --> tests/errors/dicts_and_sets/frozensets.py:9:15
+   |
+ 9 | b: set[int] = a
+   | -             ^ this is a `frozenset[int]`
+   | |
+   | declared here
+   |
+help: convert it
+   |
+ 9 | b: set[int] = set(a)
+   |               ++++ +
+
+error[E0201]: expected a `frozenset[int]`, found a `set[int]`
+   --> tests/errors/dicts_and_sets/frozensets.py:10:21
+    |
+ 10 | c: frozenset[int] = {1, 2}
+    | -                   ^^^^^^ this is a `set[int]`
+    | |
+    | declared here
+    |
+help: convert it
+    |
+ 10 | c: frozenset[int] = frozenset({1, 2})
+    |                     ++++++++++      +
+
+error[E0201]: expected a `set[int]`, found a `frozenset[int]`
+   --> tests/errors/dicts_and_sets/frozensets.py:16:3
+    |
+ 13 | def f(x: set[int]) -> None: ...
+    |          -------- declared here
+...
+ 16 | f(a)
+    |   ^ this is a `frozenset[int]`
+    |
+help: convert it
+    |
+ 16 | f(set(a))
+    |   ++++ +
+
+error[E0201]: `frozenset` takes `Iterable[T]` here
+   --> tests/errors/dicts_and_sets/frozensets.py:17:17
+    |
+ 17 | print(frozenset(3), a[0], frozenset([1, "a"]))
+    |                 ^ this is an `int`
+
+error[E0203]: a `frozenset[int]` has no items
+   --> tests/errors/dicts_and_sets/frozensets.py:17:21
+    |
+ 17 | print(frozenset(3), a[0], frozenset([1, "a"]))
+    |                     ^
+
+10 errors in tests/errors/dicts_and_sets/frozensets.py

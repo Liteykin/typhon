@@ -1,0 +1,31 @@
+--- a/tests/typing/classes/own_class_in_one_line.py
++++ b/tests/typing/classes/own_class_in_one_line.py
+@@ -1,21 +1,23 @@
+ """Methods that return an object of their own class or `None`."""
+ 
++from typing import Self
+ 
++
+ class Node:
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+ 
+-    def maybe(self, yes):
++    def maybe(self, yes: bool) -> Self | None:
+         return self if yes else None
+ 
+-    def other(self, yes):
++    def other(self, yes: bool) -> Self | None:
+         if not yes:
+             return None
+         return type(self)(self.name)
+ 
+ 
+ class Leaf(Node):
+-    def shout(self):
++    def shout(self) -> str:
+         return self.name.upper()
+ 
+ 
+

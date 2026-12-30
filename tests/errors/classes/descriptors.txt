@@ -1,0 +1,119 @@
+error[E0201]: `__get__` of this descriptor isn't for `Bad`
+   --> tests/errors/classes/descriptors.py:31:5
+    |
+  7 |     def __get__(self, obj: "Good", owner: type) -> int:
+    |                       --- this takes a `Good`
+...
+ 31 |     whole = Whole()
+    |     ^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/descriptors.py:35:14
+    |
+ 35 | good.whole = "text"
+    |              ^^^^^^ this is a `str`
+
+error[E0202]: `good.whole` is an `int`, so it can't become a `float`
+   --> tests/errors/classes/descriptors.py:36:1
+    |
+ 36 | good.whole += 0.5
+    | ^^^^^^^^^^^^^^^^^ this makes it a `float`
+
+error[E0201]: `Good.whole` asks `__get__` without an object
+   --> tests/errors/classes/descriptors.py:37:7
+    |
+  7 |     def __get__(self, obj: "Good", owner: type) -> int:
+    |                       --- this can't be `None`
+...
+ 37 | print(Good.whole)
+    |       ^^^^^^^^^^
+
+error[E0303]: an `int` has no attribute `upper`
+   --> tests/errors/classes/descriptors.py:38:18
+    |
+ 38 | print(good.whole.upper(), good.shown + 1)
+    |                  ^^^^^
+
+error[E0203]: only text can be added to text, not an `int`
+   --> tests/errors/classes/descriptors.py:38:40
+    |
+ 38 | print(good.whole.upper(), good.shown + 1)
+    |                                        ^
+    |
+help: turn it into text
+    |
+ 38 | print(good.whole.upper(), good.shown + str(1))
+    |                                        ~~~~~~
+
+error[E0303]: nobody can delete `good.whole`
+   --> tests/errors/classes/descriptors.py:39:5
+    |
+ 39 | del good.whole
+    |     ^^^^^^^^^^ `Whole` has no `__delete__`
+
+error[E0303]: nobody can set `good.gone`
+   --> tests/errors/classes/descriptors.py:40:1
+    |
+ 40 | good.gone = 5
+    | ^^^^^^^^^ `Gone` has no `__set__`
+
+error[E0303]: nobody can delete `good.shown`
+   --> tests/errors/classes/descriptors.py:41:5
+    |
+ 41 | del good.shown
+    |     ^^^^^^^^^^ `Shown` has no `__delete__`
+
+error[E0303]: a `Good` has no attribute `other`
+   --> tests/errors/classes/descriptors.py:42:6
+    |
+ 24 | class Good:
+    |       ---- defined here
+...
+ 42 | good.other = 3
+    |      ^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0205]: `__get__` takes two values besides `self`
+   --> tests/errors/classes/descriptors.py:46:9
+    |
+ 46 |     def __get__(self, obj: object) -> int:
+    |         ^^^^^^^
+
+error[E0205]: `__set_name__` takes two values besides `self`
+   --> tests/errors/classes/descriptors.py:49:9
+    |
+ 49 |     def __set_name__(self, owner: type) -> None:
+    |         ^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/descriptors.py:55:22
+    |
+ 55 |         self.whole = "again"
+    |                      ^^^^^^^ this is a `str`
+
+error[E0201]: `cls.whole` asks `__get__` without an object
+   --> tests/errors/classes/descriptors.py:59:12
+    |
+  7 |     def __get__(self, obj: "Good", owner: type) -> int:
+    |                       --- this can't be `None`
+...
+ 59 |     return cls.whole
+    |            ^^^^^^^^^
+
+error[E0201]: `__get__` of this descriptor isn't for `Hides`
+   --> tests/errors/classes/descriptors.py:68:5
+    |
+  7 |     def __get__(self, obj: "Good", owner: type) -> int:
+    |                       --- this takes a `Good`
+...
+ 68 |     value = Whole()
+    |     ^^^^^
+
+error[E0901]: a descriptor under the name of an attribute that objects have is not supported yet
+   --> tests/errors/classes/descriptors.py:68:5
+    |
+ 68 |     value = Whole()
+    |     ^^^^^
+
+16 errors in tests/errors/classes/descriptors.py

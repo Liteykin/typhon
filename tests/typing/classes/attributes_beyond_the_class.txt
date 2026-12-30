@@ -1,0 +1,19 @@
+--- a/tests/typing/classes/attributes_beyond_the_class.py
++++ b/tests/typing/classes/attributes_beyond_the_class.py
+@@ -1,12 +1,12 @@
+ class Settings:
+-    def __init__(self, **values):
++    def __init__(self, **values: int | str) -> None:
+         for name, value in values.items():
+             setattr(self, name, value)
+ 
+-    def store(self, name, value):
++    def store(self, name: str, value: int) -> None:
+         self.__dict__[name] = value
+ 
+-    def __dir__(self):
++    def __dir__(self) -> list[str]:
+         return ["b", "a"]
+ 
+ 
+

@@ -1,0 +1,19 @@
+error[E0901]: in Python, this power is a complex number; `complex(x) ** y` is always one
+   --> tests/errors/control_flow/always_stops.py:14:7
+    |
+  5 |     return x**0.5
+    |            ------
+...
+ 14 | print(root(x), power(n))
+    |       ^^^^^^^
+
+error[E0901]: an int to a negative power is a float in Python; write the base as a float
+   --> tests/errors/control_flow/always_stops.py:14:16
+    |
+  9 |     return 2**n
+    |            ----
+...
+ 14 | print(root(x), power(n))
+    |                ^^^^^^^^
+
+2 errors in tests/errors/control_flow/always_stops.py

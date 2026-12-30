@@ -1,0 +1,71 @@
+--- a/tests/typing/generics/shelf/main.py
++++ b/tests/typing/generics/shelf/main.py
+@@ -5,17 +5,17 @@
+ from stack import Stack, drain
+ 
+ 
+-def last(items):
++def last[T](items: list[T]) -> T:
+     return items[-1]
+ 
+ 
+-words = Stack("words")
++words = Stack[str]("words")
+ for word in "to be or not".split():
+     words.push(word)
+-points = Stack("points")
++points = Stack[Point]("points")
+ points.push(Point(1, 2))
+ points.push(Point(3, 4))
+-numbers = stack.Stack("numbers")
++numbers = stack.Stack[float]("numbers")
+ numbers.push(2.5)
+ print(points.pop().x + numbers.pop())
+ print(drain(words), drain(points), stack.drain(numbers))
+--- a/tests/typing/generics/shelf/shapes.py
++++ b/tests/typing/generics/shelf/shapes.py
+@@ -1,7 +1,7 @@
+ class Point:
+-    def __init__(self, x, y):
++    def __init__(self, x: int, y: int) -> None:
+         self.x = x
+         self.y = y
+ 
+-    def __repr__(self):
++    def __repr__(self) -> str:
+         return f"({self.x}, {self.y})"
+--- a/tests/typing/generics/shelf/stack.py
++++ b/tests/typing/generics/shelf/stack.py
+@@ -1,23 +1,23 @@
+ """A stack for anything."""
+ 
+ 
+-class Stack:
+-    def __init__(self, name):
++class Stack[T]:
++    def __init__(self, name: str) -> None:
+         self.name = name
+-        self.items = []
++        self.items: list[T] = []
+ 
+-    def push(self, item):
++    def push(self, item: T) -> None:
+         self.items.append(item)
+ 
+-    def pop(self):
++    def pop(self) -> T:
+         return self.items.pop()
+ 
+-    def is_empty(self):
++    def is_empty(self) -> bool:
+         return not self.items
+ 
+ 
+-def drain(stack):
+-    out = []
++def drain[T](stack: Stack[T]) -> list[T]:
++    out: list[T] = []
+     while not stack.is_empty():
+         out.append(stack.pop())
+     return out
+

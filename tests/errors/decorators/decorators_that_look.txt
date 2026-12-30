@@ -1,0 +1,46 @@
+error[E0901]: calling this in any other way than with all arguments by place is not supported yet
+   --> tests/errors/decorators/decorators_that_look.py:24:1
+    |
+ 11 |     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+    |         ------- this wrapper does more with its arguments than pass them on
+...
+ 24 | add(1)
+    | ^^^^^^
+
+error[E0901]: calling this in any other way than with all arguments by place is not supported yet
+   --> tests/errors/decorators/decorators_that_look.py:25:1
+    |
+ 11 |     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+    |         ------- this wrapper does more with its arguments than pass them on
+...
+ 25 | add(1, b=2)
+    | ^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/decorators/decorators_that_look.py:26:5
+    |
+ 19 | def add(a: int, b: int = 1) -> int:
+    |            --- declared here
+...
+ 26 | add("x", 2)
+    |     ^^^ this is a `str`
+
+error[E0205]: `add` takes 2 arguments, not 3
+   --> tests/errors/decorators/decorators_that_look.py:27:11
+    |
+ 19 | def add(a: int, b: int = 1) -> int:
+    |     --- defined here
+...
+ 27 | add(1, 2, 3)
+    |           ^ not expected
+
+error[E0205]: `add` has no parameter named `c`
+   --> tests/errors/decorators/decorators_that_look.py:28:8
+    |
+ 19 | def add(a: int, b: int = 1) -> int:
+    |     --- defined here
+...
+ 28 | add(1, c=2)
+    |        ^
+
+5 errors in tests/errors/decorators/decorators_that_look.py

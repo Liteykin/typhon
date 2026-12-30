@@ -1,0 +1,71 @@
+error[E0401]: this could divide by zero
+  --> tests/strict/divisors.py:7:12
+   |
+ 7 |     return a / b
+   |            ^^^^^ `b` can be any number
+   |
+help: with these limits, everything in this function is proven
+   |
+ 7 +     assert b != 0.0
+ 8 |     return a / b
+
+error[E0401]: this could divide by zero
+   --> tests/strict/divisors.py:13:32
+    |
+ 13 |         guess = 0.5 * (guess + n / guess)
+    |                                ^^^^^^^^^ `guess` can be any number
+    |
+help: with these limits, everything in this function is proven
+    |
+ 11 +     assert n > 0.0
+ 12 |     guess = n
+
+error[E0401]: this could divide by zero
+   --> tests/strict/divisors.py:19:12
+    |
+ 19 |     return 1.0 / (square * sqrt(square))
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `square * sqrt(square)` is at least 0.0, without an upper limit
+    |
+help: test it just before this, for example with `assert square >= 1e-100`
+
+error[E0401]: this could divide by zero
+   --> tests/strict/divisors.py:23:12
+    |
+ 23 |     return 1.0 / sqrt(x * x + y * y)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^ `sqrt(x * x + y * y)` is at least 0.0, without an upper limit
+    |
+help: put what it divides by into a variable, and test that, for example with `assert size > 0.0`
+
+error[E0401]: this could divide by zero
+   --> tests/strict/divisors.py:27:12
+    |
+ 27 |     return n / (x * x * x)
+    |            ^^^^^^^^^^^^^^^ `x * x * x` can be any number
+    |
+help: test it just before this, for example with `assert x >= 1e-100`
+
+error[E0401]: this could divide by zero
+   --> tests/strict/divisors.py:32:12
+    |
+ 32 |     return 1.0 / abs(far) + 1.0 / (far * x)
+    |            ^^^^^^^^^^^^^^ `abs(far)` is at least 0.0, without an upper limit
+    |
+help: test it just before this, for example with `assert far != 0.0`
+
+error[E0401]: this could divide by zero
+   --> tests/strict/divisors.py:32:29
+    |
+ 32 |     return 1.0 / abs(far) + 1.0 / (far * x)
+    |                             ^^^^^^^^^^^^^^^ `far * x` can be any number
+    |
+help: put what it divides by into a variable, and test that, for example with `assert size > 0.0`
+
+error[E0401]: this could divide by zero
+   --> tests/strict/divisors.py:36:12
+    |
+ 36 |     return 1.0 / xs[0] if xs else 0.0
+    |            ^^^^^^^^^^^ `xs[0]` can be any number
+    |
+help: put what it divides by into a variable, and test that, for example with `assert size > 0.0`
+
+8 errors in tests/strict/divisors.py

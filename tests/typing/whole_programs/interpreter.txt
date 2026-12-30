@@ -1,0 +1,74 @@
+--- a/tests/typing/whole_programs/interpreter.py
++++ b/tests/typing/whole_programs/interpreter.py
+@@ -1,30 +1,32 @@
+ """A stack machine with a few instructions, and an assembler for it."""
+ 
++from collections.abc import Callable
+ 
++
+ class Machine:
+-    def __init__(self, program, trace=False):
++    def __init__(self, program: list[tuple[str, int]], trace: bool = False) -> None:
+         self.program = program
+-        self.stack = []
+-        self.calls = []
+-        self.memory = {}
+-        self.output = []
++        self.stack: list[int] = []
++        self.calls: list[int] = []  # typhon guessed: calls
++        self.memory: dict[int, int] = {}
++        self.output: list[str] = []
+         self.at = 0
+         self.trace = trace
+         self.steps = 0
+ 
+-    def push(self, value):
++    def push(self, value: int) -> None:
+         self.stack.append(value)
+ 
+-    def pop(self):
++    def pop(self) -> int:
+         if not self.stack:
+             raise RuntimeError(f"nothing on the stack at {self.at}")
+         return self.stack.pop()
+ 
+-    def binary(self, compute):
++    def binary(self, compute: Callable[[int, int], int]) -> None:
+         b, a = self.pop(), self.pop()
+         self.push(compute(a, b))
+ 
+-    def step(self):
++    def step(self) -> bool:
+         name, argument = self.program[self.at]
+         self.at += 1
+         self.steps += 1
+@@ -55,23 +57,23 @@
+             raise RuntimeError(f"unknown instruction {name}")
+         return True
+ 
+-    def run(self, limit=10000):
++    def run(self, limit: int = 10000) -> list[str]:
+         while self.step():
+             if self.steps > limit:
+                 raise RuntimeError("too many steps")
+         return self.output
+ 
+ 
+-def assemble(text):
+-    labels = {}
+-    lines = []
++def assemble(text: str) -> list[tuple[str, int]]:
++    labels: dict[str, int] = {}
++    lines: list[list[str]] = []
+     for line in text.splitlines():
+         line = line.split(";")[0].strip()
+         if line.endswith(":"):
+             labels[line[:-1]] = len(lines)
+         elif line:
+             lines.append(line.split())
+-    program = []
++    program: list[tuple[str, int]] = []
+     for parts in lines:
+         name = parts[0]
+         argument = 0
+

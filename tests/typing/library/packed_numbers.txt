@@ -1,0 +1,36 @@
+--- a/tests/typing/library/packed_numbers.py
++++ b/tests/typing/library/packed_numbers.py
+@@ -6,26 +6,26 @@
+ 
+ 
+ class Table:
+-    def __init__(self, data):
++    def __init__(self, data: bytearray) -> None:
+         self.data = data
+ 
+-    def entry(self, place):
++    def entry(self, place: int) -> tuple[int, int, int]:
+         return ENTRY.unpack_from(self.data, place * ENTRY.size)
+ 
+-    def add(self, key, move, weight):
++    def add(self, key: int, move: int, weight: int) -> None:
+         self.data += ENTRY.pack(key, move, weight)
+ 
+ 
+-def header(data):
++def header(data: bytes) -> tuple[bytes, int, float]:
+     magic, version, scale = struct.unpack("<4sHf", data)
+     return magic, version, scale
+ 
+ 
+-def packed(value, ratio, name):
++def packed(value: int, ratio: float, name: bytes) -> bytes:
+     return struct.pack("<If3s", value, ratio, name)
+ 
+ 
+-def words(block):
++def words(block: bytes) -> list[int]:
+     return list(struct.unpack(">16L", block))
+ 
+ 
+

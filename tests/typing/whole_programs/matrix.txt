@@ -1,0 +1,76 @@
+--- a/tests/typing/whole_programs/matrix.py
++++ b/tests/typing/whole_programs/matrix.py
+@@ -2,45 +2,45 @@
+ 
+ 
+ class Matrix:
+-    def __init__(self, rows):
++    def __init__(self, rows: list[list[float]]) -> None:
+         self.rows = rows
+         self.height = len(rows)
+-        self.width = len(rows[0]) if rows else 0
++        self.width: int = len(rows[0]) if rows else 0
+ 
+     @classmethod
+-    def identity(cls, size):
++    def identity(cls, size: int) -> Matrix:
+         return cls([[1.0 if x == y else 0.0 for x in range(size)] for y in range(size)])
+ 
+-    def __getitem__(self, at):
++    def __getitem__(self, at: tuple[int, int]) -> float:
+         y, x = at
+         return self.rows[y][x]
+ 
+-    def __eq__(self, other):
++    def __eq__(self, other: object) -> bool:
+         return isinstance(other, Matrix) and self.rows == other.rows
+ 
+-    def __add__(self, other):
++    def __add__(self, other: Matrix) -> Matrix:
+         return Matrix([[a + b for a, b in zip(p, q)] for p, q in zip(self.rows, other.rows)])
+ 
+-    def __mul__(self, other):
+-        result = []
++    def __mul__(self, other: Matrix) -> Matrix:
++        result: list[list[float]] = []
+         for row in self.rows:
+-            line = []
++            line: list[float] = []
+             for x in range(other.width):
+                 line.append(sum(row[i] * other[i, x] for i in range(self.width)))
+             result.append(line)
+         return Matrix(result)
+ 
+-    def scale(self, factor):
++    def scale(self, factor: float) -> Matrix:
+         return Matrix([[factor * v for v in row] for row in self.rows])
+ 
+-    def transposed(self):
++    def transposed(self) -> Matrix:
+         return Matrix([[row[x] for row in self.rows] for x in range(self.width)])
+ 
+-    def determinant(self):
++    def determinant(self) -> float:
+         rows = [row[:] for row in self.rows]
+         result = 1.0
+         for i in range(self.height):
+-            pivot = None
++            pivot: int | None = None
+             for j in range(i, self.height):
+                 if rows[j][i] != 0:
+                     pivot = j
+@@ -57,11 +57,11 @@
+                     rows[j][k] -= factor * rows[i][k]
+         return result
+ 
+-    def __repr__(self):
++    def __repr__(self) -> str:
+         return "\n".join(" ".join(f"{v:6.2f}" for v in row) for row in self.rows)
+ 
+ 
+-def power(matrix, n):
++def power(matrix: Matrix, n: int) -> Matrix:
+     if n == 0:
+         return Matrix.identity(matrix.height)
+     half = power(matrix, n // 2)
+

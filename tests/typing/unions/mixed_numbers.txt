@@ -1,0 +1,40 @@
+--- a/tests/typing/unions/mixed_numbers.py
++++ b/tests/typing/unions/mixed_numbers.py
+@@ -1,29 +1,29 @@
+ """Whole numbers and floats in the same lists, tuples and variables."""
+ 
+-values = [1, 2.5, 3]
++values: list[int | float] = [1, 2.5, 3]
+ print(sum(values), max(values))
+-prices = {"a": 1, "b": 2.5}
++prices: dict[str, int | float] = {"a": 1, "b": 2.5}
+ print(prices["b"] * 2)
+ 
+ 
+-def mean(xs):
++def mean(xs: list[int | float]) -> float:
+     return sum(xs) / len(xs)
+ 
+ 
+-def scale(xs, by):
++def scale(xs: list[int | float], by: float) -> list[float]:
+     return [x * by for x in xs]
+ 
+ 
+ print(mean([1, 2, 3.5]), mean([1, 2]))
+ print(scale([1, 2.0], 0.5))
+-rows = [(1, 0.5), (2, 1)]
++rows: list[tuple[int, int | float]] = [(1, 0.5), (2, 1)]
+ for n, weight in rows:
+     print(n * weight)
+-total = 0
++total: int | float = 0
+ for value in values:
+     total += value
+ print(total)
+-points = []
++points: list[tuple[int | float, int]] = []
+ points.append((0, 0))
+ points.append((1.5, 2))
+ print(len(points))
+

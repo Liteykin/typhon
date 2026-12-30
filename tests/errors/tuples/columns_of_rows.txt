@@ -1,0 +1,37 @@
+error[E0201]: `zip` takes `Iterable[list[T]]` here
+  --> tests/errors/tuples/columns_of_rows.py:3:17
+   |
+ 3 | print(list(zip(*[1, 2])))
+   |                 ^^^^^^ this is a `list[int]`
+
+error[E0201]: `zip` takes `Iterable[list[T]]` here
+  --> tests/errors/tuples/columns_of_rows.py:4:15
+   |
+ 4 | for x in zip(*3):
+   |               ^ this is an `int`
+
+error[E0201]: this has 3 parts, but 2 names wait for them
+  --> tests/errors/tuples/columns_of_rows.py:6:8
+   |
+ 6 | a, b = zip(*[(1, "a", 2.0)])
+   | -      ^^^^^^^^^^^^^^^^^^^^^ this is a `tuple[tuple[int, ...], tuple[str, ...], tuple[float, ...]]`
+   | |
+   | the first name
+
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/tuples/columns_of_rows.py:7:22
+   |
+ 7 | print(list(zip(*[(1, "a")])))
+   |                      ^^^ this is a `str`
+   |
+   = note: `T` is an `int` in this call
+
+error[E0203]: Python would print the address of an `Iterator[tuple[int, ...]]`
+  --> tests/errors/tuples/columns_of_rows.py:8:7
+   |
+ 8 | print(zip(*[{1}]))
+   |       ^^^^^^^^^^^ different in every run
+   |
+help: print its attributes, or give the class a `__repr__`
+
+5 errors in tests/errors/tuples/columns_of_rows.py

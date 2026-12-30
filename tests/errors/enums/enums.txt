@@ -1,0 +1,196 @@
+error[E0304]: `Color` has members, so no class can have it as its base
+   --> tests/errors/enums/enums.py:20:12
+    |
+  6 | class Color(Enum):
+    |       ----- defined here
+...
+ 20 | class More(Color):
+    |            ^^^^^
+
+error[E0302]: `name` can end without returning a `str`
+   --> tests/errors/enums/enums.py:28:23
+    |
+ 28 | def name(c: Color) -> str:
+    |                       ^^^ promises a `str`
+ 29 |     if c is Color.RED:
+    |     ------------------ `Color.GREEN` gets past this
+    |
+help: return something for it
+
+error[E0201]: expected an `int`, found a `Level`
+   --> tests/errors/enums/enums.py:33:7
+    |
+ 24 | def takes(n: int) -> int:
+    |              --- declared here
+...
+ 33 | takes(Level.LOW)
+    |       ^^^^^^^^^ this is a `Level`
+    |
+    = note: Python would keep it as `Level`, and print it differently from `int`
+help: convert it
+    |
+ 33 | takes(Level.LOW.value)
+    |                ++++++
+
+error[E0201]: expected an `int`, found a `Color`
+   --> tests/errors/enums/enums.py:34:7
+    |
+ 24 | def takes(n: int) -> int:
+    |              --- declared here
+...
+ 34 | takes(Color.RED)
+    |       ^^^^^^^^^ this is a `Color`
+    |
+help: convert it
+    |
+ 34 | takes(Color.RED.value)
+    |                ++++++
+
+error[E0201]: expected an `int`, found a `Level`
+   --> tests/errors/enums/enums.py:35:10
+    |
+ 35 | n: int = Level.LOW if n else Level.HIGH
+    | -        ^^^^^^^^^ this is a `Level`
+    | |
+    | declared here
+    |
+    = note: Python would keep it as `Level`, and print it differently from `int`
+help: convert it
+    |
+ 35 | n: int = Level.LOW.value if n else Level.HIGH
+    |                   ++++++
+
+error[E0201]: expected a `str`, found a `Status`
+   --> tests/errors/enums/enums.py:36:10
+    |
+ 36 | s: str = Status.ON
+    | -        ^^^^^^^^^ this is a `Status`
+    | |
+    | declared here
+    |
+    = note: Python would keep it as `Status`, and print it differently from `str`
+help: convert it
+    |
+ 36 | s: str = Status.ON.value
+    |                   ++++++
+
+error[E0303]: `Color` has no member `BLUE`
+   --> tests/errors/enums/enums.py:37:13
+    |
+  6 | class Color(Enum):
+    |       ----- defined here
+...
+ 37 | print(Color.BLUE)
+    |             ^^^^
+
+error[E0203]: `+` doesn't work on a `Color` and an `int`
+   --> tests/errors/enums/enums.py:38:7
+    |
+ 38 | print(Color.RED + 1)
+    |       ^^^^^^^^^^^^^
+
+error[E0203]: a `Color` doesn't come before or after another one
+   --> tests/errors/enums/enums.py:39:7
+    |
+ 39 | print(Color.RED < Color.GREEN)
+    |       ^^^^^^^^^
+    |
+help: an `IntEnum` has the order of its values
+
+error[E0203]: a `Color` is never equal to an `int`
+   --> tests/errors/enums/enums.py:40:17
+    |
+ 40 | print(Color.RED == 1)
+    |                 ^^
+    |
+help: compare its value
+    |
+ 40 | print(Color.RED.value == 1)
+    |                ++++++
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/enums/enums.py:41:13
+    |
+  6 | class Color(Enum):
+    |       ----- declared here
+...
+ 41 | print(Color("x"))
+    |             ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/enums/enums.py:42:13
+    |
+  6 | class Color(Enum):
+    |       ----- declared here
+...
+ 42 | print(Color[1])
+    |             ^ this is an `int`
+
+error[E0203]: `value` is a property, so nobody can set it
+   --> tests/errors/enums/enums.py:44:1
+    |
+  6 | class Color(Enum):
+    |       ----- defined here
+...
+ 44 | c.value = 5
+    | ^^^^^^^
+
+error[E0201]: only objects of the same type can be the same
+   --> tests/errors/enums/enums.py:45:20
+    |
+ 45 | print(Color.RED is Level.LOW)
+    |       ---------    ^^^^^^^^^ this is a `Level`
+    |       |
+    |       this is a `Color`
+
+error[E0201]: expected an `int`, found a `Level`
+   --> tests/errors/enums/enums.py:46:18
+    |
+ 46 | xs: list[int] = [Level.LOW]
+    | --               ^^^^^^^^^ this is a `Level`
+    | |
+    | declared here
+    |
+    = note: Python would keep it as `Level`, and print it differently from `int`
+help: convert it
+    |
+ 46 | xs: list[int] = [Level.LOW.value]
+    |                           ++++++
+
+error[E0302]: `of` can end without returning a `str`
+   --> tests/errors/enums/enums.py:53:25
+    |
+ 53 | def of(level: Level) -> str:
+    |                         ^^^ promises a `str`
+ 54 |     match level:
+ 55 |         case Level.LOW:
+    |         --------------- `Level.HIGH` gets past this
+    |
+help: return something for it
+
+error[E0303]: `Color` has no member `REDD`
+   --> tests/errors/enums/enums.py:59:13
+    |
+  6 | class Color(Enum):
+    |       ----- defined here
+...
+ 59 | print(Color.REDD, 5 == Color.GREEN)
+    |             ^^^^
+    |
+help: did you mean `RED`?
+    |
+ 59 | print(Color.RED, 5 == Color.GREEN)
+    |             ~~~
+
+error[E0203]: an `int` is never equal to a `Color`
+   --> tests/errors/enums/enums.py:59:21
+    |
+ 59 | print(Color.REDD, 5 == Color.GREEN)
+    |                     ^^
+    |
+help: compare its value
+    |
+ 59 | print(Color.REDD, 5 == Color.GREEN.value)
+    |                                   ++++++
+
+18 errors in tests/errors/enums/enums.py

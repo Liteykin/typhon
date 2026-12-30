@@ -1,0 +1,60 @@
+error[E0202]: `text` is a `str`, so it can't become a `list[str]`
+  --> tests/errors/variables/changed_types.py:5:5
+   |
+ 4 | def lines(text: str) -> list[str]:
+   |           ---- declared as a `str` here
+ 5 |     text = text.split()
+   |     ^^^^ this makes it a `list[str]`
+   |
+help: say its type, and it's a new variable with the same name
+   |
+ 5 |     text: list[str] = text.split()
+   |         +++++++++++
+
+error[E0202]: `word` is an `int`, so it can't become a `str`
+   --> tests/errors/variables/changed_types.py:13:9
+    |
+ 10 |     word = 1
+    |            - it starts as an `int` here
+...
+ 13 |         word = other
+    |         ^^^^ this makes it a `str`
+    |
+help: use a second variable, or start with `word: int | str = ...`
+
+error[E0202]: `text` is a `str`, so it can't become an `int`
+   --> tests/errors/variables/changed_types.py:18:9
+    |
+ 16 | def on_one_side(text: str, is_long: bool) -> None:
+    |                 ---- declared as a `str` here
+ 17 |     if is_long:
+ 18 |         text = len(text)
+    |         ^^^^ this makes it an `int`
+    |
+help: use a second variable
+
+error[E0202]: `text` is an `int`, so it can't become a `str`
+   --> tests/errors/variables/changed_types.py:24:5
+    |
+ 23 |     text: int = len(text)
+    |     ---- declared as an `int` here
+ 24 |     text = "a"
+    |     ^^^^ this makes it a `str`
+    |
+help: say its type, and it's a new variable with the same name
+    |
+ 24 |     text: str = "a"
+    |         +++++
+
+error[E0202]: `text` is a `str`, so it can't become an `int`
+   --> tests/errors/variables/changed_types.py:31:5
+    |
+ 27 | def taken(text: str) -> None:
+    |           ---- declared as a `str` here
+...
+ 31 |     text = 1
+    |     ^^^^ this makes it an `int`
+    |
+help: use a second variable
+
+5 errors in tests/errors/variables/changed_types.py

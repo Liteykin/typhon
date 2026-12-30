@@ -1,0 +1,74 @@
+# Later: translate
+# All files whose paths fit a pattern.
+from fnmatch import _fits, _pieces
+from os import OsNames
+from os.path import isdir, join, lexists, split
+from typing import Iterator, StrPath
+
+def glob(pathname: str, *, root_dir: StrPath | None = None, recursive: bool = False,
+         include_hidden: bool = False) -> list[str]:
+    return list(iglob(pathname, root_dir=root_dir, recursive=recursive, include_hidden=include_hidden))
+
+def iglob(pathname: str, *, root_dir: StrPath | None = None, recursive: bool = False,
+          include_hidden: bool = False) -> Iterator[str]:
+    is_first = not pathname or recursive and pathname.startswith("**")
+    for path in _found(pathname, root_dir or "", recursive, include_hidden):
+        # That is the folder itself.
+        if path or not is_first:
+            yield path
+        is_first = False
+
+def has_magic(s: str) -> bool:
+    return "*" in s or "?" in s or "[" in s
+
+def escape(pathname: str) -> str:
+    return "".join(["[" + letter + "]" if letter in "*?[" else letter for letter in pathname])
+
+def _join(folder: str, name: str) -> str:
+    return join(folder, name) if folder and name else folder or name
+
+def _found(path: str, root: str, recursive: bool, hidden: bool) -> Iterator[str]:
+    if not has_magic(path):
+        folder, name = split(path)
+        whole = _join(root, path if name else folder)
+        if lexists(whole) if name else isdir(whole):
+            yield path
+        return
+    # The parts from the first one with something like a `*` on, the last one first.
+    names: list[str] = []
+    while has_magic(path):
+        path, name = split(path)
+        names.append(name)
+    folders = [path]
+    for name in reversed(names[1:]):
+        folders = [path for folder in folders for path in _fitting(folder, name, root, recursive, True, hidden)]
+    for folder in folders:
+        yield from _fitting(folder, names[0], root, recursive, False, hidden)
+
+# What fits one part of the pattern in a folder.
+def _fitting(folder: str, name: str, root: str, recursive: bool, only_folders: bool, hidden: bool) -> Iterator[str]:
+    here = _join(root, folder)
+    if recursive and name == "**":
+        if not here or isdir(here):
+            yield join(folder, "")
+        todo = _names(here, only_folders, hidden)[::-1]
+        while todo:
+            path = todo.pop()
+            yield join(folder, path)
+            todo += [join(path, inside) for inside in reversed(_names(_join(here, path), only_folders, hidden))]
+    elif has_magic(name):
+        pieces = _pieces(name)
+        for other in _names(here, only_folders, hidden or name[0] == "."):
+            if _fits(other, pieces):
+                yield join(folder, other)
+    elif lexists(_join(here, name)) if name else isdir(here):
+        yield join(folder, name)
+
+def _names(folder: str, only_folders: bool, hidden: bool) -> list[str]:
+    try:
+        names = OsNames(folder or ".", 1)
+    except OSError:
+        return []
+    is_wanted = lambda name: name[0] == "d" or name[0] in "l?" and isdir(_join(folder, name[1:]))
+    return [name[1:] for name in names.split("\0")
+            if name and (hidden or name[1] != ".") and (not only_folders or is_wanted(name))]

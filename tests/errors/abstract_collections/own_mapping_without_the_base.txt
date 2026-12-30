@@ -1,0 +1,10 @@
+error[E0201]: expected a `dict[str, int]`, found a `Settings`
+   --> tests/errors/abstract_collections/own_mapping_without_the_base.py:21:13
+    |
+ 17 | def total(costs: Mapping[str, int]) -> int:
+    |                  ----------------- declared here
+...
+ 21 | print(total(Settings()), total({"a": 1}))
+    |             ^^^^^^^^^^ this is a `Settings`
+
+1 error in tests/errors/abstract_collections/own_mapping_without_the_base.py

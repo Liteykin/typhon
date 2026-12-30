@@ -1,0 +1,9 @@
+error[E0901]: making a `BufferedRandom` is not supported yet
+  --> tests/errors/library/files_for_both.py:3:8
+   |
+ 3 | file = io.BufferedRandom(io.BytesIO(b"a"))
+   |        ^^
+   |
+help: `open(file, "rb+")` returns one
+
+1 error in tests/errors/library/files_for_both.py

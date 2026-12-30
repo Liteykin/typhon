@@ -1,0 +1,60 @@
+--- a/tests/typing/generics/protocols.py
++++ b/tests/typing/generics/protocols.py
+@@ -4,43 +4,43 @@
+ 
+ 
+ class Store(Protocol):
+-    def get(self, key): ...
+-    def put(self, key, value): ...
+-    def close(self): ...
++    def get(self, key: str) -> int: ...
++    def put(self, key: str, value: int) -> None: ...
++    def close(self) -> None: ...
+ 
+ 
+ class Memory:
+-    def __init__(self):
+-        self.data = {}
++    def __init__(self) -> None:
++        self.data: dict[str, int] = {}
+ 
+-    def get(self, key):
++    def get(self, key: str) -> int:
+         return self.data.get(key, 0)
+ 
+-    def put(self, key, value):
++    def put(self, key: str, value: int) -> None:
+         self.data[key] = value
+ 
+-    def close(self):
++    def close(self) -> None:
+         self.data.clear()
+ 
+ 
+ class Loud:
+-    def __init__(self, inner):
++    def __init__(self, inner: Memory) -> None:
+         self.inner = inner
+ 
+-    def get(self, key):
++    def get(self, key: str) -> int:
+         print("get", key)
+         return self.inner.get(key)
+ 
+-    def put(self, key, value):
++    def put(self, key: str, value: int) -> None:
+         print("put", key, value)
+         self.inner.put(key, value)
+ 
+-    def close(self):
++    def close(self) -> None:
+         print("close")
+         self.inner.close()
+ 
+ 
+-def use(store: Store):
++def use(store: Store) -> None:
+     store.put("a", 1)
+     store.put("b", store.get("a") + 1)
+     print(store.get("b"))
+

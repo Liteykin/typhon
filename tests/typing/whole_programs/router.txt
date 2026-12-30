@@ -1,0 +1,103 @@
+--- a/tests/typing/whole_programs/router.py
++++ b/tests/typing/whole_programs/router.py
+@@ -1,44 +1,46 @@
+ """A tiny web framework without the web: decorators that register functions."""
+ 
++from collections.abc import Callable
+ 
++
+ class Request:
+-    def __init__(self, method, path, body=""):
++    def __init__(self, method: str, path: str, body: str = "") -> None:
+         self.method = method
+         self.path = path
+         self.body = body
+-        self.params = {}
++        self.params: dict[str, str] = {}
+ 
+ 
+ class Response:
+-    def __init__(self, body, status=200):
++    def __init__(self, body: str, status: int = 200) -> None:
+         self.body = body
+         self.status = status
+ 
+-    def __str__(self):
++    def __str__(self) -> str:
+         return f"{self.status} {self.body}"
+ 
+ 
+ class App:
+-    def __init__(self):
+-        self.routes = []
+-        self.before = []
++    def __init__(self) -> None:
++        self.routes: list[tuple[str, list[str], Callable[[Request], Response]]] = []
++        self.before: list[Callable[[Request], Response | None]] = []
+ 
+-    def route(self, pattern, method="GET"):
+-        def register(handler):
++    def route(self, pattern: str, method: str = "GET") -> Callable[[Callable[[Request], Response]], Callable[[Request], Response]]:
++        def register(handler: Callable[[Request], Response]) -> Callable[[Request], Response]:
+             self.routes.append((method, pattern.split("/"), handler))
+             return handler
+ 
+         return register
+ 
+-    def use(self, middleware):
++    def use(self, middleware: Callable[[Request], Response | None]) -> Callable[[Request], Response | None]:
+         self.before.append(middleware)
+         return middleware
+ 
+-    def match(self, pattern, path):
++    def match(self, pattern: list[str], path: str) -> dict[str, str] | None:
+         parts = path.split("/")
+         if len(parts) != len(pattern):
+             return None
+-        params = {}
++        params: dict[str, str] = {}
+         for wanted, part in zip(pattern, parts):
+             if wanted.startswith(":"):
+                 params[wanted[1:]] = part
+@@ -46,7 +48,7 @@
+                 return None
+         return params
+ 
+-    def handle(self, request):
++    def handle(self, request: Request) -> Response:
+         for check in self.before:
+             response = check(request)
+             if response is not None:
+@@ -64,12 +66,12 @@
+ 
+ 
+ @app.route("/")
+-def index(request):
++def index(request: Request) -> Response:
+     return Response("hello")
+ 
+ 
+ @app.route("/users/:id")
+-def user(request):
++def user(request: Request) -> Response:
+     name = users.get(request.params["id"])
+     if name is None:
+         return Response("no such user", 404)
+@@ -77,14 +79,14 @@
+ 
+ 
+ @app.route("/users", method="POST")
+-def create(request):
++def create(request: Request) -> Response:
+     number = str(len(users) + 1)
+     users[number] = request.body
+     return Response(number, status=201)
+ 
+ 
+ @app.use
+-def only_short(request):
++def only_short(request: Request) -> Response | None:
+     if len(request.body) > 10:
+         return Response("too long", 413)
+     return None
+

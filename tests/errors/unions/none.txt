@@ -1,0 +1,84 @@
+error[E0206]: `self.next` might be `None` here
+   --> tests/errors/unions/none.py:12:16
+    |
+  9 |         self.next = next
+    |              ---- this is a `Node | None`
+...
+ 12 |         return self.next.value
+    |                ^^^^^^^^^
+    |
+help: test it first, for example with `if self.next is not None:`, or say that it always is there
+    |
+ 12 +         assert self.next is not None
+ 13 |         return self.next.value
+
+error[E0203]: `None` is compared with `is`
+   --> tests/errors/unions/none.py:16:13
+    |
+ 16 |     if node == None:
+    |             ^^
+    |
+help: use `is`
+    |
+ 16 |     if node is None:
+    |             ~~
+
+error[E0206]: `node` might be `None` here
+   --> tests/errors/unions/none.py:18:11
+    |
+ 15 | def last(node: Node | None) -> Node:
+    |          ---- this is a `Node | None`
+...
+ 18 |     while node.next is not None:
+    |           ^^^^
+    |
+help: test it first, for example with `if node is not None:`
+
+error[E0206]: `node.next` might be `None` here
+   --> tests/errors/unions/none.py:26:16
+    |
+  9 |         self.next = next
+    |              ---- this is a `Node | None`
+...
+ 26 |         return node.next.value > 2
+    |                ^^^^^^^^^
+    |
+help: test it first, for example with `if node.next is not None:`, or say that it always is there
+    |
+ 26 +         assert node.next is not None
+ 27 |         return node.next.value > 2
+
+error[E0204]: `end` needs a type, because it is a `Node | None` later
+   --> tests/errors/unions/none.py:31:1
+    |
+ 31 | end = start
+    | ^^^ this makes it a `Node`
+ 32 | while end is not None:
+ 33 |     end = end.next
+    |     --- this makes it a `Node | None`
+    |
+help: write down what it can be
+    |
+ 31 | end: Node | None = start
+    |    +++++++++++++
+
+error[E0203]: Python would print the address of a `Node`
+   --> tests/errors/unions/none.py:34:7
+    |
+ 34 | print(start, last(start).value, is_long(start), start.next.value)
+    |       ^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0206]: `start.next` might be `None` here
+   --> tests/errors/unions/none.py:34:49
+    |
+  9 |         self.next = next
+    |              ---- this is a `Node | None`
+...
+ 34 | print(start, last(start).value, is_long(start), start.next.value)
+    |                                                 ^^^^^^^^^^
+    |
+help: test it first, for example with `if start.next is not None:`
+
+7 errors in tests/errors/unions/none.py

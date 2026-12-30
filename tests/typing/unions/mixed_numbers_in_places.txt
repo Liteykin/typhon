@@ -1,0 +1,47 @@
+--- a/tests/typing/unions/mixed_numbers_in_places.py
++++ b/tests/typing/unions/mixed_numbers_in_places.py
+@@ -1,16 +1,16 @@
+ """A tuple, a balance and a best value that start with a whole number and get a float."""
+ 
+ 
+-def area(shape):
++def area(shape: tuple[str, int | float]) -> int | float:
+     kind, size = shape
+     if kind == "circle":
+         return 3.14 * size ** 2
+     return size * size
+ 
+ 
+-shapes = [("circle", 1), ("square", 2.5), ("circle", 2)]
++shapes: list[tuple[str, int | float]] = [("circle", 1), ("square", 2.5), ("circle", 2)]
+ print([area(s) for s in shapes])
+-best = 0
++best: int | float = 0
+ for s in shapes:
+     if area(s) > best:
+         best = area(s)
+@@ -18,11 +18,11 @@
+ 
+ 
+ class Account:
+-    def __init__(self, owner, balance=0):
++    def __init__(self, owner: str, balance: int = 0) -> None:
+         self.owner = owner
+-        self.balance = balance
++        self.balance: int | float = balance
+ 
+-    def deposit(self, amount):
++    def deposit(self, amount: int | float) -> int | float:
+         self.balance += amount
+         return self.balance
+ 
+@@ -35,7 +35,7 @@
+ print(b.deposit(1), b.balance)
+ 
+ 
+-def mean(xs):
++def mean(xs: list[int | float]) -> float:
+     return sum(xs) / len(xs)
+ 
+ 
+

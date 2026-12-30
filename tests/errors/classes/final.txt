@@ -1,0 +1,118 @@
+error[E0304]: `A` is final, so no class can have it as its base
+   --> tests/errors/classes/final.py:12:9
+    |
+  8 | class A:
+    |       - defined here
+...
+ 12 | class B(A):
+    |         ^
+
+error[E0304]: `f` is final in `C`, so no class below can replace it
+   --> tests/errors/classes/final.py:26:9
+    |
+ 18 |     def f(self) -> None:
+    |         - defined there
+...
+ 26 |     def f(self) -> None:
+    |         ^
+
+error[E0304]: no base of `D` has a method `show`
+   --> tests/errors/classes/final.py:30:9
+    |
+ 30 |     def show(self) -> None:
+    |         ^^^^ `@override` says that this replaces one
+    |
+help: did you mean `shown`?
+    |
+ 30 |     def shown(self) -> None:
+    |         ~~~~~
+
+error[E0304]: all objects would have the same list in `a`
+   --> tests/errors/classes/final.py:36:20
+    |
+ 36 |     a: list[int] = []
+    |                    ^^
+    |
+help: make a new one for each object, with `field` from `dataclasses`
+    |
+ 36 |     a: list[int] = field(default_factory=list)
+    |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0304]: all objects would have the same dictionary in `b`
+   --> tests/errors/classes/final.py:37:25
+    |
+ 37 |     b: dict[str, int] = {"a": 1}
+    |                         ^^^^^^^^
+    |
+help: make a new one for each object, with `field` from `dataclasses`
+    |
+ 37 |     b: dict[str, int] = field(default_factory=lambda: {"a": 1})
+    |                         ++++++++++++++++++++++++++++++        +
+
+error[E0304]: all objects would have the same set in `c`
+   --> tests/errors/classes/final.py:38:19
+    |
+ 38 |     c: set[int] = set()
+    |                   ^^^^^
+    |
+help: make a new one for each object, with `field` from `dataclasses`
+    |
+ 38 |     c: set[int] = field(default_factory=set)
+    |                   ~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0304]: all objects would have the same list in `d`
+   --> tests/errors/classes/final.py:39:20
+    |
+ 39 |     d: list[int] = [1, 2]
+    |                    ^^^^^^
+    |
+help: make a new one for each object, with `field` from `dataclasses`
+    |
+ 39 |     d: list[int] = field(default_factory=lambda: [1, 2])
+    |                    ++++++++++++++++++++++++++++++      +
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/final.py:42:16
+    |
+ 42 | def g(x: int = "a" + "b", y=1 + 1, z: int = nope) -> None:
+    |       -        ^^^^^^^^^ this is a `str`
+    |       |
+    |       declared here
+
+error[E0204]: the parameter `y` needs a type
+   --> tests/errors/classes/final.py:42:27
+    |
+ 42 | def g(x: int = "a" + "b", y=1 + 1, z: int = nope) -> None:
+    |                           ^
+    |
+help: for example, `y: int`
+
+error[E0303]: `nope` isn't defined
+   --> tests/errors/classes/final.py:42:45
+    |
+ 42 | def g(x: int = "a" + "b", y=1 + 1, z: int = nope) -> None:
+    |                                             ^^^^
+
+error[E0901]: using `int` as a value here is not supported yet
+   --> tests/errors/classes/final.py:46:5
+    |
+ 46 | x = int
+    |     ^^^
+    |
+help: its place has to say what it takes, for example `Callable[[int], str]`
+
+error[E0203]: Python would print the address of a function
+   --> tests/errors/classes/final.py:47:7
+    |
+ 47 | print(x)
+    |       ^ different in every run
+    |
+help: `x` is a function, and `x(...)` calls it
+
+error[E0205]: the second argument of `isinstance` has to be a class
+   --> tests/errors/classes/final.py:48:21
+    |
+ 48 | print(isinstance(3, 4))
+    |                     ^
+
+13 errors in tests/errors/classes/final.py

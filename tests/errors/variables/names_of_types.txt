@@ -1,0 +1,39 @@
+error[E0901]: a type with type parameters that contains itself is not supported yet
+  --> tests/errors/variables/names_of_types.py:6:6
+   |
+ 6 | type Json[A] = dict[str, Json[A]] | A
+   |      ^^^^
+
+error[E0204]: `Pair` needs the type of its `A`
+   --> tests/errors/variables/names_of_types.py:12:10
+    |
+ 12 | def f(x: Pair) -> None: ...
+    |          ^^^^
+    |
+help: for example, `Pair[int]`
+
+error[E0204]: `Pair` has 1 type, not 2
+   --> tests/errors/variables/names_of_types.py:13:10
+    |
+ 13 | def g(x: Pair[int, str]) -> None: ...
+    |          ^^^^^^^^^^^^^^
+    |
+help: for example, `Pair[int]`
+
+error[E0204]: `List2` needs the type of its `T`
+   --> tests/errors/variables/names_of_types.py:15:10
+    |
+ 15 | def i(x: List2) -> None: ...
+    |          ^^^^^
+    |
+help: for example, `List2[int]`
+
+error[E0901]: `Pair` from a `type` statement as a value is not supported yet
+   --> tests/errors/variables/names_of_types.py:19:7
+    |
+ 19 | print(Pair)
+    |       ^^^^
+    |
+help: `Pair = ...` without `type` can be used as a value too
+
+5 errors in tests/errors/variables/names_of_types.py

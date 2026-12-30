@@ -1,0 +1,40 @@
+--- a/tests/typing/decorators/wrapped.py
++++ b/tests/typing/decorators/wrapped.py
+@@ -4,30 +4,30 @@
+ 
+ 
+ @cache
+-def ways(x, y):
++def ways(x: int, y: int) -> int:
+     return 1 if x == 0 or y == 0 else ways(x - 1, y) + ways(x, y - 1)
+ 
+ 
+ @lru_cache(maxsize=2)
+-def joined(first, last):
++def joined(first: str, last: str) -> str:
+     return first + last
+ 
+ 
+ @lru_cache
+-def middle(x, y, z):
++def middle(x: int, y: int, z: int) -> float:
+     return x + y / 2 + z / 4
+ 
+ 
+-def area(width, height, unit):
++def area(width: int, height: int, unit: str) -> str:
+     return str(width * height) + unit
+ 
+ 
+-def power(base, exponent):
++def power(base: int, exponent: int) -> int:
+     return base**exponent
+ 
+ 
+ # Only `reduce` calls this one, and that is somebody else's code.
+-def add(a, b):
++def add(a: int, b: int) -> int:
+     return a + b
+ 
+ 
+

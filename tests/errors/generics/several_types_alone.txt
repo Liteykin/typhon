@@ -1,0 +1,29 @@
+error[E0204]: only one type parameter of a class can stand for several types
+  --> tests/errors/generics/several_types_alone.py:4:17
+   |
+ 4 | class Two[*Ts, *Us]:
+   |                 ^^
+
+error[E0204]: `Ts` stands for several types
+  --> tests/errors/generics/several_types_alone.py:9:25
+   |
+ 9 | def alone[*Ts](a: tuple[Ts], b: Ts) -> None:
+   |                         ^^
+   |
+help: unpack them with a `*`
+   |
+ 9 | def alone[*Ts](a: tuple[*Ts], b: Ts) -> None:
+   |                         ~~~
+
+error[E0204]: `Ts` stands for several types
+  --> tests/errors/generics/several_types_alone.py:9:33
+   |
+ 9 | def alone[*Ts](a: tuple[Ts], b: Ts) -> None:
+   |                                 ^^
+   |
+help: unpack them with a `*`
+   |
+ 9 | def alone[*Ts](a: tuple[Ts], b: tuple[*Ts]) -> None:
+   |                                 ~~~~~~~~~~
+
+3 errors in tests/errors/generics/several_types_alone.py

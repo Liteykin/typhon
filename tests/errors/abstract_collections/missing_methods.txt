@@ -1,0 +1,13 @@
+error[E0201]: `__getitem__` has to return an `int`
+   --> tests/errors/abstract_collections/missing_methods.py:12:39
+    |
+ 12 |     def __getitem__(self, at: int) -> str:
+    |                                       ^^^ this is a `str`
+
+error[E0205]: `Settings` has no objects of its own, because `__len__` is abstract
+   --> tests/errors/abstract_collections/missing_methods.py:19:7
+    |
+ 19 | print(Settings()["a"])
+    |       ^^^^^^^^
+
+2 errors in tests/errors/abstract_collections/missing_methods.py

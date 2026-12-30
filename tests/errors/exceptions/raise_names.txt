@@ -1,0 +1,84 @@
+error[E0303]: `e` only exists inside of its `except`
+  --> tests/errors/exceptions/raise_names.py:9:11
+   |
+ 9 |     print(e)
+   |           ^ Python forgets it at the end of that block
+   |
+help: keep what you need in another variable
+
+error[E0901]: an exception with the name of a variable, `e`, is not supported yet
+   --> tests/errors/exceptions/raise_names.py:15:26
+    |
+ 12 | def g(e: int) -> None:
+    |       - the variable
+...
+ 15 |     except ValueError as e:
+    |                          ^
+    |
+help: give one of them another name, because the variable would be gone after the `except`
+
+error[E0302]: `j` can end without returning an `int`
+   --> tests/errors/exceptions/raise_names.py:35:12
+    |
+ 35 | def j() -> int:
+    |            ^^^ promises an `int`
+ 36 |     try:
+    |     ---- some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+error[E0205]: this call to `__init__` is missing `code`
+   --> tests/errors/exceptions/raise_names.py:54:11
+    |
+ 48 |     def __init__(self, code: int) -> None:
+    |         -------- defined here
+...
+ 54 |     raise E
+    |           ^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/exceptions/raise_names.py:58:13
+    |
+ 48 |     def __init__(self, code: int) -> None:
+    |                              --- declared here
+...
+ 58 |     raise E("text")
+    |             ^^^^^^ this is a `str`
+
+error[E0205]: `ValueError` takes no named arguments
+   --> tests/errors/exceptions/raise_names.py:62:22
+    |
+ 62 |     raise ValueError(text="x")
+    |                      ^^^^
+
+error[E0303]: `ValeError` isn't defined
+   --> tests/errors/exceptions/raise_names.py:66:11
+    |
+ 66 |     raise ValeError("x")
+    |           ^^^^^^^^^
+    |
+help: did you mean `ValueError`?
+    |
+ 66 |     raise ValueError("x")
+    |           ~~~~~~~~~~
+
+error[E0303]: `ValeError` isn't defined
+   --> tests/errors/exceptions/raise_names.py:72:12
+    |
+ 72 |     except ValeError:
+    |            ^^^^^^^^^
+    |
+help: did you mean `ValueError`?
+    |
+ 72 |     except ValueError:
+    |            ~~~~~~~~~~
+
+error[E0303]: an `Exception` has no attribute `message`
+   --> tests/errors/exceptions/raise_names.py:81:14
+    |
+ 81 |     return e.message
+    |              ^^^^^^^
+    |
+help: `str(...)` gives the text of an exception
+
+9 errors in tests/errors/exceptions/raise_names.py

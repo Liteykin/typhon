@@ -1,0 +1,109 @@
+error[E0205]: a deleter takes the object and nothing else
+   --> tests/errors/classes/deleters.py:14:9
+    |
+ 14 |     def y(self, more: int) -> None:
+    |         ^
+
+error[E0901]: a deleter that returns a value is not supported yet
+   --> tests/errors/classes/deleters.py:22:9
+    |
+ 22 |     def z(self) -> int:
+    |         ^
+
+error[E0304]: nobody could delete `w` here any more
+   --> tests/errors/classes/deleters.py:36:9
+    |
+ 30 |     def w(self) -> None:
+    |         - this deletes it
+...
+ 36 |     def w(self) -> int:
+    |         ^
+    |
+help: a new property needs its own `@w.deleter` too
+
+error[E0203]: `x` is a property, so nobody can delete it
+   --> tests/errors/classes/deleters.py:41:5
+    |
+  6 |     def x(self) -> int:
+    |         - defined here
+...
+ 41 | del a.x
+    |     ^^^
+
+error[E0203]: `w` is a property, so nobody can set it
+   --> tests/errors/classes/deleters.py:42:1
+    |
+ 26 |     def w(self) -> int:
+    |         - defined here
+...
+ 42 | a.w = 5
+    | ^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/deleters.py:58:7
+    |
+ 50 |     def _set(self, value: int) -> None:
+    |                           --- declared here
+...
+ 58 | p.x = "text"
+    |       ^^^^^^ this is a `str`
+
+error[E0203]: `y` is a property, so nobody can set it
+   --> tests/errors/classes/deleters.py:59:1
+    |
+ 54 |     y = property(_get)
+    |     - defined here
+...
+ 59 | p.y = 5
+    | ^^^
+
+error[E0203]: `x` is a property, so nobody can delete it
+   --> tests/errors/classes/deleters.py:60:5
+    |
+ 53 |     x = property(_get, _set)
+    |     - defined here
+...
+ 60 | del p.x
+    |     ^^^
+
+error[E0203]: `y` is a property, so nobody can delete it
+   --> tests/errors/classes/deleters.py:61:5
+    |
+ 54 |     y = property(_get)
+    |     - defined here
+...
+ 61 | del p.y
+    |     ^^^
+
+error[E0901]: a property itself, without an object, is not supported yet
+   --> tests/errors/classes/deleters.py:62:7
+    |
+ 62 | print(P.x, p.x.nope, p.z)
+    |       ^^^
+
+error[E0303]: an `int` has no attribute `nope`
+   --> tests/errors/classes/deleters.py:62:16
+    |
+ 62 | print(P.x, p.x.nope, p.z)
+    |                ^^^^
+
+error[E0303]: a `P` has no attribute `z`
+   --> tests/errors/classes/deleters.py:62:24
+    |
+ 46 | class P:
+    |       - defined here
+...
+ 62 | print(P.x, p.x.nope, p.z)
+    |                        ^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/classes/deleters.py:63:10
+    |
+ 63 | b: str = p.x
+    | -        ^^^ this is an `int`
+    | |
+    | declared here
+
+13 errors in tests/errors/classes/deleters.py

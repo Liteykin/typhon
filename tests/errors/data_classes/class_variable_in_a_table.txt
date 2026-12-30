@@ -1,0 +1,9 @@
+error[E0901]: a `ClassVar` in a data class of a program that uses `__dataclass_fields__` is not supported yet
+  --> tests/errors/data_classes/class_variable_in_a_table.py:8:5
+   |
+ 8 |     made: ClassVar[int] = 0
+   |     ^^^^
+   |
+help: `dataclasses.fields` gives the fields without it
+
+1 error in tests/errors/data_classes/class_variable_in_a_table.py

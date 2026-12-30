@@ -1,0 +1,35 @@
+--- a/tests/typing/whole_programs/option.py
++++ b/tests/typing/whole_programs/option.py
+@@ -1,22 +1,24 @@
+ """A value that may be missing, with a `map` that can change what is in it."""
+ 
++from collections.abc import Callable
+ 
+-class Option:
+-    def __init__(self, value):
++
++class Option[T]:
++    def __init__(self, value: T | None) -> None:
+         self.value = value
+ 
+-    def map(self, f):
++    def map[U](self, f: Callable[[T], U]) -> Option[U]:
+         if self.value is None:
+-            return Option(None)
++            return Option[U](None)
+         return Option(f(self.value))
+ 
+-    def or_else(self, other):
++    def or_else(self, other: T) -> T:
+         return other if self.value is None else self.value
+ 
+-    def __repr__(self):
++    def __repr__(self) -> str:
+         return "Nothing" if self.value is None else f"Some({self.value!r})"
+ 
+ 
+ print(Option(3).map(lambda x: x * 2).map(lambda x: f"<{x}>"))
+-print(Option(None).map(str).or_else("none"))
++print(Option[str](None).map(str).or_else("none"))
+ print(Option("abc").map(len).or_else(0) + 1)
+

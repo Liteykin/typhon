@@ -1,0 +1,12 @@
+error[E0303]: the module `helpers` has no `aera`
+  --> tests/errors/imports/import_name/main.py:3:21
+   |
+ 3 | from helpers import aera
+   |                     ^^^^
+   |
+help: did you mean `area`?
+   |
+ 3 | from helpers import area
+   |                     ~~~~
+
+1 error in tests/errors/imports/import_name/main.py

@@ -1,0 +1,11 @@
+[package]
+name = "typhon-base"
+description = "What every stage of the compiler shares: places in the source, messages, sets and graphs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

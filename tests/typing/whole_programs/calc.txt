@@ -1,0 +1,131 @@
+--- a/tests/typing/whole_programs/calc.py
++++ b/tests/typing/whole_programs/calc.py
+@@ -2,23 +2,23 @@
+ 
+ 
+ class Token:
+-    def __init__(self, kind, text, position):
++    def __init__(self, kind: str, text: str, position: int) -> None:
+         self.kind = kind
+         self.text = text
+         self.position = position
+ 
+-    def __repr__(self):
++    def __repr__(self) -> str:
+         return f"{self.kind}:{self.text}"
+ 
+ 
+ class ParseError(Exception):
+-    def __init__(self, message, position):
++    def __init__(self, message: str, position: int) -> None:
+         super().__init__(message)
+         self.position = position
+ 
+ 
+-def tokenize(source):
+-    tokens = []
++def tokenize(source: str) -> list[Token]:
++    tokens: list[Token] = []
+     i = 0
+     while i < len(source):
+         c = source[i]
+@@ -44,35 +44,35 @@
+ 
+ 
+ class Node:
+-    def evaluate(self, env):
++    def evaluate(self, env: dict[str, float]) -> float:
+         raise NotImplementedError()
+ 
+ 
+ class Number(Node):
+-    def __init__(self, value):
++    def __init__(self, value: float) -> None:
+         self.value = value
+ 
+-    def evaluate(self, env):
++    def evaluate(self, env: dict[str, float]) -> float:
+         return self.value
+ 
+ 
+ class Name(Node):
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+ 
+-    def evaluate(self, env):
++    def evaluate(self, env: dict[str, float]) -> float:
+         if self.name not in env:
+             raise KeyError(self.name)
+         return env[self.name]
+ 
+ 
+ class Binary(Node):
+-    def __init__(self, op, left, right):
++    def __init__(self, op: str, left: Node, right: Node) -> None:
+         self.op = op
+         self.left = left
+         self.right = right
+ 
+-    def evaluate(self, env):
++    def evaluate(self, env: dict[str, float]) -> float:
+         a = self.left.evaluate(env)
+         b = self.right.evaluate(env)
+         if self.op == "+":
+@@ -85,33 +85,33 @@
+ 
+ 
+ class Parser:
+-    def __init__(self, tokens):
++    def __init__(self, tokens: list[Token]) -> None:
+         self.tokens = tokens
+         self.at = 0
+ 
+-    def peek(self):
++    def peek(self) -> Token:
+         return self.tokens[self.at]
+ 
+-    def advance(self):
++    def advance(self) -> Token:
+         token = self.tokens[self.at]
+         self.at += 1
+         return token
+ 
+-    def expression(self):
++    def expression(self) -> Node:
+         left = self.term()
+         while self.peek().text in ("+", "-"):
+             op = self.advance().text
+             left = Binary(op, left, self.term())
+         return left
+ 
+-    def term(self):
++    def term(self) -> Node:
+         left = self.factor()
+         while self.peek().text in ("*", "/"):
+             op = self.advance().text
+             left = Binary(op, left, self.factor())
+         return left
+ 
+-    def factor(self):
++    def factor(self) -> Node:
+         token = self.advance()
+         if token.kind == "number":
+             return Number(float(token.text))
+@@ -124,11 +124,11 @@
+         raise ParseError("expected a value", token.position)
+ 
+ 
+-def run(lines):
+-    env = {}
+-    results = []
++def run(lines: list[str]) -> list[float]:
++    env: dict[str, float] = {}
++    results: list[float] = []
+     for line in lines:
+-        target = None
++        target: str | None = None
+         if "=" in line:
+             target, line = line.split("=")
+             target = target.strip()
+

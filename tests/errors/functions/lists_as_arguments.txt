@@ -1,0 +1,96 @@
+error[E0901]: unpacking a `list[int]` into this call is not supported yet
+   --> tests/errors/functions/lists_as_arguments.py:27:16
+    |
+ 27 |     return run(*xs)
+    |                ^^^
+    |
+help: only a tuple certainly has the right number of items
+
+error[E0201]: `b` has to be a `str`
+   --> tests/errors/functions/lists_as_arguments.py:31:3
+    |
+ 16 | def f(a: int, b: str) -> None: ...
+    |               - declared here
+...
+ 31 | f(*xs)
+    |   ^^^ this gives an `int`
+
+error[E0901]: an argument after this one is not supported yet
+   --> tests/errors/functions/lists_as_arguments.py:32:6
+    |
+ 32 | f(1, *["a"], "b")
+    |      ^^^^^^
+
+error[E0901]: unpacking a `list[int]` into this call is not supported yet
+   --> tests/errors/functions/lists_as_arguments.py:33:3
+    |
+ 33 | g(*xs)
+    |   ^^^
+    |
+help: only a tuple certainly has the right number of items
+
+error[E0901]: giving a list to parameters with a default, next to `**`, is not supported yet
+   --> tests/errors/functions/lists_as_arguments.py:35:3
+    |
+ 35 | k(*xs, **{"c": 1})
+    |   ^^^
+
+error[E0205]: this call to `m` is missing `b` and `c`
+   --> tests/errors/functions/lists_as_arguments.py:37:1
+    |
+ 22 | def m(a: int, b: int, c: int) -> int:
+    |     - defined here
+...
+ 37 | m(*xs, a=1)
+    | ^^^^^^^^^^^
+
+error[E0201]: `max` needs values of one type
+   --> tests/errors/functions/lists_as_arguments.py:38:10
+    |
+ 38 | max(*xs, "a")
+    |     ---  ^^^ this is a `str`
+    |     |
+    |     this is an `int`
+
+error[E0901]: `max` of texts or lists that might be only one is not supported yet
+   --> tests/errors/functions/lists_as_arguments.py:39:5
+    |
+ 39 | max(*["a", "b"])
+    |     ^^^^^^^^^^^
+    |
+help: it takes them in one piece too
+    |
+ 39 | max(["a", "b"])
+    |     
+
+error[E0901]: unpacking arguments of `sum` is not supported yet
+   --> tests/errors/functions/lists_as_arguments.py:40:5
+    |
+ 40 | sum(*[xs])
+    |     ^^^^^
+
+error[E0901]: giving a list to parameters whose defaults are only known while running is not supported yet
+   --> tests/errors/functions/lists_as_arguments.py:44:12
+    |
+ 44 | print([v.m(*xs) for v in values], [v.m(*[5]) for v in values])
+    |            ^^^
+
+error[E0901]: giving a list to parameters whose defaults are only known while running is not supported yet
+   --> tests/errors/functions/lists_as_arguments.py:44:40
+    |
+ 44 | print([v.m(*xs) for v in values], [v.m(*[5]) for v in values])
+    |                                        ^^^^
+
+error[E0901]: giving a list to parameters whose defaults are only known while running is not supported yet
+   --> tests/errors/functions/lists_as_arguments.py:51:18
+    |
+ 51 |     return inner(*xs[:1]) + inner(*xs)
+    |                  ^^^^^^^
+
+error[E0901]: giving a list to parameters whose defaults are only known while running is not supported yet
+   --> tests/errors/functions/lists_as_arguments.py:51:35
+    |
+ 51 |     return inner(*xs[:1]) + inner(*xs)
+    |                                   ^^^
+
+13 errors in tests/errors/functions/lists_as_arguments.py

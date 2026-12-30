@@ -1,0 +1,94 @@
+error[E0205]: `only` takes `b` only with its name
+   --> tests/errors/functions/star_arguments.py:12:9
+    |
+  4 | def only(a: int, *, b: int) -> None:
+    |     ---- defined here
+...
+ 12 | only(1, 2)
+    |         ^
+    |
+help: name it
+    |
+ 12 | only(1, b=2)
+    |         ++
+
+error[E0205]: this call to `only` is missing `b`
+   --> tests/errors/functions/star_arguments.py:13:1
+    |
+  4 | def only(a: int, *, b: int) -> None:
+    |     ---- defined here
+...
+ 13 | only(1)
+    | ^^^^^^^
+
+error[E0205]: `place` takes `a` without its name
+   --> tests/errors/functions/star_arguments.py:14:7
+    |
+  8 | def place(a: int, /, b: int) -> None:
+    |     ----- defined here
+...
+ 14 | place(a=1, b=2)
+    |       ^
+
+error[E0304]: `xs` has to be given in the same way here
+   --> tests/errors/functions/star_arguments.py:26:18
+    |
+ 18 |     def go(self, *xs: int) -> None:
+    |         -- this replaces the method of `A`
+...
+ 26 |     def go(self, xs: int) -> None:
+    |                  ^^
+
+error[E0304]: `b` has to be given in the same way here
+   --> tests/errors/functions/star_arguments.py:29:26
+    |
+ 21 |     def on(self, a: int, *, b: int) -> None:
+    |         -- this replaces the method of `A`
+...
+ 29 |     def on(self, a: int, b: int) -> None:
+    |                          ^
+
+error[E0203]: a loop can't go over an `int`
+   --> tests/errors/functions/star_arguments.py:35:7
+    |
+ 35 | u = [*5]
+    |       ^
+    |
+help: to count, use `range(...)`
+
+error[E0201]: `**` needs a dictionary, not a `list[int]`
+   --> tests/errors/functions/star_arguments.py:36:8
+    |
+ 36 | v = {**pair}
+    |        ^^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/functions/star_arguments.py:37:17
+    |
+ 37 | w: list[str] = [*pair]
+    | -               ^^^^^ this is an `int`
+    | |
+    | declared here
+
+error[E0201]: this has 2 parts, but at least 3 are needed
+   --> tests/errors/functions/star_arguments.py:38:15
+    |
+ 38 | a, *b, c, d = (1, 2)
+    |               ^^^^^^ this is a `tuple[int, int]`
+
+error[E0201]: the parts in a list must have the same type
+   --> tests/errors/functions/star_arguments.py:39:4
+    |
+ 39 | x, *y = 1, 2, "a"
+    |    ^^ these would be int, str
+
+error[E0201]: `a` has to accept an `int` here
+   --> tests/errors/functions/star_arguments.py:43:18
+    |
+ 21 |     def on(self, a: int, *, b: int) -> None:
+    |         -- this replaces the method of `A`
+...
+ 43 |     def on(self, a: str, *, b: int) -> None:
+    |                  ^ this is a `str`
+
+11 errors in tests/errors/functions/star_arguments.py

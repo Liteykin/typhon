@@ -1,0 +1,85 @@
+--- a/tests/typing/whole_programs/csv_report.py
++++ b/tests/typing/whole_programs/csv_report.py
+@@ -1,4 +1,5 @@
+ """Reads lines of sales, groups and sums them, prints a table."""
++from collections.abc import Callable
+ from dataclasses import dataclass
+ 
+ LINES = [
+@@ -20,15 +21,15 @@
+     price: float
+ 
+     @property
+-    def amount(self):
++    def amount(self) -> float:
+         return self.count * self.price
+ 
+     @property
+-    def month(self):
++    def month(self) -> str:
+         return self.date[:7]
+ 
+ 
+-def parse(line):
++def parse(line: str) -> Sale | None:
+     fields = line.split(",")
+     if len(fields) != 5:
+         return None
+@@ -36,8 +37,8 @@
+     return Sale(date, region, product, int(count), float(price))
+ 
+ 
+-def read(lines, on_error):
+-    sales = []
++def read(lines: list[str], on_error: Callable[[int, str], None]) -> list[Sale]:
++    sales: list[Sale] = []
+     for number, line in enumerate(lines, start=1):
+         try:
+             sale = parse(line)
+@@ -51,26 +52,26 @@
+     return sales
+ 
+ 
+-def group(sales, key):
+-    groups = {}
++def group(sales: list[Sale], key: Callable[[Sale], str]) -> dict[str, list[Sale]]:
++    groups: dict[str, list[Sale]] = {}
+     for sale in sales:
+         groups.setdefault(key(sale), []).append(sale)
+     return groups
+ 
+ 
+-def table(rows, header):
++def table(rows: list[list[str]], header: list[str]) -> list[str]:
+     widths = [max(len(str(row[i])) for row in rows + [header]) for i in range(len(header))]
+-    lines = []
++    lines: list[str] = []
+     for row in [header] + rows:
+         lines.append(" | ".join(str(cell).ljust(width) for cell, width in zip(row, widths)))
+     lines.insert(1, "-+-".join("-" * width for width in widths))
+     return lines
+ 
+ 
+-def main():
+-    problems = []
++def main() -> None:
++    problems: list[str] = []
+     sales = read(LINES, lambda number, text: problems.append(f"line {number}: {text}"))
+-    rows = []
++    rows: list[list[str]] = []
+     for region, some in sorted(group(sales, lambda s: s.region).items()):
+         total = sum(s.amount for s in some)
+         rows.append([region, str(len(some)), f"{total:.2f}"])
+
+error[E0901]: sorting by a `tuple[str, list[Sale]]` is not supported yet
+   --> tests/typing/whole_programs/csv_report.py:75:25
+    |
+ 75 |     for region, some in sorted(group(sales, lambda s: s.region).items()):
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: the keys are all different, so they are enough
+    |
+ 75 |     for region, some in sorted(group(sales, lambda s: s.region).items(), key=lambda item: item[0]):
+    |                                                                        ++++++++++++++++++++++++++
+
+1 error in tests/typing/whole_programs/csv_report.py

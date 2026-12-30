@@ -1,0 +1,9 @@
+error[E0101]: a t-string can't be next to another kind of string
+  --> tests/errors/syntax/mixed_strings.py:4:17
+   |
+ 4 | print(t"Hello " f"{name}")
+   |                 ^^
+   |
+help: add a `t` before each of them
+
+1 error in tests/errors/syntax/mixed_strings.py

@@ -1,0 +1,43 @@
+error[E0901]: searching a text as a collection of characters is not supported yet
+   --> tests/errors/texts/searching_a_text.py:23:17
+    |
+  7 |     return what in among
+    |            ------------- in a text, this finds any part of it, and not only a character
+...
+ 23 | print(has("bc", "abc"))
+    |                 ^^^^^
+    |
+help: to look for characters, pass a list of them
+    |
+ 23 | print(has("bc", list("abc")))
+    |                 +++++     +
+
+error[E0901]: searching a text as a collection of characters is not supported yet
+   --> tests/errors/texts/searching_a_text.py:24:20
+    |
+  7 |     return what in among
+    |            ------------- in a text, this finds any part of it, and not only a character
+...
+ 24 | print(either("bc", "abc"))
+    |                    ^^^^^
+    |
+help: to look for characters, pass a list of them
+    |
+ 24 | print(either("bc", list("abc")))
+    |                    +++++     +
+
+error[E0901]: searching a text as a collection of characters is not supported yet
+   --> tests/errors/texts/searching_a_text.py:25:13
+    |
+ 15 |     return among.index("bc")
+    |            ----------------- in a text, this finds any part of it, and not only a character
+...
+ 25 | print(place("abc"))
+    |             ^^^^^
+    |
+help: to look for characters, pass a list of them
+    |
+ 25 | print(place(list("abc")))
+    |             +++++     +
+
+3 errors in tests/errors/texts/searching_a_text.py

@@ -1,0 +1,121 @@
+error[E0401]: this could need more than 64 bits
+  --> tests/strict/unproven.py:8:9
+   |
+ 8 |         result += i * i
+   |         ^^^^^^^^^^^^^^^ `result` is at least 0, without an upper limit and `i * i` is at least 0, without an upper limit
+   |
+help: with these limits, everything in this function is proven
+   |
+ 6 +     assert n <= 1_000_000
+ 7 |     result = 0
+
+error[E0401]: this could need more than 64 bits
+  --> tests/strict/unproven.py:8:19
+   |
+ 8 |         result += i * i
+   |                   ^^^^^ `i` is at least 0, without an upper limit
+
+error[E0401]: this could divide by zero
+   --> tests/strict/unproven.py:13:12
+    |
+ 13 |     return total / count
+    |            ^^^^^^^^^^^^^ `count` can be any number
+    |
+help: with these limits, everything in this function is proven
+    |
+ 13 +     assert count > 0
+ 14 |     return total / count
+
+error[E0401]: this could divide by zero
+   --> tests/strict/unproven.py:16:48
+    |
+ 16 | def ratio(a: float, b: float) -> float: return a / b
+    |                                                ^^^^^ `b` can be any number
+    |
+help: with these limits, everything in this function is proven: `assert b != 0.0`
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/unproven.py:20:12
+    |
+ 20 |     area = width * height
+    |            ^^^^^^^^^^^^^^ `width` can be any number and `height` can be any number
+    |
+help: with these limits, everything in this function is proven
+    |
+ 20 +     assert -1_000_000_000 <= width <= 1_000_000_000 and -1_000_000_000 <= height <= 1_000_000_000 and scale > 0
+ 21 |     area = width * height
+
+error[E0401]: this could divide by zero
+   --> tests/strict/unproven.py:22:16
+    |
+ 22 |         return area // scale
+    |                ^^^^^^^^^^^^^ `scale` can be any number
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/unproven.py:29:39
+    |
+ 29 |         n = n // 2 if n % 2 == 0 else 3 * n + 1
+    |                                       ^^^^^ `n` can be any number
+    |
+help: limit the numbers just before this, with `assert` or `if`
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/unproven.py:29:39
+    |
+ 29 |         n = n // 2 if n % 2 == 0 else 3 * n + 1
+    |                                       ^^^^^^^^^ `3 * n` can be any number
+    |
+help: limit the numbers just before this, with `assert` or `if`
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/unproven.py:39:9
+    |
+ 39 |         self.count += 1
+    |         ^^^^^^^^^^^^^^^ `self.count` can be any number
+    |
+help: limit the numbers just before this, with `assert` or `if`
+
+error[E0401]: this could be outside of the list
+   --> tests/strict/unproven.py:46:26
+    |
+ 46 |         result += a[i] * b[i]
+    |                          ^^^^ `i` could be outside of `b`
+    |
+help: before the loop, `assert len(a) == len(b)` proves it
+
+error[E0401]: this could be outside of the list
+   --> tests/strict/unproven.py:51:12
+    |
+ 51 |     return xs[place]
+    |            ^^^^^^^^^ `place` could be outside of `xs`
+    |
+help: test it just before this, for example with `assert 0 <= place < len(xs)`
+
+error[E0401]: this could have nothing to take, if the list is empty
+   --> tests/strict/unproven.py:55:12
+    |
+ 55 |     return xs.pop() // more
+    |            ^^^^^^^^
+    |
+help: test the list just before this, for example with `if xs:` or `assert len(xs) > 0`
+
+error[E0401]: this could divide by zero
+   --> tests/strict/unproven.py:55:12
+    |
+ 55 |     return xs.pop() // more
+    |            ^^^^^^^^^^^^^^^^ `more` can be any number
+    |
+help: with these limits, all numbers in this function are proven
+    |
+ 55 +     assert more > 0
+ 56 |     return xs.pop() // more
+
+error[E0401]: this could stop the program
+   --> tests/strict/unproven.py:63:11
+    |
+ 63 |     print(e.args)
+    |           ^^^^^^ this version only gives the arguments of an exception if all of them are texts
+    |
+help: `str(...)` gives the text of an exception
+
+14 errors in tests/strict/unproven.py

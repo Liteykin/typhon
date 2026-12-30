@@ -1,0 +1,145 @@
+error[E0206]: `a` might be `None` here
+   --> tests/errors/unions/asserted.py:18:8
+    |
+ 17 | def certain(a: A | None, b: A | None, c: A, d: str | None) -> int:
+    |             - this is an `A | None`
+ 18 |     if a.n > 1:
+    |        ^
+    |
+help: test it first, for example with `if a is not None:`, or say that it always is there
+    |
+ 18 +     assert a is not None
+ 19 |     if a.n > 1:
+
+error[E0206]: `d` might be `None` here
+   --> tests/errors/unions/asserted.py:19:20
+    |
+ 17 | def certain(a: A | None, b: A | None, c: A, d: str | None) -> int:
+    |                                             - this is a `str | None`
+ 18 |     if a.n > 1:
+ 19 |         return len(d)
+    |                    ^
+    |
+help: test it first, for example with `if d is not None:`, or say that it always is there
+    |
+ 19 +         assert d is not None
+ 20 |         return len(d)
+
+error[E0206]: `b` might be `None` here
+   --> tests/errors/unions/asserted.py:20:14
+    |
+ 17 | def certain(a: A | None, b: A | None, c: A, d: str | None) -> int:
+    |                          - this is an `A | None`
+...
+ 20 |     for n in b.names():
+    |              ^
+    |
+help: test it first, for example with `if b is not None:`, or say that it always is there
+    |
+ 20 +     assert b is not None
+ 21 |     for n in b.names():
+
+error[E0206]: `c.next` might be `None` here
+   --> tests/errors/unions/asserted.py:22:5
+    |
+  7 |         self.next = next
+    |              ---- this is an `A | None`
+...
+ 22 |     c.next.next = b
+    |     ^^^^^^
+    |
+help: test it first, for example with `if c.next is not None:`, or say that it always is there
+    |
+ 22 +     assert c.next is not None
+ 23 |     c.next.next = b
+
+error[E0206]: `a` might be `None` here
+   --> tests/errors/unions/asserted.py:27:15
+    |
+ 26 | def not_each_time(a: A | None, b: A | None, c: A, on: bool) -> int:
+    |                   - this is an `A | None`
+ 27 |     if on and a.n > 1:
+    |               ^
+    |
+help: test it first, for example with `if a is not None:`
+
+error[E0206]: `b` might be `None` here
+   --> tests/errors/unions/asserted.py:29:11
+    |
+ 26 | def not_each_time(a: A | None, b: A | None, c: A, on: bool) -> int:
+    |                                - this is an `A | None`
+...
+ 29 |     while b.n > 1:
+    |           ^
+    |
+help: test it first, for example with `if b is not None:`
+
+error[E0206]: `c.next` might be `None` here
+   --> tests/errors/unions/asserted.py:31:19
+    |
+  7 |         self.next = next
+    |              ---- this is an `A | None`
+...
+ 31 |     if on: return c.next.n
+    |                   ^^^^^^
+    |
+help: test it first, for example with `if c.next is not None:`
+
+error[E0206]: `a` might be `None` here
+   --> tests/errors/unions/asserted.py:38:10
+    |
+ 35 | def in_parts(a: A | None, b: A | None, c: A, on: bool) -> list[int]:
+    |              - this is an `A | None`
+...
+ 38 |     elif a.n > 2:
+    |          ^
+    |
+help: test it first, for example with `if a is not None:`
+
+error[E0206]: `b` might be `None` here
+   --> tests/errors/unions/asserted.py:40:13
+    |
+ 35 | def in_parts(a: A | None, b: A | None, c: A, on: bool) -> list[int]:
+    |                           - this is an `A | None`
+...
+ 40 |     many = [b.n for _ in range(0)]
+    |             ^
+    |
+help: test it first, for example with `if b is not None:`
+
+error[E0206]: `c.next` might be `None` here
+   --> tests/errors/unions/asserted.py:41:20
+    |
+  7 |         self.next = next
+    |              ---- this is an `A | None`
+...
+ 41 |     n = c.load() + c.next.n
+    |                    ^^^^^^
+    |
+help: test it first, for example with `if c.next is not None:`
+
+error[E0206]: `a` might be `None` here
+   --> tests/errors/unions/asserted.py:46:21
+    |
+ 45 | def in_lines(a: A | None, b: A | None) -> int:
+    |              - this is an `A | None`
+ 46 |     print(1); print(a.n)
+    |                     ^
+    |
+help: test it first, for example with `if a is not None:`
+
+error[E0206]: `b` might be `None` here
+   --> tests/errors/unions/asserted.py:49:9
+    |
+ 45 | def in_lines(a: A | None, b: A | None) -> int:
+    |                           - this is an `A | None`
+...
+ 49 |         b.n,
+    |         ^
+    |
+help: test it first, for example with `if b is not None:`, or say that it always is there
+    |
+ 47 +     assert b is not None
+ 48 |     return max(
+
+12 errors in tests/errors/unions/asserted.py

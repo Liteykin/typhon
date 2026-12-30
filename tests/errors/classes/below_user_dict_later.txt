@@ -1,0 +1,37 @@
+error[E0901]: copying an `A` is not supported yet
+   --> tests/errors/classes/below_user_dict_later.py:16:10
+    |
+ 16 | c = copy.copy(a)
+    |          ^^^^
+
+error[E0901]: `|` for an `A`, which makes another one, is not supported yet
+   --> tests/errors/classes/below_user_dict_later.py:18:5
+    |
+ 18 | e = a | a
+    |     ^^^^^
+    |
+help: call `A(...)` with what is in it
+
+error[E0901]: `+` for a `B`, which makes another one, is not supported yet
+   --> tests/errors/classes/below_user_dict_later.py:19:5
+    |
+ 19 | f = b + b
+    |     ^^^^^
+    |
+help: call `B(...)` with what is in it
+
+error[E0901]: `*` for a `B`, which makes another one, is not supported yet
+   --> tests/errors/classes/below_user_dict_later.py:20:5
+    |
+ 20 | g = b * 2
+    |     ^^^^^
+    |
+help: call `B(...)` with what is in it
+
+error[E0901]: copying an `A` is not supported yet
+   --> tests/errors/classes/below_user_dict_later.py:21:12
+    |
+ 21 | print(copy.copy(UserDict(x=1)), copy.deepcopy(a))
+    |            ^^^^
+
+5 errors in tests/errors/classes/below_user_dict_later.py

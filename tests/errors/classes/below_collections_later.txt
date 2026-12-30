@@ -1,0 +1,44 @@
+error[E0901]: `|` for a `LRU`, which makes another one, is not supported yet
+   --> tests/errors/classes/below_collections_later.py:39:5
+    |
+ 39 | c = a | a
+    |     ^^^^^
+    |
+help: call `LRU(...)` with what is in it
+
+error[E0901]: `+` for a `D`, which makes another one, is not supported yet
+   --> tests/errors/classes/below_collections_later.py:41:5
+    |
+ 41 | e = d + d
+    |     ^^^^^
+    |
+help: call `D(...)` with what is in it
+
+error[E0901]: a dictionary of a `LRU`, which says itself what is in it, is not supported yet
+   --> tests/errors/classes/below_collections_later.py:43:21
+    |
+ 43 | print(g(d), d, dict(a), f(a))
+    |                     ^
+    |
+help: `{key: a[key] for key in a}` makes one
+
+error[E0901]: a `LRU` where an `OrderedDict[str, int]` is wanted is not supported yet
+   --> tests/errors/classes/below_collections_later.py:43:27
+    |
+  8 |     def __getitem__(self, key: str) -> int:
+    |         ----------- `LRU` has its own
+...
+ 43 | print(g(d), d, dict(a), f(a))
+    |                           ^
+    |
+help: take a `LRU` there, so that it calls this method
+
+error[E0901]: `|` for a `DD`, which makes another one, is not supported yet
+   --> tests/errors/classes/below_collections_later.py:46:5
+    |
+ 46 | j = d2 | d2
+    |     ^^^^^^^
+    |
+help: call `DD(...)` with what is in it
+
+5 errors in tests/errors/classes/below_collections_later.py

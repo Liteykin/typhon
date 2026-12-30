@@ -1,0 +1,65 @@
+--- a/tests/typing/partly_typed/still_reported.py
++++ b/tests/typing/partly_typed/still_reported.py
+@@ -4,23 +4,23 @@
+ ages = {"ann": 30, "bob": 25}
+ 
+ 
+-def is_known(numbers, number):
++def is_known(numbers: list[int], number: int) -> bool:
+     return number in numbers
+ 
+ 
+-def age_of(ages, name):
++def age_of(ages: dict[str, int], name: str) -> int:
+     return ages.get(name, 0)
+ 
+ 
+-def is_fifth(code):
++def is_fifth(code: int) -> bool:
+     return code == "5"
+ 
+ 
+-def how_many(numbers):
++def how_many(numbers: list[int]) -> int:
+     return numbers.count("1")
+ 
+ 
+-def same(first, second):
++def same(first: int, second: int) -> bool:
+     return [first] == [str(second)]
+ 
+ 
+
+error[E0203]: an `int` is never equal to a `str`
+   --> tests/typing/partly_typed/still_reported.py:16:17
+    |
+ 16 |     return code == "5"
+    |                 ^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/typing/partly_typed/still_reported.py:20:26
+    |
+ 20 |     return numbers.count("1")
+    |                          ^^^ this is a `str`
+
+error[E0201]: only values of the same type can be equal
+   --> tests/typing/partly_typed/still_reported.py:24:23
+    |
+ 24 |     return [first] == [str(second)]
+    |            -------    ^^^^^^^^^^^^^ this is a `list[str]`
+    |            |
+    |            this is a `list[int]`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/typing/partly_typed/still_reported.py:27:29
+    |
+ 27 | print(is_known(numbers, 2), "2" in numbers)
+    |                             ^^^ this is a `str`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/typing/partly_typed/still_reported.py:28:37
+    |
+ 28 | print(age_of(ages, "ann"), ages.get(3))
+    |                                     ^ this is an `int`
+
+5 errors in tests/typing/partly_typed/still_reported.py

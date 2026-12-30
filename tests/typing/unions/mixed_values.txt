@@ -1,0 +1,82 @@
+--- a/tests/typing/unions/mixed_values.py
++++ b/tests/typing/unions/mixed_values.py
+@@ -1,7 +1,7 @@
+ """Values that really have several types, and code that asks which one it is."""
+ 
+ 
+-def parse(text):
++def parse(text: str) -> int | bool | str:
+     if text.isdigit():
+         return int(text)
+     if text in ("yes", "no"):
+@@ -9,7 +9,7 @@
+     return text
+ 
+ 
+-def show(value):
++def show(value: int | bool | str) -> str:
+     if isinstance(value, str):
+         return "text " + value
+     if isinstance(value, bool):
+@@ -17,8 +17,8 @@
+     return "number " + str(value + 1)
+ 
+ 
+-def flatten(items):
+-    out = []
++def flatten(items: list[int | list[int]]) -> list[int]:
++    out: list[int] = []
+     for item in items:
+         if isinstance(item, list):
+             out.extend(flatten(item))
+@@ -27,8 +27,8 @@
+     return out
+ 
+ 
+-def read(line):
+-    fields = {}
++def read(line: str) -> dict[str, int | bool | str]:
++    fields: dict[str, int | bool | str] = {}
+     for part in line.split():
+         key, value = part.split("=")
+         fields[key] = parse(value)
+@@ -36,23 +36,23 @@
+ 
+ 
+ class Cell:
+-    def __init__(self, value=None):
++    def __init__(self, value: int | str | None = None) -> None:
+         self.value = value
+ 
+-    def text(self):
++    def text(self) -> str:
+         if self.value is None:
+             return "-"
+         return str(self.value)
+ 
+ 
+-def number(text):
++def number(text: str) -> int | float:
+     if "." in text:
+         return float(text)
+     return int(text)
+ 
+ 
+-def total(numbers):
+-    result = 0
++def total[T](numbers: list[T]) -> T:
++    result: T = 0
+     for one in numbers:
+         result += one
+     return result
+
+error[E0201]: expected a `list[int | list[int]]`, found a `list[int]`
+   --> tests/typing/unions/mixed_values.py:24:32
+    |
+ 20 | def flatten(items: list[int | list[int]]) -> list[int]:
+    |                    --------------------- declared here
+...
+ 24 |             out.extend(flatten(item))
+    |                                ^^^^ this is a `list[int]`
+
+1 error in tests/typing/unions/mixed_values.py

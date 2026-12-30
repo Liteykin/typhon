@@ -1,0 +1,18 @@
+[package]
+name = "typhon-lower"
+description = "From a checked syntax tree to the IR"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+typhon-abi.workspace = true
+typhon-base.workspace = true
+typhon-check.workspace = true
+typhon-ir.workspace = true
+typhon-syntax.workspace = true
+
+[lints]
+workspace = true

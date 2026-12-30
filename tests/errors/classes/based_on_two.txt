@@ -1,0 +1,25 @@
+error[E0304]: no class can have `bool` as its base
+  --> tests/errors/classes/based_on_two.py:3:9
+   |
+ 3 | class B(bool):
+   |         ^^^^
+
+error[E0304]: `list` and `dict` can't be the base of one class
+   --> tests/errors/classes/based_on_two.py:15:12
+    |
+ 15 | class D(A, C):
+    |            ^
+
+error[E0304]: `BaseException` and `list` can't be the base of one class
+   --> tests/errors/classes/based_on_two.py:19:22
+    |
+ 19 | class Odd(Exception, list[int]):
+    |                      ^^^^^
+
+error[E0304]: no class can have `range` as its base
+   --> tests/errors/classes/based_on_two.py:23:13
+    |
+ 23 | class Range(range):
+    |             ^^^^^
+
+4 errors in tests/errors/classes/based_on_two.py

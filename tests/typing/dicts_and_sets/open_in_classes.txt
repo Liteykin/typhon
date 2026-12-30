@@ -1,0 +1,72 @@
+--- a/tests/typing/dicts_and_sets/open_in_classes.py
++++ b/tests/typing/dicts_and_sets/open_in_classes.py
+@@ -4,33 +4,33 @@
+ 
+ 
+ class Scheduler:
+-    def __init__(self, levels):
+-        self.levels = [deque() for _ in range(levels)]
+-        self.by_owner = {}
++    def __init__(self, levels: int) -> None:
++        self.levels: list[deque[tuple[str, int]]] = [deque() for _ in range(levels)]
++        self.by_owner: dict[str, deque[tuple[str, int]]] = {}
+ 
+-    def add(self, level, job):
++    def add(self, level: int, job: tuple[str, int]) -> None:
+         self.levels[level].append(job)
+         self.by_owner.setdefault(job[0], deque()).append(job)
+ 
+-    def take(self):
++    def take(self) -> tuple[str, int] | None:
+         for queue in self.levels:
+             if queue:
+                 return queue.popleft()
+         return None
+ 
+ 
+-def letters(words):
+-    result = []
++def letters(words: list[str]) -> list[Counter[str]]:
++    result: list[Counter[str]] = []
+     for word in words:
+-        count = Counter()
++        count: Counter[str] = Counter()
+         for letter in word:
+             count[letter] += 1
+         result.append(count)
+     return result
+ 
+ 
+-def windows(names):
+-    table = {}
++def windows(names: list[str]) -> dict[str, deque[int]]:
++    table: dict[str, deque[int]] = {}
+     for name in names:
+         table[name] = deque(maxlen=2)
+     for name in names:
+@@ -39,18 +39,20 @@
+     return table
+ 
+ 
+-def routes(pairs, n):
+-    graph = [defaultdict(int) for _ in range(n)]
++def routes(pairs: list[tuple[int, int, int]], n: int) -> list[defaultdict[int, int]]:
++    graph: list[defaultdict[int, int]] = [defaultdict(int) for _ in range(n)]
+     for one, other, cost in pairs:
+         graph[one][other] += cost
+     return graph
+ 
+ 
+-def totals(graph):
++def totals(graph: list[defaultdict[int, int]]) -> list[int]:
+     return [sum(row.values()) for row in graph]
+ 
+ 
+-def both(n):
++def both(n: int) -> tuple[deque[str], list[deque[int]]]:
++    fast: deque[str]
++    slow: list[deque[int]]
+     fast, slow = deque(), [deque() for _ in range(n)]
+     fast.append("a")
+     slow[0].append(2)
+

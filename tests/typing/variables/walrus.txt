@@ -1,0 +1,54 @@
+--- a/tests/typing/variables/walrus.py
++++ b/tests/typing/variables/walrus.py
+@@ -1,10 +1,12 @@
+ """`:=` in tests, loops and comprehensions."""
+ 
++from collections.abc import Iterable, Iterator
+ 
+-def read(chunks):
++
++def read(chunks: list[str]) -> Iterator[str]:
+     at = 0
+ 
+-    def next_chunk():
++    def next_chunk() -> str:
+         nonlocal at
+         at += 1
+         return chunks[at - 1] if at <= len(chunks) else ""
+@@ -13,29 +15,29 @@
+         yield chunk
+ 
+ 
+-def first_long(words, least):
++def first_long(words: list[str], least: int) -> str | None:
+     if any(len(found := word) >= least for word in words):
+         return found
+     return None
+ 
+ 
+-def squares(numbers):
++def squares(numbers: list[int]) -> list[int]:
+     return [square for n in numbers if (square := n * n) % 2 == 0]
+ 
+ 
+-def running(numbers):
++def running(numbers: Iterable[int]) -> list[int]:
+     total = 0
+     return [total := total + n for n in numbers]
+ 
+ 
+-def lookup(table, key):
++def lookup(table: dict[str, int], key: str) -> int:
+     if (value := table.get(key)) is not None:
+         return value * 2
+     return -1
+ 
+ 
+-def halve(n):
+-    steps = []
++def halve(n: int) -> list[int]:
++    steps: list[int] = []
+     while (n := n // 2) > 0:
+         steps.append(n)
+     return steps
+

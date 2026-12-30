@@ -1,0 +1,90 @@
+error[E0201]: `A` is one of the types that it stands for itself
+  --> tests/errors/unions/types_in_themselves.py:6:10
+   |
+ 6 | type A = A | int
+   |          ^^^^^^^
+   |
+help: something has to be around it, such as `list[A]`
+
+error[E0201]: `B` is one of the types that it stands for itself
+  --> tests/errors/unions/types_in_themselves.py:7:10
+   |
+ 7 | type B = B
+   |          ^
+   |
+help: something has to be around it, such as `list[B]`
+
+error[E0201]: `C` is one of the types that it stands for itself
+  --> tests/errors/unions/types_in_themselves.py:8:10
+   |
+ 8 | type C = list[C] | D
+   |          ^^^^^^^^^^^
+   |
+help: something has to be around it, such as `list[C]`
+
+error[E0201]: expected a `Json`, found a `float`
+   --> tests/errors/unions/types_in_themselves.py:11:21
+    |
+ 11 | x: Json = {"a": [1, 2.5]}
+    | -                   ^^^ this is a `float`
+    | |
+    | declared here
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/unions/types_in_themselves.py:12:16
+    |
+ 12 | y: Json = [1, {2: 3}]
+    | -              ^ this is an `int`
+    | |
+    | declared here
+
+error[E0201]: expected a `Json`, found a `tuple[str, int]`
+   --> tests/errors/unions/types_in_themselves.py:13:11
+    |
+ 13 | z: Json = ("a", 1)
+    | -         ^^^^^^^^ this is a `tuple[str, int]`
+    | |
+    | declared here
+
+error[E0206]: `value` might be `None` here
+   --> tests/errors/unions/types_in_themselves.py:21:16
+    |
+ 20 | def length(value: Json) -> int:
+    |            ----- this is a `Json`
+ 21 |     return len(value)
+    |                ^^^^^
+    |
+help: test it first, for example with `if value is not None:`, or say that it always is there
+    |
+ 21 +     assert value is not None
+ 22 |     return len(value)
+
+error[E0206]: `action` might be an `int` here
+   --> tests/errors/unions/types_in_themselves.py:25:5
+    |
+ 25 |     action()
+    |     ^^^^^^
+    |
+help: find out first, for example with `if callable(action):`
+
+error[E0205]: `action` is a variable, so it can't be called
+   --> tests/errors/unions/types_in_themselves.py:29:5
+    |
+ 28 | def run_number(action: int | str) -> None:
+    |                ------ set here
+ 29 |     action()
+    |     ^^^^^^
+
+error[E0205]: `callable` takes one value
+   --> tests/errors/unions/types_in_themselves.py:32:7
+    |
+ 32 | print(callable(), callable(1, 2))
+    |       ^^^^^^^^^^
+
+error[E0205]: `callable` takes one value
+   --> tests/errors/unions/types_in_themselves.py:32:19
+    |
+ 32 | print(callable(), callable(1, 2))
+    |                   ^^^^^^^^^^^^^^
+
+11 errors in tests/errors/unions/types_in_themselves.py

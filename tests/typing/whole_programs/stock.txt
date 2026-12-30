@@ -1,0 +1,93 @@
+--- a/tests/typing/whole_programs/stock.py
++++ b/tests/typing/whole_programs/stock.py
+@@ -1,31 +1,33 @@
+ """A stock that is read from lines of text, with tags and prices."""
+ 
++from collections.abc import Callable, Iterable
++from typing import TextIO
+ import sys
+ 
+ 
+ class Item:
+-    def __init__(self, name, price, count=1, tags=()):
++    def __init__(self, name: str, price: float, count: int = 1, tags: Iterable[str] = ()) -> None:
+         self.name = name
+         self.price = price
+         self.count = count
+         self.tags = list(tags)
+ 
+-    def value(self):
++    def value(self) -> float:
+         return self.price * self.count
+ 
+-    def __str__(self):
++    def __str__(self) -> str:
+         return f"{self.name} x{self.count} @ {self.price:.2f}"
+ 
+-    def __lt__(self, other):
++    def __lt__(self, other: Item) -> bool:
+         return self.name < other.name
+ 
+ 
+ class Inventory:
+-    def __init__(self):
+-        self.items = {}
+-        self.by_tag = {}
++    def __init__(self) -> None:
++        self.items: dict[str, Item] = {}
++        self.by_tag: dict[str, list[Item]] = {}
+ 
+-    def add(self, item):
++    def add(self, item: Item) -> None:
+         if item.name in self.items:
+             self.items[item.name].count += item.count
+         else:
+@@ -33,7 +35,7 @@
+         for tag in item.tags:
+             self.by_tag.setdefault(tag, []).append(item)
+ 
+-    def remove(self, name, count=1):
++    def remove(self, name: str, count: int = 1) -> Item:
+         item = self.items[name]
+         if item.count < count:
+             raise ValueError(f"only {item.count} of {name}")
+@@ -42,14 +44,14 @@
+             del self.items[name]
+         return item
+ 
+-    def total(self):
++    def total(self) -> float:
+         return sum(i.value() for i in self.items.values())
+ 
+-    def search(self, predicate):
++    def search(self, predicate: Callable[[Item], bool]) -> list[Item]:
+         return sorted(i for i in self.items.values() if predicate(i))
+ 
+ 
+-def parse_line(line):
++def parse_line(line: str) -> Item:
+     parts = line.split(";")
+     name, price, count = parts[:3]
+     tags = parts[3].split(",") if len(parts) > 3 else []
+@@ -64,9 +66,9 @@
+ """
+ 
+ 
+-def load(text):
++def load(text: str) -> tuple[Inventory, list[tuple[int, str]]]:
+     inventory = Inventory()
+-    errors = []
++    errors: list[tuple[int, str]] = []
+     for number, line in enumerate(text.splitlines(), 1):
+         if not line:
+             continue
+@@ -77,7 +79,7 @@
+     return inventory, errors
+ 
+ 
+-def show(items, out=sys.stdout):
++def show(items: list[Item], out: TextIO = sys.stdout) -> None:
+     for item in items:
+         print(item, file=out)
+ 
+

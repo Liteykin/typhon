@@ -1,0 +1,49 @@
+error[E0102]: a key of a `TypedDict` has no default
+  --> tests/errors/dicts_and_sets/typed_dictionaries_written_wrong.py:7:12
+   |
+ 7 |     x: int = 5
+   |            ^
+
+error[E0102]: a `TypedDict` only says which keys there are, such as `name: str`
+   --> tests/errors/dicts_and_sets/typed_dictionaries_written_wrong.py:13:5
+    |
+ 13 |     def f(self) -> int:
+    |     ^^^
+
+error[E0304]: two keys are named `x`
+   --> tests/errors/dicts_and_sets/typed_dictionaries_written_wrong.py:19:5
+    |
+ 18 |     x: int
+    |     - the first one
+ 19 |     x: str
+    |     ^
+
+error[E0901]: a `TypedDict` with type parameters is not supported yet
+   --> tests/errors/dicts_and_sets/typed_dictionaries_written_wrong.py:22:7
+    |
+ 22 | class Generic[T](TypedDict):
+    |       ^^^^^^^
+
+error[E0102]: expected `True` or `False`, found a number
+   --> tests/errors/dicts_and_sets/typed_dictionaries_written_wrong.py:26:30
+    |
+ 26 | class Total(TypedDict, total=1):
+    |                              ^
+
+error[E0901]: calling `TypedDict` to make a class is not supported yet
+   --> tests/errors/dicts_and_sets/typed_dictionaries_written_wrong.py:30:10
+    |
+ 30 | Called = TypedDict("Called", {"x": int})
+    |          ^^^^^^^^^
+    |
+help: write `class Name(TypedDict):`, and a line like `name: str` for each part
+
+error[E0901]: calling `NamedTuple` to make a class is not supported yet
+   --> tests/errors/dicts_and_sets/typed_dictionaries_written_wrong.py:31:9
+    |
+ 31 | Point = NamedTuple("Point", [("x", int)])
+    |         ^^^^^^^^^^
+    |
+help: write `class Name(NamedTuple):`, and a line like `name: str` for each part
+
+7 errors in tests/errors/dicts_and_sets/typed_dictionaries_written_wrong.py

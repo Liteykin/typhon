@@ -1,0 +1,13 @@
+error[E0901]: giving a class another `__qualname__` is not supported yet
+  --> tests/errors/classes/another_qualified_name.py:7:5
+   |
+ 7 |     __qualname__ = "Other"
+   |     ^^^^^^^^^^^^
+
+error[E0901]: `math.__spec__` is not supported yet
+   --> tests/errors/classes/another_qualified_name.py:10:12
+    |
+ 10 | print(math.__spec__)
+    |            ^^^^^^^^
+
+2 errors in tests/errors/classes/another_qualified_name.py

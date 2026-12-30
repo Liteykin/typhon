@@ -1,0 +1,31 @@
+error[E0901]: `__dict__` of an object whose class has a `__getattribute__` is not supported yet
+   --> tests/errors/classes/attributes_asked_first.py:16:7
+    |
+ 16 | print(a.__dict__)
+    |       ^^^^^^^^^^
+
+error[E0901]: `__dict__` of an object whose class has a `__getattribute__` is not supported yet
+   --> tests/errors/classes/attributes_asked_first.py:17:7
+    |
+ 17 | print(a.__dict__["x"])
+    |       ^^^^^^^^^^^^^^^
+
+error[E0901]: `__class__` of an object whose class has a `__getattribute__` is not supported yet
+   --> tests/errors/classes/attributes_asked_first.py:18:7
+    |
+ 18 | print(a.__class__)
+    |       ^^^^^^^^^^^
+
+error[E0901]: `__dict__` of an object whose class has a `__getattribute__` is not supported yet
+   --> tests/errors/classes/attributes_asked_first.py:19:1
+    |
+ 19 | a.__dict__["x"] = 5
+    | ^^^^^^^^^^^^^^^
+
+error[E0901]: `__dict__` of an object whose class has a `__getattribute__` is not supported yet
+   --> tests/errors/classes/attributes_asked_first.py:20:7
+    |
+ 20 | print(vars(a), type(a))
+    |       ^^^^^^^
+
+5 errors in tests/errors/classes/attributes_asked_first.py

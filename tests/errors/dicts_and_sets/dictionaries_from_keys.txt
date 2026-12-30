@@ -1,0 +1,37 @@
+error[E0901]: `dict.fromkeys` without a call is not supported yet
+  --> tests/errors/dicts_and_sets/dictionaries_from_keys.py:3:8
+   |
+ 3 | make = dict.fromkeys
+   |        ^^^^^^^^^^^^^
+
+error[E0205]: `dict.fromkeys` takes the keys, and a value without a name
+  --> tests/errors/dicts_and_sets/dictionaries_from_keys.py:4:7
+   |
+ 4 | print(dict.fromkeys())
+   |       ^^^^^^^^^^^^^^^
+
+error[E0205]: `dict.fromkeys` takes the keys, and a value without a name
+  --> tests/errors/dicts_and_sets/dictionaries_from_keys.py:5:7
+   |
+ 5 | print(dict.fromkeys(iterable=[1]))
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0205]: `dict.fromkeys` takes the keys, and a value without a name
+  --> tests/errors/dicts_and_sets/dictionaries_from_keys.py:6:7
+   |
+ 6 | print(dict.fromkeys([1], 2, 3))
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: unpacking the arguments of `dict.fromkeys` is not supported yet
+  --> tests/errors/dicts_and_sets/dictionaries_from_keys.py:7:21
+   |
+ 7 | print(dict.fromkeys(*[[1], 2]))
+   |                     ^^^^^^^^^
+
+error[E0205]: `dict.fromkeys` takes the keys, and a value without a name
+  --> tests/errors/dicts_and_sets/dictionaries_from_keys.py:8:7
+   |
+ 8 | print(dict.fromkeys([1], value=2))
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+6 errors in tests/errors/dicts_and_sets/dictionaries_from_keys.py

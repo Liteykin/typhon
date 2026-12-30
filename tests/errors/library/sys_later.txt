@@ -1,0 +1,25 @@
+error[E0901]: `sys.path` is not supported yet
+  --> tests/errors/library/sys_later.py:3:5
+   |
+ 3 | sys.path.insert(0, "lib")
+   |     ^^^^
+   |
+help: all imports are found before the program starts, beside the file with the program
+
+error[E0901]: `sys.executable` is not supported yet
+  --> tests/errors/library/sys_later.py:4:11
+   |
+ 4 | print(sys.executable, "json" in sys.modules, sys.getsizeof(3), sys.version_infos)
+   |           ^^^^^^^^^^
+   |
+help: a compiled program runs without Python, and `shutil.which("python3")` finds one
+
+error[E0901]: `sys.settrace` is not supported yet
+  --> tests/errors/library/sys_later.py:5:5
+   |
+ 5 | sys.settrace(None)
+   |     ^^^^^^^^
+   |
+help: `typhon why` says what each line costs, and `logging` shows what a program does
+
+3 errors in tests/errors/library/sys_later.py

@@ -1,0 +1,89 @@
+--- a/tests/typing/whole_programs/scheduler.py
++++ b/tests/typing/whole_programs/scheduler.py
+@@ -1,40 +1,42 @@
+ """Jobs that wait for each other, and workers that take them by priority."""
+ 
++from collections.abc import Callable
+ 
++
+ class Job:
+     next_number = 1
+ 
+-    def __init__(self, name, duration, needs=[], priority=5):
+-        self.number = Job.next_number
++    def __init__(self, name: str, duration: int, needs: list[Job] = [], priority: int = 5) -> None:
++        self.number: int = Job.next_number
+         Job.next_number += 1
+         self.name = name
+         self.duration = duration
+         self.needs = needs
+         self.priority = priority
+-        self.start = None
+-        self.end = None
++        self.start: int | None = None
++        self.end: int | None = None
+ 
+     @property
+-    def is_done(self):
++    def is_done(self) -> bool:
+         return self.end is not None
+ 
+-    def can_start(self, now):
++    def can_start(self, now: int) -> bool:
+         return all(need.end is not None and need.end <= now for need in self.needs)
+ 
+ 
+ class Worker:
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+-        self.job = None
++        self.job: Job | None = None
+         self.busy_until = 0
+-        self.log = []
++        self.log: list[tuple[str, int | None, int]] = []
+ 
+-    def take(self, job, now):
++    def take(self, job: Job, now: int) -> None:
+         self.job = job
+         job.start = now
+         self.busy_until = now + job.duration
+ 
+-    def tick(self, now):
++    def tick(self, now: int) -> None:
+         if self.job is not None and now >= self.busy_until:
+             self.job.end = now
+             self.log.append((self.job.name, self.job.start, now))
+@@ -42,16 +44,16 @@
+ 
+ 
+ class Scheduler:
+-    def __init__(self, workers, choose=None):
+-        self.workers = [Worker(f"w{i}") for i in range(workers)]
+-        self.waiting = []
++    def __init__(self, workers: int, choose: Callable[[list[Job]], Job] | None = None) -> None:
++        self.workers: list[Worker] = [Worker(f"w{i}") for i in range(workers)]
++        self.waiting: list[Job] = []
+         self.now = 0
+-        self.choose = choose or (lambda jobs: jobs[0])
++        self.choose: Callable[[list[Job]], Job] = choose or (lambda jobs: jobs[0])
+ 
+-    def submit(self, *jobs):
++    def submit(self, *jobs: Job) -> None:
+         self.waiting.extend(jobs)
+ 
+-    def run(self):
++    def run(self) -> int:
+         while self.waiting or any(w.job for w in self.workers):
+             for worker in self.workers:
+                 worker.tick(self.now)
+@@ -66,7 +68,7 @@
+         return self.now - 1
+ 
+ 
+-def make_jobs():
++def make_jobs() -> list[Job]:
+     build = Job("build", 3)
+     test = Job("test", 2, [build])
+     docs = Job("docs", 4, priority=1)
+

@@ -1,0 +1,33 @@
+--- a/tests/typing/tuples/named_tuples.py
++++ b/tests/typing/tuples/named_tuples.py
+@@ -8,7 +8,7 @@
+     x: int
+     y: int = 0
+ 
+-    def moved(self, by):
++    def moved(self, by: int) -> Point:
+         return self._replace(x=self.x + by)
+ 
+ 
+@@ -18,17 +18,17 @@
+     size: int = 3
+ 
+ 
+-def corners(points):
++def corners(points: list[Point]) -> tuple[Point, Point]:
+     xs = [p.x for p in points]
+     ys = [y for _, y in points]
+     return Point(min(xs), min(ys)), Point(max(xs), max(ys))
+ 
+ 
+-def bigger(config, by):
++def bigger(config: Config, by: int) -> Config:
+     return replace(config, size=config.size + by)
+ 
+ 
+-def spread(point):
++def spread(point: Point) -> int:
+     x, y = point
+     return x - y
+ 
+

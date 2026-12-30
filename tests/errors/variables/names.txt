@@ -1,0 +1,69 @@
+error[E0303]: `raduis` isn't defined
+  --> tests/errors/variables/names.py:7:18
+   |
+ 7 |     return scale(raduis) * SIZE
+   |                  ^^^^^^
+   |
+help: did you mean `radius`?
+   |
+ 7 |     return scale(radius) * SIZE
+   |                  ~~~~~~
+
+error[E0204]: `grow` needs a return type
+   --> tests/errors/variables/names.py:10:5
+    |
+ 10 | def grow(n):
+    |     ^^^^
+    |
+help: for example, `-> int`
+
+error[E0204]: the parameter `n` needs a type
+   --> tests/errors/variables/names.py:10:10
+    |
+ 10 | def grow(n):
+    |          ^
+    |
+help: for example, `n: int`
+
+error[E0204]: `half` needs a return type
+   --> tests/errors/variables/names.py:14:5
+    |
+ 14 | def half(n: int):
+    |     ^^^^
+    |
+help: it returns a `float`
+    |
+ 14 | def half(n: int) -> float:
+    |                 +++++++++
+
+error[E0301]: `area` uses `SIZE`, which might not be set yet
+   --> tests/errors/variables/names.py:18:7
+    |
+ 18 | print(area(2.0), later)
+    |       ^^^^ called here
+...
+ 29 | SIZE = 3
+    | ---- set here
+    |
+help: move this call below the line where `SIZE` is set
+
+error[E0301]: `later` is used before it is set
+   --> tests/errors/variables/names.py:18:18
+    |
+ 18 | print(area(2.0), later)
+    |                  ^^^^^
+...
+ 30 | later = 1
+    | ----- it is only set here
+
+error[E0304]: `scale` is defined twice
+   --> tests/errors/variables/names.py:25:5
+    |
+ 21 | def scale(r: float) -> float:
+    |     ----- first defined here
+...
+ 25 | def scale(r: float) -> float:
+    |     ^^^^^ defined again here
+
+7 errors in tests/errors/variables/names.py
+`typhon check --fix tests/errors/variables/names.py` writes the missing types

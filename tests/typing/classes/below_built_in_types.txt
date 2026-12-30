@@ -1,0 +1,48 @@
+--- a/tests/typing/classes/below_built_in_types.py
++++ b/tests/typing/classes/below_built_in_types.py
+@@ -2,36 +2,36 @@
+ 
+ 
+ class Stack(list[int]):
+-    def push(self, item):
++    def push(self, item: int) -> None:
+         self.append(item)
+ 
+-    def top(self):
++    def top(self) -> int:
+         return self[-1]
+ 
+-    def pop_all(self):
++    def pop_all(self) -> list[int]:
+         found = list(self)
+         self.clear()
+         return found
+ 
+ 
+ class Table(dict[str, float]):
+-    def __missing__(self, key):
++    def __missing__(self, key: str) -> float:
+         self[key] = 0.5
+         return 0.5
+ 
+-    def add(self, key, value):
++    def add(self, key: str, value: float) -> None:
+         self[key] += value
+ 
+-    def best(self):
++    def best(self) -> tuple[str, float]:
+         return max(self.items(), key=lambda pair: pair[1])
+ 
+ 
+ class Name(str):
+-    def initials(self, sep):
++    def initials(self, sep: str) -> str:
+         return sep.join(word[0] for word in self.split())
+ 
+ 
+-def total(stack):
++def total(stack: Stack) -> int:
+     return sum(stack) + stack.top()
+ 
+ 
+

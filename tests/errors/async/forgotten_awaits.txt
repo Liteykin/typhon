@@ -1,0 +1,173 @@
+error[E0306]: nobody waits for this coroutine, so its code never runs
+   --> tests/errors/async/forgotten_awaits.py:26:5
+    |
+ 26 |     number()
+    |     ^^^^^^^^
+    |
+help: wait for it
+    |
+ 26 |     await number()
+    |     ++++++
+
+error[E0303]: a `Coroutine[Any, Any, Row]` has no attribute `name`
+   --> tests/errors/async/forgotten_awaits.py:28:15
+    |
+ 28 |     print(row.name)
+    |               ^^^^
+    |
+help: `await` gives what a coroutine returns
+
+error[E0306]: nobody waits for this coroutine, so its code never runs
+   --> tests/errors/async/forgotten_awaits.py:30:5
+    |
+ 30 |     row2.save()
+    |     ^^^^^^^^^^^
+    |
+help: wait for it
+    |
+ 30 |     await row2.save()
+    |     ++++++
+
+error[E0203]: `+` doesn't work on a `Coroutine[Any, Any, int]` and an `int`
+   --> tests/errors/async/forgotten_awaits.py:31:9
+    |
+ 31 |     x = number() + 1
+    |         ^^^^^^^^^^^^
+    |
+help: `await` gives what it returns
+    |
+ 31 |     x = await number() + 1
+    |         ++++++
+
+error[E0203]: a `Coroutine[Any, Any, int]` can't be put in order with an `int`
+   --> tests/errors/async/forgotten_awaits.py:32:17
+    |
+ 32 |     if number() > 3:
+    |                 ^
+    |
+help: `await` gives what it returns
+    |
+ 32 |     if await number() > 3:
+    |        ++++++
+
+error[E0201]: expected an `int`, found a `Coroutine[Any, Any, int]`
+   --> tests/errors/async/forgotten_awaits.py:34:14
+    |
+ 34 |     y: int = number()
+    |     -        ^^^^^^^^ this is a `Coroutine[Any, Any, int]`
+    |     |
+    |     declared here
+    |
+help: `await` gives what it returns
+    |
+ 34 |     y: int = await number()
+    |              ++++++
+
+error[E0201]: a `Coroutine[Any, Any, list[int]]` has no `__len__`
+   --> tests/errors/async/forgotten_awaits.py:35:15
+    |
+ 35 |     print(len(numbers()))
+    |               ^^^^^^^^^ `len` needs it
+    |
+help: `await` gives what it returns
+    |
+ 35 |     print(len(await numbers()))
+    |               ++++++
+
+error[E0203]: a loop can't go over a `Coroutine[Any, Any, list[int]]`
+   --> tests/errors/async/forgotten_awaits.py:36:14
+    |
+ 36 |     for n in numbers():
+    |              ^^^^^^^^^
+    |
+help: `await` gives what it returns
+    |
+ 36 |     for n in await numbers():
+    |              ++++++
+
+error[E0203]: a `Coroutine[Any, Any, list[int]]` has no items
+   --> tests/errors/async/forgotten_awaits.py:38:11
+    |
+ 38 |     print(numbers()[0])
+    |           ^^^^^^^^^
+    |
+help: `await` gives what it returns
+    |
+ 38 |     print((await numbers())[0])
+    |           +++++++         +
+
+error[E0203]: Python would print the address of a `Coroutine[Any, Any, int]`
+   --> tests/errors/async/forgotten_awaits.py:39:14
+    |
+ 39 |     print(f"{number()}")
+    |              ^^^^^^^^ different in every run
+    |
+help: `await` gives what it returns
+    |
+ 39 |     print(f"{await number()}")
+    |              ++++++
+
+error[E0203]: Python would print the address of a `Coroutine[Any, Any, int]`
+   --> tests/errors/async/forgotten_awaits.py:40:11
+    |
+ 40 |     print(number())
+    |           ^^^^^^^^ different in every run
+    |
+help: `await` gives what it returns
+    |
+ 40 |     print(await number())
+    |           ++++++
+
+error[E0306]: nobody waits for this coroutine, so its code never runs
+   --> tests/errors/async/forgotten_awaits.py:41:5
+    |
+ 41 |     asyncio.sleep(1)
+    |     ^^^^^^^^^^^^^^^^
+    |
+help: wait for it
+    |
+ 41 |     await asyncio.sleep(1)
+    |     ++++++
+
+error[E0203]: a loop can't go over a `Coroutine[Any, Any, list[int]]`
+   --> tests/errors/async/forgotten_awaits.py:43:38
+    |
+ 43 |     print(sum(await numbers()) + max(numbers()))
+    |                                      ^^^^^^^^^
+    |
+help: `await` gives what it returns
+    |
+ 43 |     print(sum(await numbers()) + max(await numbers()))
+    |                                      ++++++
+
+error[E0201]: expected an `int`, found a `Coroutine[Any, Any, int]`
+   --> tests/errors/async/forgotten_awaits.py:48:12
+    |
+ 46 | def plain() -> int:
+    |                --- the return type is declared here
+ 47 |     a = number()
+ 48 |     return a
+    |            ^ this is a `Coroutine[Any, Any, int]`
+    |
+help: `await` gives what a coroutine returns
+
+error[E0306]: nobody waits for this coroutine, so its code never runs
+   --> tests/errors/async/forgotten_awaits.py:51:1
+    |
+ 51 | main()
+    | ^^^^^^
+    |
+help: `asyncio.run(main())` runs it from the outside
+
+error[E0201]: `run` takes `Awaitable[T]` here
+   --> tests/errors/async/forgotten_awaits.py:53:13
+    |
+ 53 | asyncio.run(main)
+    |             ^^^^ this is a `Callable[[], Coroutine[Any, Any, None]]`
+    |
+help: call it
+    |
+ 53 | asyncio.run(main())
+    |                 ++
+
+16 errors in tests/errors/async/forgotten_awaits.py

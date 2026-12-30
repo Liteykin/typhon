@@ -1,0 +1,81 @@
+error[E0203]: `no_yield` has `@contextmanager`, but no `yield`
+   --> tests/errors/exceptions/context_managers.py:17:5
+    |
+ 17 | def no_yield() -> int:
+    |     ^^^^^^^^
+    |
+help: the block of a `with` runs where the `yield` is
+
+error[E0901]: a `yield` in an `except` is not supported yet
+   --> tests/errors/exceptions/context_managers.py:31:9
+    |
+ 31 |         yield 1
+    |         ^^^^^^^
+
+error[E0203]: `with` doesn't work for an `Iterator[int]`
+   --> tests/errors/exceptions/context_managers.py:43:6
+    |
+ 43 | with plain() as x:
+    |      ^^^^^^^
+    |
+help: with `@contextmanager` from `contextlib` above `def plain`, it does
+
+error[E0901]: anything but `with manager(...):` for a function with `@contextmanager` is not supported yet
+   --> tests/errors/exceptions/context_managers.py:45:10
+    |
+ 45 | for y in manager():
+    |          ^^^^^^^^^
+
+error[E0901]: anything but `with manager(...):` for a function with `@contextmanager` is not supported yet
+   --> tests/errors/exceptions/context_managers.py:47:8
+    |
+ 47 | kept = manager()
+    |        ^^^^^^^^^
+
+error[E0901]: anything but `with manager(...):` for a function with `@contextmanager` is not supported yet
+   --> tests/errors/exceptions/context_managers.py:48:12
+    |
+ 48 | print(list(manager()))
+    |            ^^^^^^^^^
+
+error[E0204]: `z` needs a type
+   --> tests/errors/exceptions/context_managers.py:49:17
+    |
+ 49 | with quiet() as z:
+    |                 ^
+    |
+help: for example, `z: Node | None = None`
+
+error[E0302]: `second` can end without returning an `int`
+   --> tests/errors/exceptions/context_managers.py:64:27
+    |
+ 64 | def second(flag: bool) -> int:
+    |                           ^^^ promises an `int`
+ 65 |     with suppress(ValueError):
+    |          --------------------- some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+error[E0302]: `third` can end without returning an `int`
+   --> tests/errors/exceptions/context_managers.py:69:26
+    |
+ 69 | def third(flag: bool) -> int:
+    |                          ^^^ promises an `int`
+ 70 |     with quiet():
+    |          -------- some path gets past this without a `return`
+    |
+help: add a `return` at the end
+
+error[E0201]: `print` isn't a class
+   --> tests/errors/exceptions/context_managers.py:76:15
+    |
+ 76 | with suppress(print):
+    |               ^^^^^
+
+error[E0203]: an `int` can't be taken apart
+   --> tests/errors/exceptions/context_managers.py:78:32
+    |
+ 78 | with late() as a, manager() as (b, c):
+    |                                ^^^^^^
+
+11 errors in tests/errors/exceptions/context_managers.py

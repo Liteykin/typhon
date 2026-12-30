@@ -1,0 +1,9 @@
+error[E0901]: asking whether a property is `None` with `isinstance` is not supported yet
+   --> tests/errors/unions/none_of_property.py:18:18
+    |
+ 18 | print(isinstance(thing.owner, (str, NoneType)))
+    |                  ^^^^^^^^^^^
+    |
+help: give its value a name first
+
+1 error in tests/errors/unions/none_of_property.py

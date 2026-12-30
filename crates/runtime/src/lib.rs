@@ -1,0 +1,104 @@
+//! The runtime of compiled programs: a stack, output, objects, and everything that is too long to
+//! repeat in compiled code.
+//!
+//! Compiled code keeps the address of its [`Context`] in one register. It finds everything else
+//! from there, so the code itself contains no addresses to fill in.
+//!
+//! Only the modules that are marked for it below may contain unsafe code. Each of them hides one
+//! kind of it. The other modules have to follow two rules that the compiler can't check: an object
+//! is only used as long as it has an owner, and a search in a dictionary or a set uses the kind of
+//! keys that it has. Debug builds look for violations of both.
+//!
+//! Finished programs contain this crate, and Rust's standard library would be ten times as large as
+//! the rest of them. So it only uses the system's C library.
+
+#![no_std]
+#![deny(unsafe_code)]
+
+extern crate alloc;
+#[cfg(test)]
+extern crate std;
+
+mod addresses;
+mod barriers;
+mod bytes;
+mod calls;
+#[allow(unsafe_code)]
+mod clib;
+mod codecs;
+mod contents;
+#[allow(unsafe_code)]
+mod context;
+mod copies;
+mod digits;
+mod ends;
+#[allow(unsafe_code)]
+mod errors;
+mod events;
+#[allow(unsafe_code)]
+mod exports;
+#[allow(unsafe_code)]
+mod files;
+mod floats;
+mod format;
+mod hashes;
+#[allow(unsafe_code)]
+mod heap;
+#[allow(unsafe_code)]
+mod hooks;
+mod json;
+mod keys;
+#[allow(unsafe_code)]
+mod large;
+mod limbs;
+#[allow(unsafe_code)]
+mod lists;
+#[allow(unsafe_code)]
+mod machine;
+#[allow(unsafe_code)]
+mod maps;
+#[allow(unsafe_code)]
+mod marks;
+mod math;
+#[allow(unsafe_code)]
+mod memory;
+mod numbers;
+#[allow(unsafe_code)]
+mod objects;
+mod options;
+#[allow(unsafe_code)]
+mod os;
+mod packed;
+mod patterns;
+mod pickling;
+#[allow(unsafe_code)]
+mod places;
+mod pretty;
+mod records;
+#[allow(unsafe_code)]
+mod room;
+mod signals;
+mod sockets;
+#[allow(unsafe_code)]
+mod sorting;
+#[allow(unsafe_code)]
+mod standalone;
+mod system;
+#[allow(unsafe_code)]
+mod text;
+mod texts;
+mod traceback;
+mod unicode;
+mod unpickling;
+#[allow(unsafe_code)]
+mod values;
+mod views;
+#[allow(unsafe_code)]
+mod word;
+
+pub use context::{Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, POINT, TAKEN, routine};
+pub use errors::{Told, parts_of};
+pub use machine::{Machine, STACK_RESERVE, Stop, Versions, Wide};
+pub use memory::Code;
+pub use standalone::STACK_BIT;
+pub use traceback::{Raised, Trace, exit_code, show};

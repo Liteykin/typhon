@@ -1,0 +1,110 @@
+--- a/tests/typing/functions/uncalled.py
++++ b/tests/typing/functions/uncalled.py
+@@ -5,18 +5,18 @@
+ 
+ 
+ class Node:
+-    def __init__(self, value, next=None):
++    def __init__(self, value, next: Node | None = None) -> None:  # typhon guessed: next
+         self.value = value
+         self.next = next
+ 
+-    def last(self):
++    def last(self) -> Node:
+         node = self
+         while node.next is not None:
+             node = node.next
+         return node
+ 
+ 
+-def length(node):
++def length(node: Node | None) -> int:  # typhon guessed: node
+     count = 0
+     while node is not None:
+         count += 1
+@@ -24,63 +24,63 @@
+     return count
+ 
+ 
+-def hypotenuse(a, b):
++def hypotenuse(a: float, b: float) -> float:  # typhon guessed: a, b
+     return math.sqrt(a * a + b * b)
+ 
+ 
+-def clamp(x):
++def clamp(x: int) -> int:  # typhon guessed: x
+     if x > LIMIT:
+         return LIMIT
+     return x
+ 
+ 
+-def count_into(counts, key):
++def count_into(counts: dict[str, int], key: str) -> None:  # typhon guessed: counts, key
+     counts[key] = counts.get(key, 0) + 1
+ 
+ 
+-def cached(cache, key):
++def cached(cache: dict[str, int], key: str) -> int:  # typhon guessed: cache, key
+     if key not in cache:
+         cache[key] = len(key)
+     return cache[key]
+ 
+ 
+-def slug(title):
++def slug(title: str) -> str:  # typhon guessed: title
+     return "-".join(title.lower().split())
+ 
+ 
+-def shout(lines):
++def shout(lines: list[str]) -> None:  # typhon guessed: lines
+     for line in lines:
+         print(line.upper())
+ 
+ 
+-def total(prices, tax):
++def total(prices: list[int], tax: int) -> int:  # typhon guessed: prices
+     result = 0
+     for price in prices:
+         result += price * tax
+     return result
+ 
+ 
+-def label(pair):
++def label(pair: tuple[str, int]) -> str:  # typhon guessed: pair
+     name, number = pair
+     return name.title() + str(number + 1)
+ 
+ 
+-def fail(message):
++def fail(message: str) -> None:  # typhon guessed: message
+     raise ValueError(message)
+ 
+ 
+-def countdown(n):
++def countdown(n: int) -> None:  # typhon guessed: n
+     for i in range(n, 0, -1):
+         print(chr(i + 64))
+ 
+ 
+-def save(path, lines):
++def save(path: str, lines: list[str]) -> None:  # typhon guessed: path, lines
+     with open(path, "w") as file:
+         for line in lines:
+             file.write(line + "\n")
+ 
+ 
+-def through(name, prices):
++def through(name: str, prices: list[int]) -> str:  # typhon guessed: name, prices
+     return slug(name) + str(total(prices, 2))
+ 
+ 
+
+error[E0204]: nothing says what type `value` has
+  --> tests/typing/functions/uncalled.py:8:24
+   |
+ 8 |     def __init__(self, value, next: Node | None = None) -> None:
+   |                        ^^^^^
+   |
+help: nobody calls the function, so only you can tell
+
+1 error in tests/typing/functions/uncalled.py

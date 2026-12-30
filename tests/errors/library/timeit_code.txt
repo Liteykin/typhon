@@ -1,0 +1,83 @@
+error[E0901]: a text with code that is only known while the program runs is not supported yet
+   --> tests/errors/library/timeit_code.py:12:23
+    |
+ 12 |     print(timeit(f"f({n})", globals=globals()))
+    |                       ^
+    |
+help: use a function or a `lambda` instead of the text
+
+error[E0901]: anything else than `globals()` for `globals` is not supported yet
+   --> tests/errors/library/timeit_code.py:13:34
+    |
+ 13 |     print(timeit("f(1)", globals=locals()))
+    |                                  ^^^^^^^^
+    |
+help: write `globals=globals()`, and set what the code needs in the module
+
+error[E0102]: `return` is outside of a function
+   --> tests/errors/library/timeit_code.py:17:15
+    |
+ 17 | print(timeit("return 1"))
+    |               ^^^^^^
+
+error[E0102]: the code in this text starts with spaces
+   --> tests/errors/library/timeit_code.py:18:15
+    |
+ 18 | print(timeit("  x = 1"))
+    |               ^^
+    |
+help: Python wants its first line without any
+
+error[E0102]: `break` is outside of a loop
+   --> tests/errors/library/timeit_code.py:19:29
+    |
+ 19 | print(timeit("if f(1):\n    break", globals=globals()))
+    |                             ^^^^^
+
+error[E0901]: `__name__` in a text without `globals` is not supported yet
+   --> tests/errors/library/timeit_code.py:20:21
+    |
+ 20 | print(timeit("print(__name__)"))
+    |                     ^^^^^^^^
+    |
+help: add `globals=globals()` to the call
+
+error[E0901]: a text with code that is only known while the program runs is not supported yet
+   --> tests/errors/library/timeit_code.py:23:18
+    |
+ 23 |     print(timeit(name + "(1)", globals=globals()))
+    |                  ^^^^
+    |
+help: use a function or a `lambda` instead of the text
+
+error[E0901]: a text with code that is only known while the program runs is not supported yet
+   --> tests/errors/library/timeit_code.py:27:14
+    |
+ 27 | print(repeat(code, globals=globals()))
+    |              ^^^^
+    |
+help: use a function or a `lambda` instead of the text
+
+error[E0901]: a text with code that is only known while the program runs is not supported yet
+   --> tests/errors/library/timeit_code.py:28:28
+    |
+ 28 | print(timeit(lambda: f(1), code))
+    |                            ^^^^
+    |
+help: use a function or a `lambda` instead of the text
+
+error[E0101]: this `(` is never closed
+   --> tests/errors/library/timeit_code.py:16:16
+    |
+ 16 | print(timeit("f(1", globals=globals()))
+    |                ^ opened here
+
+error[E0102]: `import *` is inside of other code
+   --> tests/errors/library/timeit_code.py:21:32
+    |
+ 21 | print(timeit("from math import *; sqrt(2)"))
+    |                                ^
+    |
+help: Python only allows it outside of all functions and classes
+
+11 errors in tests/errors/library/timeit_code.py

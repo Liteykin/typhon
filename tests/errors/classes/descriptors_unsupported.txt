@@ -1,0 +1,27 @@
+error[E0901]: a descriptor under the name of an attribute that objects have is not supported yet
+   --> tests/errors/classes/descriptors_unsupported.py:16:5
+    |
+ 16 |     x: Asks = Asks()
+    |     ^
+
+error[E0901]: reading `size` through `super()` is not supported yet
+   --> tests/errors/classes/descriptors_unsupported.py:32:16
+    |
+ 32 |         return super().size
+    |                ^^^^^^^^^^^^
+    |
+help: a call of a method, a property and a value of the class work
+
+error[E0901]: reading a descriptor of a class with type parameters without an object is not supported yet
+   --> tests/errors/classes/descriptors_unsupported.py:35:20
+    |
+ 35 | print(Box(3).size, Box.size)
+    |                    ^^^^^^^^
+
+error[E0205]: an `int` can't be called
+   --> tests/errors/classes/descriptors_unsupported.py:36:7
+    |
+ 36 | print(Plain().size(), Below().read())
+    |       ^^^^^^^^^^^^
+
+4 errors in tests/errors/classes/descriptors_unsupported.py

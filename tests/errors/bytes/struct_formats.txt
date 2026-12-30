@@ -1,0 +1,77 @@
+error[E0901]: a format that is only known while the program runs is not supported yet
+   --> tests/errors/bytes/struct_formats.py:10:24
+    |
+ 10 |     return struct.pack(order + "I", value)
+    |                        ^^^^^^^^^^^
+    |
+help: write the format as a text here, or in a variable that is set only once
+
+error[E0205]: this format needs 2 values, but there is 1
+   --> tests/errors/bytes/struct_formats.py:13:19
+    |
+ 13 | print(struct.pack(PAIR, 1), struct.pack(">H", 1, 2))
+    |                   ^^^^
+
+error[E0205]: this format needs 2 values, but there are 3
+   --> tests/errors/bytes/struct_formats.py:14:18
+    |
+ 14 | struct.pack_into(PAIR, bytearray(8), 0, 1, 2, 3)
+    |                  ^^^^
+
+error[E0207]: `struct` can't read this format: bad char in struct format
+   --> tests/errors/bytes/struct_formats.py:15:21
+    |
+ 15 | print(struct.unpack("2 H", b"abcd"))
+    |                     ^^^^^
+
+error[E0207]: `struct` can't read this format: bad char in struct format
+   --> tests/errors/bytes/struct_formats.py:16:16
+    |
+ 16 | print(calcsize("H>"))
+    |                ^^^^
+
+error[E0207]: `struct` can't read this format: bad char in struct format
+   --> tests/errors/bytes/struct_formats.py:17:16
+    |
+ 17 | print(calcsize("<n"), calcsize("i3"))
+    |                ^^^^
+
+error[E0207]: `struct` can't read this format: total struct size too long
+   --> tests/errors/bytes/struct_formats.py:18:14
+    |
+ 18 | print(Struct("99999999999999999999i"))
+    |              ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: `P` in a format is not supported yet
+   --> tests/errors/bytes/struct_formats.py:19:19
+    |
+ 19 | print(struct.pack("P", 1))
+    |                   ^^^
+    |
+help: write `N`, which has the same size
+
+error[E0901]: a format with more than 64 values that aren't all of the same kind is not supported yet
+   --> tests/errors/bytes/struct_formats.py:20:21
+    |
+ 20 | print(struct.unpack(">70I2H", bytes(284)))
+    |                     ^^^^^^^^
+    |
+help: use a format for each part, with `unpack_from` or by adding the results of `pack`
+
+error[E0901]: a format in `bytes` is not supported yet
+   --> tests/errors/bytes/struct_formats.py:21:21
+    |
+ 21 | print(struct.unpack(b">I", b"abcd"))
+    |                     ^^^^^
+    |
+help: write it as a text
+
+error[E0901]: a format that is only known while the program runs is not supported yet
+   --> tests/errors/bytes/struct_formats.py:22:19
+    |
+ 22 | print(struct.pack(*[1, 2]))
+    |                   ^^^^^^^
+    |
+help: write the format as a text here, or in a variable that is set only once
+
+11 errors in tests/errors/bytes/struct_formats.py

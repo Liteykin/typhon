@@ -1,0 +1,67 @@
+--- a/tests/typing/whole_programs/markdown.py
++++ b/tests/typing/whole_programs/markdown.py
+@@ -1,15 +1,17 @@
+ """Turns a little Markdown into HTML."""
+ 
++from collections.abc import Iterator
++
+ ESCAPES = [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;")]
+ 
+ 
+-def escape(text):
++def escape(text: str) -> str:
+     for old, new in ESCAPES:
+         text = text.replace(old, new)
+     return text
+ 
+ 
+-def inline(text):
++def inline(text: str) -> str:
+     text = escape(text)
+     for mark, tag in (("**", "b"), ("*", "i"), ("`", "code")):
+         parts = text.split(mark)
+@@ -23,12 +25,12 @@
+ 
+ 
+ class Block:
+-    def __init__(self, kind, lines=None, level=0):
++    def __init__(self, kind: str, lines: list[str] | None = None, level: int = 0) -> None:
+         self.kind = kind
+-        self.lines = lines or []
++        self.lines: list[str] = lines or []
+         self.level = level
+ 
+-    def render(self):
++    def render(self) -> str:
+         if self.kind == "heading":
+             return f"<h{self.level}>{inline(' '.join(self.lines))}</h{self.level}>"
+         if self.kind == "list":
+@@ -39,8 +41,8 @@
+         return f"<p>{inline(' '.join(self.lines))}</p>"
+ 
+ 
+-def blocks(text):
+-    current = None
++def blocks(text: str) -> Iterator[Block]:
++    current: Block | None = None
+     in_code = False
+     for line in text.split("\n"):
+         if line.startswith("```"):
+@@ -49,6 +51,7 @@
+             current = None if in_code else Block("code")
+             in_code = not in_code
+         elif in_code:
++            assert current is not None
+             current.lines.append(line)
+         elif not line.strip():
+             if current:
+@@ -69,7 +72,7 @@
+         yield current
+ 
+ 
+-def convert(text):
++def convert(text: str) -> str:
+     return "\n".join(block.render() for block in blocks(text))
+ 
+ 
+

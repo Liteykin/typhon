@@ -1,0 +1,67 @@
+--- a/tests/typing/classes/old_style.py
++++ b/tests/typing/classes/old_style.py
+@@ -1,28 +1,30 @@
+ """Written long ago, when every class had to say `object`."""
+ 
++from collections.abc import Callable, Iterable
+ 
+-class Memo(object):
+-    def __init__(self, make):
++
++class Memo[T]:
++    def __init__(self, make: Callable[[T], int]) -> None:
+         self.make = make
+-        self.known = {}
++        self.known: dict[T, int] = {}
+         self.misses = 0
+ 
+-    def __getitem__(self, key):
++    def __getitem__(self, key: T) -> int:
+         if key not in self.known:
+             self.misses += 1
+             self.known[key] = self.make(key)
+         return self.known[key]
+ 
+ 
+-class Pipeline(object):
+-    def __init__(self, items):
++class Pipeline[T]:
++    def __init__(self, items: list[T]) -> None:
+         self.items = list(items)
+ 
+-    def keep(self, test):
++    def keep(self, test: Callable[[T], bool]) -> Pipeline[T]:
+         self.items = [item for item in self.items if test(item)]
+         return self
+ 
+-    def largest(self, by):
++    def largest(self, by: Callable[[T], int]) -> T:
+         best = self.items[0]
+         for item in self.items:
+             if by(item) > by(best):
+@@ -30,20 +32,20 @@
+         return best
+ 
+ 
+-def total(items, start):
++def total[T](items: Iterable[T], start: T) -> T:
+     result = start
+     for item in items:
+         result += item
+     return result
+ 
+ 
+-def length(text):
++def length(text: str) -> int:
+     return len(text)
+ 
+ 
+-squares = Memo(lambda n: n * n)
++squares = Memo[int](lambda n: n * n)
+ print(squares[4], squares[4], squares.misses)
+-lengths = Memo(length)
++lengths: Memo[str] = Memo(length)
+ print(lengths["four"], lengths.misses)
+ numbers = Pipeline([5, 3, 8, 1]).keep(lambda n: n > 2)
+ print(numbers.items, numbers.largest(lambda n: -n))
+

@@ -1,0 +1,78 @@
+# The signals of macOS.
+from enum import IntEnum
+
+class Signals(IntEnum):
+    SIGHUP = 1
+    SIGINT = 2
+    SIGQUIT = 3
+    SIGILL = 4
+    SIGTRAP = 5
+    SIGABRT = 6
+    SIGIOT = 6
+    SIGEMT = 7
+    SIGFPE = 8
+    SIGKILL = 9
+    SIGBUS = 10
+    SIGSEGV = 11
+    SIGSYS = 12
+    SIGPIPE = 13
+    SIGALRM = 14
+    SIGTERM = 15
+    SIGURG = 16
+    SIGSTOP = 17
+    SIGTSTP = 18
+    SIGCONT = 19
+    SIGCHLD = 20
+    SIGTTIN = 21
+    SIGTTOU = 22
+    SIGIO = 23
+    SIGXCPU = 24
+    SIGXFSZ = 25
+    SIGVTALRM = 26
+    SIGPROF = 27
+    SIGWINCH = 28
+    SIGINFO = 29
+    SIGUSR1 = 30
+    SIGUSR2 = 31
+
+class Sigmasks(IntEnum):
+    SIG_BLOCK = 1
+    SIG_UNBLOCK = 2
+    SIG_SETMASK = 3
+
+NSIG = 32
+
+SIGHUP = Signals.SIGHUP
+SIGINT = Signals.SIGINT
+SIGQUIT = Signals.SIGQUIT
+SIGILL = Signals.SIGILL
+SIGTRAP = Signals.SIGTRAP
+SIGABRT = Signals.SIGABRT
+SIGIOT = Signals.SIGIOT
+SIGEMT = Signals.SIGEMT
+SIGEMT = Signals.SIGEMT
+SIGFPE = Signals.SIGFPE
+SIGKILL = Signals.SIGKILL
+SIGBUS = Signals.SIGBUS
+SIGSEGV = Signals.SIGSEGV
+SIGSYS = Signals.SIGSYS
+SIGPIPE = Signals.SIGPIPE
+SIGALRM = Signals.SIGALRM
+SIGTERM = Signals.SIGTERM
+SIGURG = Signals.SIGURG
+SIGSTOP = Signals.SIGSTOP
+SIGTSTP = Signals.SIGTSTP
+SIGCONT = Signals.SIGCONT
+SIGCHLD = Signals.SIGCHLD
+SIGTTIN = Signals.SIGTTIN
+SIGTTOU = Signals.SIGTTOU
+SIGIO = Signals.SIGIO
+SIGXCPU = Signals.SIGXCPU
+SIGXFSZ = Signals.SIGXFSZ
+SIGVTALRM = Signals.SIGVTALRM
+SIGPROF = Signals.SIGPROF
+SIGWINCH = Signals.SIGWINCH
+SIGINFO = Signals.SIGINFO
+SIGINFO = Signals.SIGINFO
+SIGUSR1 = Signals.SIGUSR1
+SIGUSR2 = Signals.SIGUSR2

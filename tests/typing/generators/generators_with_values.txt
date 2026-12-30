@@ -1,0 +1,26 @@
+--- a/tests/typing/generators/generators_with_values.py
++++ b/tests/typing/generators/generators_with_values.py
+@@ -1,5 +1,5 @@
+ import sys
+-from collections.abc import Generator
++from collections.abc import Generator, Iterator
+ 
+ 
+ def average() -> Generator[float, float, None]:
+@@ -13,13 +13,13 @@
+         mean = total / count
+ 
+ 
+-def words(text) -> Generator[str, None, int]:
++def words(text: str) -> Generator[str, None, int]:
+     for word in text.split():
+         yield word
+     return len(text)
+ 
+ 
+-def both(text):
++def both(text: str) -> Iterator[str]:
+     size = yield from words(text)
+     print("size", size)
+ 
+

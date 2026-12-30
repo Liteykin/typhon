@@ -1,0 +1,17 @@
+error[E0401]: this might not be there
+   --> tests/strict/names_and_texts.py:19:15
+    |
+ 19 |     return f"{f.__name__} {f.__qualname__} {f.__module__}"
+    |               ^^^^^^^^^^ it could be an object with a `__call__`
+    |
+help: `getattr(f, "__name__", "")` always gives a text
+
+error[E0401]: this might not be there
+   --> tests/strict/names_and_texts.py:19:28
+    |
+ 19 |     return f"{f.__name__} {f.__qualname__} {f.__module__}"
+    |                            ^^^^^^^^^^^^^^ it could be an object with a `__call__`
+    |
+help: `getattr(f, "__qualname__", "")` always gives a text
+
+2 errors in tests/strict/names_and_texts.py

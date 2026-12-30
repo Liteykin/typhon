@@ -1,0 +1,46 @@
+--- a/tests/typing/partly_typed/names_only.py
++++ b/tests/typing/partly_typed/names_only.py
+@@ -2,12 +2,12 @@
+ 
+ 
+ class Node:
+-    def __init__(self, value, next=None):
++    def __init__(self, value: int, next: Node | None = None) -> None:  # typhon guessed: next
+         self.value = value
+         self.next = next
+-        self.parent = None
++        self.parent: Node | None = None  # typhon guessed: parent
+ 
+-    def merge(self, other, is_deep):
++    def merge(self, other: Node, is_deep: bool) -> Node:  # typhon guessed: other, is_deep
+         return self
+ 
+ 
+@@ -16,22 +16,22 @@
+ 
+ 
+ class Add(Expr):
+-    def __init__(self, left, right):
++    def __init__(self, left: Expr, right: Expr) -> None:  # typhon guessed: left, right
+         self.left = left
+         self.right = right
+ 
+ 
+ class ParseError(Exception):
+-    def __init__(self, message, line_number):
++    def __init__(self, message: str, line_number: int) -> None:  # typhon guessed: message, line_number
+         super().__init__(message)
+         self.line_number = line_number
+ 
+ 
+-def repeat(text, count, max_width=None):
++def repeat(text: str, count: int, max_width: int | None = None) -> str:  # typhon guessed: text, count, max_width
+     return text * count
+ 
+ 
+-def show(names, verbose):
++def show(names: list[str], verbose: bool) -> None:  # typhon guessed: names, verbose
+     pass
+ 
+ 
+

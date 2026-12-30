@@ -1,0 +1,95 @@
+error[E0901]: a named tuple whose names are computed is not supported yet
+  --> tests/errors/tuples/named_tuples_strange.py:7:29
+   |
+ 7 | Point = namedtuple("Point", names)
+   |                             ^^^^^
+   |
+help: write them down here, as in `"x y"`
+
+error[E0901]: a class with another name than its variable is not supported yet
+  --> tests/errors/tuples/named_tuples_strange.py:8:18
+   |
+ 8 | Dot = namedtuple("Point", "x y")
+   |                  ^^^^^^^
+   |
+help: write `Dot = namedtuple("Dot", ...)`
+
+error[E0304]: two attributes are named `x`
+  --> tests/errors/tuples/named_tuples_strange.py:9:32
+   |
+ 9 | Twice = namedtuple("Twice", "x x")
+   |                              - ^
+   |                              |
+   |                              the first one
+
+error[E0102]: `class` is a Python keyword, so it can't be used as a name
+   --> tests/errors/tuples/named_tuples_strange.py:10:28
+    |
+ 10 | Word = namedtuple("Word", "class x")
+    |                            ^^^^^
+
+error[E0102]: the name of a part can't start with `_`
+   --> tests/errors/tuples/named_tuples_strange.py:11:32
+    |
+ 11 | Hidden = namedtuple("Hidden", "_x y")
+    |                                ^^
+
+error[E0901]: a part that gets another name from `rename=True` is not supported yet
+   --> tests/errors/tuples/named_tuples_strange.py:12:34
+    |
+ 12 | Renamed = namedtuple("Renamed", "_x y", rename=True)
+    |                                  ^^
+
+error[E0102]: this has 2 defaults for 1 parts
+   --> tests/errors/tuples/named_tuples_strange.py:13:8
+    |
+ 13 | Many = namedtuple("Many", "x", defaults=(1, 2))
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: this argument of `namedtuple` is not supported yet
+   --> tests/errors/tuples/named_tuples_strange.py:14:45
+    |
+ 14 | Module = namedtuple("Module", "x y", module="other")
+    |                                             ^^^^^^^
+
+error[E0901]: an attribute with a type next to `namedtuple` is not supported yet
+   --> tests/errors/tuples/named_tuples_strange.py:18:5
+    |
+ 18 |     z: int = 0
+    |     ^
+    |
+help: leave out the type, or write `class Name(NamedTuple):`
+
+error[E0102]: a `NamedTuple` can't define its own `_replace`
+   --> tests/errors/tuples/named_tuples_strange.py:24:9
+    |
+ 24 |     def _replace(self) -> int:
+    |         ^^^^^^^^
+
+error[E0901]: `__eq__` in a `NamedTuple` is not supported yet
+   --> tests/errors/tuples/named_tuples_strange.py:31:9
+    |
+ 31 |     def __eq__(self, other: object) -> bool:
+    |         ^^^^^^
+
+error[E0901]: `__hash__` in a `NamedTuple` is not supported yet
+   --> tests/errors/tuples/named_tuples_strange.py:38:9
+    |
+ 38 |     def __hash__(self) -> int:
+    |         ^^^^^^^^
+
+error[E0102]: a `NamedTuple` can't define its own `__init__`
+   --> tests/errors/tuples/named_tuples_strange.py:45:9
+    |
+ 45 |     def __init__(self) -> None:
+    |         ^^^^^^^^
+
+error[E0901]: calling `namedtuple` inside other code is not supported yet
+   --> tests/errors/tuples/named_tuples_strange.py:53:7
+    |
+ 53 | print(namedtuple("Inside", "x y")(1, 2))
+    |       ^^^^^^^^^^
+    |
+help: at the start of a line, write `Name = namedtuple("Name", ...)`
+
+14 errors in tests/errors/tuples/named_tuples_strange.py

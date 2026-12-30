@@ -1,0 +1,27 @@
+error[E0205]: no function that gets to an `Any` takes these arguments
+   --> tests/errors/functions/calls_of_any.py:11:7
+    |
+ 11 | print(things[0](1, 2, 3))
+    |       ^^^^^^^^^
+
+error[E0205]: no function that gets to an `Any` takes these arguments
+   --> tests/errors/functions/calls_of_any.py:12:7
+    |
+ 12 | print(things[0](1, c=3))
+    |       ^^^^^^^^^
+
+error[E0901]: `*` in a call of an `Any` is not supported yet
+   --> tests/errors/functions/calls_of_any.py:13:17
+    |
+ 13 | print(things[0](*[1, 2]))
+    |                 ^^^^^^^
+    |
+help: a `Callable[...]` says what the function takes
+
+error[E0205]: an `int` can't be called
+   --> tests/errors/functions/calls_of_any.py:15:7
+    |
+ 15 | print(number())
+    |       ^^^^^^
+
+4 errors in tests/errors/functions/calls_of_any.py

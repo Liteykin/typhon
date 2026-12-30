@@ -1,0 +1,14 @@
+error[E0901]: running a file of your own inside other code is not supported yet
+  --> tests/errors/imports/import_copies/main.py:7:10
+   |
+ 7 |     from copies import f
+   |          ^^^^^^
+   |
+  ::: tests/errors/imports/import_copies/copies.py:1:22
+   |
+ 1 | from settings import SIZE
+   |                      ---- this would run too early
+   |
+help: import it at the start of the file, so that it runs once and first
+
+1 error in tests/errors/imports/import_copies/main.py

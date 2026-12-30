@@ -1,0 +1,10 @@
+error[E0402]: this call always raises `ValueError`
+  --> tests/errors/lists/always_empty.py:9:7
+   |
+ 5 |     return min(xs, key=lambda x: -x)
+   |            ------------------------- the list is empty for this call
+...
+ 9 | print(f([]))
+   |       ^^^^^
+
+1 error in tests/errors/lists/always_empty.py

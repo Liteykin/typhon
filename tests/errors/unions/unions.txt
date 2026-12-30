@@ -1,0 +1,304 @@
+error[E0206]: `x` might be a `str` here
+   --> tests/errors/unions/unions.py:16:11
+    |
+ 16 |     print(x + 1)
+    |           ^
+    |
+help: find out what it is first, for example with `if isinstance(x, int):`
+
+error[E0203]: `&` only works on whole numbers
+   --> tests/errors/unions/unions.py:17:11
+    |
+ 17 |     print(y & 1)
+    |           ^ this can be a `float`
+
+error[E0203]: `~` only works on an `int`
+   --> tests/errors/unions/unions.py:18:11
+    |
+ 18 |     print(~y)
+    |           ^^ this can be something else
+
+error[E0206]: `z` might be `None` here
+   --> tests/errors/unions/unions.py:19:11
+    |
+ 15 | def add(x: int | str, y: int | float, z: int | str | None) -> None:
+    |                                       - this is an `int | str | None`
+...
+ 19 |     print(z + 1)
+    |           ^
+    |
+help: test it first, for example with `if z is not None:`, or say that it always is there
+    |
+ 19 +     assert z is not None
+ 20 |     print(z + 1)
+
+error[E0303]: `x` can be an `int`, which has no `upper`
+   --> tests/errors/unions/unions.py:23:13
+    |
+ 23 |     print(x.upper())
+    |             ^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(x, str):`
+
+error[E0303]: `w` can be `list[int]` and `str`, which have no `speak`
+   --> tests/errors/unions/unions.py:24:13
+    |
+ 24 |     print(w.speak())
+    |             ^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(w, Dog):`
+
+error[E0303]: `v` can be a `dict[str, int]`, which has no `append`
+   --> tests/errors/unions/unions.py:25:7
+    |
+ 25 |     v.append(1)
+    |       ^^^^^^
+    |
+help: find out what it is first, for example with `if isinstance(v, list):`
+
+error[E0206]: `x` might be an `int` here
+   --> tests/errors/unions/unions.py:29:11
+    |
+ 29 |     print(x[0], v[0])
+    |           ^
+    |
+help: find out what it is first, for example with `if isinstance(x, str):`
+
+error[E0206]: `w` might be a `Dog` here
+   --> tests/errors/unions/unions.py:30:11
+    |
+ 30 |     print(w[0])
+    |           ^
+    |
+help: find out what it is first, for example with `if isinstance(w, list):`
+
+error[E0203]: an `int | str` can't be taken apart
+   --> tests/errors/unions/unions.py:36:12
+    |
+ 36 |     a, b = x
+    |            ^
+
+error[E0206]: `x` might be an `int` here
+   --> tests/errors/unions/unions.py:40:15
+    |
+ 40 |     print(len(x), len(z))
+    |               ^
+    |
+help: find out what it is first, for example with `if isinstance(x, str):`
+
+error[E0206]: `z` might be `None` here
+   --> tests/errors/unions/unions.py:40:23
+    |
+ 39 | def built_in(x: int | str, y: int | float, z: int | str | None) -> None:
+    |                                            - this is an `int | str | None`
+ 40 |     print(len(x), len(z))
+    |                       ^
+    |
+help: test it first, for example with `if z is not None:`
+
+error[E0207]: the format `d` doesn't work on a `float`
+   --> tests/errors/unions/unions.py:42:15
+    |
+ 42 |     print(f"{y:d}", f"{x:.2f}")
+    |               ^^
+
+error[E0206]: `x` might be an `int` here
+   --> tests/errors/unions/unions.py:46:17
+    |
+ 46 |     print("a" + x)
+    |                 ^
+    |
+help: find out what it is first, for example with `if isinstance(x, str):`
+
+error[E0206]: `x` might be a `str` here
+   --> tests/errors/unions/unions.py:50:11
+    |
+ 50 |     print(x < 3)
+    |           ^
+    |
+help: find out what it is first, for example with `if isinstance(x, int):`
+
+error[E0201]: only values of the same type can be equal
+   --> tests/errors/unions/unions.py:51:16
+    |
+ 51 |     print(y == "a", x == 1.5)
+    |           -    ^^^ this is a `str`
+    |           |
+    |           this is an `int | float`
+
+error[E0201]: expected a `str`, found an `int | float`
+   --> tests/errors/unions/unions.py:56:35
+    |
+ 56 |     print(x in ["a"], x in [1.5], y in "abc")
+    |                                   ^ this is an `int | float`
+
+error[E0203]: `+=` doesn't work on an `int | float` and a `str`
+   --> tests/errors/unions/unions.py:60:5
+    |
+ 60 |     y += "a"
+    |     ^^^^^^^^
+
+error[E0201]: expected an `int | str`, found a `float`
+   --> tests/errors/unions/unions.py:68:14
+    |
+ 68 |     x.append(1.5)
+    |              ^^^ this is a `float`
+
+error[E0201]: expected an `int | str`, found `None`
+   --> tests/errors/unions/unions.py:69:12
+    |
+ 69 |     x[0] = None
+    |            ^^^^ this is `None`
+
+error[E0201]: expected an `int | str`, found a `float`
+   --> tests/errors/unions/unions.py:70:12
+    |
+ 67 | def h(x: list[int | str]) -> int | str:
+    |                              --------- the return type is declared here
+...
+ 70 |     return 1.5
+    |            ^^^ this is a `float`
+
+error[E0206]: `v` might be a `str` here
+   --> tests/errors/unions/unions.py:74:7
+    |
+ 74 |     g(v)
+    |       ^
+    |
+help: find out what it is first, for example with `if isinstance(v, int):`
+
+error[E0206]: `p.x` might be a `str` here
+   --> tests/errors/unions/unions.py:75:7
+    |
+ 75 |     g(p.x)
+    |       ^^^
+    |
+help: find out what it is first, for example with `if isinstance(p.x, int):`
+
+error[E0201]: expected an `int | str`, found a `float`
+   --> tests/errors/unions/unions.py:79:11
+    |
+ 12 |     x: int | str = 1
+    |     - this decides its type
+...
+ 79 |     p.x = 1.5
+    |           ^^^ this is a `float`
+
+error[E0206]: `p.x` might be a `str` here
+   --> tests/errors/unions/unions.py:82:11
+    |
+ 81 |         k(p, 1)
+    |         ------- this can change it
+ 82 |         g(p.x)
+    |           ^^^
+    |
+help: find out what it is first, for example with `if isinstance(p.x, int):`
+
+error[E0203]: an `int | list[int]` can't be a key
+   --> tests/errors/unions/unions.py:83:13
+    |
+ 83 |     d: dict[int | list[int], str] = {}
+    |             ^^^^^^^^^^^^^^^ the `list[int]` in it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0206]: `t` might be a `str` here
+   --> tests/errors/unions/unions.py:87:7
+    |
+ 87 |     g(t)
+    |       ^
+    |
+help: find out what it is first, for example with `if isinstance(t, int):`
+
+error[E0206]: `q` might be a `str` here
+   --> tests/errors/unions/unions.py:92:11
+    |
+ 92 |         g(q)
+    |           ^
+    |
+help: find out what it is first, for example with `if isinstance(q, int):`
+
+error[E0206]: `self.state` might be a `str` here
+    --> tests/errors/unions/unions.py:116:20
+     |
+ 115 |             self.step()
+     |             ----------- this can change it
+ 116 |             return self.state + 1
+     |                    ^^^^^^^^^^
+     |
+help: find out what it is first, for example with `if isinstance(self.state, int):`
+
+error[E0201]: the items of a list must have the same type
+    --> tests/errors/unions/unions.py:120:10
+     |
+ 120 | xs = [1, 2.5]
+     |       -  ^^^ this is a `float`
+     |       |
+     |       this is an `int`
+     |
+help: make both a `float`
+     |
+ 120 | xs = [1.0, 2.5]
+     |        ++
+
+error[E0201]: the values of a dictionary must have the same type
+    --> tests/errors/unions/unions.py:121:20
+     |
+ 121 | ys = {"a": 1, "b": 2.5}
+     |            -       ^^^ this is a `float`
+     |            |
+     |            this is an `int`
+     |
+help: make both a `float`
+     |
+ 121 | ys = {"a": 1.0, "b": 2.5}
+     |             ++
+
+error[E0201]: the items of a list must have the same type
+    --> tests/errors/unions/unions.py:122:15
+     |
+ 122 | zs = [1, "a", 2.5]
+     |       -       ^^^ this is a `float`
+     |       |
+     |       this is an `int`
+     |
+help: make both a `float`
+     |
+ 122 | zs = [1.0, "a", 2.5]
+     |        ++
+
+error[E0201]: both results must have the same type
+    --> tests/errors/unions/unions.py:124:18
+     |
+ 124 | v = 1 if xs else 2.5
+     |     -            ^^^ this is a `float`
+     |     |
+     |     this is an `int`
+     |
+help: make both a `float`
+     |
+ 124 | v = 1.0 if xs else 2.5
+     |      ++
+
+error[E0206]: `q` might be a `str` here
+    --> tests/errors/unions/unions.py:127:7
+     |
+ 127 | print(q + 1)
+     |       ^
+     |
+help: find out what it is first, for example with `if isinstance(q, int):`
+
+error[E0202]: `c` is an `int | str`, so it can't become a `float`
+    --> tests/errors/unions/unions.py:131:1
+     |
+ 130 | c: int | str = 1
+     | - declared as an `int | str` here
+ 131 | c = 2.5
+     | ^ this makes it a `float`
+     |
+help: say its type, and it's a new variable with the same name
+     |
+ 131 | c: float = 2.5
+     |  +++++++
+
+35 errors in tests/errors/unions/unions.py

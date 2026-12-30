@@ -1,0 +1,78 @@
+--- a/tests/typing/whole_programs/linked_list.py
++++ b/tests/typing/whole_programs/linked_list.py
+@@ -1,24 +1,26 @@
+ """A linked list with `__iter__`, `map`, and a function that merges two of them."""
+ 
++from collections.abc import Callable, Iterable, Iterator
+ 
++
+ class Link:
+-    def __init__(self, value, next=None):
++    def __init__(self, value: int, next: Link | None = None) -> None:
+         self.value = value
+         self.next = next
+ 
+ 
+ class LinkedList:
+-    def __init__(self, values=()):
+-        self.head = None
++    def __init__(self, values: Iterable[int] = ()) -> None:
++        self.head: Link | None = None
+         self.length = 0
+         for value in reversed(list(values)):
+             self.push(value)
+ 
+-    def push(self, value):
++    def push(self, value: int) -> None:
+         self.head = Link(value, self.head)
+         self.length += 1
+ 
+-    def pop(self):
++    def pop(self) -> int:
+         if self.head is None:
+             raise IndexError("pop from an empty list")
+         value = self.head.value
+@@ -26,33 +28,34 @@
+         self.length -= 1
+         return value
+ 
+-    def __len__(self):
++    def __len__(self) -> int:
+         return self.length
+ 
+-    def __iter__(self):
++    def __iter__(self) -> Iterator[int]:
+         link = self.head
+         while link:
+             yield link.value
+             link = link.next
+ 
+-    def __contains__(self, value):
++    def __contains__(self, value: int) -> bool:
+         return any(v == value for v in self)
+ 
+-    def reverse(self):
++    def reverse(self) -> None:
++        before: Link | None
+         before, link = None, self.head
+         while link:
+             link.next, before, link = before, link, link.next
+         self.head = before
+ 
+-    def map(self, function):
++    def map(self, function: Callable[[int], int]) -> LinkedList:
+         return LinkedList([function(v) for v in self])
+ 
+-    def __repr__(self):
++    def __repr__(self) -> str:
+         return "[" + " -> ".join(repr(v) for v in self) + "]"
+ 
+ 
+-def merge(a, b):
+-    out = []
++def merge(a: list[int], b: list[int]) -> LinkedList:
++    out: list[int] = []
+     xs, ys = list(a), list(b)
+     while xs and ys:
+         out.append(xs.pop(0) if xs[0] <= ys[0] else ys.pop(0))
+

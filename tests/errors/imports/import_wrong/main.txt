@@ -1,0 +1,25 @@
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/imports/import_wrong/main.py:7:25
+   |
+ 7 |     return helpers.area("x") + helpers.Shape().size
+   |                         ^^^ this is a `str`
+   |
+  ::: tests/errors/imports/import_wrong/helpers.py:4:13
+   |
+ 4 | def area(x: int) -> int:
+   |             --- declared here
+
+error[E0303]: a `Shape` has no attribute `size`
+  --> tests/errors/imports/import_wrong/main.py:7:48
+   |
+ 7 |     return helpers.area("x") + helpers.Shape().size
+   |                                                ^^^^
+   |
+  ::: tests/errors/imports/import_wrong/helpers.py:1:7
+   |
+ 1 | class Shape: ...
+   |       ----- defined here
+   |
+help: attributes are created in `__init__` or declared in the class
+
+2 errors in tests/errors/imports/import_wrong/main.py

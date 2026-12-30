@@ -1,0 +1,13 @@
+error[E0901]: a new field of a data class below `Exception` is not supported yet
+  --> tests/errors/data_classes/data_class_exception.py:7:11
+   |
+ 7 | class Odd(Exception):
+   |           ^^^^^^^^^
+
+error[E0901]: a new field of a data class below `Exception` is not supported yet
+   --> tests/errors/data_classes/data_class_exception.py:13:11
+    |
+ 13 | class Bad(Exception):
+    |           ^^^^^^^^^
+
+2 errors in tests/errors/data_classes/data_class_exception.py

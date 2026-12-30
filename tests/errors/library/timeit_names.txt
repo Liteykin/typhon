@@ -1,0 +1,68 @@
+error[E0201]: `timeit` takes `Callable[[], S]` here
+   --> tests/errors/library/timeit_names.py:21:14
+    |
+ 21 | print(timeit(5))
+    |              ^ this is an `int`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/library/timeit_names.py:22:29
+    |
+ 22 | print(timeit("f(1)", number="1", globals=globals()))
+    |                             ^^^ this is a `str`
+
+error[E0201]: expected a `Callable[[], float]`, found an `int`
+   --> tests/errors/library/timeit_names.py:23:45
+    |
+ 23 | print(repeat("math.sqrt(2)", "import math", 3, 100))
+    |                                             ^ this is an `int`
+
+error[E0303]: `size` isn't defined in this text
+   --> tests/errors/library/timeit_names.py:13:21
+    |
+ 13 |     print(timeit("f(size)", globals=globals()))
+    |                     ^^^^
+    |
+help: it only sees what its setup sets or imports, such as `from __main__ import f`, and with `globals=globals()` also what this file has outside of its functions
+
+error[E0303]: `f` isn't defined in this text
+   --> tests/errors/library/timeit_names.py:16:15
+    |
+ 16 | print(timeit("f(1)"))
+    |               ^
+    |
+help: it only sees what its setup sets or imports, such as `from __main__ import f`, and with `globals=globals()` also what this file has outside of its functions
+
+error[E0303]: `f` isn't defined in this text
+   --> tests/errors/library/timeit_names.py:17:15
+    |
+ 17 | print(timeit("f(1)", "x = 1"))
+    |               ^
+    |
+help: it only sees what its setup sets or imports, such as `from __main__ import f`, and with `globals=globals()` also what this file has outside of its functions
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/library/timeit_names.py:18:17
+    |
+  7 | def f(x: int) -> int:
+    |          --- declared here
+...
+ 18 | print(timeit("f('a')", setup="from __main__ import f"))
+    |                 ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/library/timeit_names.py:19:40
+    |
+ 19 | print(timeit("x = y", "y = 1; z: int = 'a'"))
+    |                               -        ^^^ this is a `str`
+    |                               |
+    |                               declared here
+
+error[E0303]: `sys` isn't defined in this text
+   --> tests/errors/library/timeit_names.py:20:15
+    |
+ 20 | print(timeit("sys.exit()"))
+    |               ^^^
+    |
+help: it only sees what its setup sets or imports, such as `from __main__ import f`, and with `globals=globals()` also what this file has outside of its functions
+
+9 errors in tests/errors/library/timeit_names.py

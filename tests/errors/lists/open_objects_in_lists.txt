@@ -1,0 +1,47 @@
+error[E0201]: expected a `deque[int]`, found an `int`
+  --> tests/errors/lists/open_objects_in_lists.py:5:35
+   |
+ 5 | one: list[deque[int]] = [deque(), 5]
+   | ---                               ^ this is an `int`
+   | |
+   | declared here
+
+error[E0201]: expected a `str`, found an `int`
+  --> tests/errors/lists/open_objects_in_lists.py:6:45
+   |
+ 6 | two: dict[str, deque[int]] = {"a": deque(), 5: deque()}
+   | ---                                         ^ this is an `int`
+   | |
+   | declared here
+
+error[E0201]: expected a `deque[int]`, found a `deque[str]`
+  --> tests/errors/lists/open_objects_in_lists.py:7:28
+   |
+ 7 | three: list[deque[int]] = [deque(["a"]), deque()]
+   | -----                      ^^^^^^^^^^^^ this is a `deque[str]`
+   | |
+   | declared here
+
+error[E0204]: nothing says what `T` of `deque` is here
+  --> tests/errors/lists/open_objects_in_lists.py:8:20
+   |
+ 8 | four: list[int] = [deque()]
+   |                    ^^^^^
+   |
+help: for example, `deque[int](...)`
+
+error[E0201]: expected a `deque[int]`, found an `int`
+   --> tests/errors/lists/open_objects_in_lists.py:10:18
+    |
+ 10 | five = [deque(), 5]
+    |                  ^ this is an `int`
+
+error[E0202]: `counts["a"]` is an `int`, so it can't become a `float`
+   --> tests/errors/lists/open_objects_in_lists.py:13:1
+    |
+ 13 | counts["a"] += 1.5
+    | ^^^^^^^^^^^^^^^^^^ this makes it a `float`
+    |
+help: a `Counter` only counts in whole numbers, but a `defaultdict(float)` adds up any
+
+6 errors in tests/errors/lists/open_objects_in_lists.py

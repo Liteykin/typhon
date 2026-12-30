@@ -1,0 +1,84 @@
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/library/lists_in_order.py:5:29
+   |
+ 5 | print(bisect.bisect([1, 2], "a"))
+   |                             ^^^ this is a `str`
+   |
+   = note: `T` is an `int` in this call
+
+error[E0201]: expected an `int`, found a `str`
+  --> tests/errors/library/lists_in_order.py:7:36
+   |
+ 7 | print(bisect.bisect([1, 2], 1, key=str))
+   |                                    ^^^ this is a `str`
+
+error[E0201]: the items of a `set[int]` have no place
+  --> tests/errors/library/lists_in_order.py:8:21
+   |
+ 8 | print(bisect.bisect({1, 2}, 1))
+   |                     ^^^^^^ a `Sequence` is needed here
+   |
+help: `list(...)` or `sorted(...)` puts them in a row
+
+error[E0201]: expected a `list[int]`, found a `tuple[int, int]`
+  --> tests/errors/library/lists_in_order.py:9:15
+   |
+ 9 | bisect.insort((1, 2), 3)
+   |               ^^^^^^ this is a `tuple[int, int]`
+   |
+help: convert it
+   |
+ 9 | bisect.insort(list((1, 2)), 3)
+   |               +++++      +
+
+error[E0205]: this call to `insort` is missing `x`
+   --> tests/errors/library/lists_in_order.py:10:1
+    |
+ 10 | bisect.insort([1, 2])
+    | ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0201]: expected a `float`, found a `str`
+   --> tests/errors/library/lists_in_order.py:12:23
+    |
+ 12 | heapq.heappush([1.5], "a")
+    |                       ^^^ this is a `str`
+    |
+    = note: `T` is a `float` in this call
+
+error[E0201]: expected a `list[int]`, found a `set[int]`
+   --> tests/errors/library/lists_in_order.py:13:15
+    |
+ 13 | heapq.heapify({1, 2})
+    |               ^^^^^^ this is a `set[int]`
+
+error[E0201]: `nsmallest` takes `Iterable[T]` here
+   --> tests/errors/library/lists_in_order.py:15:31
+    |
+ 15 | print(heapq.nsmallest([1, 2], 2))
+    |                               ^ this is an `int`
+
+error[E0201]: `nsmallest` takes `Iterable[T]` here
+   --> tests/errors/library/lists_in_order.py:16:26
+    |
+ 16 | print(heapq.nsmallest(2, 5))
+    |                          ^ this is an `int`
+
+error[E0203]: an `A` doesn't come before or after another one
+   --> tests/errors/library/lists_in_order.py:23:14
+    |
+ 23 | print(bisect.bisect([A()], A()))
+    |              ^^^^^^
+    |
+    = note: `T` is an `A` here
+help: give the class a `__lt__`
+
+error[E0203]: an `A` doesn't come before or after another one
+   --> tests/errors/library/lists_in_order.py:24:7
+    |
+ 24 | heapq.heappush([A()], A())
+    |       ^^^^^^^^
+    |
+    = note: `T` is an `A` here
+help: give the class a `__lt__`
+
+11 errors in tests/errors/library/lists_in_order.py

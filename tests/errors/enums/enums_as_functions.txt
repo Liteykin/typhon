@@ -1,0 +1,9 @@
+error[E0901]: using an enum as a function here is not supported yet
+   --> tests/errors/enums/enums_as_functions.py:12:42
+    |
+ 12 | g: tuple[Callable[[int], Level], int] = (Level, 1)
+    |                                          ^^^^^
+    |
+help: `lambda value: Level(value)` does the same
+
+1 error in tests/errors/enums/enums_as_functions.py

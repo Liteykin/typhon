@@ -1,0 +1,239 @@
+error[E0203]: nobody can change a tuple
+  --> tests/errors/tuples/rows.py:5:5
+   |
+ 5 |     xs[0] = 1
+   |     ^^^^^
+   |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+  --> tests/errors/tuples/rows.py:6:8
+   |
+ 6 |     xs.append(3)
+   |        ^^^^^^
+   |
+help: make a new one, or use a `list`
+
+error[E0203]: nobody can change a tuple
+  --> tests/errors/tuples/rows.py:7:8
+   |
+ 7 |     xs.sort()
+   |        ^^^^
+   |
+help: make a new one, or use a `list`
+
+error[E0201]: expected a `list[int]`, found a `tuple[int, ...]`
+  --> tests/errors/tuples/rows.py:8:12
+   |
+ 4 | def f(*xs: int) -> list[int]:
+   |                    --------- the return type is declared here
+...
+ 8 |     return xs
+   |            ^^ this is a `tuple[int, ...]`
+   |
+help: convert it
+   |
+ 8 |     return list(xs)
+   |            +++++  +
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/tuples/rows.py:11:26
+    |
+ 11 | a: tuple[int, ...] = (1, "x")
+    | -                        ^^^ this is a `str`
+    | |
+    | declared here
+
+error[E0201]: expected a `tuple[int, ...]`, found a `list[int]`
+   --> tests/errors/tuples/rows.py:12:22
+    |
+ 12 | b: tuple[int, ...] = [1, 2]
+    | -                    ^^^^^^ this is a `list[int]`
+    | |
+    | declared here
+    |
+help: convert it
+    |
+ 12 | b: tuple[int, ...] = tuple([1, 2])
+    |                      ++++++      +
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/tuples/rows.py:14:1
+    |
+ 14 | c[0] = 5
+    | ^^^^
+    |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/tuples/rows.py:15:5
+    |
+ 15 | del c[0]
+    |     ^^^^
+    |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/tuples/rows.py:16:1
+    |
+ 16 | c[1:] = (3,)
+    | ^^^^^
+    |
+help: make a new one
+
+error[E0203]: nobody can change a tuple
+   --> tests/errors/tuples/rows.py:17:3
+    |
+ 17 | c.append(4)
+    |   ^^^^^^
+    |
+help: make a new one, or use a `list`
+
+error[E0303]: a `tuple[int, ...]` has no attribute `foo`
+   --> tests/errors/tuples/rows.py:18:3
+    |
+ 18 | c.foo()
+    |   ^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/tuples/rows.py:19:15
+    |
+ 19 | print(c.index("x"), c == [1, 2], c < [1], c + [3], c + ("x",))
+    |               ^^^ this is a `str`
+
+error[E0201]: only values of the same type can be equal
+   --> tests/errors/tuples/rows.py:19:26
+    |
+ 19 | print(c.index("x"), c == [1, 2], c < [1], c + [3], c + ("x",))
+    |                     -    ^^^^^^ this is a `list[int]`
+    |                     |
+    |                     this is a `tuple[int, ...]`
+    |
+help: make both a `tuple[int, ...]`
+    |
+ 19 | print(c.index("x"), c == tuple([1, 2]), c < [1], c + [3], c + ("x",))
+    |                          ++++++      +
+
+error[E0203]: a `tuple[int, ...]` can't be put in order with a `list[int]`
+   --> tests/errors/tuples/rows.py:19:36
+    |
+ 19 | print(c.index("x"), c == [1, 2], c < [1], c + [3], c + ("x",))
+    |                                    ^
+
+error[E0203]: `+` doesn't work on a `tuple[int, ...]` and a `list[int]`
+   --> tests/errors/tuples/rows.py:19:43
+    |
+ 19 | print(c.index("x"), c == [1, 2], c < [1], c + [3], c + ("x",))
+    |                                           ^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/tuples/rows.py:19:57
+    |
+ 19 | print(c.index("x"), c == [1, 2], c < [1], c + [3], c + ("x",))
+    |                                                         ^^^ this is a `str`
+
+error[E0201]: expected a `tuple[int, ...]`, found a `list[int]`
+   --> tests/errors/tuples/rows.py:20:6
+    |
+ 20 | c += [3]
+    | -    ^^^ this is a `list[int]`
+    | |
+    | this is the tuple
+    |
+help: convert it
+    |
+ 20 | c += tuple([3])
+    |      ++++++   +
+
+error[E0201]: expected a `tuple[int, ...]`, found an `int`
+   --> tests/errors/tuples/rows.py:21:6
+    |
+ 21 | c += 3
+    | -    ^ this is an `int`
+    | |
+    | this is the tuple
+
+error[E0201]: a tuple of any length needs parts of the same type
+   --> tests/errors/tuples/rows.py:23:9
+    |
+ 23 | d = (1, *["a", "b"])
+    |      -  ^^^^^^^^^^^ this is a `str`
+    |      |
+    |      this is an `int`
+
+error[E0201]: expected a `tuple[int, int]`, found a `tuple[int, ...]`
+   --> tests/errors/tuples/rows.py:24:22
+    |
+ 24 | e: tuple[int, int] = c
+    | -                    ^ this is a `tuple[int, ...]`
+    | |
+    | declared here
+
+error[E0201]: expected a `list[int]`, found a `tuple[int, ...]`
+   --> tests/errors/tuples/rows.py:25:16
+    |
+ 25 | g: list[int] = c
+    | -              ^ this is a `tuple[int, ...]`
+    | |
+    | declared here
+    |
+help: convert it
+    |
+ 25 | g: list[int] = list(c)
+    |                +++++ +
+
+error[E0203]: a loop can't go over an `int`
+   --> tests/errors/tuples/rows.py:26:8
+    |
+ 26 | print(*c[0])
+    |        ^^^^
+    |
+help: to count, use `range(...)`
+
+error[E0203]: an `int` can't be taken apart
+   --> tests/errors/tuples/rows.py:27:5
+    |
+ 27 | for i, j in c:
+    |     ^^^^
+
+error[E0203]: a `tuple[int, ...] | tuple[list[int]]` can't be a key
+   --> tests/errors/tuples/rows.py:29:6
+    |
+ 29 | h = {c: 1, ([1],): 2}
+    |      ^ the `list[int]` in it could change later
+    |
+help: a tuple can be a key: `tuple[...]`
+
+error[E0203]: a `tuple[list[int], ...]` can't be a key
+   --> tests/errors/tuples/rows.py:30:9
+    |
+ 30 | k: dict[tuple[list[int], ...], int] = {}
+    |         ^^^^^^^^^^^^^^^^^^^^^ it could change later
+
+error[E0203]: nobody needs a copy of a tuple
+   --> tests/errors/tuples/rows.py:31:3
+    |
+ 31 | c.copy()
+    |   ^^^^
+
+error[E0205]: `tuple` takes 1 argument, not 2
+   --> tests/errors/tuples/rows.py:34:29
+    |
+ 34 | print(isinstance(c, tuple), tuple(c, c))
+    |                             ^^^^^^^^^^^
+
+error[E0204]: `tuple` needs the types of its parts
+   --> tests/errors/tuples/rows.py:35:4
+    |
+ 35 | v: tuple = (1, 2)
+    |    ^^^^^
+    |
+help: for example, `tuple[int, float]`, or `tuple[int, ...]` for any number of them
+
+error[E0303]: a `list[int]` has no attribute `foo`
+   --> tests/errors/tuples/rows.py:36:12
+    |
+ 36 | print(f(1).foo)
+    |            ^^^
+
+29 errors in tests/errors/tuples/rows.py

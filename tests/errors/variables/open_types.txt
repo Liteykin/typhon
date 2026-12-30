@@ -1,0 +1,66 @@
+error[E0204]: `a` needs a type
+  --> tests/errors/variables/open_types.py:3:1
+   |
+ 3 | a = (None, 2)
+   | ^
+   |
+help: say what else can be in it, for example `a: tuple[str | None, int]`
+
+error[E0204]: `b` needs a type
+  --> tests/errors/variables/open_types.py:4:1
+   |
+ 4 | b = [None]
+   | ^
+   |
+help: say what else can be in it, for example `b: list[str | None]`
+
+error[E0204]: `c` needs a type
+  --> tests/errors/variables/open_types.py:5:1
+   |
+ 5 | c = {"a": None}
+   | ^
+   |
+help: say what else can be in it, for example `c: dict[str, str | None]`
+
+error[E0204]: `d` needs a type
+  --> tests/errors/variables/open_types.py:6:1
+   |
+ 6 | d = [[]]
+   | ^
+   |
+help: say what else can be in it, for example `d: list[list[int]]`
+
+error[E0204]: `(None, 0.5)` needs a type
+  --> tests/errors/variables/open_types.py:7:7
+   |
+ 7 | match (None, 0.5):
+   |       ^^^^^^^^^^^
+   |
+help: give it a name on a line before this, and write its type there
+
+error[E0204]: `[None], 1` needs a type
+   --> tests/errors/variables/open_types.py:10:7
+    |
+ 10 | match [None], 1:
+    |       ^^^^^^^^^
+    |
+help: give it a name on a line before this, and write its type there
+
+error[E0204]: `e` needs a type
+   --> tests/errors/variables/open_types.py:13:1
+    |
+ 13 | e = []
+    | ^
+    |
+help: say what the list contains, for example `e: list[int] = []`
+
+error[E0204]: `f` needs a type
+   --> tests/errors/variables/open_types.py:14:1
+    |
+ 14 | f = None
+    | ^
+    |
+help: for example, `f: Node | None = None`
+
+8 errors in tests/errors/variables/open_types.py
+`typhon check --fix tests/errors/variables/open_types.py` writes the missing types

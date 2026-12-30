@@ -1,0 +1,41 @@
+--- a/tests/typing/exceptions/tracebacks.py
++++ b/tests/typing/exceptions/tracebacks.py
+@@ -1,29 +1,31 @@
+ """Functions that get a traceback, or what led to an exception."""
+ 
++from types import TracebackType
+ 
+-def lines(trace):
+-    found = []
++
++def lines(trace: TracebackType | None) -> list[str]:
++    found: list[str] = []
+     while trace is not None:
+         found.append(trace.tb_frame.f_code.co_name)
+         trace = trace.tb_next
+     return found
+ 
+ 
+-def pass_on(error, trace):
++def pass_on(error: ValueError, trace: TracebackType | None) -> ValueError:
+     return error.with_traceback(trace)
+ 
+ 
+-def causes(error):
++def causes(error: BaseException | None) -> None:
+     while error is not None:
+         print(repr(error), error.args)
+         error = error.__cause__
+ 
+ 
+ class Guard:
+-    def __enter__(self):
++    def __enter__(self) -> Guard:
+         return self
+ 
+-    def __exit__(self, kind, error, trace):
++    def __exit__(self, kind: object, error: BaseException | None, trace: object) -> bool:
+         if error is not None:
+             error.add_note("seen")
+         return False
+

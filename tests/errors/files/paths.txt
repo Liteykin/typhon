@@ -1,0 +1,163 @@
+error[E0303]: a `Path` has no attribute `nothing`
+  --> tests/errors/files/paths.py:9:12
+   |
+ 9 | print(path.nothing)
+   |            ^^^^^^^
+   |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: only text can be added to text, not a `Path`
+   --> tests/errors/files/paths.py:10:7
+    |
+ 10 | print(path + "b")
+    |       ^^^^
+    |
+help: turn it into text
+    |
+ 10 | print(str(path) + "b")
+    |       ~~~~~~~~~
+
+error[E0203]: `/` doesn't work on a `Path` and an `int`
+   --> tests/errors/files/paths.py:11:7
+    |
+ 11 | print(path / 5)
+    |       ^^^^^^^^
+
+error[E0203]: only text can be added to text, not a `bytes`
+   --> tests/errors/files/paths.py:12:7
+    |
+ 12 | print(path.read_bytes() + "a")
+    |       ^^^^^^^^^^^^^^^^^
+    |
+help: read it as text
+    |
+ 12 | print(path.read_bytes().decode() + "a")
+    |                        +++++++++
+
+error[E0203]: only text can be added to text, not a `Path`
+   --> tests/errors/files/paths.py:13:13
+    |
+ 13 | print("a" + path)
+    |             ^^^^
+    |
+help: turn it into text
+    |
+ 13 | print("a" + str(path))
+    |             ~~~~~~~~~
+
+error[E0203]: `name` is a property, so nobody can set it
+   --> tests/errors/files/paths.py:14:1
+    |
+ 14 | path.name = "b"
+    | ^^^^^^^^^
+
+error[E0201]: expected a `str`, found a `Path`
+   --> tests/errors/files/paths.py:15:10
+    |
+ 15 | x: str = path
+    | -        ^^^^ this is a `Path`
+    | |
+    | declared here
+
+error[E0201]: expected a `str`, found a `float`
+   --> tests/errors/files/paths.py:16:6
+    |
+ 16 | open(5.5)
+    |      ^^^ this is a `float`
+
+error[E0201]: expected a `str`, found a `Path`
+   --> tests/errors/files/paths.py:22:3
+    |
+ 19 | def f(name: str) -> None: ...
+    |             --- declared here
+...
+ 22 | f(path)
+    |   ^^^^ this is a `Path`
+
+error[E0201]: only values of the same type can be equal
+   --> tests/errors/files/paths.py:23:12
+    |
+ 23 | if path == "a":
+    |    ----    ^^^ this is a `str`
+    |    |
+    |    this is a `Path`
+
+error[E0901]: a class based on `Path` is not supported yet
+   --> tests/errors/files/paths.py:27:12
+    |
+ 27 | class Mine(Path):
+    |            ^^^^
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/files/paths.py:31:6
+    |
+ 31 | Path(5)
+    |      ^ this is an `int`
+
+error[E0201]: expected a `str`, found `None`
+   --> tests/errors/files/paths.py:32:11
+    |
+ 32 | Path("a", None)
+    |           ^^^^ this is `None`
+
+error[E0206]: `maybe` might be `None` here
+   --> tests/errors/files/paths.py:34:1
+    |
+ 33 | maybe: Path | None = None if len(os.sep) else Path("a")
+    | ----- this is a `Path | None`
+ 34 | maybe.exists()
+    | ^^^^^
+    |
+help: test it first, for example with `if maybe is not None:`, or say that it always is there
+    |
+ 34 + assert maybe is not None
+ 35 | maybe.exists()
+
+error[E0201]: expected a `str`, found a `Path`
+   --> tests/errors/files/paths.py:37:11
+    |
+ 37 | glob.glob(Path("a"))
+    |           ^^^^^^^^^ this is a `Path`
+
+error[E0205]: this call to `copy` is missing `dst`
+   --> tests/errors/files/paths.py:38:1
+    |
+ 38 | shutil.copy("a")
+    | ^^^^^^^^^^^^^^^^
+
+error[E0203]: a loop can't go over a `Path`
+   --> tests/errors/files/paths.py:39:13
+    |
+ 39 | for name in Path("a"):
+    |             ^^^^^^^^^
+    |
+help: its class needs the method `__iter__`
+
+error[E0207]: a `Path` has no format
+   --> tests/errors/files/paths.py:41:19
+    |
+ 41 | print(f"{Path('a'):>10}")
+    |                   ^^^^
+    |
+help: `!s` before the `:` turns it into text first
+
+error[E0203]: `with` doesn't work for a `Path`
+   --> tests/errors/files/paths.py:42:6
+    |
+ 42 | with Path("a") as folder:
+    |      ^^^^^^^^^
+    |
+help: its class needs the methods `__enter__` and `__exit__`
+
+error[E0901]: keeping what `glob` returns is not supported yet
+   --> tests/errors/files/paths.py:44:20
+    |
+ 44 | paths: list[str] = Path("a").glob("*")
+    |                    ^^^^^^^^^^^^^^^^^^^
+    |
+help: go over it in a loop, or make a list of it: `list(glob(...))`
+    |
+ 44 | paths: list[str] = list(Path("a").glob("*"))
+    |                    +++++                   +
+
+20 errors in tests/errors/files/paths.py

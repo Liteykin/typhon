@@ -1,0 +1,18 @@
+[package]
+name = "typhon-runtime"
+description = "What compiled programs need while they run: a stack, output, and arithmetic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+typhon-abi.workspace = true
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(standalone)"] }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

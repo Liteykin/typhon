@@ -1,0 +1,48 @@
+--- a/tests/typing/whole_programs/words.py
++++ b/tests/typing/whole_programs/words.py
+@@ -1,18 +1,19 @@
+ """Counts the words of a file that is named on the command line, or of a text."""
+ 
++from collections.abc import Iterator
+ import sys
+ 
+ 
+ STOP = {"the", "a", "of"}
+ 
+ 
+-def read(path):
++def read(path: str) -> str:
+     with open(path) as f:
+         return f.read()
+ 
+ 
+-def count_words(text, stop=STOP, minimum=2):
+-    counts = {}
++def count_words(text: str, stop: set[str] = STOP, minimum: int = 2) -> dict[str, int]:
++    counts: dict[str, int] = {}
+     for raw in text.lower().split():
+         word = raw.strip(".,;:!?()\"'")
+         if len(word) < minimum or word in stop:
+@@ -21,18 +22,18 @@
+     return counts
+ 
+ 
+-def top(counts, n=5):
++def top(counts: dict[str, int], n: int = 5) -> list[tuple[str, int]]:
+     return sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:n]
+ 
+ 
+-def histogram(pairs, width=20):
++def histogram(pairs: list[tuple[str, int]], width: int = 20) -> Iterator[str]:
+     most = max(count for _, count in pairs)
+     for word, count in pairs:
+         bar = "#" * int(width * count / most)
+         yield f"{word:<10} {bar} {count}"
+ 
+ 
+-def main(argv=None):
++def main(argv: list[str] | None = None) -> int:
+     if argv is None:
+         argv = sys.argv[1:]
+     if argv:
+

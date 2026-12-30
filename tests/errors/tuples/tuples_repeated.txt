@@ -1,0 +1,52 @@
+error[E0901]: repeating a tuple whose parts have different types is not supported yet
+  --> tests/errors/tuples/tuples_repeated.py:6:7
+   |
+ 6 | print((n, "a") * 2)
+   |       ^^^^^^^^
+
+error[E0901]: a slice of a tuple whose parts have different types is not supported yet
+  --> tests/errors/tuples/tuples_repeated.py:7:7
+   |
+ 7 | print((n, "a", 2.5)[n:])
+   |       ^^^^^^^^^^^^^
+
+error[E0901]: joining tuples whose parts have different types is not supported yet
+  --> tests/errors/tuples/tuples_repeated.py:8:11
+   |
+ 8 | print(sum([(1, "a"), (2, "b")], ()))
+   |           ^^^^^^^^^^^^^^^^^^^^
+
+error[E0201]: `sum` needs numbers, not a `tuple[int, int]`
+  --> tests/errors/tuples/tuples_repeated.py:9:11
+   |
+ 9 | print(sum([(1, 2), (2, 3)]))
+   |           ^^^^^^^^^^^^^^^^
+   |
+help: a start joins tuples to one: `sum(xs, ())`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/tuples/tuples_repeated.py:10:30
+    |
+ 10 | print(sum([(1, 2), (2, 3)], ("a",)))
+    |                              ^^^ this is a `str`
+
+error[E0203]: `*` doesn't work on a `tuple[int, int]` and a `float`
+   --> tests/errors/tuples/tuples_repeated.py:11:7
+    |
+ 11 | print((1, 2) * 2.5)
+    |       ^^^^^^^^^^^^
+
+error[E0201]: `max` needs values of one type
+   --> tests/errors/tuples/tuples_repeated.py:12:17
+    |
+ 12 | print(max(True, 2))
+    |           ----  ^ this is an `int`
+    |           |
+    |           this is a `bool`
+    |
+help: make both an `int`
+    |
+ 12 | print(max(int(True), 2))
+    |           ++++    +
+
+7 errors in tests/errors/tuples/tuples_repeated.py

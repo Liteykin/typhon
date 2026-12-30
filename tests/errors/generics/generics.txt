@@ -1,0 +1,155 @@
+error[E0203]: `-` doesn't work on a `str` and a `str`
+   --> tests/errors/generics/generics.py:26:22
+    |
+ 26 |             result = result - item
+    |                      ^^^^^^^^^^^^^
+    |
+    = note: `T` is a `str` here
+
+error[E0201]: an `int` has no length
+   --> tests/errors/generics/generics.py:31:21
+    |
+ 31 |     return a if len(a) > len(b) else b
+    |                     ^
+    |
+    = note: nobody uses this yet, so `T` is an `int` here, just to try it
+
+error[E0201]: an `int` has no length
+   --> tests/errors/generics/generics.py:31:30
+    |
+ 31 |     return a if len(a) > len(b) else b
+    |                              ^
+    |
+    = note: nobody uses this yet, so `T` is an `int` here, just to try it
+
+error[E0204]: `Stack` needs the type of its `T`
+   --> tests/errors/generics/generics.py:46:13
+    |
+ 46 | class Wrong(Stack):
+    |             ^^^^^
+    |
+help: for example, `Stack[int]`
+
+error[E0204]: `Shape` has no type parameters
+   --> tests/errors/generics/generics.py:50:13
+    |
+ 50 | class Other(Shape[int]):
+    |             ^^^^^
+
+error[E0204]: `Stack` needs the type of its `T`
+   --> tests/errors/generics/generics.py:54:13
+    |
+ 54 | def bare(s: Stack) -> int:
+    |             ^^^^^
+    |
+help: for example, `Stack[int]`
+
+error[E0204]: `Stack` has 1 type, not 2
+   --> tests/errors/generics/generics.py:58:13
+    |
+ 58 | def many(s: Stack[int, str]) -> int:
+    |             ^^^^^^^^^^^^^^^
+    |
+help: for example, `Stack[int]`
+
+error[E0204]: nothing says what `T` of `Stack` is here
+   --> tests/errors/generics/generics.py:62:5
+    |
+ 62 | a = Stack()
+    |     ^^^^^
+    |
+help: for example, `Stack[int](...)`
+
+error[E0204]: nothing says what `T` of `first` is here
+   --> tests/errors/generics/generics.py:63:5
+    |
+ 63 | b = first([])
+    |     ^^^^^
+    |
+help: give the variable for its result a type
+
+error[E0204]: nothing says what `T` of `make` is here
+   --> tests/errors/generics/generics.py:64:5
+    |
+ 64 | c = make()
+    |     ^^^^
+    |
+help: give the variable for its result a type
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/generics/generics.py:66:8
+    |
+ 20 |     def push(self, item: T) -> None:
+    |                          - declared here
+...
+ 66 | d.push("x")
+    |        ^^^ this is a `str`
+
+error[E0201]: expected a `Stack[str]`, found a `Stack[int]`
+   --> tests/errors/generics/generics.py:67:17
+    |
+ 67 | e: Stack[str] = Stack[int]()
+    | -               ^^^^^^^^^^^^ this is a `Stack[int]`
+    | |
+    | declared here
+
+error[E0201]: the `N` of `two` has to be an `int` or a `float`
+   --> tests/errors/generics/generics.py:68:5
+    |
+ 34 | def two[N: (int, float)](a: N, b: N) -> N:
+    |         - declared here
+...
+ 68 | f = two("a", "b")
+    |     ^^^ here it is a `str`
+
+error[E0201]: the `S` of `draw` has to be a `Shape`
+   --> tests/errors/generics/generics.py:69:5
+    |
+ 42 | def draw[S: Shape](s: S) -> S:
+    |          - declared here
+...
+ 69 | g = draw(5)
+    |     ^^^^ here it is an `int`
+
+error[E0201]: expected an `int`, found a `float`
+   --> tests/errors/generics/generics.py:70:12
+    |
+ 34 | def two[N: (int, float)](a: N, b: N) -> N:
+    |                                   - declared here
+...
+ 70 | h = two(1, 2.5)
+    |            ^^^ this is a `float`
+    |
+    = note: `N` is an `int` in this call
+help: `int(...)` drops the fraction, `round(...)` goes to the nearest whole number
+
+error[E0201]: `first` takes `list[T]` here
+   --> tests/errors/generics/generics.py:74:13
+    |
+  8 | def first[T](xs: list[T]) -> T:
+    |                  ------- declared here
+...
+ 74 | print(first(5))
+    |             ^ this is an `int`
+
+error[E0901]: a function with type parameters as a value is not supported yet
+   --> tests/errors/generics/generics.py:75:5
+    |
+ 75 | i = first
+    |     ^^^^^
+
+error[E0303]: `Undefined` isn't defined
+   --> tests/errors/generics/generics.py:76:10
+    |
+ 76 | j: Stack[Undefined] = Stack()
+    |          ^^^^^^^^^
+
+error[E0303]: `T` doesn't stand for a type here
+   --> tests/errors/generics/generics.py:77:4
+    |
+ 77 | k: T = 5
+    |    ^
+    |
+help: it only does in a function or a class that has it as a type parameter
+
+19 errors in tests/errors/generics/generics.py

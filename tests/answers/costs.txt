@@ -1,0 +1,89 @@
+tests/answers/costs.py: 2449 bytes of machine code, 7 of 12 checks proven unnecessary
+
+tests/answers/costs.py:25, inside 2 loops
+ 25 | out += i * i
+    | ^^^^^^^^^^^^
+    | checked: could need more than 64 bits: `out` is at least 0, without an upper limit and `i * i` is between 0 and 998_001
+
+tests/answers/costs.py:34, inside 2 loops
+ 34 | out += 1 / i + 2.5**i
+    |                ^^^^^^
+    | slow: calls C's `pow`, as Python does
+
+tests/answers/costs.py:36, inside 2 loops
+ 36 | out = out // 3.0
+    |       ^^^^^^^^^^
+    | slow: calls C's `fmod`, because rounding down is exact in Python
+
+tests/answers/costs.py:14, inside 1 loop
+ 14 | return fib(n - 1) + fib(n - 2)
+    |        ^^^^^^^^^^
+    | slow: calls `fib`
+    |        ^^^^^^^^^^^^^^^^^^^^^^^
+    | checked: could need more than 64 bits: `fib(n - 1)` can be any number and `fib(n - 2)` can be any number
+    |                     ^^^^^^^^^^
+    | slow: calls `fib`
+
+tests/answers/costs.py:47, inside 1 loop
+ 47 | total += squares(1000)
+    | ^^^^^^^^^^^^^^^^^^^^^^
+    | checked: could need more than 64 bits: `total` is at least 0, without an upper limit and `squares(1000)` is at least 0, without an upper limit
+
+`typhon check --strict tests/answers/costs.py` shows what would prove these checks
+
+def area(width: int, height: int) -> int
+  --> tests/answers/costs.py:7
+
+        code in place of every call
+   called by squares
+     affects squares, <module>
+    can fail never, and that is proven
+
+def fib(n: int) -> int
+  --> tests/answers/costs.py:11
+
+        code 972 bytes
+       calls fib
+   called by fib, <module>
+    can fail RecursionError, line 14
+
+def unused(x: int) -> int
+  --> tests/answers/costs.py:17
+
+        code none, because nothing calls it
+    can fail ZeroDivisionError, line 18
+
+def squares(n: int) -> int
+  --> tests/answers/costs.py:21
+
+        code in place of every call
+       calls area
+   called by <module>
+    can fail AssertionError, line 22
+
+def mixed(n: int, by: int) -> float
+  --> tests/answers/costs.py:30
+
+        code in place of every call
+   called by <module>
+    can fail ZeroDivisionError, lines 34, 37
+             OverflowError, line 34
+             loud stop, line 34: in Python, this power is a complex number; `complex(x) ** y` is always one
+
+def report(n: int) -> None
+  --> tests/answers/costs.py:41
+
+        code in place of every call
+   called by <module>
+      prints yes
+    can fail never, and that is proven
+
+the module's own code
+  --> tests/answers/costs.py:1
+
+        code 1477 bytes
+       calls report, squares, mixed, fib
+        sets LIMIT
+      prints yes
+    can fail RecursionError, line 14
+

@@ -1,0 +1,170 @@
+//! Typhon stops where Python would go on with a value that the types don't allow.
+
+use super::*;
+
+/// The test in `f` doesn't hold any more after `forget`, which only the running program can notice.
+const AGAIN: &str = "
+class Node:
+    def __init__(self, next: Node | None) -> None:
+        self.next = next
+
+    def forget(self) -> None:
+        self.next = None
+
+def is_last(node: Node) -> bool:
+    return node is None or node.next is None
+
+def f(node: Node) -> None:
+    if node.next is not None:
+        print(1)
+        node.forget()
+        print(is_last(node.next))
+
+f(Node(Node(None)))
+";
+
+const AGAIN_OUTSIDE: &str = "
+count: int | None = 3
+
+def clear() -> None:
+    global count
+    count = None
+
+def add() -> None:
+    global count
+    if count is not None:
+        print(1)
+        clear()
+        count += 2
+
+add()
+";
+
+/// The source has no types, so nothing in it says that `twice` never gets `None`.
+const NOTHING_TWICE: &str = "
+import sys
+
+class Box:
+    def __init__(self):
+        self.count = None
+
+    def put(self, count):
+        self.count = count
+
+def twice(count):
+    return count * 2
+
+box = Box()
+box.put(3)
+print(1)
+box.count = None if len(sys.argv) < 9 else 4
+twice(box.count)
+";
+
+#[test]
+fn stops_where_python_would_go_further() {
+    let cases = [
+        (NOTHING_TWICE, "has found for this program"),
+        ("data = bytearray(b\"ab\")\nview = memoryview(data)\nprint(view[0])\ndata.append(1)\n", "`memoryview` of it"),
+        (
+            "def grow(data: bytearray) -> int:\n    data.append(1)\n    return 1\n\ndata = bytearray(b\"ab\")\nprint(1)\n\
+             memoryview(data)[0] += grow(data)\n",
+            "`memoryview` of it",
+        ),
+        ("print(1)\nprint(memoryview(bytes(8)).cast(\"dfP\"[:1])[0])\n", "anything but whole numbers"),
+        ("for x in [-8.0]:\n    print(1)\n    print(x**0.5)\n", "complex"),
+        ("import sys\n\nn = -len(sys.argv)\nprint(1)\nprint(2**n)\n", "negative power"),
+        ("from math import inf\nxs = [1.0]\nprint(1)\nxs.append(inf - inf)\nprint(xs == xs.copy())\n", "NaN"),
+        ("from math import inf\nxs = [inf - inf, 1.0]\nprint(1)\nxs.sort()\n", "order of a list with NaN"),
+        ("from math import inf\nxs = (inf - inf, 1.0)\nprint(1)\nprint(inf - inf in xs)\n", "NaN"),
+        ("xs = [1.0][1:]\nprint(1)\nprint(sum(xs))\n", "the int 0"),
+        (
+            "class Key:\n    pass\n\nages: dict[Key, int] = {}\nprint(1)\ntry:\n    print(ages[Key()])\n\
+             except KeyError as error:\n    print(error.args)\n",
+            "an exception that Python raised with this value",
+        ),
+        ("import math\nxs = [1.0][1:]\nprint(1)\nprint(math.prod(xs))\n", "is an int here"),
+        ("counts = {\"a\": 1}\nprint(1)\nprint(max([\"a\", \"b\"], key=counts.get))\n", "a `get` that finds nothing"),
+        (
+            "from typing import Literal\n\ndef f(x: Literal[\"a\", \"b\"]) -> int:\n    match x:\n        \
+             case \"a\":\n            return 1\n        case \"b\":\n            return 2\n\n\
+             name = \"abc\"[2:]\nprint(1)\nprint(f(name))\n",
+            "its `Literal` type names",
+        ),
+        (
+            "from typing import cast\n\ndef f(x: int | str) -> int:\n    return cast(int, x)\n\nprint(f(1))\nf(\"a\")\n",
+            "a `cast` names a type",
+        ),
+        (
+            "from typing import cast\n\ndef f(x: str | None) -> str:\n    return cast(str, x)\n\nwords = [\"a\", None][1:]\nprint(len(f(\"a\")))\nf(words[0])\n",
+            "a `cast` names a type",
+        ),
+        (
+            "from typing import Any, TypedDict\n\nclass A(TypedDict):\n    x: int\n\ndef f(x: Any) -> None:\n    \
+             x.clear()\n\na: A = {\"x\": 1}\nprint(a[\"x\"])\nf(a)\n",
+            "changing a `TypedDict` that is an `Any`",
+        ),
+        (
+            "import json\nfrom typing import TypedDict\n\nclass A(TypedDict):\n    x: int\n    y: str\n\nprint(1)\n\
+             a: A = json.loads('{\"x\": 1}')\n",
+            "has no `y` at line 1 column 8, and every `A` needs that",
+        ),
+        (
+            "import json\nfrom typing import TypedDict\n\nclass A(TypedDict):\n    x: int\n\nprint(1)\n\
+             a: A = json.loads('{\"x\": \"1\"}')\n",
+            "has a string at line 1 column 7, where its type has `int`",
+        ),
+        (
+            "import json\nfrom typing import TypedDict\n\nclass A(TypedDict):\n    x: int\n\nprint(1)\n\
+             a: A = json.loads('{\"x\": 1, \"more\": [1]}')\n",
+            "has an array at line 1 column 18 for `more`, a key that `A` doesn't have",
+        ),
+        (
+            "import sys\nfrom typing import TypeGuard\n\ndef is_text(x: int | str) -> TypeGuard[str]:\n    \
+             return bool(sys.argv)\n\nfor x in [\"a\", 3]:\n    if is_text(x):\n        print(x.upper())\n",
+            "this has another type",
+        ),
+        (AGAIN, "`None` again"),
+        (AGAIN_OUTSIDE, "`None` again"),
+        (
+            "f = open(\"{folder}/stop.txt\", \"w+\")\nf.write(\"one\\ntwo\\n\")\nf.seek(0)\nprint(f.read(3))\nf.write(\"!\")\n",
+            "needs a `seek` first",
+        ),
+        ("print(1)\nfor mode in [\"rb\"]:\n    f = open(\"{folder}/stop.txt\", mode)\n", "has to be written out"),
+        ("import sys\nprint(\"a\" * 9000)\nsys.stdout.buffer.write(b\"b\")\n", "without `sys.stdout.flush()`"),
+        (
+            "name = \"latin\" + \"-1\"\nprint(1)\nf = open(\"{folder}/stop.txt\", \"w\", encoding=name)\n",
+            "only reads and writes UTF-8",
+        ),
+        (
+            "import json\nprint(1)\nxs: list[int] = json.loads('[1, \"a\"]')\n",
+            "the JSON has a string at line 1 column 5, where its type has `int`",
+        ),
+        ("import re\nprint(1)\nfor text in ['(a)(b)']:\n    print(re.findall(text, 'ab'))\n", "other groups than"),
+        (
+            "from typing import Any\nprint(1)\nthing: list[Any] = [\"a\"]\nnumber: int = thing[0]\n",
+            "an `Any` is used as something that it isn't",
+        ),
+        (
+            "class A:\n    def __eq__(self, other: object) -> bool:\n        return True\n\nprint(1)\n\
+             xs: list[A | int] = [A()]\nys: list[A | int] = [1]\nprint(xs == ys)\n",
+            "an `__eq__` gets something",
+        ),
+        (
+            "import sys\n\nprint(1)\nxs: list[object] = [2, 1 + len(sys.argv)]\nif xs[0] is xs[1]:\n    print(3)\n",
+            "depends on how they were made",
+        ),
+        ("import json\nprint(1)\ntext: str = json.loads('\"\\\\ud800\"')\n", "half of a surrogate pair"),
+    ];
+    let folder = std::env::temp_dir();
+    for (i, (code, reason)) in cases.into_iter().enumerate() {
+        let code = &code.replace("{folder}", &folder.to_string_lossy());
+        let (file, built) = (Temporary::new(&format!("stop{i}.py")), Temporary::new(&format!("stop{i}")));
+        file.write(code);
+        for ours in [run_typhon("run", &file.0), build_and_run(&file.0, &built.0)] {
+            assert_eq!(ours.code, Some(3), "{code}\n{}{}", ours.out, ours.err);
+            assert_eq!(ours.out.lines().count(), 1, "{code}");
+            assert!(ours.err.lines().last().is_some_and(|l| l.contains(reason)), "{code}\n{}", ours.err);
+        }
+    }
+}

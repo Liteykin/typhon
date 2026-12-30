@@ -1,0 +1,38 @@
+error[E0206]: `k` might be `None` here
+   --> tests/errors/unions/looked_for.py:13:7
+    |
+ 12 | def f(d: dict[str, int], k: str | None, e: dict[B, int], a: A, s: set[B], v: list[B]) -> None:
+    |                          - this is a `str | None`
+ 13 |     d[k] = 1
+    |       ^
+    |
+help: test it first, for example with `if k is not None:`, or say that it always is there
+    |
+ 13 +     assert k is not None
+ 14 |     d[k] = 1
+
+error[E0201]: expected a `B`, found an `A`
+   --> tests/errors/unions/looked_for.py:16:7
+    |
+ 16 |     e[a] = 1
+    |       ^ this is an `A`
+
+error[E0201]: expected a `B`, found an `A`
+   --> tests/errors/unions/looked_for.py:18:18
+    |
+ 18 |     e.setdefault(a, 3)
+    |                  ^ this is an `A`
+
+error[E0201]: expected a `B`, found an `A`
+   --> tests/errors/unions/looked_for.py:20:11
+    |
+ 20 |     s.add(a)
+    |           ^ this is an `A`
+
+error[E0201]: expected a `B`, found an `A`
+   --> tests/errors/unions/looked_for.py:23:14
+    |
+ 23 |     v.append(a)
+    |              ^ this is an `A`
+
+5 errors in tests/errors/unions/looked_for.py

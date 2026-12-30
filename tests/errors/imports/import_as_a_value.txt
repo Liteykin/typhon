@@ -1,0 +1,9 @@
+error[E0305]: there is no module `numpy`
+  --> tests/errors/imports/import_as_a_value.py:3:18
+   |
+ 3 | print(__import__("numpy").zeros(3))
+   |                  ^^^^^^^
+   |
+help: this needs the file `numpy.py` or `numpy/__init__.py` next to the program
+
+1 error in tests/errors/imports/import_as_a_value.py

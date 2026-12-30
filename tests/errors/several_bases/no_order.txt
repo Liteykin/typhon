@@ -1,0 +1,23 @@
+error[E0304]: Cannot create a consistent method resolution order (MRO) for bases A, B
+   --> tests/errors/several_bases/no_order.py:12:7
+    |
+ 12 | class C(A, B):
+    |       ^
+    |
+help: `B` has to come before `A`, which is its own base
+
+error[E0304]: duplicate base class B
+   --> tests/errors/several_bases/no_order.py:16:15
+    |
+ 16 | class D(B, A, B):
+    |               ^
+
+error[E0304]: Cannot create a consistent method resolution order (MRO) for bases E, F
+   --> tests/errors/several_bases/no_order.py:36:7
+    |
+ 36 | class I(G, H):
+    |       ^
+    |
+help: two of these ask for the same classes in another order
+
+3 errors in tests/errors/several_bases/no_order.py

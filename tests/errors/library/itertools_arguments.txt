@@ -1,0 +1,132 @@
+error[E0203]: Python would print the address of an `Iterator[int]`
+   --> tests/errors/library/itertools_arguments.py:16:7
+    |
+ 16 | print(chain([1], [2]))
+    |       ^^^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0201]: this needs items of type `int`
+   --> tests/errors/library/itertools_arguments.py:17:21
+    |
+ 17 | for x in chain([1], ["a"]):
+    |                     ^^^^^ these are a `str`
+    |
+    = note: `T` is an `int` in this call
+
+error[E0201]: expected an `int | None`, found a `str`
+   --> tests/errors/library/itertools_arguments.py:21:27
+    |
+ 21 | print(list(islice([1, 2], "a")))
+    |                           ^^^ this is a `str`
+
+error[E0203]: Python would print the address of a `count[int]`
+   --> tests/errors/library/itertools_arguments.py:22:7
+    |
+ 22 | print(count(1, 0.5))
+    |       ^^^^^^^^^^^^^ different in every run
+    |
+help: print its attributes, or give the class a `__repr__`
+
+error[E0201]: expected an `int`, found a `float`
+   --> tests/errors/library/itertools_arguments.py:22:16
+    |
+ 22 | print(count(1, 0.5))
+    |                ^^^ this is a `float`
+    |
+    = note: `N` is an `int` in this call
+help: `int(...)` drops the fraction, `round(...)` goes to the nearest whole number
+
+error[E0201]: `count` needs an `int` or a `float` here
+   --> tests/errors/library/itertools_arguments.py:23:15
+    |
+ 23 | for letter in count("a"):
+    |               ^^^^^ here it is a `str`
+
+error[E0201]: expected a `Callable[[int], bool]`, found a `Callable[[], bool]`
+   --> tests/errors/library/itertools_arguments.py:27:22
+    |
+ 27 | print(list(takewhile(lambda: True, [1])))
+    |                      ^^^^^^^^^^^^ this is a `Callable[[], bool]`
+
+error[E0201]: `combinations` takes `Iterable[T]` here
+   --> tests/errors/library/itertools_arguments.py:28:23
+    |
+ 28 | for z in combinations(5, 2):
+    |                       ^ this is an `int`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/library/itertools_arguments.py:30:38
+    |
+ 30 | print(list(accumulate(["a"], initial=0)))
+    |                                      ^ this is an `int`
+    |
+    = note: `T` is a `str` in this call
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/library/itertools_arguments.py:31:30
+    |
+ 31 | print(list(zip_longest([1], ["a"], fillvalue=0)))
+    |                              ^^^ this is a `str`
+    |
+    = note: `T` is an `int` and `F` is an `int` in this call
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/library/itertools_arguments.py:32:32
+    |
+ 32 | print(list(product([1], repeat="a")))
+    |                                ^^^ this is a `str`
+    |
+    = note: `T` is an `int` in this call
+
+error[E0901]: using the function `pow` as a value is not supported yet
+   --> tests/errors/library/itertools_arguments.py:33:20
+    |
+ 33 | print(list(starmap(pow, [(2, 3)])))
+    |                    ^^^
+
+error[E0901]: a `:=` in a generator that is passed on is not supported yet
+   --> tests/errors/library/itertools_arguments.py:34:19
+    |
+ 34 | print(list(islice((last := v for v in range(3)), 2)), last)
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: with `[...]` instead, it is a list
+
+error[E0201]: `chain.from_iterable` takes `Iterator[list[T]]` here
+   --> tests/errors/library/itertools_arguments.py:35:32
+    |
+ 35 | print(list(chain.from_iterable([1, 2])))
+    |                                ^^^^^^ this is a `list[int]`
+
+error[E0901]: a function with type parameters as a value is not supported yet
+   --> tests/errors/library/itertools_arguments.py:36:7
+    |
+ 36 | print(chain.from_iterable)
+    |       ^^^^^^^^^^^^^^^^^^^
+
+error[E0201]: `chain` takes `Iterator[T]` here
+   --> tests/errors/library/itertools_arguments.py:37:18
+    |
+ 37 | print(list(chain(1, 2)), list(islice([1])), list(pairwise(None)))
+    |                  ^ this is an `int`
+
+error[E0205]: this call to `islice` is missing `stop`
+   --> tests/errors/library/itertools_arguments.py:37:31
+    |
+ 37 | print(list(chain(1, 2)), list(islice([1])), list(pairwise(None)))
+    |                               ^^^^^^^^^^^
+
+error[E0201]: expected a `list[int]`, found `None`
+   --> tests/errors/library/itertools_arguments.py:37:59
+    |
+ 37 | print(list(chain(1, 2)), list(islice([1])), list(pairwise(None)))
+    |                                                           ^^^^ this is `None`
+
+error[E0201]: `groupby` takes `Callable[[T], K]` here
+   --> tests/errors/library/itertools_arguments.py:38:49
+    |
+ 38 | print([len(list(g)) for k, g in groupby([1, 1], 5)])
+    |                                                 ^ this is an `int`
+
+19 errors in tests/errors/library/itertools_arguments.py

@@ -1,0 +1,12 @@
+error[E0303]: the module `os.path` has no `joint`
+  --> tests/errors/library/modules_names.py:5:15
+   |
+ 5 | print(os.path.joint("a", "b"))
+   |               ^^^^^
+   |
+help: did you mean `join`?
+   |
+ 5 | print(os.path.join("a", "b"))
+   |               ~~~~
+
+1 error in tests/errors/library/modules_names.py

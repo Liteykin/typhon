@@ -1,0 +1,45 @@
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/except_star.py:6:9
+    |
+  6 |         raise ValueError("negative")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 56 | raises_again(3)
+    | --------------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0403]: this could end the program with `TypeError`
+   --> tests/strict/except_star.py:8:9
+    |
+  8 |         raise TypeError("too large")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 55 | handles_one(-1)
+    | --------------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0403]: this could end the program with `ExceptionGroup` or `KeyError`
+   --> tests/strict/except_star.py:39:9
+    |
+ 39 |         raise KeyError(n)
+    |         ^^^^^^^^^^^^^^^^^ this can fail
+...
+ 57 | raises_new(3)
+    | ------------- nothing catches it up to here
+    |
+help: catch both with `except (ExceptionGroup, KeyError):`
+
+error[E0403]: this could end the program with `ExceptionGroup`
+   --> tests/strict/except_star.py:49:9
+    |
+ 49 |         raise ExceptionGroup("all", [ValueError(1)])
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 58 | makes_groups()
+    | -------------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+4 errors in tests/strict/except_star.py

@@ -1,0 +1,70 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/generics/overloads.py:16:16
+    |
+  7 | def double(x: int) -> int: ...
+    |                       --- the return type is declared here
+...
+ 16 |         return str(x)
+    |                ^^^^^^ this is a `str`
+    |
+    = note: this is about `def double(x: int) -> int`
+
+error[E0201]: `get` has to return an `int`
+   --> tests/errors/generics/overloads.py:32:36
+    |
+ 22 |     def get(self, x: int) -> int: ...
+    |         --- this replaces the method of `Base`
+...
+ 32 |     def get(self, x: int | str) -> int | str:
+    |                                    ^^^^^^^^^ this is an `int | str`
+
+error[E0201]: `get` has to return an `int`
+   --> tests/errors/generics/overloads.py:38:30
+    |
+ 22 |     def get(self, x: int) -> int: ...
+    |         --- this replaces the method of `Base`
+...
+ 38 |     def get(self, x: int) -> str: ...
+    |                              ^^^ this is a `str`
+
+error[E0201]: expected an `int`, found a `float`
+   --> tests/errors/generics/overloads.py:47:14
+    |
+  7 | def double(x: int) -> int: ...
+    |               --- declared here
+...
+ 47 | print(double(2.5))
+    |              ^^^ this is a `float`
+    |
+    = note: there is `def double(x: int) -> int` and `def double(x: str) -> str`
+help: `int(...)` drops the fraction, `round(...)` goes to the nearest whole number
+
+error[E0205]: this call to `double` is missing `x`
+   --> tests/errors/generics/overloads.py:48:7
+    |
+  7 | def double(x: int) -> int: ...
+    |     ------ defined here
+...
+ 48 | print(double())
+    |       ^^^^^^^^
+    |
+    = note: there is `def double(x: int) -> int` and `def double(x: str) -> str`
+
+error[E0205]: `double` takes 1 argument, not 2
+   --> tests/errors/generics/overloads.py:49:17
+    |
+  7 | def double(x: int) -> int: ...
+    |     ------ defined here
+...
+ 49 | print(double(1, 2))
+    |                 ^ not expected
+    |
+    = note: there is `def double(x: int) -> int` and `def double(x: str) -> str`
+
+error[E0303]: an `int` has no attribute `upper`
+   --> tests/errors/generics/overloads.py:52:17
+    |
+ 52 | print(double(5).upper())
+    |                 ^^^^^
+
+7 errors in tests/errors/generics/overloads.py

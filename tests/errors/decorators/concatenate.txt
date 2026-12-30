@@ -1,0 +1,54 @@
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/decorators/concatenate.py:16:25
+    |
+ 16 |         return function("a", *args, **kwargs)
+    |                         ^^^ this is a `str`
+    |
+    = note: `R` is an `int` here
+
+error[E0201]: expected a `Callable[[int], str]`, found a `Callable[[str], str]`
+   --> tests/errors/decorators/concatenate.py:27:5
+    |
+  7 | def with_number[**P, R](function: Callable[Concatenate[int, P], R]) -> Callable[P, R]:
+    |                                   -------------------------------- declared here
+...
+ 27 | def text(a: str) -> str:
+    |     ^^^^^^^^^^^^^^^^^^^^ this is a `Callable[[str], str]`
+
+error[E0201]: `with_number` takes `Callable[Concatenate[int, P], R]` here
+   --> tests/errors/decorators/concatenate.py:32:5
+    |
+  7 | def with_number[**P, R](function: Callable[Concatenate[int, P], R]) -> Callable[P, R]:
+    |                                   -------------------------------- declared here
+...
+ 32 | def nothing() -> int:
+    |     ^^^^^^^^^^^^^^^^^ this is a `Callable[[], int]`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/decorators/concatenate.py:41:11
+    |
+ 22 | def add(a: int, b: int, c: int = 0) -> int:
+    |                    --- declared here
+...
+ 41 | print(add("x"), add(1, 2, 3), add(1, d=2), add(b=1, c=2))
+    |           ^^^ this is a `str`
+
+error[E0205]: `add` takes 2 arguments, not 3
+   --> tests/errors/decorators/concatenate.py:41:27
+    |
+ 22 | def add(a: int, b: int, c: int = 0) -> int:
+    |     --- defined here
+...
+ 41 | print(add("x"), add(1, 2, 3), add(1, d=2), add(b=1, c=2))
+    |                           ^ not expected
+
+error[E0205]: `add` has no parameter named `d`
+   --> tests/errors/decorators/concatenate.py:41:38
+    |
+ 22 | def add(a: int, b: int, c: int = 0) -> int:
+    |     --- defined here
+...
+ 41 | print(add("x"), add(1, 2, 3), add(1, d=2), add(b=1, c=2))
+    |                                      ^
+
+6 errors in tests/errors/decorators/concatenate.py

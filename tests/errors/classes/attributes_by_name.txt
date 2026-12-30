@@ -1,0 +1,62 @@
+error[E0303]: a `Point` has no attribute `y`
+   --> tests/errors/classes/attributes_by_name.py:18:15
+    |
+  6 | class Point:
+    |       ----- defined here
+...
+ 18 | print(getattr(point, "y"))
+    |               ^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: `double` is a property, so nobody can set it
+   --> tests/errors/classes/attributes_by_name.py:19:1
+    |
+ 12 |     def double(self) -> int:
+    |         ------ defined here
+...
+ 19 | setattr(point, "double", 5)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/classes/attributes_by_name.py:20:21
+    |
+  8 |         self.x = x
+    |              - this decides its type
+...
+ 20 | setattr(point, "x", "text")
+    |                     ^^^^^^ this is a `str`
+
+error[E0203]: `double` is a property, so nobody can delete it
+   --> tests/errors/classes/attributes_by_name.py:21:1
+    |
+ 12 |     def double(self) -> int:
+    |         ------ defined here
+...
+ 21 | delattr(point, "double")
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0303]: a `Point` has no attribute `z`
+   --> tests/errors/classes/attributes_by_name.py:22:9
+    |
+  6 | class Point:
+    |       ----- defined here
+...
+ 22 | delattr(point, "z")
+    |         ^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/classes/attributes_by_name.py:23:22
+    |
+ 23 | print(getattr(point, 5))
+    |                      ^ this is an `int`
+
+error[E0205]: `setattr` takes 3 arguments, not 2
+   --> tests/errors/classes/attributes_by_name.py:24:1
+    |
+ 24 | setattr(point, name)
+    | ^^^^^^^^^^^^^^^^^^^^
+
+7 errors in tests/errors/classes/attributes_by_name.py

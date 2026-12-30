@@ -1,0 +1,9 @@
+error[E0102]: only one name can get the rest
+  --> tests/errors/syntax/two_rests.py:4:8
+   |
+ 4 | a, *b, *c = pair
+   |    --  ^^
+   |    |
+   |    this one gets it
+
+1 error in tests/errors/syntax/two_rests.py

@@ -1,0 +1,101 @@
+error[E0901]: an index that can also be a `slice` is not supported yet
+   --> tests/errors/values/ranges.py:13:14
+    |
+ 13 |     print(xs[key])
+    |              ^^^
+    |
+help: find out which one it is first, with `isinstance(..., slice)`
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/values/ranges.py:18:7
+    |
+ 18 | print("a" in r)
+    |       ^^^ this is a `str`
+
+error[E0203]: a `range` doesn't come before or after another one
+   --> tests/errors/values/ranges.py:19:7
+    |
+ 19 | print(r < range(6))
+    |       ^
+
+error[E0201]: only values of the same type can be equal
+   --> tests/errors/values/ranges.py:20:12
+    |
+ 20 | print(r == [0, 1, 2, 3, 4])
+    |       -    ^^^^^^^^^^^^^^^ this is a `list[int]`
+    |       |
+    |       this is a `range`
+
+error[E0203]: a `range` has no `__setitem__`
+   --> tests/errors/values/ranges.py:21:1
+    |
+ 21 | r[0] = 1
+    | ^
+
+error[E0203]: `start` is a property, so nobody can set it
+   --> tests/errors/values/ranges.py:22:1
+    |
+ 22 | r.start = 2
+    | ^^^^^^^
+
+error[E0203]: `stop` is a property, so nobody can set it
+   --> tests/errors/values/ranges.py:23:1
+    |
+ 23 | s.stop = 4
+    | ^^^^^^
+
+error[E0203]: a `slice` is never equal to an `int`
+   --> tests/errors/values/ranges.py:24:9
+    |
+ 24 | print(s == 3, slice(*[len("ab")]))
+    |         ^^
+
+error[E0901]: unpacking a number of items that nobody knows for a function with several forms is not supported yet
+   --> tests/errors/values/ranges.py:24:21
+    |
+ 24 | print(s == 3, slice(*[len("ab")]))
+    |                     ^^^^^^^^^^^^
+    |
+help: write the arguments one by one, as in `items[0], items[1]`
+
+error[E0201]: expected an `int | None`, found a `str`
+   --> tests/errors/values/ranges.py:25:13
+    |
+ 25 | print(slice("a", "b"))
+    |             ^^^ this is a `str`
+
+error[E0201]: expected an `int | None`, found a `str`
+   --> tests/errors/values/ranges.py:25:18
+    |
+ 25 | print(slice("a", "b"))
+    |                  ^^^ this is a `str`
+
+error[E0303]: a `range` has no attribute `stopp`
+   --> tests/errors/values/ranges.py:26:9
+    |
+ 26 | print(r.stopp)
+    |         ^^^^^
+    |
+help: did you mean `stop`?
+    |
+ 26 | print(r.stop)
+    |         ~~~~
+
+error[E0201]: expected an `int`, found a `slice`
+   --> tests/errors/values/ranges.py:27:25
+    |
+  8 |     def __getitem__(self, key: int) -> str:
+    |                                --- declared here
+...
+ 27 | print(Shelf(["a", "b"])[0:1])
+    |                         ^^^ this is a `slice`
+
+error[E0201]: expected an `int`, found a `float`
+   --> tests/errors/values/ranges.py:28:13
+    |
+ 28 | print(range(1.5))
+    |             ^^^ this is a `float`
+    |
+help: `int(...)` drops the fraction, `round(...)` goes to the nearest whole number
+
+14 errors in tests/errors/values/ranges.py

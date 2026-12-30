@@ -1,0 +1,37 @@
+error[E0304]: the `@overload`s of `get` have to be in the same order as in `A`
+   --> tests/errors/generics/versions_replaced.py:19:9
+    |
+ 11 |     def get(self, key: str) -> str: ...
+    |         --- this is the one it replaces
+...
+ 19 |     def get(self, key: str) -> str: ...
+    |         ^^^
+
+error[E0304]: the `@overload`s of `get` have to be in the same order as in `A`
+   --> tests/errors/generics/versions_replaced.py:22:9
+    |
+  8 |     def get(self, key: int) -> str: ...
+    |         --- this is the one it replaces
+...
+ 22 |     def get(self, key: int) -> str: ...
+    |         ^^^
+
+error[E0201]: `get` has to return a `str`
+   --> tests/errors/generics/versions_replaced.py:31:38
+    |
+  8 |     def get(self, key: int) -> str: ...
+    |         --- this replaces the method of `A`
+...
+ 31 |     def get(self, key: int | str) -> int | str:
+    |                                      ^^^^^^^^^ this is an `int | str`
+
+error[E0201]: `key` has to accept a `str` here
+   --> tests/errors/generics/versions_replaced.py:36:19
+    |
+ 11 |     def get(self, key: str) -> str: ...
+    |         --- this replaces the method of `A`
+...
+ 36 |     def get(self, key: int) -> str:
+    |                   ^^^ this is an `int`
+
+4 errors in tests/errors/generics/versions_replaced.py

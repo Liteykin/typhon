@@ -1,0 +1,31 @@
+error[E0901]: reading `go` through `super()` is not supported yet
+   --> tests/errors/classes/values_through_super.py:21:15
+    |
+ 21 |         run = super().go
+    |               ^^^^^^^^^^
+    |
+help: a call of a method, a property and a value of the class work
+
+error[E0901]: reading `asked` through `super()` is not supported yet
+   --> tests/errors/classes/values_through_super.py:22:16
+    |
+ 22 |         return super().asked + super().own + super().missing + run()
+    |                ^^^^^^^^^^^^^
+    |
+help: a call of a method, a property and a value of the class work
+
+error[E0303]: the base of `Below` has no attribute `own`
+   --> tests/errors/classes/values_through_super.py:22:40
+    |
+ 22 |         return super().asked + super().own + super().missing + run()
+    |                                        ^^^
+    |
+help: `self.own` belongs to the object
+
+error[E0303]: the base of `Below` has no attribute `missing`
+   --> tests/errors/classes/values_through_super.py:22:54
+    |
+ 22 |         return super().asked + super().own + super().missing + run()
+    |                                                      ^^^^^^^
+
+4 errors in tests/errors/classes/values_through_super.py

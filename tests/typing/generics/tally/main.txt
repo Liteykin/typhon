@@ -1,0 +1,49 @@
+--- a/tests/typing/generics/tally/main.py
++++ b/tests/typing/generics/tally/main.py
+@@ -1,18 +1,22 @@
+ """Types that need an import get one, from the library and from another file."""
+ 
++from typing import TYPE_CHECKING
+ import collections
+ from words import by_length, stacked
+ 
++if TYPE_CHECKING:
++    from boxes import Stack
+ 
++
+ # The names of these types have to come from somewhere.
+-def show(groups, stack):
++def show(groups: collections.defaultdict[int, list[str]], stack: Stack[str]) -> None:
+     for size, words in groups.items():
+         print(size, words)
+     print(stack.items)
+ 
+ 
+-def count(words):
+-    seen = collections.Counter()
++def count(words: list[str]) -> collections.Counter[str]:
++    seen: collections.Counter[str] = collections.Counter()
+     for word in words:
+         seen[word] += 1
+     return seen
+--- a/tests/typing/generics/tally/words.py
++++ b/tests/typing/generics/tally/words.py
+@@ -2,14 +2,14 @@
+ from boxes import Stack
+ 
+ 
+-def by_length(words):
+-    groups = defaultdict(list)
++def by_length(words: list[str]) -> defaultdict[int, list[str]]:
++    groups: defaultdict[int, list[str]] = defaultdict(list)
+     for word in words:
+         groups[len(word)].append(word)
+     return groups
+ 
+ 
+-def stacked(words):
++def stacked(words: list[str]) -> Stack[str]:
+     stack = Stack[str]()
+     for word in words:
+         stack.push(word)
+

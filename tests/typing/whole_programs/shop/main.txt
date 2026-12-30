@@ -1,0 +1,153 @@
+--- a/tests/typing/whole_programs/shop/main.py
++++ b/tests/typing/whole_programs/shop/main.py
+@@ -6,9 +6,9 @@
+ from shop import report
+ 
+ 
+-def parse(args):
++def parse(args: list[str]) -> tuple[list[str], dict[str, int]]:  # typhon guessed: args
+     options = {"top": 3, "verbose": False}
+-    names = []
++    names: list[str] = []
+     for arg in args:
+         if arg.startswith("--top="):
+             options["top"] = int(arg[6:])
+@@ -19,7 +19,7 @@
+     return names, options
+ 
+ 
+-def main():
++def main() -> None:
+     items = load(["apple;3;1.5", "pear;0;2.25", "book:Dune;2;9.99;Herbert"])
+     order = Order("mark")
+     for item in items:
+--- a/tests/typing/whole_programs/shop/shop/items.py
++++ b/tests/typing/whole_programs/shop/shop/items.py
+@@ -1,27 +1,27 @@
+ class Item:
+-    def __init__(self, name, stock, price):
++    def __init__(self, name: str, stock: int, price: float) -> None:
+         self.name = name
+         self.stock = stock
+         self.price = price
+ 
+-    def in_stock(self):
++    def in_stock(self) -> bool:
+         return self.stock > 0
+ 
+-    def label(self):
++    def label(self) -> str:
+         return self.name
+ 
+ 
+ class Book(Item):
+-    def __init__(self, name, stock, price, author):
++    def __init__(self, name: str, stock: int, price: float, author: str) -> None:
+         super().__init__(name, stock, price)
+         self.author = author
+ 
+-    def label(self):
++    def label(self) -> str:
+         return f"{self.name} by {self.author}"
+ 
+ 
+-def load(lines):
+-    result = []
++def load(lines: list[str]) -> list[Item]:
++    result: list[Item] = []
+     for line in lines:
+         parts = line.split(";")
+         if len(parts) == 4:
+--- a/tests/typing/whole_programs/shop/shop/orders.py
++++ b/tests/typing/whole_programs/shop/shop/orders.py
+@@ -1,15 +1,21 @@
++from typing import TYPE_CHECKING
++
++if TYPE_CHECKING:
++    from shop.items import Item
++
++
+ class Order:
+-    def __init__(self, customer):
++    def __init__(self, customer: str) -> None:
+         self.customer = customer
+-        self.lines = {}
+-        self.items = []
+-        self.discount = None
++        self.lines: dict[str, int] = {}
++        self.items: list[Item] = []
++        self.discount: float | None = None  # typhon guessed: discount
+ 
+-    def add(self, item, count):
++    def add(self, item: Item, count: int) -> None:
+         self.lines[item.name] = self.lines.get(item.name, 0) + count
+         self.items.append(item)
+ 
+-    def total(self):
++    def total(self) -> float:
+         amount = 0.0
+         for item in self.items:
+             amount += item.price * self.lines[item.name]
+@@ -17,22 +23,22 @@
+             amount -= self.discount
+         return amount
+ 
+-    def give(self, discount):
++    def give(self, discount: float | None) -> None:  # typhon guessed: discount
+         self.discount = discount
+ 
+-    def find(self, name):
++    def find(self, name: str) -> Item | None:
+         for item in self.items:
+             if item.name == name:
+                 return item
+         return None
+ 
+     @property
+-    def count(self):
++    def count(self) -> int:
+         return sum(self.lines.values())
+ 
+ 
+-def cheapest(order):
+-    best = None
++def cheapest(order: Order) -> str:
++    best: Item | None = None
+     for item in order.items:
+         if best is None or item.price < best.price:
+             best = item
+--- a/tests/typing/whole_programs/shop/shop/report.py
++++ b/tests/typing/whole_programs/shop/shop/report.py
+@@ -1,9 +1,15 @@
+-def show(order, width):
++from typing import TYPE_CHECKING
++
++if TYPE_CHECKING:
++    from shop.orders import Order
++
++
++def show(order: Order, width: int) -> None:
+     print("=" * width)
+     for item in order.items:
+         print(line(item.label(), order.lines[item.name], width))
+     print("=" * width)
+ 
+ 
+-def line(text, count, width):
++def line(text: str, count: int, width: int) -> str:
+     return text.ljust(width - 4) + str(count).rjust(4)
+
+error[E0201]: the values of a dictionary must have the same type
+   --> tests/typing/whole_programs/shop/main.py:10:37
+    |
+ 10 |     options = {"top": 3, "verbose": False}
+    |                       -             ^^^^^ this is a `bool`
+    |                       |
+    |                       this is an `int`
+    |
+help: make both an `int`
+    |
+ 10 |     options = {"top": 3, "verbose": int(False)}
+    |                                     ++++     +
+
+1 error in tests/typing/whole_programs/shop/main.py

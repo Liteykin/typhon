@@ -1,0 +1,59 @@
+--- a/tests/typing/classes/setters_and_spreads.py
++++ b/tests/typing/classes/setters_and_spreads.py
+@@ -2,26 +2,26 @@
+ 
+ 
+ class Tank:
+-    def __init__(self, size):
++    def __init__(self, size: float) -> None:
+         self.size = size
+         self._level = 0.0
+ 
+     @property
+-    def level(self):
++    def level(self) -> float:
+         return self._level
+ 
+     @level.setter
+-    def level(self, value):
++    def level(self, value: float) -> None:
+         if value < 0 or value > self.size:
+             raise ValueError("no room")
+         self._level = value
+ 
+     @property
+-    def free(self):
++    def free(self) -> float:
+         return self.size - self._level
+ 
+ 
+-def fill(tank, by):
++def fill(tank: Tank, by: float) -> float:
+     tank.level += by
+     return tank.free
+ 
+@@ -35,19 +35,19 @@
+     print(error)
+ 
+ 
+-def area(width, height):
++def area(width: int, height: int) -> int:
+     return width * height
+ 
+ 
+-def total(*numbers):
++def total(*numbers: int) -> int:
+     return sum(numbers)
+ 
+ 
+-def largest(numbers):
++def largest(numbers: list[int]) -> int:
+     return max(*numbers)
+ 
+ 
+-def forward(*args):
++def forward(*args: int) -> int:
+     return total(*args)
+ 
+ 
+

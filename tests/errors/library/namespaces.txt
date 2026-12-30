@@ -1,0 +1,43 @@
+error[E0901]: copying a `Point`, which has its own `__init__`, is not supported yet
+   --> tests/errors/library/namespaces.py:17:12
+    |
+ 17 | print(copy.copy(point), copy.replace(point, x=4))
+    |            ^^^^
+
+error[E0901]: replacing something in a `Point`, which has its own `__init__`, is not supported yet
+   --> tests/errors/library/namespaces.py:17:38
+    |
+ 17 | print(copy.copy(point), copy.replace(point, x=4))
+    |                                      ^^^^^
+
+error[E0201]: a `Point` can't be written as JSON
+   --> tests/errors/library/namespaces.py:18:12
+    |
+ 18 | print(json.dumps(point))
+    |            ^^^^^
+    |
+help: that works for dictionaries, lists, tuples, texts, numbers, bools and `None`
+
+error[E0203]: a `Point` can't be a key
+   --> tests/errors/library/namespaces.py:19:8
+    |
+ 19 | print({point: 1})
+    |        ^^^^^ it has `__eq__`, but no `__hash__`
+
+error[E0206]: this might be `None`
+   --> tests/errors/library/namespaces.py:21:1
+    |
+ 21 | point.inner.size = 2
+    | ^^^^^^^^^^^
+    |
+help: give it a name, then test that with `is not None`
+
+error[E0901]: asking whether an `Iterator[int]` is a `Generator` is not supported yet
+   --> tests/errors/library/namespaces.py:22:7
+    |
+ 22 | print(isinstance(numbers(), Generator))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: it knows that if the function that makes it says `-> Generator[...]`
+
+6 errors in tests/errors/library/namespaces.py

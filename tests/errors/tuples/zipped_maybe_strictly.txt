@@ -1,0 +1,7 @@
+error[E0901]: `strict` with anything but `True` or `False` is not supported yet
+  --> tests/errors/tuples/zipped_maybe_strictly.py:4:33
+   |
+ 4 | print(list(zip([1], [2], strict=len(point) > 1)))
+   |                                 ^^^^^^^^^^^^^^
+
+1 error in tests/errors/tuples/zipped_maybe_strictly.py

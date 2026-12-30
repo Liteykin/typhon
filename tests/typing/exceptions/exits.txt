@@ -1,0 +1,42 @@
+--- a/tests/typing/exceptions/exits.py
++++ b/tests/typing/exceptions/exits.py
+@@ -1,14 +1,15 @@
+ """Managers that use everything that `__exit__` gets."""
+ 
++from typing import Self
+ import sys
+ import traceback
+ 
+ 
+ class Inner:
+-    def __enter__(self):
++    def __enter__(self) -> Self:
+         return self
+ 
+-    def __exit__(self, kind, error, trace):
++    def __exit__(self, kind: object, error: BaseException | None, trace: object) -> bool:
+         print("inner", kind is None, trace is None)
+         if kind is not None:
+             print(kind.__name__, error.args, kind)
+@@ -16,9 +17,9 @@
+ 
+ 
+ class Outer(Inner):
+-    def __exit__(self, kind, error, trace):
++    def __exit__(self, kind: object, error: BaseException | None, trace: object) -> bool:
+         done = super().__exit__(kind, error, trace)
+-        lines = []
++        lines: list[str] = []
+         if trace:
+             while trace is not None:
+                 lines.append(trace.tb_frame.f_code.co_name)
+@@ -29,7 +30,7 @@
+         return issubclass(kind, ValueError) if kind else done
+ 
+ 
+-def run(text):
++def run(text: str) -> Outer:
+     with Outer() as outer:
+         print(int(text))
+     return outer
+

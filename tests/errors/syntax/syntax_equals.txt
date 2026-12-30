@@ -1,0 +1,12 @@
+error[E0102]: `=` sets a variable, it doesn't compare
+  --> tests/errors/syntax/syntax_equals.py:3:6
+   |
+ 3 | if 1 = 2:
+   |      ^
+   |
+help: use `==` to compare
+   |
+ 3 | if 1 == 2:
+   |      ~~
+
+1 error in tests/errors/syntax/syntax_equals.py

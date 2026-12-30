@@ -1,0 +1,85 @@
+--- a/tests/typing/unions/mixed_objects.py
++++ b/tests/typing/unions/mixed_objects.py
+@@ -2,50 +2,50 @@
+ 
+ 
+ class Circle:
+-    def __init__(self, radius):
++    def __init__(self, radius: float) -> None:
+         self.name = "circle"
+         self.radius = radius
+ 
+-    def area(self):
++    def area(self) -> float:
+         return 3.0 * self.radius * self.radius
+ 
+ 
+ class Square:
+-    def __init__(self, side):
++    def __init__(self, side: float) -> None:
+         self.name = "square"
+         self.side = side
+ 
+-    def area(self):
++    def area(self) -> float:
+         return self.side * self.side
+ 
+ 
+ class Text:
+-    def __init__(self, words):
++    def __init__(self, words: list[str]) -> None:
+         self.words = words
+ 
+-    def width(self):
++    def width(self) -> int:
+         return sum(len(word) for word in self.words)
+ 
+ 
+ class Page:
+-    def __init__(self):
+-        self.things = []
+-        self.last = None
++    def __init__(self) -> None:
++        self.things: list[Circle | Square | Text] = []
++        self.last: Circle | Square | Text | None = None
+ 
+-    def add(self, thing):
++    def add(self, thing: Circle | Square | Text) -> Page:
+         self.things.append(thing)
+         self.last = thing
+         return self
+ 
+-    def shapes(self):
++    def shapes(self) -> list[Circle | Square]:
+         return [thing for thing in self.things if not isinstance(thing, Text)]
+ 
+ 
+-def show(shape):
++def show(shape: Circle | Square) -> None:
+     print(shape.name, shape.area())
+ 
+ 
+-def describe(thing):
++def describe(thing: Circle | Square | Text) -> str:
+     if isinstance(thing, Circle):
+         return f"round, {thing.radius}"
+     if isinstance(thing, Square):
+@@ -53,14 +53,14 @@
+     return "text of " + str(thing.width())
+ 
+ 
+-def pick(n):
++def pick(n: int) -> Circle | Square:
+     if n % 2 == 0:
+         return Circle(float(n))
+     return Square(float(n))
+ 
+ 
+-def largest(shapes):
+-    best = None
++def largest(shapes: list[Circle | Square]) -> Circle | Square | None:
++    best: Circle | Square | None = None
+     for shape in shapes:
+         if best is None or shape.area() > best.area():
+             best = shape
+

@@ -1,0 +1,19 @@
+error[E0304]: this `lambda` takes 2 arguments, but gets 1
+  --> tests/errors/functions/functions_mapped.py:5:23
+   |
+ 5 | print(list(map(lambda a, b: a + b, [1, 2])))
+   |                       ^^^^
+
+error[E0901]: changing `f` in the loop that calls it is not supported yet
+  --> tests/errors/functions/functions_mapped.py:9:18
+   |
+ 9 |     for x in map(f, [1, 2]):
+   |                  ^
+
+error[E0102]: `filter` takes 2 arguments
+   --> tests/errors/functions/functions_mapped.py:16:22
+    |
+ 16 | print(list(filter(abs)))
+    |                      ^
+
+3 errors in tests/errors/functions/functions_mapped.py

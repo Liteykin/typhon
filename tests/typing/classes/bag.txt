@@ -1,0 +1,56 @@
+--- a/tests/typing/classes/bag.py
++++ b/tests/typing/classes/bag.py
+@@ -1,39 +1,41 @@
+ """A class whose objects also come out of class methods and other methods."""
+ 
++from collections.abc import Callable
+ 
+-class Bag:
+-    def __init__(self, items):
++
++class Bag[T]:
++    def __init__(self, items: list[T]) -> None:
+         self.items = items
+ 
+     @classmethod
+-    def of(cls, item, count):
++    def of(cls, item: T, count: int) -> Bag[T]:
+         return Bag([item] * count)
+ 
+     @staticmethod
+-    def pair(a, b):
++    def pair(a: T, b: T) -> Bag[T]:
+         return Bag([a, b])
+ 
+     @property
+-    def first(self):
++    def first(self) -> T:
+         return self.items[0]
+ 
+-    def add(self, item):
++    def add(self, item: T) -> Bag[T]:
+         self.items.append(item)
+         return self
+ 
+-    def filter(self, keep):
++    def filter(self, keep: Callable[[T], bool]) -> Bag[T]:
+         return Bag([x for x in self.items if keep(x)])
+ 
+-    def zip_with(self, other, f):
++    def zip_with(self, other: Bag[float], f: Callable[[T, float], T]) -> Bag[T]:
+         return Bag([f(a, b) for a, b in zip(self.items, other.items)])
+ 
+-    def __eq__(self, other):
++    def __eq__(self, other: object) -> bool:
+         return isinstance(other, Bag) and len(self.items) == len(other.items)
+ 
+-    def __add__(self, other):
++    def __add__(self, other: Bag[T]) -> Bag[T]:
+         return Bag(self.items + other.items)
+ 
+-    def __str__(self):
++    def __str__(self) -> str:
+         return "Bag(" + ", ".join(str(x) for x in self.items) + ")"
+ 
+ 
+

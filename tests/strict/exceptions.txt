@@ -1,0 +1,90 @@
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/exceptions.py:11:12
+    |
+ 11 |     return int(text)
+    |            ^^^^^^^^^ this text might not be a whole number
+...
+ 38 | print(safe(name), number(name))
+    |                   ------------ nothing catches it up to here
+    |
+help: catch it with `except ValueError:`
+
+error[E0403]: this could end the program with `Refused`
+   --> tests/strict/exceptions.py:23:9
+    |
+ 23 |         raise Refused("too much")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^ this is raised here
+...
+ 41 | pay(safe(name))
+    | --------------- nothing catches it up to here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0403]: this could end the program with `OSError` or `ValueError`
+   --> tests/strict/exceptions.py:27:10
+    |
+ 27 |     with open(path) as f:
+    |          ^^^^^^^^^^ the file might not be there, or not be allowed to be opened
+ 28 |         return len(f.readlines())
+    |                    ------------- the same goes for this
+...
+ 42 | print(lines(name), shared(name))
+    |       ----------- nothing catches it up to here
+    |
+help: catch both with `except (OSError, ValueError):`
+
+error[E0404]: all calls share this list
+   --> tests/strict/exceptions.py:31:37
+    |
+ 31 | def shared(x: str, all: list[str] = []) -> int:
+    |                                     ^^ Python makes it once, and not for every call
+    |
+help: make a new one in every call that doesn't give `all`
+    |
+ 31 | def shared(x: str, all: list[str] | None = None) -> int:
+    |                                  +++++++   ~~~~
+ 32 +     if all is None:
+ 33 +         all = []
+ 34 |     all.append(x)
+
+error[E0403]: this could end the program with `EOFError` or `ValueError`
+   --> tests/strict/exceptions.py:37:8
+    |
+ 37 | name = input()
+    |        ^^^^^^^ there might be no more input, or it isn't UTF-8
+    |
+help: catch both with `except (EOFError, ValueError):`
+
+error[E0403]: this could end the program with `KeyError`
+   --> tests/strict/exceptions.py:39:7
+    |
+ 39 | print(ages[name], ages.get(name), max(ages.values()))
+    |       ^^^^^^^^^^ `name` might not be in `ages`
+    |
+help: test it just before this with `if name in ages:`, or use `ages.get(name)`; or catch it with `except KeyError:`
+
+error[E0403]: this could end the program with `ValueError`
+   --> tests/strict/exceptions.py:39:35
+    |
+ 39 | print(ages[name], ages.get(name), max(ages.values()))
+    |                                   ^^^^^^^^^^^^^^^^^^ there might be nothing to choose from
+    |
+help: `default=` says what the answer is then; or catch it with `except ValueError:`
+
+error[E0403]: this could end the program with `KeyError`
+   --> tests/strict/exceptions.py:40:1
+    |
+ 40 | ages[name] += 1
+    | ^^^^^^^^^^ `name` might not be in `ages`
+    |
+help: test it just before this with `if name in ages:`, or use `ages.get(name)`; or catch it with `except KeyError:`
+
+error[E0401]: this could need more than 64 bits
+   --> tests/strict/exceptions.py:40:1
+    |
+ 40 | ages[name] += 1
+    | ^^^^^^^^^^^^^^^ `ages[name]` can be any number
+    |
+help: limit the numbers just before this, with `assert` or `if`
+
+9 errors in tests/strict/exceptions.py

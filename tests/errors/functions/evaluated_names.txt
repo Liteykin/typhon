@@ -1,0 +1,23 @@
+error[E0303]: the code in this text doesn't see `n`
+  --> tests/errors/functions/evaluated_names.py:7:17
+   |
+ 7 |     exec("print(n)", globals())
+   |                 ^ this is a variable of the function
+   |
+help: `globals()` only has those of the module
+
+error[E0901]: `eval` with a text that only the running program knows is not supported yet
+   --> tests/errors/functions/evaluated_names.py:13:1
+    |
+ 13 | eval(sys.argv[1])
+    | ^^^^
+    |
+help: Typhon compiles all code before the program runs, so it has to be written in the program
+
+error[E0901]: `dir()` outside of a function is not supported yet
+   --> tests/errors/functions/evaluated_names.py:16:7
+    |
+ 16 | print(dir())
+    |       ^^^^^
+
+3 errors in tests/errors/functions/evaluated_names.py

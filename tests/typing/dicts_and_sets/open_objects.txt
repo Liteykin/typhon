@@ -1,0 +1,119 @@
+--- a/tests/typing/dicts_and_sets/open_objects.py
++++ b/tests/typing/dicts_and_sets/open_objects.py
+@@ -3,29 +3,29 @@
+ from collections import Counter, OrderedDict, defaultdict, deque
+ 
+ 
+-def by_length(words):
+-    groups = defaultdict(list)
++def by_length(words: list[str]) -> defaultdict[int, list[str]]:
++    groups: defaultdict[int, list[str]] = defaultdict(list)
+     for word in words:
+         groups[len(word)].append(word)
+     return groups
+ 
+ 
+-def pairs(rows):
+-    table = defaultdict(lambda: defaultdict(int))
++def pairs(rows: list[tuple[str, int]]) -> defaultdict[str, defaultdict[int, int]]:
++    table: defaultdict[str, defaultdict[int, int]] = defaultdict(lambda: defaultdict(int))
+     for a, b in rows:
+         table[a][b] += 1
+     return table
+ 
+ 
+-def letters(words):
+-    seen = Counter()
++def letters(words: list[str]) -> Counter[str]:
++    seen: Counter[str] = Counter()
+     for word in words:
+         seen.update(word)
+     return seen
+ 
+ 
+-def reached(graph, start):
+-    queue = deque()
++def reached(graph: dict[int, list[int]], start: int) -> dict[int, int]:
++    queue: deque[tuple[int, int]] = deque()
+     queue.append((start, 0))
+     steps = {start: 0}
+     while queue:
+@@ -38,42 +38,42 @@
+ 
+ 
+ class Index:
+-    def __init__(self):
+-        self.places = defaultdict(set)
+-        self.weights = defaultdict(float)
+-        self.last = deque(maxlen=2)
++    def __init__(self) -> None:
++        self.places: defaultdict[str, set[int]] = defaultdict(set)
++        self.weights: defaultdict[str, float] = defaultdict(float)
++        self.last: deque[str] = deque(maxlen=2)
+ 
+-    def add(self, word, place):
++    def add(self, word: str, place: int) -> None:
+         self.places[word].add(place)
+         self.weights[word] += 0.5
+         self.last.append(word)
+ 
+-    def find(self, word):
++    def find(self, word: str) -> list[int]:
+         return sorted(self.places[word])
+ 
+ 
+-def either(is_first):
+-    first = defaultdict(int)
+-    second = defaultdict(int)
++def either(is_first: bool) -> tuple[int, int]:
++    first: defaultdict[str, int] = defaultdict(int)
++    second: defaultdict[str, int] = defaultdict(int)
+     chosen = first if is_first else second
+     chosen["x"] += 1
+     return first["x"], second["x"]
+ 
+ 
+-def maybe(is_there):
+-    queue = None
++def maybe(is_there: bool) -> deque[int] | None:
++    queue: deque[int] | None = None
+     if is_there:
+         queue = deque([])
+         queue.append(1)
+     return queue
+ 
+ 
+-def add_to(groups, key):
++def add_to(groups: defaultdict[str, list[str]], key: str) -> None:
+     groups[key].append(key)
+ 
+ 
+ # Nothing says what this one has as its keys.
+-def never_used():
++def never_used() -> int:
+     return len(defaultdict(list))
+ 
+ 
+@@ -86,10 +86,10 @@
+ index.add("x", 1)
+ print(index.find("x"), index.weights["x"], index.last)
+ print(either(True), maybe(True), maybe(False))
+-shared = defaultdict(list)
++shared: defaultdict[str, list[str]] = defaultdict(list)
+ add_to(shared, "k")
+ print(shared["k"])
+-ordered = OrderedDict()
++ordered: OrderedDict[str, int] = OrderedDict()
+ ordered["b"] = 1
+ ordered["a"] = 2
+ print(list(ordered.items()))
+
+error[E0204]: nothing says what `K` of `defaultdict` is here
+   --> tests/typing/dicts_and_sets/open_objects.py:77:16
+    |
+ 77 |     return len(defaultdict(list))
+    |                ^^^^^^^^^^^
+    |
+help: for example, `defaultdict[int, list[int]](...)`
+
+1 error in tests/typing/dicts_and_sets/open_objects.py

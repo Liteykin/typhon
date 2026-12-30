@@ -1,0 +1,21 @@
+error[E0901]: this argument of `itemgetter` is not supported yet
+  --> tests/errors/library/operators.py:8:35
+   |
+ 8 | print(sorted(rows, key=itemgetter(key)))
+   |                                   ^^^
+   |
+help: a `lambda` can do the same
+
+error[E0102]: `methodcaller` needs the name of an attribute
+   --> tests/errors/library/operators.py:11:38
+    |
+ 11 | print(sorted(["a"], key=methodcaller("upper case")))
+    |                                      ^^^^^^^^^^^^
+
+error[E0901]: `itemgetter` without its arguments is not supported yet
+   --> tests/errors/library/operators.py:14:7
+    |
+ 14 | print(itemgetter)
+    |       ^^^^^^^^^^
+
+3 errors in tests/errors/library/operators.py

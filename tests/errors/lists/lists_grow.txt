@@ -1,0 +1,56 @@
+error[E0203]: a loop can't go over an `int`
+  --> tests/errors/lists/lists_grow.py:4:7
+   |
+ 4 | xs += 5
+   |       ^
+   |
+help: to count, use `range(...)`
+
+error[E0201]: these are of type `str`, and the list has `int`
+  --> tests/errors/lists/lists_grow.py:5:7
+   |
+ 5 | xs += "ab"
+   |       ^^^^
+
+error[E0201]: these are of type `int | str`, and the list has `int`
+  --> tests/errors/lists/lists_grow.py:6:7
+   |
+ 6 | xs += (1, "a")
+   |       ^^^^^^^^
+
+error[E0201]: these are of type `float`, and the list has `int`
+  --> tests/errors/lists/lists_grow.py:7:7
+   |
+ 7 | xs += (1.5,)
+   |       ^^^^^^
+
+error[E0203]: `-=` doesn't work on a `list[int]` and a `list[int]`
+  --> tests/errors/lists/lists_grow.py:8:1
+   |
+ 8 | xs -= [1]
+   | ^^^^^^^^^
+
+error[E0203]: `*=` doesn't work on a `list[int]` and a `range`
+  --> tests/errors/lists/lists_grow.py:9:1
+   |
+ 9 | xs *= range(2)
+   | ^^^^^^^^^^^^^^
+
+error[E0203]: only text can be added to text, not a `range`
+   --> tests/errors/lists/lists_grow.py:11:6
+    |
+ 11 | t += range(3)
+    |      ^^^^^^^^
+    |
+help: turn it into text
+    |
+ 11 | t += str(range(3))
+    |      ~~~~~~~~~~~~~
+
+error[E0203]: `+=` doesn't work on an `int` and an `Iterator[int]`
+   --> tests/errors/lists/lists_grow.py:13:1
+    |
+ 13 | n += (x for x in [1])
+    | ^^^^^^^^^^^^^^^^^^^^^
+
+8 errors in tests/errors/lists/lists_grow.py

@@ -1,0 +1,194 @@
+//! Runs the tests in `tests/` on Typhon, and on CPython where its behavior is the reference.
+//!
+//! - `programs/`  must behave the same and succeed
+//! - `failures/`  must raise the same exception at the same place
+//! - `files/`     must behave the same with arguments and the input in the `.in` file, and leave
+//!   the same files behind
+//! - `unittest/`  must report the same
+//! - `folders/`   must find the same modules in `PYTHONPATH`
+//! - `errors/`    must be rejected with exactly the message in the `.txt` file
+//! - `strict/`    must be accepted in strict mode, or rejected with the message in the `.txt` file
+//! - `typing/`    has no types, and must get exactly those in the `.txt` file
+//! - `fixing/`    must be changed as the `.txt` file says
+//! - `answers/`   must be explained by `why` and `show` with exactly the `.txt` file
+//!
+//! A test is a file, or a folder with several files around its `main.py`. All other folders only
+//! sort the tests by topic.
+//!
+//! `BLESS=1 cargo test` rewrites the expected texts. Read the changes before keeping them.
+
+mod building;
+mod messages;
+mod programs;
+mod stops;
+mod typing;
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// The root folder of the project. All paths start here.
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+struct Outcome {
+    out: String,
+    err: String,
+    code: Option<i32>,
+}
+
+/// Typhon without its cache, which has a test of its own.
+fn typhon() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_typhon"));
+    command.env("TYPHON_CACHE_DIR", "/dev/null");
+    command
+}
+
+fn python() -> Command {
+    Command::new(std::env::var("TYPHON_PYTHON").unwrap_or("python3".into()))
+}
+
+fn run(command: &mut Command) -> Outcome {
+    let result = command.current_dir(ROOT).output().expect("the program starts");
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).expect("output is UTF-8");
+    Outcome { out: text(result.stdout), err: text(result.stderr), code: result.status.code() }
+}
+
+fn run_typhon(command: &str, file: &Path) -> Outcome {
+    run(typhon().arg(command).arg(file))
+}
+
+fn run_python(file: &Path) -> Outcome {
+    run(python().arg(file))
+}
+
+fn build(file: &Path, output: &Path) {
+    let built = run(typhon().arg("build").arg(file).arg("-o").arg(output));
+    assert_eq!(built.code, Some(0), "{}: {}", file.display(), built.err);
+}
+
+fn build_and_run(file: &Path, output: &Path) -> Outcome {
+    build(file, output);
+    run(&mut Command::new(output))
+}
+
+/// All tests in a folder, sorted.
+fn files(folder: &str) -> Vec<PathBuf> {
+    let mut found = vec![];
+    add_files(Path::new(folder), &mut found);
+    assert!(!found.is_empty(), "no tests in {folder}");
+    found.sort();
+    found
+}
+
+fn add_files(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(Path::new(ROOT).join(folder)).expect("the folder exists") {
+        let entry = entry.expect("the entry is readable");
+        let (path, full) = (folder.join(entry.file_name()), entry.path());
+        if full.join("main.py").is_file() {
+            found.push(path.join("main.py"));
+        } else if full.is_dir() && !full.ends_with("__pycache__") {
+            add_files(&path, found);
+        } else if path.extension().is_some_and(|extension| extension == "py") {
+            found.push(path);
+        }
+    }
+}
+
+/// Calls `check` with every file, several at a time. The environment variable `JOBS` says how many.
+fn each(files: Vec<PathBuf>, check: impl Fn(&Path) + Sync) {
+    let jobs = std::env::var("JOBS").ok().and_then(|jobs| jobs.parse().ok()).unwrap_or(4);
+    let (check, next) = (&check, &AtomicUsize::new(0));
+    std::thread::scope(|scope| {
+        for _ in 0..jobs {
+            scope.spawn(|| {
+                while let Some(file) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    check(file);
+                }
+            });
+        }
+    });
+}
+
+/// A file or folder outside of the project that is deleted after the test.
+struct Temporary(PathBuf);
+
+impl Temporary {
+    fn new(name: &str) -> Temporary {
+        Temporary(std::env::temp_dir().join(format!("typhon-test-{}-{name}", std::process::id())))
+    }
+
+    /// A path for one test. The kind is part of its name because tests in several folders can have
+    /// the same name.
+    fn of(kind: &str, file: &Path) -> Temporary {
+        Temporary::new(&format!("{kind}-{}", file.to_string_lossy().replace('/', "-")))
+    }
+
+    fn write(&self, text: &str) {
+        std::fs::write(&self.0, text).expect("the file can be written");
+    }
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn copy_all(from: &Path, to: &Path) {
+    if !from.is_dir() {
+        std::fs::copy(from, to).expect("the file can be copied");
+        return;
+    }
+    std::fs::create_dir_all(to).expect("the folder can be made");
+    for entry in std::fs::read_dir(from).expect("the folder exists") {
+        let path = entry.expect("the entry is readable").path();
+        if !path.ends_with("__pycache__") {
+            copy_all(&path, &to.join(path.file_name().expect("it has a name")));
+        }
+    }
+}
+
+/// Compares a text with the expected one in the `.txt` file.
+fn matches_file(file: &Path, text: &str) {
+    let expected = Path::new(ROOT).join(file.with_extension("txt"));
+    if std::env::var_os("BLESS").is_some() {
+        std::fs::write(&expected, text).expect("the file can be written");
+    }
+    let expected = std::fs::read_to_string(&expected).unwrap_or_default();
+    // Other processors have machine code of other sizes.
+    let same = |text: &str| if cfg!(target_arch = "aarch64") { text.to_string() } else { without_size(text) };
+    assert_eq!(same(text), same(&expected), "{} is explained differently", file.display());
+}
+
+/// A message without the sizes of machine code, which come right before the word "bytes".
+fn without_size(text: &str) -> String {
+    let parts: Vec<&str> = text.split(" bytes").collect();
+    let parts: Vec<&str> = parts.iter().map(|part| part.trim_end_matches(|c: char| c.is_ascii_digit())).collect();
+    parts.join(" bytes")
+}
+
+/// A traceback without the frames in Python's own files and without addresses, which Typhon's
+/// tracebacks don't have.
+fn traceback(err: &str) -> Vec<&str> {
+    let mut is_own = false;
+    let is_theirs = |line: &str| {
+        ["/contextlib.py", "/enum.py", "/functools.py", "/timeit.py", "/asyncio/"]
+            .iter()
+            .any(|file| line.contains(file))
+    };
+    let is_ours = |line: &&str| {
+        let inside = line.trim_start_matches([' ', '|']);
+        let is_code = line.strip_prefix("  | ").unwrap_or(line).starts_with("    ") && !inside.starts_with("File ");
+        is_own = is_own && is_code || is_theirs(line);
+        !is_own
+    };
+    let without_address = |line: &'_ str| line.split_once(" at 0x").map_or(line, |(start, _)| start).len();
+    err.lines().filter(is_ours).map(|line| line[..without_address(line)].trim_end_matches(">:")).collect()
+}
+
+#[test]
+fn reference_is_python_3_15() {
+    let version = run(python().arg("--version")).out;
+    assert!(version.starts_with("Python 3.15"), "Typhon is defined by CPython 3.15, but this is {version}");
+}

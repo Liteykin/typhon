@@ -1,0 +1,51 @@
+error[E0901]: taking turns between this generator and a function is not supported yet
+   --> tests/errors/generators/order_of_generators.py:17:47
+    |
+ 17 |     print(reduce(lambda a, b: a + doubled(b), map(doubled, [1, 2])))
+    |                  ---------------------------  ^^^^^^^^^^^^^^^^^^^^
+    |                  |
+    |                  this runs after each
+    |
+help: compute all items first
+    |
+ 17 |     print(reduce(lambda a, b: a + doubled(b), list(map(doubled, [1, 2]))))
+    |                                               +++++                    +
+
+error[E0901]: taking turns between this generator and a function is not supported yet
+   --> tests/errors/generators/order_of_generators.py:18:39
+    |
+ 18 |     print(reduce(lambda a, b: a // b, (int(text) for text in texts), 100))
+    |                  -------------------  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |                  |
+    |                  this runs after each
+    |
+help: compute all items first
+    |
+ 18 |     print(reduce(lambda a, b: a // b, list((int(text) for text in texts)), 100))
+    |                                       +++++                             +
+
+error[E0901]: taking turns between this generator and a function is not supported yet
+   --> tests/errors/generators/order_of_generators.py:19:24
+    |
+ 19 |     print(nsmallest(2, map(half, [1, 2, 3]), key=lambda x: 10 % x))
+    |                        ^^^^^^^^^^^^^^^^^^^^      ---------------- this runs after each
+    |
+help: compute all items first
+    |
+ 19 |     print(nsmallest(2, list(map(half, [1, 2, 3])), key=lambda x: 10 % x))
+    |                        +++++                    +
+
+error[E0901]: a generator for a number of items that could be 0 is not supported yet
+   --> tests/errors/generators/order_of_generators.py:20:27
+    |
+ 20 |     print(nlargest(count, map(doubled, [1, 2])))
+    |                    -----  ^^^^^^^^^^^^^^^^^^^^
+    |                    |
+    |                    this could be 0
+    |
+help: compute all items first
+    |
+ 20 |     print(nlargest(count, list(map(doubled, [1, 2]))))
+    |                           +++++                    +
+
+4 errors in tests/errors/generators/order_of_generators.py

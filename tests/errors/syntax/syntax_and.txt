@@ -1,0 +1,12 @@
+error[E0102]: Python writes `&&` as `and`
+  --> tests/errors/syntax/syntax_and.py:4:10
+   |
+ 4 | if x > 0 && x < 3:
+   |          ^^
+   |
+help: use `and`
+   |
+ 4 | if x > 0 and x < 3:
+   |          ~~~
+
+1 error in tests/errors/syntax/syntax_and.py

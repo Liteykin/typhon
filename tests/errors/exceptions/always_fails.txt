@@ -1,0 +1,222 @@
+error[E0402]: this always raises `ZeroDivisionError`
+   --> tests/errors/exceptions/always_fails.py:25:12
+    |
+ 25 |     return 1 // 0
+    |            ^^^^^^ this divides by zero
+
+error[E0402]: this always raises `IndexError`
+   --> tests/errors/exceptions/always_fails.py:30:11
+    |
+ 30 |     print(ys[2], ys[-3], xs[len(xs)])
+    |           ^^^^^ the list has 2 items here, so its last index is 1
+
+error[E0402]: this always raises `IndexError`
+   --> tests/errors/exceptions/always_fails.py:30:18
+    |
+ 30 |     print(ys[2], ys[-3], xs[len(xs)])
+    |                  ^^^^^^ the list has 2 items here, so its lowest index is -2
+
+error[E0402]: this always raises `IndexError`
+   --> tests/errors/exceptions/always_fails.py:30:26
+    |
+ 30 |     print(ys[2], ys[-3], xs[len(xs)])
+    |                          ^^^^^^^^^^^ this is always outside of the list
+
+error[E0402]: this always raises `IndexError`
+   --> tests/errors/exceptions/always_fails.py:32:11
+    |
+ 32 |     print(empty.pop())
+    |           ^^^^^^^^^^^ the list is always empty here
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:33:11
+    |
+ 33 |     print(xs[::0])
+    |           ^^^^^^^ a step of 0 never gets anywhere
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:37:5
+    |
+ 37 |     a, b = [1, 2, 3]
+    |     ^^^^ this needs 2 items, and there are 3
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:41:5
+    |
+ 41 |     a, b, *rest = [1]
+    |     ^^^^^^^^^^^ this needs at least 2 items, and there are 1
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:45:11
+    |
+ 45 |     print(int("x"), int("3.5"), int("7", 40), float("abc"))
+    |           ^^^^^^^^ "x" isn't a whole number
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:45:21
+    |
+ 45 |     print(int("x"), int("3.5"), int("7", 40), float("abc"))
+    |                     ^^^^^^^^^^ "3.5" isn't a whole number
+    |
+help: `float` can read it
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:45:33
+    |
+ 45 |     print(int("x"), int("3.5"), int("7", 40), float("abc"))
+    |                                 ^^^^^^^^^^^^ a base is 0 or between 2 and 36
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:45:47
+    |
+ 45 |     print(int("x"), int("3.5"), int("7", 40), float("abc"))
+    |                                               ^^^^^^^^^^^^ "abc" isn't a number
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:46:11
+    |
+ 46 |     print(chr(-1), ord("ab"), "abc"[3])
+    |           ^^^^^^^ characters have the numbers from 0 to 1114111
+
+error[E0402]: this always raises `TypeError`
+   --> tests/errors/exceptions/always_fails.py:46:20
+    |
+ 46 |     print(chr(-1), ord("ab"), "abc"[3])
+    |                    ^^^^^^^^^ this needs exactly one character, and the text has 2
+
+error[E0402]: this always raises `IndexError`
+   --> tests/errors/exceptions/always_fails.py:46:31
+    |
+ 46 |     print(chr(-1), ord("ab"), "abc"[3])
+    |                               ^^^^^^^^ the text has 3 characters here, so its last index is 2
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:47:11
+    |
+ 47 |     print("a b".split(""), "a".ljust(5, "xy"))
+    |           ^^^^^^^^^^^^^^^ there is nothing to split at
+    |
+help: `list(text)` gives all characters
+
+error[E0402]: this always raises `TypeError`
+   --> tests/errors/exceptions/always_fails.py:47:28
+    |
+ 47 |     print("a b".split(""), "a".ljust(5, "xy"))
+    |                            ^^^^^^^^^^^^^^^^^^ this fills up with exactly one character, and this text isn't one
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:51:14
+    |
+ 51 |     for i in range(1, 5, 0):
+    |              ^^^^^^^^^^^^^^ a step of 0 never gets anywhere
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:53:12
+    |
+ 53 |     return n << -1
+    |            ^^^^^^^ a distance can't be below zero
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:57:5
+    |
+ 57 |     open("x", "zz")
+    |     ^^^^^^^^^^^^^^^ "zz" isn't a mode
+    |
+help: a mode is one of `r`, `w`, `a` or `x`, and `+` to read and write
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:58:5
+    |
+ 58 |     open("x", "rb", encoding="utf-8")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a file with bytes has no encoding, `errors` or `newline`
+    |
+help: leave these arguments out, or the `b`
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:59:5
+    |
+ 59 |     Path("x").open("rb", errors="strict")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a file with bytes has no encoding, `errors` or `newline`
+    |
+help: leave these arguments out, or the `b`
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:60:5
+    |
+ 60 |     open("x", "wxb")
+    |     ^^^^^^^^^^^^^^^^ "wxb" isn't a mode
+    |
+help: a mode is one of `r`, `w`, `a` or `x`, and `+` to read and write
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/exceptions/always_fails.py:61:5
+    |
+ 61 |     open("x", "rbt")
+    |     ^^^^^^^^^^^^^^^^ "rbt" isn't a mode
+    |
+help: a mode is one of `r`, `w`, `a` or `x`, and `+` to read and write
+
+error[E0402]: this always raises `RecursionError`
+   --> tests/errors/exceptions/always_fails.py:68:12
+    |
+ 68 |     return endless(n + 1) + 1
+    |            ^^^^^^^^^^^^^^ `endless` calls itself every time, so it never returns
+
+error[E0402]: this always raises `RecursionError`
+   --> tests/errors/exceptions/always_fails.py:73:16
+    |
+ 73 |         return f"<{self}>"
+    |                ^^^^^^^^^^^ `__str__` calls itself every time, so it never returns
+
+error[E0402]: this call always raises `ZeroDivisionError`
+    --> tests/errors/exceptions/always_fails.py:150:53
+     |
+ 117 |     return 10 // n
+     |            ------- `n` is 0 for this call
+...
+ 150 |     print(behind_a_test(0, flag), in_a_loop(xs, 0), after_a_test(0, flag))
+     |                                                     ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0402]: this always raises `ValueError`
+    --> tests/errors/exceptions/always_fails.py:151:52
+     |
+ 151 |     print(one_of_them(Two() if flag else Wrong()), len(Wrong()), large(2**40))
+     |                                                    ^^^^^^^^^^^^ __len__() should return >= 0
+
+error[E0402]: this call always raises `ZeroDivisionError`
+    --> tests/errors/exceptions/always_fails.py:156:7
+     |
+   8 |     return a // b
+     |            ------ `b` is 0 for this call
+...
+ 156 | print(ratio(3, 0), middle(5), Half(1, 0).value)
+     |       ^^^^^^^^^^^
+
+error[E0402]: this call always raises `ZeroDivisionError`
+    --> tests/errors/exceptions/always_fails.py:156:20
+     |
+   8 |     return a // b
+     |            ------ `b` is 0 for this call
+...
+ 156 | print(ratio(3, 0), middle(5), Half(1, 0).value)
+     |                    ^^^^^^^^^
+
+error[E0402]: this call always raises `ZeroDivisionError`
+    --> tests/errors/exceptions/always_fails.py:156:31
+     |
+  17 |         self.value = of / by
+     |                      ------- `by` is 0 for this call
+...
+ 156 | print(ratio(3, 0), middle(5), Half(1, 0).value)
+     |                               ^^^^^^^^^^
+
+error[E0402]: this call always raises `ValueError`
+    --> tests/errors/exceptions/always_fails.py:157:34
+     |
+  21 |     return max(xs)
+     |            ------- the list is empty for this call
+...
+ 157 | print(ratio(3, 1), largest([1]), largest([]))
+     |                                  ^^^^^^^^^^^
+
+32 errors in tests/errors/exceptions/always_fails.py

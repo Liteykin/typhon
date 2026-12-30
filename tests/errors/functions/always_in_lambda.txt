@@ -1,0 +1,25 @@
+error[E0402]: this always raises `ValueError`
+  --> tests/errors/functions/always_in_lambda.py:5:26
+   |
+ 5 |     a, b = map(lambda a: a << -1, xs)
+   |                          ^^^^^^^ a distance can't be below zero
+
+error[E0402]: this always raises `ValueError`
+  --> tests/errors/functions/always_in_lambda.py:7:13
+   |
+ 7 |     a, b = (c << -1 for c in xs)
+   |             ^^^^^^^ a distance can't be below zero
+
+error[E0402]: this always raises `ZeroDivisionError`
+  --> tests/errors/functions/always_in_lambda.py:9:28
+   |
+ 9 |     for y in map(lambda a: a // 0, xs):
+   |                            ^^^^^^ this divides by zero
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/functions/always_in_lambda.py:11:32
+    |
+ 11 | print(sorted(xs, key=lambda a: a << -1))
+    |                                ^^^^^^^ a distance can't be below zero
+
+4 errors in tests/errors/functions/always_in_lambda.py

@@ -1,0 +1,9 @@
+error[E0901]: `print` without a call in a program that sets `sys.stdout` is not supported yet
+   --> tests/errors/library/redirected_print.py:11:6
+    |
+ 11 | show(print)
+    |      ^^^^^
+    |
+help: `lambda text: print(text)` does the same
+
+1 error in tests/errors/library/redirected_print.py

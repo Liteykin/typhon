@@ -1,0 +1,12 @@
+error[E0301]: `self.y` might not be set yet when this calls the method
+   --> tests/errors/classes/methods_in_init.py:7:9
+    |
+  7 |         self.show()
+    |         ^^^^^^^^^^^
+...
+ 11 |         print(self.x, self.y)
+    |                       ------ the method reads it
+    |
+help: give `self.y` a value before this point
+
+1 error in tests/errors/classes/methods_in_init.py

@@ -1,0 +1,44 @@
+--- a/tests/typing/classes/descriptors.py
++++ b/tests/typing/classes/descriptors.py
+@@ -1,21 +1,22 @@
+ """Untyped descriptors."""
+ 
++from typing import Any
+ import sys
+ 
+ 
+ class Checked:
+-    def __init__(self, least):
++    def __init__(self, least: int) -> None:
+         self.least = least
+ 
+-    def __set_name__(self, owner, name):
++    def __set_name__(self, owner: type[Thing], name: str) -> None:
+         self.name = name
+ 
+-    def __get__(self, obj, owner=None):
++    def __get__(self, obj: Thing | None, owner: type[Thing] | None = None) -> Any:
+         if obj is None:
+             return self
+         return obj.__dict__[self.name]
+ 
+-    def __set__(self, obj, value):
++    def __set__(self, obj: Thing, value: int) -> None:
+         if value < self.least:
+             raise ValueError(self.name)
+         obj.__dict__[self.name] = value
+@@ -25,11 +26,11 @@
+     size = Checked(1)
+     price = Checked(0)
+ 
+-    def __init__(self, size, price):
++    def __init__(self, size: int, price: int) -> None:
+         self.size = size
+         self.price = price
+ 
+-    def total(self):
++    def total(self) -> Any:
+         return self.size * self.price
+ 
+ 
+

@@ -1,0 +1,41 @@
+error[E0203]: Python would print the address of a `Callable[[], int]`
+   --> tests/errors/functions/shown.py:18:7
+    |
+ 18 | print(run)
+    |       ^^^ different in every run
+    |
+help: `run` is a function, and `run(...)` calls it
+
+error[E0203]: Python would print the address of a `Callable[[], int]`
+   --> tests/errors/functions/shown.py:19:10
+    |
+ 19 | print(f"{run!r}")
+    |          ^^^ different in every run
+    |
+help: `run` is a function, and `run(...)` calls it
+
+error[E0203]: Python would print the address of a `Callable[[], int]`
+   --> tests/errors/functions/shown.py:20:7
+    |
+ 20 | print([run], {"run": run})
+    |       ^^^^^ different in every run
+    |
+help: print what they return, or their names
+
+error[E0203]: Python would print the address of a `Callable[[], int]`
+   --> tests/errors/functions/shown.py:20:14
+    |
+ 20 | print([run], {"run": run})
+    |              ^^^^^^^^^^^^ different in every run
+    |
+help: print what they return, or their names
+
+error[E0203]: Python would print the address of a `Callable[[], int]`
+   --> tests/errors/functions/shown.py:21:7
+    |
+ 21 | print(Task("one", one))
+    |       ^^^^^^^^^^^^^^^^ different in every run
+    |
+help: print what they return, or their names
+
+5 errors in tests/errors/functions/shown.py

@@ -1,0 +1,107 @@
+--- a/tests/typing/classes/family.py
++++ b/tests/typing/classes/family.py
+@@ -2,73 +2,73 @@
+ 
+ 
+ class Shape:
+-    def area(self):
++    def area(self) -> float:
+         raise NotImplementedError
+ 
+-    def scaled(self, factor):
++    def scaled(self, factor: float) -> Shape:
+         raise NotImplementedError
+ 
+-    def describe(self):
++    def describe(self) -> str:
+         return f"{type(self).__name__} with area {self.area():.2f}"
+ 
+-    def __lt__(self, other):
++    def __lt__(self, other: Shape) -> bool:
+         return self.area() < other.area()
+ 
+ 
+ class Rectangle(Shape):
+-    def __init__(self, width, height):
++    def __init__(self, width: float, height: float) -> None:
+         self.width = width
+         self.height = height
+ 
+-    def area(self):
++    def area(self) -> float:
+         return self.width * self.height
+ 
+-    def scaled(self, factor):
++    def scaled(self, factor: float) -> Shape:
+         return Rectangle(self.width * factor, self.height * factor)
+ 
+ 
+ class Square(Rectangle):
+-    def __init__(self, side):
++    def __init__(self, side: float) -> None:
+         super().__init__(side, side)
+ 
+ 
+ class Circle(Shape):
+-    def __init__(self, radius):
++    def __init__(self, radius: float) -> None:
+         self.radius = radius
+ 
+-    def area(self):
++    def area(self) -> float:
+         return 3.14159 * self.radius**2
+ 
+-    def scaled(self, factor):
++    def scaled(self, factor: float) -> Shape:
+         return Circle(self.radius * factor)
+ 
+ 
+ class Group(Shape):
+-    def __init__(self, name):
++    def __init__(self, name: str) -> None:
+         self.name = name
+-        self.members = []
+-        self.parent = None
++        self.members: list[Shape] = []
++        self.parent: Group | None = None
+ 
+-    def add(self, member):
++    def add(self, member: Shape) -> Group:
+         self.members.append(member)
+         if isinstance(member, Group):
+             member.parent = self
+         return self
+ 
+-    def area(self):
++    def area(self) -> float:
+         return sum(m.area() for m in self.members)
+ 
+-    def scaled(self, factor):
++    def scaled(self, factor: float) -> Shape:
+         group = Group(self.name + "'")
+         for member in self.members:
+             group.add(member.scaled(factor))
+         return group
+ 
+-    def depth(self):
++    def depth(self) -> int:
+         return 0 if self.parent is None else self.parent.depth() + 1
+ 
+ 
+-def corners(shape):
++def corners(shape: Shape) -> int:
+     if isinstance(shape, Rectangle):
+         return 4
+     if isinstance(shape, Group):
+@@ -76,8 +76,8 @@
+     return 0
+ 
+ 
+-def largest(shapes):
+-    best = None
++def largest(shapes: list[Shape]) -> Shape | None:
++    best: Shape | None = None
+     for shape in shapes:
+         if best is None or best < shape:
+             best = shape
+

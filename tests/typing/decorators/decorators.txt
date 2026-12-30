@@ -1,0 +1,87 @@
+--- a/tests/typing/decorators/decorators.py
++++ b/tests/typing/decorators/decorators.py
+@@ -1,14 +1,15 @@
+ """Decorators that measure, add one and make a text of the result."""
+ 
++from collections.abc import Callable
+ import functools
+ import time
+ 
+ 
+-def clocked(fn):
++def clocked[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
+     """Says how long it took."""
+ 
+     @functools.wraps(fn)
+-    def inner(*a, **kw):
++    def inner(*a: P.args, **kw: P.kwargs) -> R:
+         start = time.perf_counter()
+         try:
+             return fn(*a, **kw)
+@@ -19,24 +20,24 @@
+     return inner
+ 
+ 
+-def plus_one(fn):
+-    def inner(*args, **kwargs):
++def plus_one[**P](fn: Callable[P, int]) -> Callable[P, int]:
++    def inner(*args: P.args, **kwargs: P.kwargs) -> int:
+         return fn(*args, **kwargs) + 1
+ 
+     return inner
+ 
+ 
+-def as_text(fn):
+-    def inner(*args, **kwargs):
++def as_text[**P, R](fn: Callable[P, R]) -> Callable[P, str]:
++    def inner(*args: P.args, **kwargs: P.kwargs) -> str:
+         value = fn(*args, **kwargs)
+         return f"<{value}>"
+ 
+     return inner
+ 
+ 
+-def checked(limit, name="x"):
+-    def decorate(fn):
+-        def inner(*args, **kwargs):
++def checked[**P, R](limit: int, name: str = "x") -> Callable[[Callable[P, R]], Callable[P, R]]:
++    def decorate(fn: Callable[P, R]) -> Callable[P, R]:
++        def inner(*args: P.args, **kwargs: P.kwargs) -> R:
+             result = fn(*args, **kwargs)
+             if limit < 0:
+                 raise ValueError(name)
+@@ -48,28 +49,28 @@
+ 
+ 
+ @clocked
+-def slow(n, step=1):
++def slow(n: int, step: int = 1) -> int:
+     return sum(range(0, n, step))
+ 
+ 
+ @plus_one
+-def five():
++def five() -> int:
+     return 5
+ 
+ 
+ @as_text
+ @plus_one
+-def scaled(x, by=2):
++def scaled(x: int, by: int = 2) -> int:
+     return x * by
+ 
+ 
+ @checked(3)
+ @checked(limit=4, name="y")
+-def pair(a, b):
++def pair(a: str, b: int) -> tuple[str, int]:
+     return a, b
+ 
+ 
+-def plain(x):
++def plain(x: int) -> int:
+     return x * 2
+ 
+ 
+

@@ -1,0 +1,9 @@
+error[E0201]: this tuple is always empty, so nothing says what a loop over it gives
+  --> tests/errors/control_flow/loops_over_nothing.py:9:13
+   |
+ 9 | for part in A().parts:
+   |             ^^^^^^^^^
+   |
+help: a type such as `tuple[int, ...]` says what can be in it
+
+1 error in tests/errors/control_flow/loops_over_nothing.py

@@ -1,0 +1,49 @@
+error[E0201]: expected a `HasLen`, found an `int`
+   --> tests/errors/generics/protocols_with_built_ins.py:22:12
+    |
+  7 |     def __len__(self) -> int: ...
+    |         ------- an `int` has no `__len__`
+...
+ 14 | def size(x: HasLen) -> int:
+    |             ------ declared here
+...
+ 22 | print(size(3), more(2.5), size(None), more("a"))
+    |            ^ this is an `int`
+
+error[E0201]: expected a `HasAbs[int]`, found a `float`
+   --> tests/errors/generics/protocols_with_built_ins.py:22:21
+    |
+ 18 | def more(x: HasAbs[int]) -> int:
+    |             ----------- declared here
+...
+ 22 | print(size(3), more(2.5), size(None), more("a"))
+    |                     ^^^ this is a `float`
+
+error[E0201]: expected a `HasLen`, found `None`
+   --> tests/errors/generics/protocols_with_built_ins.py:22:32
+    |
+ 14 | def size(x: HasLen) -> int:
+    |             ------ declared here
+...
+ 22 | print(size(3), more(2.5), size(None), more("a"))
+    |                                ^^^^ this is `None`
+
+error[E0201]: expected a `HasAbs[int]`, found a `str`
+   --> tests/errors/generics/protocols_with_built_ins.py:22:44
+    |
+ 11 |     def __abs__(self) -> T: ...
+    |         ------- a `str` has no `__abs__`
+...
+ 18 | def more(x: HasAbs[int]) -> int:
+    |             ----------- declared here
+...
+ 22 | print(size(3), more(2.5), size(None), more("a"))
+    |                                            ^^^ this is a `str`
+
+error[E0901]: asking for `Hashed`, which `None` is too, is not supported yet
+   --> tests/errors/generics/protocols_with_built_ins.py:31:26
+    |
+ 31 |     return isinstance(x, Hashed)
+    |                          ^^^^^^
+
+5 errors in tests/errors/generics/protocols_with_built_ins.py

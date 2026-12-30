@@ -1,0 +1,10 @@
+error[E0102]: this `except` is never reached
+  --> tests/errors/syntax/except_after_all.py:9:5
+   |
+ 7 |     except:
+   |     ------ this one handles everything, so it has to be the last
+ 8 |         print(2)
+ 9 |     except ValueError:
+   |     ^^^^^^
+
+1 error in tests/errors/syntax/except_after_all.py

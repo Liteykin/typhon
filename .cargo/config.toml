@@ -1,0 +1,3 @@
+# Tracebacks follow the frames of the runtime. On macOS, all code has them.
+[target.'cfg(not(target_os = "macos"))']
+rustflags = ["-Cforce-frame-pointers=yes"]

@@ -1,0 +1,45 @@
+error[E0203]: only text can be added to text, not a `Template`
+  --> tests/errors/texts/template_strings.py:6:7
+   |
+ 6 | print(template + "a")
+   |       ^^^^^^^^
+   |
+help: turn it into text
+   |
+ 6 | print(str(template) + "a")
+   |       ~~~~~~~~~~~~~
+
+error[E0203]: `strings` is a property, so nobody can set it
+  --> tests/errors/texts/template_strings.py:7:1
+   |
+ 7 | template.strings = ()
+   | ^^^^^^^^^^^^^^^^
+
+error[E0203]: `value` is a property, so nobody can set it
+  --> tests/errors/texts/template_strings.py:8:1
+   |
+ 8 | Interpolation(1, "x").value = 2
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0203]: a `Template` has no items
+  --> tests/errors/texts/template_strings.py:9:7
+   |
+ 9 | print(template[0], len(template))
+   |       ^^^^^^^^
+
+error[E0201]: a `Template` has no `__len__`
+  --> tests/errors/texts/template_strings.py:9:24
+   |
+ 9 | print(template[0], len(template))
+   |                        ^^^^^^^^ `len` needs it
+
+error[E0201]: expected a `str`, found a `Template`
+   --> tests/errors/texts/template_strings.py:16:7
+    |
+ 12 | def shout(text: str) -> str:
+    |                 --- declared here
+...
+ 16 | shout(t"{template}")
+    |       ^^^^^^^^^^^^^ this is a `Template`
+
+6 errors in tests/errors/texts/template_strings.py

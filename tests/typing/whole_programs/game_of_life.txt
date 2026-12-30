@@ -1,0 +1,71 @@
+--- a/tests/typing/whole_programs/game_of_life.py
++++ b/tests/typing/whole_programs/game_of_life.py
+@@ -1,8 +1,10 @@
+ """The game of life with a set of the cells that live, and a function that watches."""
+ 
++from collections.abc import Callable
+ 
+-def parse(text):
+-    cells = set()
++
++def parse(text: str) -> set[tuple[int, int]]:
++    cells: set[tuple[int, int]] = set()
+     for y, line in enumerate(text.strip().split("\n")):
+         for x, c in enumerate(line):
+             if c == "#":
+@@ -10,37 +12,37 @@
+     return cells
+ 
+ 
+-def neighbours(cell):
++def neighbours(cell: tuple[int, int]) -> list[tuple[int, int]]:
+     x, y = cell
+     return [(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx, dy) != (0, 0)]
+ 
+ 
+-def step(cells):
+-    counts = {}
++def step(cells: set[tuple[int, int]]) -> set[tuple[int, int]]:
++    counts: dict[tuple[int, int], int] = {}
+     for cell in cells:
+         for other in neighbours(cell):
+             counts[other] = counts.get(other, 0) + 1
+     return {cell for cell, n in counts.items() if n == 3 or n == 2 and cell in cells}
+ 
+ 
+-def bounds(cells):
++def bounds(cells: set[tuple[int, int]]) -> tuple[int, int, int, int]:
+     xs = [x for x, _ in cells]
+     ys = [y for _, y in cells]
+     return min(xs), min(ys), max(xs), max(ys)
+ 
+ 
+-def draw(cells):
++def draw(cells: set[tuple[int, int]]) -> str:
+     if not cells:
+         return "(empty)"
+     left, top, right, bottom = bounds(cells)
+-    rows = []
++    rows: list[str] = []
+     for y in range(top, bottom + 1):
+         rows.append("".join("#" if (x, y) in cells else "." for x in range(left, right + 1)))
+     return "\n".join(rows)
+ 
+ 
+-def run(cells, rounds, watch=None):
+-    seen = {}
++def run(cells: set[tuple[int, int]], rounds: int, watch: Callable[[int, set[tuple[int, int]]], None] | None = None) -> tuple[set[tuple[int, int]], dict[int, int]]:
++    seen: dict[int, int] = {}
+     for i in range(rounds):
+         if watch:
+             watch(i, cells)
+@@ -56,7 +58,7 @@
+ """
+ 
+ 
+-def watcher(i, cells):
++def watcher(i: int, cells: set[tuple[int, int]]) -> None:
+     print("round", i, len(cells))
+ 
+ 
+

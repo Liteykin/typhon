@@ -1,0 +1,170 @@
+error[E0303]: an `Iterator[int]` has no attribute `close`
+   --> tests/errors/async/wrong_waits.py:24:8
+    |
+ 24 |     it.close()
+    |        ^^^^^
+    |
+help: a function with `yield` that promises a `Generator[int]` returns one that has it
+
+error[E0303]: an `Iterator[int]` has no attribute `send`
+   --> tests/errors/async/wrong_waits.py:25:8
+    |
+ 25 |     it.send(5)
+    |        ^^^^
+    |
+help: a function with `yield` that promises a `Generator[int, int]` returns one that has it
+
+error[E0303]: an `Iterator[int]` has no attribute `throw`
+   --> tests/errors/async/wrong_waits.py:26:8
+    |
+ 26 |     it.throw(ValueError())
+    |        ^^^^^
+    |
+help: a function with `yield` that promises a `Generator[int]` returns one that has it
+
+error[E0203]: a loop can't go over an `AsyncGenerator[int, None]`
+   --> tests/errors/async/wrong_waits.py:27:14
+    |
+ 27 |     for x in anumbers():
+    |              ^^^^^^^^^^
+    |
+help: `async for` does, inside an `async def`
+
+error[E0203]: `async for` can't go over an `Iterator[int]`
+   --> tests/errors/async/wrong_waits.py:29:20
+    |
+ 29 |     async for y in items():
+    |                    ^^^^^^^
+    |
+help: a loop without `async` can
+
+error[E0203]: a loop can't go over an `AsyncGenerator[int, None]`
+   --> tests/errors/async/wrong_waits.py:31:22
+    |
+ 31 |     xs = [z for z in anumbers()]
+    |                      ^^^^^^^^^^
+    |
+help: `async for` does, inside an `async def`
+
+error[E0203]: `async for` can't go over a `list[int]`
+   --> tests/errors/async/wrong_waits.py:32:28
+    |
+ 32 |     ys = [z async for z in [1, 2]]
+    |                            ^^^^^^
+    |
+help: a loop without `async` can
+
+error[E0201]: `await` can't wait for an `int`
+   --> tests/errors/async/wrong_waits.py:33:11
+    |
+ 33 |     await 5
+    |           ^
+
+error[E0201]: `await` can't wait for an `Iterator[int]`
+   --> tests/errors/async/wrong_waits.py:34:11
+    |
+ 34 |     await items()
+    |           ^^^^^^^
+    |
+help: only what an `async def` returns can wait
+
+error[E0203]: `with` doesn't work for a `Lock`
+   --> tests/errors/async/wrong_waits.py:35:10
+    |
+ 35 |     with asyncio.Lock():
+    |          ^^^^^^^^^^^^^^
+    |
+help: this one is made for `async with`
+
+error[E0203]: `with` doesn't work for a `Timeout`
+   --> tests/errors/async/wrong_waits.py:37:10
+    |
+ 37 |     with asyncio.timeout(1):
+    |          ^^^^^^^^^^^^^^^^^^
+    |
+help: this one is made for `async with`
+
+error[E0203]: `async with` doesn't work for a `TextIOWrapper`
+   --> tests/errors/async/wrong_waits.py:39:16
+    |
+ 39 |     async with open("x") as f:
+    |                ^^^^^^^^^
+    |
+help: this one is made for `with`
+
+error[E0201]: `await` can't wait for an `AsyncGenerator[int, None]`
+   --> tests/errors/async/wrong_waits.py:41:11
+    |
+ 41 |     await anumbers()
+    |           ^^^^^^^^^^
+    |
+help: only what an `async def` returns can wait
+
+error[E0201]: expected a `Coroutine[Any, Any, str]`, found a `Coroutine[Any, Any, int]`
+   --> tests/errors/async/wrong_waits.py:42:35
+    |
+ 42 |     c: Coroutine[Any, Any, str] = number()
+    |     -                             ^^^^^^^^ this is a `Coroutine[Any, Any, int]`
+    |     |
+    |     declared here
+
+error[E0201]: `await` can't wait for a `Callable[[], Coroutine[Any, Any, int]]`
+   --> tests/errors/async/wrong_waits.py:43:15
+    |
+ 43 |     n = await number
+    |               ^^^^^^
+    |
+help: call it
+    |
+ 43 |     n = await number()
+    |                     ++
+
+error[E0201]: `create_task` takes `Coroutine[Any, Any, T]` here
+   --> tests/errors/async/wrong_waits.py:44:29
+    |
+ 44 |     t = asyncio.create_task(number)
+    |                             ^^^^^^ this is a `Callable[[], Coroutine[Any, Any, int]]`
+    |
+help: call it
+    |
+ 44 |     t = asyncio.create_task(number())
+    |                                   ++
+
+error[E0201]: `create_task` takes `Coroutine[Any, Any, T]` here
+   --> tests/errors/async/wrong_waits.py:45:29
+    |
+ 45 |     u = asyncio.create_task(5)
+    |                             ^ this is an `int`
+
+error[E0201]: `gather` takes `Awaitable[T]` here
+   --> tests/errors/async/wrong_waits.py:46:26
+    |
+ 46 |     await asyncio.gather([number(), number()])
+    |                          ^^^^^^^^^^^^^^^^^^^^ this is a `list[Coroutine[Any, Any, int]]`
+    |
+help: pass each item on its own
+    |
+ 46 |     await asyncio.gather(*[number(), number()])
+    |                          +
+
+error[E0205]: this call to `wait_for` is missing `timeout`
+   --> tests/errors/async/wrong_waits.py:47:11
+    |
+ 47 |     await asyncio.wait_for(number())
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0203]: a loop can't go over an `AsyncGenerator[int, None]`
+   --> tests/errors/async/wrong_waits.py:48:10
+    |
+ 48 |     list(anumbers())
+    |          ^^^^^^^^^^
+    |
+help: `async for` does, inside an `async def`
+
+error[E0201]: `next` needs an iterator, not an `AsyncGenerator[int, None]`
+   --> tests/errors/async/wrong_waits.py:49:10
+    |
+ 49 |     next(anumbers())
+    |          ^^^^^^^^^^
+
+21 errors in tests/errors/async/wrong_waits.py

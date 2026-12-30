@@ -1,0 +1,53 @@
+--- a/tests/fixing/decisions.py
++++ b/tests/fixing/decisions.py
+@@ -8,17 +8,18 @@
+     def __enter__(self) -> "Timer":
+         return self
+ 
+-    def __exit__(self, kind, error: BaseException, trace) -> None:
++    def __exit__(self, kind: object, error: BaseException | None, trace: object) -> None:
+         print("done")
+ 
+ 
+-def count(up_to: int) -> int:
++def count(up_to: int) -> Iterator[int]:
+     for number in range(up_to):
+         yield number
+ 
+ 
+ def word(text: str) -> str:
+     found = re.search("[a-z]+", text)
++    assert found is not None
+     return found.group()
+ 
+ 
+@@ -26,7 +27,7 @@
+     return a is b
+ 
+ 
+-def ratio(part: float) -> float:
++def ratio(part: int | float) -> float:
+     return part / 2
+ 
+ 
+
+error[E0203]: whether two texts are the same object says nothing
+   --> tests/fixing/decisions.py:27:14
+    |
+ 27 |     return a is b
+    |              ^^
+    |
+help: compare them with `==`
+
+error[E0203]: only text can be added to text, not a `bool`
+   --> tests/fixing/decisions.py:36:7
+    |
+ 36 | print(same("a", "a") + "!" if len(word("x")) > 1 else "")
+    |       ^^^^^^^^^^^^^^
+    |
+help: turn it into text
+    |
+ 36 | print(str(same("a", "a")) + "!" if len(word("x")) > 1 else "")
+    |       ~~~~~~~~~~~~~~~~~~~
+
+2 errors in tests/fixing/decisions.py

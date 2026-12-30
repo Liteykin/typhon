@@ -1,0 +1,85 @@
+--- a/tests/typing/whole_programs/calculator.py
++++ b/tests/typing/whole_programs/calculator.py
+@@ -9,23 +9,23 @@
+ 
+ 
+ class Token:
+-    def __init__(self, kind, text, position):
++    def __init__(self, kind: str, text: str, position: int) -> None:
+         self.kind = kind
+         self.text = text
+         self.position = position
+ 
+-    def __repr__(self):
++    def __repr__(self) -> str:
+         return f"Token({self.kind}, {self.text!r})"
+ 
+ 
+ class ParseError(Exception):
+-    def __init__(self, message, position):
++    def __init__(self, message: str, position: int) -> None:
+         super().__init__(f"{message} at {position}")
+         self.position = position
+ 
+ 
+-def tokenize(text):
+-    tokens = []
++def tokenize(text: str) -> list[Token]:
++    tokens: list[Token] = []
+     i = 0
+     while i < len(text):
+         c = text[i]
+@@ -50,36 +50,36 @@
+ 
+ 
+ class Parser:
+-    def __init__(self, tokens, names=None):
++    def __init__(self, tokens: list[Token], names: dict[str, float] | None = None) -> None:
+         self.tokens = tokens
+         self.at = 0
+-        self.names = names or {}
++        self.names: dict[str, float] = names or {}
+ 
+-    def peek(self):
++    def peek(self) -> Token | None:
+         if self.at < len(self.tokens):
+             return self.tokens[self.at]
+         return None
+ 
+-    def take(self, *wanted):
++    def take(self, *wanted: str) -> Token | None:
+         token = self.peek()
+         if token is not None and token.text in wanted:
+             self.at += 1
+             return token
+         return None
+ 
+-    def expression(self):
++    def expression(self) -> float:
+         value = self.term()
+         while (sign := self.take("+", "-")) is not None:
+             value = OPERATORS[sign.text](value, self.term())
+         return value
+ 
+-    def term(self):
++    def term(self) -> float:
+         value = self.factor()
+         while (sign := self.take("*", "/")) is not None:
+             value = OPERATORS[sign.text](value, self.factor())
+         return value
+ 
+-    def factor(self):
++    def factor(self) -> float:
+         if self.take("-"):
+             return -self.factor()
+         if self.take("("):
+@@ -100,7 +100,7 @@
+         raise ParseError(f"unexpected {token.text}", token.position)
+ 
+ 
+-def evaluate_with(text, names):
++def evaluate_with(text: str, names: dict[str, float]) -> float:
+     parser = Parser(tokenize(text), names)
+     return parser.expression()
+ 
+

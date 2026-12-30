@@ -1,0 +1,7 @@
+error[E0901]: `@overload` where only some are an `async def` is not supported yet
+  --> tests/errors/async/overloads_async.py:6:5
+   |
+ 6 | def answer(x: int) -> Coroutine[Any, Any, int]: ...
+   |     ^^^^^^
+
+1 error in tests/errors/async/overloads_async.py

@@ -1,0 +1,17 @@
+open one w -
+write one\n 9000 one
+lines one
+seek 0 0 one
+open one r+ -
+line -1 one
+seek 0 2 one
+write two\n 1 one
+read 5 one
+next one
+tell one
+flush one
+tell one
+seek 5 0 one
+read 9 one
+close one
+read 1 one

@@ -1,0 +1,38 @@
+error[E0202]: `n` is a `str`, so it can't become an `int`
+   --> tests/errors/variables/named.py:23:9
+    |
+ 22 |     n = "text"
+    |         ------ it starts as a `str` here
+ 23 |     if (n := a) > 3:
+    |         ^ this makes it an `int`
+    |
+help: use a second variable, or start with `n: str | int = ...`
+
+error[E0206]: `b` might be `None` here
+   --> tests/errors/variables/named.py:34:16
+    |
+ 33 |     if (b := a) or a is None:
+    |         - this is an `int | None`
+ 34 |         return b + 1
+    |                ^
+    |
+help: test it first, for example with `if b is not None:`, or say that it always is there
+    |
+ 34 +         assert b is not None
+ 35 |         return b + 1
+
+error[E0206]: `b` might be `None` here
+   --> tests/errors/variables/named.py:35:12
+    |
+ 33 |     if (b := a) or a is None:
+    |         - this is an `int | None`
+ 34 |         return b + 1
+ 35 |     return b
+    |            ^
+    |
+help: test it first, for example with `if b is not None:`, or say that it always is there
+    |
+ 35 +     assert b is not None
+ 36 |     return b
+
+3 errors in tests/errors/variables/named.py

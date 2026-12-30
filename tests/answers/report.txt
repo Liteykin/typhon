@@ -1,0 +1,96 @@
+tests/answers/report.py: 4697 bytes of machine code, 1 of 3 checks proven unnecessary
+
+tests/answers/report.py:27, inside 2 loops
+ 27 | if tag not in found:
+    |    ^^^^^^^^^^^^^^^^
+    | slow: looks up a key
+
+tests/answers/report.py:28, inside 2 loops
+ 28 | found[tag] = []
+    | ^^^^^^^^^^
+    | slow: looks up a key
+    |              ^^
+    | slow: makes a list
+
+tests/answers/report.py:18, inside 1 loop
+ 18 | parts = line.strip().split(",")
+    |         ^^^^^^^^^^^^
+    | slow: makes a text
+    |         ^^^^^^^^^^^^^^^^^^^^^^^
+    | slow: makes a list and a text for each part
+
+tests/answers/report.py:19, inside 1 loop
+ 19 | items.append(Item(parts[0], float(parts[1]), parts[2:]))
+    |                   ^^^^^^^^
+    | checked: `0` could be outside of `parts`
+    |                                   ^^^^^^^^
+    | checked: `1` could be outside of `parts`
+    |                                              ^^^^^^^^^
+    | slow: copies these items into a new list
+
+tests/answers/report.py:36, inside 1 loop
+ 36 | total = sum([item.price for item in group], 0.0)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | slow: adds one after the other, to keep track of what rounding loses, as Python does
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | slow: makes a list
+
+tests/answers/report.py:37, inside 1 loop
+ 37 | text += f"{tag}: {total:.2f}\n"
+    |         ^^^^^^^^^^^^^^^^^^^^^^^
+    | slow: makes a text
+
+`typhon check --strict tests/answers/report.py` shows what would prove these checks
+
+def load(path: str) -> list[Item]
+  --> tests/answers/report.py:14
+
+        code 1680 bytes
+   called by main
+     affects main, <module>
+    can fail ValueError, lines 16, 17, 19
+             OSError, lines 16, 17
+             IndexError, line 19
+
+def by_tag(items: list[Item]) -> dict[str, list[Item]]
+  --> tests/answers/report.py:23
+
+        code in place of every call
+   called by report
+     affects report, main, <module>
+    can fail never, and that is proven
+
+def report(items: list[Item]) -> str
+  --> tests/answers/report.py:33
+
+        code in place of every call
+       calls by_tag
+   called by main
+     affects main, <module>
+    can fail never, and that is proven
+
+def main() -> None
+  --> tests/answers/report.py:41
+
+        code in place of every call
+       calls load, report
+   called by <module>
+       reads sys.argv
+      prints yes
+    can fail ValueError, lines 16, 17, 19
+             OSError, lines 16, 17
+             IndexError, line 19
+             SystemExit, line 43
+
+the module's own code
+  --> tests/answers/report.py:1
+
+        code 2257 bytes
+       calls main
+       reads sys.argv
+      prints yes
+    can fail ValueError, lines 16, 17, 19
+             OSError, lines 16, 17
+             IndexError, line 19
+             SystemExit, line 43
+

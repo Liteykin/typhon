@@ -1,0 +1,96 @@
+--- a/tests/typing/decorators/decorators_need_values.py
++++ b/tests/typing/decorators/decorators_need_values.py
+@@ -1,22 +1,24 @@
+ """Decorators that compute with the result need to know its type."""
+ 
++from collections.abc import Callable
+ 
+-def rounded(fn):
+-    def inner(*args, **kwargs):
++
++def rounded[**P](fn: Callable[P, float]) -> Callable[P, float]:
++    def inner(*args: P.args, **kwargs: P.kwargs) -> float:
+         return round(fn(*args, **kwargs), 2)
+ 
+     return inner
+ 
+ 
+-def upper(fn):
+-    def inner(*args, **kwargs):
++def upper[**P](fn: Callable[P, str]) -> Callable[P, str]:
++    def inner(*args: P.args, **kwargs: P.kwargs) -> str:
+         return fn(*args, **kwargs).upper()
+ 
+     return inner
+ 
+ 
+-def total(fn):
+-    def inner(*args, **kwargs):
++def total[**P, R](fn: Callable[P, R]) -> Callable[P, int]:
++    def inner(*args: P.args, **kwargs: P.kwargs) -> int:
+         result = 0
+         for value in fn(*args, **kwargs):
+             result += value
+@@ -25,9 +27,9 @@
+     return inner
+ 
+ 
+-def doubled(times=2):
+-    def decorate(fn):
+-        def inner(*args, **kwargs):
++def doubled[**P](times: int = 2) -> Callable[[Callable[P, str]], Callable[P, str]]:
++    def decorate(fn: Callable[P, str]) -> Callable[P, str]:
++        def inner(*args: P.args, **kwargs: P.kwargs) -> str:
+             return fn(*args, **kwargs) * times
+ 
+         return inner
+@@ -35,40 +37,40 @@
+     return decorate
+ 
+ 
+-def added(fn):
+-    def inner(*args, **kwargs):
++def added[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
++    def inner(*args: P.args, **kwargs: P.kwargs) -> R:
+         return fn(*args, **kwargs) + 1
+ 
+     return inner
+ 
+ 
+ @rounded
+-def part(a, b=3):
++def part(a: int, b: int = 3) -> float:
+     return a / b
+ 
+ 
+ @upper
+-def greet(name, greeting="hello"):
++def greet(name: str, greeting: str = "hello") -> str:
+     return f"{greeting} {name}"
+ 
+ 
+ @total
+-def squares(n):
++def squares(n: int) -> list[int]:
+     return [i * i for i in range(n)]
+ 
+ 
+ @doubled()
+-def word(text):
++def word(text: str) -> str:
+     return text
+ 
+ 
+ @added
+-def one(x):
++def one(x: int) -> int:
+     return x
+ 
+ 
+ @added
+-def half(x):
++def half(x: int) -> float:
+     return x / 2
+ 
+ 
+

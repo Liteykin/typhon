@@ -1,0 +1,28 @@
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/numbers/math_always.py:18:12
+    |
+ 18 |     return math.acos(1.5)
+    |            ^^^^^^^^^^^^^^ expected a number in range from -1 up to 1, got 1.5
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/numbers/math_always.py:22:12
+    |
+ 22 |     return math.factorial(-3)
+    |            ^^^^^^^^^^^^^^^^^^ factorial() not defined for negative values
+
+error[E0402]: this always raises `ValueError`
+   --> tests/errors/numbers/math_always.py:26:12
+    |
+ 26 |     return math.log(0)
+    |            ^^^^^^^^^^^ expected a positive input
+
+error[E0402]: this call always raises `ValueError`
+   --> tests/errors/numbers/math_always.py:29:7
+    |
+  8 |     return sqrt(x * x - y * y)
+    |            ------------------- expected a nonnegative input
+...
+ 29 | print(width(3.0, 5.0))
+    |       ^^^^^^^^^^^^^^^
+
+4 errors in tests/errors/numbers/math_always.py

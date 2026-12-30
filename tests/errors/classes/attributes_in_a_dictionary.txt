@@ -1,0 +1,39 @@
+error[E0203]: an `int` has no attributes that it keeps in a dictionary
+   --> tests/errors/classes/attributes_in_a_dictionary.py:32:21
+    |
+ 32 | print(vars(a), vars(3), vars([1]), vars("a"), vars(None), vars(A))
+    |                     ^
+
+error[E0203]: a `list[int]` has no attributes that it keeps in a dictionary
+   --> tests/errors/classes/attributes_in_a_dictionary.py:32:30
+    |
+ 32 | print(vars(a), vars(3), vars([1]), vars("a"), vars(None), vars(A))
+    |                              ^^^
+
+error[E0203]: a `str` has no attributes that it keeps in a dictionary
+   --> tests/errors/classes/attributes_in_a_dictionary.py:32:41
+    |
+ 32 | print(vars(a), vars(3), vars([1]), vars("a"), vars(None), vars(A))
+    |                                         ^^^
+
+error[E0203]: `None` has no attributes that it keeps in a dictionary
+   --> tests/errors/classes/attributes_in_a_dictionary.py:32:52
+    |
+ 32 | print(vars(a), vars(3), vars([1]), vars("a"), vars(None), vars(A))
+    |                                                    ^^^^
+
+error[E0901]: the dictionary with the attributes of a `type[A]` is not supported yet
+   --> tests/errors/classes/attributes_in_a_dictionary.py:32:64
+    |
+ 32 | print(vars(a), vars(3), vars([1]), vars("a"), vars(None), vars(A))
+    |                                                                ^
+    |
+help: it works for objects of the classes in the program
+
+error[E0203]: a `dict[str, Any]` can't be put in order with a `dict[str, int]`
+   --> tests/errors/classes/attributes_in_a_dictionary.py:34:33
+    |
+ 34 | print(vars(b).pop("x"), vars(b) < {"a": 1})
+    |                                 ^
+
+6 errors in tests/errors/classes/attributes_in_a_dictionary.py

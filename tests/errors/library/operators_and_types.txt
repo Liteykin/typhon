@@ -1,0 +1,27 @@
+error[E0203]: a tuple with 2 parts has no part 2
+  --> tests/errors/library/operators_and_types.py:7:41
+   |
+ 7 | print(sorted([(1, "a")], key=itemgetter(2)))
+   |                                         ^
+   |
+   = note: the first one is number 0
+
+error[E0303]: a `dict[str, str]` has no attribute `size`
+  --> tests/errors/library/operators_and_types.py:8:24
+   |
+ 8 | print(sorted(rows, key=attrgetter("size")))
+   |                        ^^^^^^^^^^^
+
+error[E0203]: `+` doesn't work on a `list[int]` and an `int`
+  --> tests/errors/library/operators_and_types.py:9:7
+   |
+ 9 | print(operator.add([1], 2))
+   |       ^^^^^^^^^^^^
+
+error[E0203]: this needs a number, not a `str`
+   --> tests/errors/library/operators_and_types.py:10:7
+    |
+ 10 | print(operator.neg("a"))
+    |       ^^^^^^^^^^^^
+
+4 errors in tests/errors/library/operators_and_types.py

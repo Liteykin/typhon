@@ -1,0 +1,33 @@
+error[E0303]: an `int` has no attribute `hex`
+  --> tests/errors/numbers/parts_of_numbers.py:7:13
+   |
+ 7 | print(count.hex())
+   |             ^^^
+
+error[E0303]: a `float` has no attribute `numerator`
+  --> tests/errors/numbers/parts_of_numbers.py:8:12
+   |
+ 8 | print(half.numerator)
+   |            ^^^^^^^^^
+
+error[E0205]: `hex` takes 1 argument, not 2
+  --> tests/errors/numbers/parts_of_numbers.py:9:16
+   |
+ 9 | print(half.hex(3))
+   |                ^ not expected
+
+error[E0901]: calling `fromhex` on a computed value is not supported yet
+   --> tests/errors/numbers/parts_of_numbers.py:11:8
+    |
+ 11 | print((half + 1).fromhex("0x1p1"))
+    |        ^^^^^^^^
+    |
+help: call it on the type, as in `str.maketrans(...)`
+
+error[E0303]: a `float` has no attribute `real`
+   --> tests/errors/numbers/parts_of_numbers.py:12:6
+    |
+ 12 | half.real = 3.0
+    |      ^^^^
+
+5 errors in tests/errors/numbers/parts_of_numbers.py

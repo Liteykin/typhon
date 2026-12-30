@@ -1,0 +1,55 @@
+--- a/tests/typing/classes/nested_classes.py
++++ b/tests/typing/classes/nested_classes.py
+@@ -8,24 +8,24 @@
+     HALF = MAX // 2
+ 
+     class Node:
+-        def __init__(self, value, next=None):
++        def __init__(self, value: int, next: LinkedList.Node | None = None) -> None:
+             self.value = value
+             self.next = next
+ 
+-        def __repr__(self):
++        def __repr__(self) -> str:
+             return f"Node({self.value})"
+ 
+-    def __init__(self, limit=MAX):
+-        self.head = None
++    def __init__(self, limit: int = MAX) -> None:
++        self.head: LinkedList.Node | None = None
+         self.limit = limit
+-        self.seen = collections.deque()
++        self.seen: collections.deque[LinkedList.Node] = collections.deque()
+ 
+-    def push(self, value):
++    def push(self, value: int) -> LinkedList.Node:
+         self.head = self.Node(value, self.head)
+         self.seen.append(self.head)
+         return self.head
+ 
+-    def find(self, value):
++    def find(self, value: int) -> LinkedList.Node | None:
+         node = self.head
+         while node is not None:
+             if node.value == value:
+@@ -33,8 +33,8 @@
+             node = node.next
+         return None
+ 
+-    def all(self):
+-        nodes = []
++    def all(self) -> list[LinkedList.Node]:
++        nodes: list[LinkedList.Node] = []
+         node = self.head
+         while node:
+             nodes.append(node)
+@@ -42,7 +42,7 @@
+         return nodes
+ 
+ 
+-def show(node):
++def show(node: LinkedList.Node) -> None:
+     print(node, node.value)
+ 
+ 
+

@@ -1,0 +1,100 @@
+error[E0102]: this `def` line needs a `:`
+  --> tests/errors/syntax/several.py:5:32
+   |
+ 5 | def area(w: int, h: int) -> int
+   |                                ^
+   |
+help: add it at the end
+   |
+ 5 | def area(w: int, h: int) -> int:
+   |                                +
+
+error[E0102]: expected a value, found the end of the line
+   --> tests/errors/syntax/several.py:10:21
+    |
+ 10 |         self.w = w +
+    |                     ^
+
+error[E0102]: `=` sets a variable, it doesn't compare
+   --> tests/errors/syntax/several.py:14:19
+    |
+ 14 |         if self.w = 3:
+    |                   ^
+    |
+help: use `==` to compare
+    |
+ 14 |         if self.w == 3:
+    |                   ~~
+
+error[E0102]: Python has no `++`
+   --> tests/errors/syntax/several.py:17:19
+    |
+ 17 |             self.w++
+    |                   ^^
+    |
+help: add one with `+=`
+    |
+ 17 |             self.w += 1
+    |                   ~~~~~
+
+error[E0101]: this string is never closed
+   --> tests/errors/syntax/several.py:18:15
+    |
+ 18 |         print("done)
+    |               ^ starts here
+
+error[E0901]: this in the body of a class is not supported yet
+   --> tests/errors/syntax/several.py:21:5
+    |
+ 21 |     match x:
+    |     ^^^^^
+
+error[E0101]: this `(` is never closed
+   --> tests/errors/syntax/several.py:27:14
+    |
+ 27 |         print(i
+    |              ^ opened here
+
+error[E0102]: expected the end of the line, found a number
+   --> tests/errors/syntax/several.py:29:16
+    |
+ 29 |         a -= 1 1
+    |                ^
+
+error[E0101]: this `)` was never opened
+   --> tests/errors/syntax/several.py:31:19
+    |
+ 31 |             a = 4 )
+    |                   ^
+
+error[E0102]: expected a value, found `=`
+   --> tests/errors/syntax/several.py:35:17
+    |
+ 35 |             a = = 2
+    |                 ^
+
+error[E0102]: expected `]`, found a number
+   --> tests/errors/syntax/several.py:42:8
+    |
+ 42 |      3 4,
+    |        ^
+
+error[E0102]: this line is indented for no reason
+   --> tests/errors/syntax/several.py:46:1
+    |
+ 46 |   z = 3
+    | ^^
+
+error[E0101]: this string is never closed
+   --> tests/errors/syntax/several.py:47:11
+    |
+ 47 | print(f"{y")
+    |           ^ starts here
+
+error[E0101]: `!` isn't valid here
+   --> tests/errors/syntax/several.py:48:10
+    |
+ 48 | print(y, !)
+    |          ^
+
+14 errors in tests/errors/syntax/several.py

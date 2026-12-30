@@ -1,0 +1,48 @@
+error[E0204]: `wrong` needs a return type
+   --> tests/errors/library/examples_wrong.py:18:5
+    |
+ 18 | def wrong(a):
+    |     ^^^^^
+    |
+help: for example, `-> int`
+
+error[E0204]: the parameter `a` needs a type
+   --> tests/errors/library/examples_wrong.py:18:11
+    |
+ 18 | def wrong(a):
+    |           ^
+    |
+help: for example, `a: int`
+
+error[E0203]: only text can be added to text, not an `int`
+  --> tests/errors/library/examples_wrong.py:8:9
+   |
+ 8 |     >>> add(1, 2) + "a"
+   |         ^^^^^^^^^
+   |
+help: turn it into text
+   |
+ 8 |     >>> str(add(1, 2)) + "a"
+   |         ~~~~~~~~~~~~~~
+
+error[E0303]: `addd` isn't defined
+   --> tests/errors/library/examples_wrong.py:10:9
+    |
+ 10 |     >>> addd(1, 2)
+    |         ^^^^
+    |
+help: did you mean `add`?
+    |
+ 10 |     >>> add(1, 2)
+    |         ~~~
+
+error[E0201]: expected an `int`, found a `str`
+   --> tests/errors/library/examples_wrong.py:13:17
+    |
+  6 | def add(a: int, b: int) -> int:
+    |                    --- declared here
+...
+ 13 |     ...         "b")
+    |                 ^^^ this is a `str`
+
+5 errors in tests/errors/library/examples_wrong.py

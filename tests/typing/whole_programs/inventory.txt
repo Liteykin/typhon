@@ -1,0 +1,41 @@
+--- a/tests/typing/whole_programs/inventory.py
++++ b/tests/typing/whole_programs/inventory.py
+@@ -8,29 +8,29 @@
+     name: str
+     price: float
+     quantity: int = 0
+-    tags: list = field(default_factory=list)
++    tags: list[str] = field(default_factory=list)
+ 
+     @property
+-    def value(self):
++    def value(self) -> float:
+         return self.price * self.quantity
+ 
+ 
+ class Inventory:
+-    def __init__(self, items=None):
+-        self.items = items or []
++    def __init__(self, items: list[Item] | None = None) -> None:  # typhon guessed: items
++        self.items: list[Item] = items or []
+ 
+-    def add(self, name, price, quantity=1, *tags):
++    def add(self, name: str, price: float, quantity: int = 1, *tags: str) -> Item:
+         item = Item(name, price, quantity, list(tags))
+         self.items.append(item)
+         return item
+ 
+-    def by_tag(self, tag):
++    def by_tag(self, tag: str) -> list[Item]:
+         return [i for i in self.items if tag in i.tags]
+ 
+-    def total(self):
++    def total(self) -> float:
+         return sum(i.value for i in self.items)
+ 
+-    def report(self):
++    def report(self) -> str:
+         lines = ["%-10s %8s %4s" % ("name", "price", "qty")]
+         for i in sorted(self.items, key=lambda i: i.name):
+             lines.append("%-10s %8.2f %4d" % (i.name, i.price, i.quantity))
+

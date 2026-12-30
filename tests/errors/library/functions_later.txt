@@ -1,0 +1,7 @@
+error[E0901]: `show.registry` other than as a decorator is not supported yet
+   --> tests/errors/library/functions_later.py:11:7
+    |
+ 11 | print(show.registry)
+    |       ^^^^^^^^^^^^^
+
+1 error in tests/errors/library/functions_later.py

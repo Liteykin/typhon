@@ -1,0 +1,21 @@
+error[E0301]: `other` is used before it is set
+   --> tests/errors/functions/functions_unknown.py:16:25
+    |
+ 16 |     late.append(lambda: other)
+    |                         ^^^^^
+ 17 |     other = k
+    |     ----- it is only set here
+    |
+help: set `other` before this function is made
+
+error[E0206]: `node` might be `None` here
+   --> tests/errors/functions/functions_unknown.py:25:35
+    |
+ 24 | def each(node: Node | None) -> None:
+    |          ---- this is a `Node | None`
+ 25 |     print(total([lambda a: a + 1, node.add, abs]))
+    |                                   ^^^^
+    |
+help: test it first, for example with `if node is not None:`
+
+2 errors in tests/errors/functions/functions_unknown.py
