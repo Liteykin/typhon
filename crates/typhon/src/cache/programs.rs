@@ -33,9 +33,9 @@ impl Cache {
         let mut name = Hasher::default();
         name.add_bytes(path.as_os_str().as_encoded_bytes());
         let mut hasher = Hasher::default();
-        // A program can read this path with `__file__`.
-        hasher.add_bytes(source.full_path(Source::MAIN).as_bytes());
         for file in files() {
+            // A program can read this path with `__file__`.
+            hasher.add_bytes(source.full_path(file).as_bytes());
             hasher.add_bytes(source.files()[file].path.as_bytes());
             hasher.add_bytes(source.text_of(file).as_bytes());
         }

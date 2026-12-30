@@ -26,7 +26,7 @@ Options for `build`:
   --emit ir    Print the compiler's internal form instead, or the machine code with `asm`
 
 Options for `clean`:
-  --all        Also delete what is kept for files outside of projects
+  --all        Also delete what is kept outside of projects. All projects then compile anew
 
 Questions for `why`:
   app.py       What is slow or checked inside of loops

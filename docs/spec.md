@@ -129,6 +129,8 @@ These are the only differences:
 8. When a program stops, in one case. If a loop only calculates and has a single check, on floats, `typhon build` tests
    it once after the loop, so that several rounds can run at the same time. The error is the same, but it comes when the
    loop has ended. `typhon run` stops at once.
+9. The folder `.typhon_cache`, which `typhon run` makes at the top of a project. A program that lists the files there
+   sees it, like the `__pycache__` of Python.
 
 **A loud stop is not an exception.** An exception is Python's own answer, and the program exits with 1. Where Typhon
 can't go on although Python would, it says so and exits with 3. Errors in the code or the command exit with 2.

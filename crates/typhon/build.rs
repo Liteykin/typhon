@@ -29,10 +29,13 @@ fn add(path: &Path, hasher: &mut DefaultHasher) {
     }
 }
 
-/// What is in a folder, in the same order everywhere.
+/// The source in a folder, in the same order everywhere. Editors and systems leave files there whose names
+/// start with a dot.
 fn inside(folder: &Path) -> Vec<PathBuf> {
     let entries = fs::read_dir(folder).expect("the source can be read");
-    let mut paths: Vec<_> = entries.map(|entry| entry.expect("the source can be read").path()).collect();
+    let entries = entries.map(|entry| entry.expect("the source can be read"));
+    let source = entries.filter(|entry| !entry.file_name().as_encoded_bytes().starts_with(b"."));
+    let mut paths: Vec<_> = source.map(|entry| entry.path()).collect();
     paths.sort();
     paths
 }

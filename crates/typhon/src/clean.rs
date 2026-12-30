@@ -15,22 +15,25 @@ pub fn clean(path: &str, all: bool) -> ExitCode {
             "no project around `{path}` keeps results; `typhon clean --all` removes those outside of projects"
         ));
     }
-    let global = cache::global().filter(|_| all);
-    let folders: Vec<_> = own.into_iter().chain(global).filter(|folder| folder.exists()).collect();
-    if folders.is_empty() {
-        say!("There is nothing to remove\n");
-    }
     let here = std::env::current_dir().unwrap_or_default();
-    let mut status = ExitCode::SUCCESS;
-    for folder in folders {
+    let mut status = None;
+    // The folder of the user can be inside of the one in the project, so it goes first.
+    for folder in cache::global().filter(|_| all).into_iter().chain(own) {
         let shown = folder.strip_prefix(&here).unwrap_or(&folder).display();
         match cache::empty(&folder) {
-            Ok(Some(size)) => say!("Removed {} from {shown}\n", in_words(size)),
-            Ok(None) => status = usage(&format!("`{shown}` stays, because it has no `CACHEDIR.TAG` of Typhon")),
-            Err(problem) => status = usage(&format!("can't empty `{shown}`: {problem}")),
+            Ok(0) => {}
+            Ok(size) => {
+                say!("Removed {} from {shown}\n", in_words(size));
+                status = status.or(Some(ExitCode::SUCCESS));
+            }
+            Err(problem) => status = Some(usage(&format!("can't empty `{shown}`: {problem}"))),
         }
     }
-    status
+    status.unwrap_or_else(|| {
+        let more = if all { "" } else { " in this project. `typhon clean --all` also looks outside of it" };
+        say!("There is nothing to remove{more}\n");
+        ExitCode::SUCCESS
+    })
 }
 
 fn in_words(bytes: u64) -> String {

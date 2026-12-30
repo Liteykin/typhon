@@ -131,7 +131,7 @@ def measure(
         if round >= 2 and time.perf_counter() - start > 2:
             break
         # Only the key stays, which Typhon makes once for each user.
-        for result in Path(cache.name).glob("?" * 32):
+        for result in Path(cache.name).glob("typhon/*.typhon"):
             result.unlink()
         with tempfile.TemporaryFile("w+") as out:
             environment = os.environ | ({"TYPHON_CACHE_DIR": cache.name} if is_cold else {})
