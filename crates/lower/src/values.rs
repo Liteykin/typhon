@@ -1002,7 +1002,7 @@ impl Builder<'_, '_, '_> {
         };
         let answer = self.by_class(class, object, of, |b, method| match (method, other) {
             (u32::MAX, _) => Some(b.constant(no)),
-            (method, _) if !program.reachable.contains(&method) => Some(b.never_asked()),
+            (method, _) if !program.can_run(method) => Some(b.never_asked()),
             (method, Some(other)) if !is_plain(method) => Some(b.ask_about_other(method, object, other)),
             // What is equal to an object of the library doesn't have to be equal to its plain value.
             _ if let Some(own) = program.own_equality(method).filter(|_| other.is_some()) => {
@@ -1043,12 +1043,12 @@ impl Builder<'_, '_, '_> {
                 // A complex number can be equal to other numbers itself.
                 let equal = known.classes[class as usize].method(Sym::EQ);
                 return match equal.zip(other).filter(|_| program.asks_about_others(class)) {
-                    Some((equal, _)) if !program.reachable.contains(&equal) => b.never_asked(),
+                    Some((equal, _)) if !program.can_run(equal) => b.never_asked(),
                     Some((equal, other)) => b.ask_about_other(equal, object, other),
                     None => b.constant(Constant::Bool(false)),
                 };
             };
-            if !program.reachable.contains(&method) {
+            if !program.can_run(method) {
                 return b.never_asked();
             }
             let plain = b.call_function(method, &[object]).expect("it returns something");
@@ -1073,9 +1073,9 @@ impl Builder<'_, '_, '_> {
                 return Some(whole(b));
             }
             let other = match method {
-                _ if !program.reachable.contains(&equal) => return Some(b.never_asked()),
+                _ if !program.can_run(equal) => return Some(b.never_asked()),
                 ITSELF => other,
-                method if !program.reachable.contains(&method) => return Some(b.never_asked()),
+                method if !program.can_run(method) => return Some(b.never_asked()),
                 method => b.call_function(method, &[other]).expect("it returns something"),
             };
             Some(b.ask_for_equality(equal, object, other, |b| b.constant(Constant::Bool(false))))

@@ -56,6 +56,7 @@ mod members;
 mod mixins;
 mod narrow;
 mod near;
+mod nesting;
 mod new;
 mod objects;
 mod once;
@@ -326,7 +327,11 @@ impl Checked {
     /// The classes whose objects are taken for the number, the text or the tuple that they are,
     /// because what an `Any` was found to be has to become one of the wanted types.
     pub fn stand_ins(&self, found: Ty, wanted: Ty) -> Vec<u16> {
+        if found == wanted {
+            return vec![];
+        }
         let (found, wanted) = (self.known.alternatives(found), self.known.alternatives(wanted));
+        let same: HashSet<Ty> = wanted.iter().copied().collect();
         let family = |ty: Ty| match ty {
             Ty::Class(class) => self.known.family(class).collect(),
             _ => vec![],
@@ -336,7 +341,7 @@ impl Checked {
             let plain = plain.and_then(|plain| self.signatures[plain as usize].returns);
             plain.is_some_and(|plain| wanted.iter().any(|&ty| self.known.fits(plain, ty)))
         };
-        let mut all: Vec<u16> = found.into_iter().filter(|ty| !wanted.contains(ty)).flat_map(family).collect();
+        let mut all: Vec<u16> = found.into_iter().filter(|ty| !same.contains(ty)).flat_map(family).collect();
         all.sort_unstable();
         all.dedup();
         all.retain(is_one);
@@ -351,6 +356,11 @@ pub fn check(source: &Source, tree: &mut Tree) -> Result<Checked, Vec<Diagnostic
         checker.has_hooks |= !lessons.extras.is_empty();
         (checker.out.known, checker.lessons) = (known, lessons);
         let Outcome { checked, problems, lessons: mut learned, keeps, .. } = checker.run();
+        if checked.known.is_too_large() {
+            let start = source.range(Source::MAIN).start as u32;
+            let problem = Diagnostic::unsupported("a program with more than 65,000 types is", Span::new(start, start));
+            return Err(vec![problem.help("give the parts of it types in common, or make several programs of it")]);
+        }
         // The statements change now.
         tree.set_once.take();
         if !learned.is_new {

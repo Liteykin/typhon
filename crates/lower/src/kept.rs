@@ -101,7 +101,7 @@ impl Program<'_, '_> {
     pub(crate) fn add_steps(&mut self) {
         let awaited = self.find_awaited();
         for &(of, class) in &self.checked.kept_generators {
-            let is_reachable = self.reachable.contains(&of);
+            let is_reachable = self.can_run(of);
             let function = self.count();
             let item = Some(self.checked.known.waits[&class].item).filter(|&item| item != Ty::None);
             let returns = item.map(|item| self.machine(Some(item)));
@@ -113,7 +113,9 @@ impl Program<'_, '_> {
             self.objects.add_step(of);
             self.makes.push(None);
             self.selves.push(vec![]);
-            self.reachable.extend(is_reachable.then_some(function));
+            if is_reachable {
+                self.reach(function);
+            }
             let (asks_itself, can_hold) = (self.asks_for_next(of, class), self.can_hold(of));
             let is_awaited = awaited.has(of);
             let places = vec![];
@@ -187,7 +189,7 @@ impl Program<'_, '_> {
         let mut cuts = vec![];
         for step in &self.steps {
             let whole = Builder::new(self, &mut locals, step.function).finish();
-            let parts = split(whole, self.layouts(), &self.whole.globals);
+            let parts = split(whole, self.layouts(), &self.whole.first);
             let room = classes.iter().position(|&class| class == step.class).expect("all of them are there");
             let mut used = step.places.clone();
             let state = self.offset(self.shape_of_class(step.class), STATE);

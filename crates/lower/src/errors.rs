@@ -40,6 +40,8 @@ pub(crate) struct Errors {
     pub passes: Vec<bool>,
     /// The classes of all objects that can ever exist.
     pub made: Set,
+    /// Those of them that are exceptions, in order.
+    thrown: Vec<u16>,
 }
 
 /// Something around this point that wants to know about exceptions.
@@ -180,6 +182,8 @@ impl Program<'_, '_> {
             errors.classes.insert(name, class);
             errors.made.insert(class.into());
         }
+        errors.thrown = self.checked.known.family(Types::EXCEPTION).filter(|&c| errors.made.has(c.into())).collect();
+        errors.thrown.sort_unstable();
         errors
     }
 
@@ -732,19 +736,32 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         if !self.reachable {
             return;
         }
-        let known = &self.program.checked.known;
-        let mut shapes: Vec<u16> = self.program.made(Types::EXCEPTION).collect();
-        shapes.sort_unstable();
+        let (known, thrown) = (&self.program.checked.known, &self.program.errors.thrown);
+        // What each handler gets, by its place in `thrown`. The first one that takes it is it.
+        let mut caught: Vec<(usize, usize)> = vec![];
+        for (index, handler) in handlers.iter().enumerate() {
+            let classes = handler.classes.iter().flat_map(|&class| known.family(class));
+            caught.extend(classes.filter_map(|class| Some((thrown.binary_search(&class).ok()?, index))));
+        }
+        caught.sort_unstable();
+        caught.dedup_by_key(|one| one.0);
         // The handler of each shape. The last number stands for none of them.
         let nobody = handlers.len();
+        let shape = |place: usize| self.program.shape_of_class(thrown[place]).0;
         let mut stretches: Vec<(u16, u16, usize)> = vec![];
-        for shape in shapes {
-            let class = self.program.class_of_shape(shape);
-            let index = handlers.iter().position(|handler| handler.takes(known, class)).unwrap_or(nobody);
-            match stretches.last_mut() {
-                Some(last) if last.2 == index => last.1 = shape,
-                _ => stretches.push((shape, shape, index)),
+        let mut next = 0;
+        for (place, index) in caught {
+            if next < place {
+                stretches.push((shape(next), shape(place - 1), nobody));
             }
+            match stretches.last_mut() {
+                Some(last) if last.2 == index => last.1 = shape(place),
+                _ => stretches.push((shape(place), shape(place), index)),
+            }
+            next = place + 1;
+        }
+        if next < thrown.len() {
+            stretches.push((shape(next), shape(thrown.len() - 1), nobody));
         }
         if stretches.is_empty() {
             return self.pass_on();

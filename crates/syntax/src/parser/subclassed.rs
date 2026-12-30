@@ -38,7 +38,7 @@ impl Parser<'_> {
     /// Remembers `Name[index]`, which can ask a class.
     pub(super) fn note_class_item(&mut self, item: ExprId, object: ExprId) {
         let is_asked = !self.in_type && matches!(self.tree[object], Expr::Name(_));
-        if is_asked && self.source.text_of(self.file).contains("__class_getitem__") {
+        if is_asked && self.mentions("__class_getitem__") {
             self.class_items.push(item);
         }
     }

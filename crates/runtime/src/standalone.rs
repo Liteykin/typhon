@@ -5,7 +5,7 @@ use crate::hooks::Answerer;
 use crate::memory::Mapping;
 use crate::objects::Ref;
 use crate::os::{complain, has_variable, is_terminal, leave};
-use crate::places::{Entries, Text, on_the_stack};
+use crate::places::{Entries, Place, Text, on_the_stack};
 use crate::traceback::{Raised, Trace, exit_code, show};
 use crate::{Context, STACK_RESERVE, text as texts};
 use alloc::{string::String, vec, vec::Vec};
@@ -132,7 +132,7 @@ unsafe fn stop_at(known: Option<Failure>, entries: Entries, message: *const Text
     cx.finish();
     let failure = known.or(cx.failure()).expect("the routine said what went wrong");
     let detail = cx.take_message().map(String::from);
-    let mut all: Vec<Raised<*const Text>> = vec![];
+    let mut all: Vec<Raised<*const Place>> = vec![];
     let told = cx.tell();
     let is_held = cx.held > 0 && failure.exception().is_some();
     if let Some(Told { status: Some(status), message, .. }) =
@@ -162,7 +162,7 @@ unsafe fn stop_at(known: Option<Failure>, entries: Entries, message: *const Text
         all.push(Raised::plain(Trace::new(), failure, Some(HELD.into())));
     }
     let color = is_terminal(2) && !has_variable(c"NO_COLOR");
-    complain(&show(&all, text, color));
+    complain(&show(&all, place, color));
     // There is no room for more after an endless recursion.
     if failure.exception().is_some() && failure != Failure::Recursion {
         cx.end_all(false);
@@ -172,7 +172,7 @@ unsafe fn stop_at(known: Option<Failure>, entries: Entries, message: *const Text
 }
 
 /// An exception whose places are constants of the program.
-fn raised(told: Told) -> Raised<*const Text> {
+fn raised(told: Told) -> Raised<*const Place> {
     let mut trace = Trace::new();
     // SAFETY: a program notes these constants as its places.
     told.places.into_iter().for_each(|place| unsafe {
@@ -189,6 +189,12 @@ fn raised(told: Told) -> Raised<*const Text> {
     Raised { trace, kind, message, notes, is_cause, status: None, inner }
 }
 
+/// What a traceback shows for a place.
+fn place(place: *const Place) -> String {
+    // SAFETY: such pointers only come from the program's constants.
+    unsafe { (*place).get() }
+}
+
 /// The text in one of the program's constants.
 fn text(text: *const Text) -> String {
     // SAFETY: such pointers only come from the program's constants.
@@ -198,8 +204,8 @@ fn text(text: *const Text) -> String {
 /// The traceback of an exception that the program has caught.
 #[unsafe(export_name = "typhon_ErrorTrace")]
 pub extern "C" fn error_trace(cx: &mut Context, error: Exception) -> Ref {
-    let all: Vec<Raised<*const Text>> = errors::about(cx, error, false).into_iter().map(raised).collect();
-    texts::new(cx, &[&show(&all, text, false)])
+    let all: Vec<Raised<*const Place>> = errors::about(cx, error, false).into_iter().map(raised).collect();
+    texts::new(cx, &[&show(&all, place, false)])
 }
 
 /// Declares routines that also need to know where they are called from.

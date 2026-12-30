@@ -12,6 +12,7 @@ use alloc::{string::String, vec, vec::Vec};
 use core::arch::naked_asm;
 use core::ffi::{c_int, c_void};
 use core::slice;
+use typhon_abi::marks::Marks;
 
 /// A text in the program's constants: its size, and then its bytes.
 #[repr(C)]
@@ -29,10 +30,44 @@ impl Text {
     }
 }
 
+/// A place in the source, as a traceback shows it: how many lines that takes, and then these.
+#[repr(C)]
+pub struct Place {
+    size: usize,
+    lines: [Line; 0],
+}
+
+/// A line with its end, and the marks under it.
+#[repr(C)]
+struct Line {
+    text: *const Text,
+    marks: Marks,
+}
+
+impl Place {
+    /// # Safety
+    /// This must be one of the program's constants.
+    pub unsafe fn get(&self) -> String {
+        let mut out = String::new();
+        // SAFETY: the lines come right after their number, and their texts are constants too.
+        unsafe {
+            for line in slice::from_raw_parts((&raw const self.lines).cast::<Line>(), self.size) {
+                out += &(*line.text).get();
+                if line.marks != Marks::NONE {
+                    out += "    ";
+                    line.marks.write(&mut out);
+                    out += "\n";
+                }
+            }
+        }
+        out
+    }
+}
+
 /// Entries of a traceback, from the innermost to the outermost, with a null pointer at the end.
 #[repr(transparent)]
 #[derive(Clone, Copy)]
-pub struct Entries(*const *const Text);
+pub struct Entries(*const *const Place);
 
 impl Entries {
     /// The address as a number, for a list of places.
@@ -41,12 +76,12 @@ impl Entries {
     }
 
     pub fn at(address: usize) -> Entries {
-        Entries(address as *const *const Text)
+        Entries(address as *const *const Place)
     }
 
     /// # Safety
     /// This must be one of the program's constants.
-    pub unsafe fn each(self, each: &mut impl FnMut(*const Text)) {
+    pub unsafe fn each(self, each: &mut impl FnMut(*const Place)) {
         let mut next = self.0;
         // SAFETY: a null pointer ends the list.
         unsafe {
@@ -81,7 +116,7 @@ struct Frame {
 /// # Safety
 /// Only the program's own functions may be on the stack, up to a frame without a caller.
 #[inline(always)]
-pub unsafe fn on_the_stack(each: &mut impl FnMut(*const Text)) {
+pub unsafe fn on_the_stack(each: &mut impl FnMut(*const Place)) {
     let mut frame: *const Frame;
     // SAFETY: this only reads a register.
     unsafe {

@@ -97,7 +97,8 @@ fn live_from<'e>(
 }
 
 /// For each of `count` stretches of code, the values from outside that it or a later stretch needs.
-/// `uses` has the values that each stretch uses itself.
+/// `uses` has the values that each stretch uses itself. The values are in the order of their
+/// numbers.
 pub(crate) fn needed_from_outside(
     count: usize,
     mut uses: Vec<(Val, u32)>,

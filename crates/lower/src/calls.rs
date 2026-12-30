@@ -509,8 +509,7 @@ impl Builder<'_, '_, '_> {
         let args = self.list(&values);
         let result = self.emit(Op::Call(function, args), returns.unwrap_or(Type::Nothing));
         if self.program.layouts().len() > 1 {
-            let any = self.program.objects.changes(function).clone();
-            self.forget_all(&Mutations { any, own: vec![] });
+            self.forget_some(self.program.objects.changes(function), &[]);
         }
         returns.map(|_| result)
     }

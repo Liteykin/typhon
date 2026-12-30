@@ -10,6 +10,10 @@ def number() -> int:
     return 1
 
 
+def _() -> int:
+    return 2
+
+
 def variable_after() -> None:
     try:
         print(int("one"))
@@ -56,7 +60,12 @@ try:
     print(int("one"))
 except ValueError as number:
     print(number)
+try:
+    print(int("one"))
+except ValueError as _:
+    print("no number")
 
+print(_())
 variable_after()
 variable_before()
 function_after()

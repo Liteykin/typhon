@@ -37,9 +37,7 @@ impl Checker<'_, '_> {
         if !is_with {
             return false;
         }
-        let Some(function) = self.generator_calls.iter().rev().find(|call| call.0 == value).map(|call| call.1) else {
-            return false;
-        };
+        let Some(function) = self.generator_calls.of(value) else { return false };
         let code = &self.tree.functions[function as usize];
         if !code.remarks.is_manager {
             let title = format!("`with` doesn't work for {}", self.a(self.out.types[value.index()]));
@@ -149,11 +147,9 @@ impl Checker<'_, '_> {
     /// Such a function only makes sense in a `with`.
     pub(crate) fn check_managers(&mut self) {
         let is_manager = |function: u32| self.tree.functions[function as usize].remarks.is_manager;
-        let mut others: Vec<(ExprId, u32)> = self.generator_calls.clone();
-        others.retain(|(id, function)| is_manager(*function) && !self.managed.contains(id));
-        others.sort_unstable();
-        others.dedup();
-        for (id, function) in others {
+        let others =
+            self.generator_calls.all().filter(|(id, function)| is_manager(*function) && !self.managed.contains(id));
+        for (id, function) in others.collect::<Vec<_>>() {
             let name = self.tree.name(self.tree.functions[function as usize].name);
             let problem = Diagnostic::unsupported(
                 &format!("anything but `with {name}(...):` for a function with `@contextmanager` is"),

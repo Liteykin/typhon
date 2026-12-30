@@ -49,7 +49,7 @@ impl List {
 }
 
 /// A name and where it stands.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Name {
     pub sym: Sym,
     pub at: u32,
@@ -1343,9 +1343,14 @@ impl<'a> Tree<'a> {
         }
     }
 
+    /// Where the parts of an expression are, with that itself.
+    pub fn parts_of(&self, whole: ExprId) -> Range<usize> {
+        self.first_of(whole)..whole.index() + 1
+    }
+
     /// Whether an expression is a part of another one, or that itself.
     pub fn is_part(&self, id: ExprId, whole: ExprId) -> bool {
-        (self.first_of(whole)..=whole.index()).contains(&id.index())
+        self.parts_of(whole).contains(&id.index())
     }
 
     /// The statements of a block, without the ones nested inside them.

@@ -117,8 +117,7 @@ impl<'a> Parser<'a> {
 
     /// Python has each `ClassVar` in the table, too. `fields` doesn't show that, but the table does.
     pub(super) fn leaves_out_of_table(&self, name: Name) -> Result<()> {
-        let mut own = (0..self.source.files().len()).filter(|&file| !Source::is_library(file));
-        if !self.has_tables || !own.any(|file| self.source.text_of(file).contains(TABLE)) {
+        if !self.has_tables || !self.mentions(TABLE) {
             return Ok(());
         }
         let what = format!("a `ClassVar` in a data class of a program that uses `{TABLE}` is");

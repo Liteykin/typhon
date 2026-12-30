@@ -18,6 +18,8 @@ use managers::{Told, Used};
 use modules::Names;
 use overloads::Overload;
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::OnceLock;
 use typhon_base::{Diagnostic, Source, Span};
 
@@ -246,6 +248,8 @@ struct Parser<'a> {
     calls_members: bool,
     /// Whether some object can ask for its name in a class.
     has_set_name: bool,
+    /// Whether the program has some names, once somebody has asked.
+    mentioned: RefCell<HashMap<String, bool>>,
     /// Whether some object can be a `SimpleNamespace`.
     has_spaces: bool,
     /// A file of the library that has to be there from the start.
@@ -383,7 +387,7 @@ struct Parser<'a> {
     passed_on: Vec<fields::Passed>,
     aliases: Vec<aliases::Alias>,
     /// The names of attributes that only the library can mention.
-    library_names: std::collections::HashMap<Sym, Sym>,
+    library_names: HashMap<Sym, Sym>,
     aliases_as_values: Vec<aliases::AsValue>,
     /// Around the names for types that are being read, from the outermost to the innermost.
     outside: Vec<aliases::Outside>,
@@ -521,6 +525,7 @@ impl<'a> Parser<'a> {
             has_hooks: false,
             calls_members: false,
             has_set_name: false,
+            mentioned: RefCell::default(),
             has_spaces: false,
             needs: None,
             early: vec![],

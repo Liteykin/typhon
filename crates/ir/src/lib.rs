@@ -30,7 +30,7 @@ pub use live::{Exit, Exits, exits, live};
 pub use pause::{FINISHED, RUNNING, cut};
 pub use ranges::{Fact, Range, Ranges, choose_loops, endless_ranges, ranges, ranges_given};
 pub use refs::{Shapes, own_objects};
-pub use split::{split, split_types};
+pub use split::{first_parts, split, split_types};
 pub use tables::write_out;
 pub use typhon_abi::{
     Failure, HASH_OF_NONE, HASH_START, HELD, Hook, Layout, Raises, Routine, Shape, Type, format, layout, reading,
@@ -46,7 +46,7 @@ use typhon_base::{Set, Span};
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Val(pub u32);
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Hash, Debug)]
 pub struct Block(pub u32);
 
 /// Something that a list, a dictionary or a set stores about itself.
@@ -183,6 +183,12 @@ impl Order {
 pub struct List {
     pub start: u32,
     pub len: u32,
+}
+
+impl List {
+    pub fn range(self) -> std::ops::Range<usize> {
+        self.start as usize..(self.start + self.len) as usize
+    }
 }
 
 /// The part of an item that an operation is about.
@@ -468,7 +474,7 @@ impl Function {
     }
 
     pub fn list(&self, list: List) -> &[Val] {
-        &self.lists[list.start as usize..(list.start + list.len) as usize]
+        &self.lists[list.range()]
     }
 
     pub fn block(&self, block: Block) -> &BlockData {

@@ -6,8 +6,10 @@
 //! else certainly keeps alive, is never counted.
 
 use crate::live::{Edges, homes, needed_from_outside, uses_at_end};
+use crate::pause::common_parent;
 use crate::rebuild::Rebuild;
 use crate::{Block, Counter, End, Function, List, Loop, Op, Part, Routine, Target, Type, Unary, Val};
+use std::collections::HashMap;
 
 /// How the code that has a value holds it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -121,8 +123,15 @@ pub(crate) fn own(f: &Function, live: &[bool], holds: &Holds) -> (Function, Vec<
         last: vec![Val(u32::MAX); f.ops.len()],
         blocks: vec![],
         between: vec![],
+        late: f.all_blocks().map(|_| None).collect(),
+        exits: HashMap::new(),
     };
+    for exit in exits_of(f, live, &home, &edges) {
+        own.late[exit.block.0 as usize] = Some(Late { from: exit.from, left: vec![] });
+    }
     f.all_blocks().for_each(|block| own.block(block));
+    let end = Block(own.to.new.blocks.len() as u32);
+    own.share(None);
     // What a test proves also holds in the block behind an added one, if no other way leads there.
     for &(between, to) in &own.between {
         if edges.of(to).count() == 1 {
@@ -137,7 +146,6 @@ pub(crate) fn own(f: &Function, live: &[bool], holds: &Holds) -> (Function, Vec<
             end => end,
         };
     }
-    let end = Block(own.to.new.blocks.len() as u32);
     let new = |v: Val| own.values[v.0 as usize];
     // A block on the way out of a loop isn't a part of it, even if it comes right after it.
     let end_of = |l: &Loop| {
@@ -173,6 +181,68 @@ fn old_target(to: Target, blocks: &[Block]) -> Target {
     }
 }
 
+/// A block that only says where an exception came by.
+struct Exit {
+    block: Block,
+    /// The only block that leads there.
+    from: Block,
+    /// Where it goes on, if that is in this function.
+    to: Option<Block>,
+}
+
+/// Finds the exits, except for those that nobody can share anything with.
+fn exits_of(f: &Function, live: &[bool], home: &[u32], edges: &Edges) -> Vec<Exit> {
+    let is_told = |v: Val| matches!(f.op(v), Op::Runtime(Routine::Note | Routine::Fail, _));
+    let exit = |block: Block| {
+        let mut before = edges.of(block);
+        let from = before.next().map(|(from, _)| from).filter(|&from| from < block && before.next().is_none())?;
+        let ops = || f.body(block).filter(|v| live[v.0 as usize]);
+        let is_plain = |v: Val| is_told(v) || f.op(v).is_constant() || matches!(f.op(v), Op::Text(_));
+        if f.params(block).next().is_some() || !ops().any(is_told) || !ops().all(is_plain) {
+            return None;
+        }
+        // Whoever shares its end can't use what was made here, but can make a constant again.
+        let is_usable = |v: Val| f.op(v).is_constant() || home[v.0 as usize] != block.0;
+        let to = match f.block(block).end {
+            End::Return(value) if value.is_none_or(|v| f.op(v).is_constant()) => None,
+            End::Jump(to) if to.block > block && f.list(to.args).iter().all(|&v| is_usable(v)) => Some(to.block),
+            _ => return None,
+        };
+        Some(Exit { block, from, to })
+    };
+    let mut exits: Vec<Exit> = f.all_blocks().filter_map(exit).collect();
+    let mut count = HashMap::new();
+    exits.iter().for_each(|exit| *count.entry(exit.to).or_insert(0) += 1);
+    exits.retain(|exit| count[&exit.to] > 1);
+    exits
+}
+
+/// What an exit does later than other blocks.
+struct Late {
+    /// The only block that leads there.
+    from: Block,
+    /// What it has to release, starting with what was made first.
+    left: Vec<Val>,
+}
+
+/// Exits that go on in the same way.
+struct Exits {
+    end: End,
+    /// The new blocks, and what each of them still has to release, starting with what was made
+    /// first.
+    all: Vec<(Block, Vec<Val>)>,
+}
+
+/// Releases a value, and then does what the next step does.
+struct Step {
+    v: Val,
+    next: Option<usize>,
+    /// How many other steps go on with this one.
+    before: u32,
+    /// The new blocks that lead here.
+    from: Vec<Block>,
+}
+
 struct Own<'f> {
     to: Rebuild<'f>,
     live: &'f [bool],
@@ -187,6 +257,10 @@ struct Own<'f> {
     blocks: Vec<Block>,
     /// The blocks that were added on the way to an old one, each with that old block.
     between: Vec<(Block, Block)>,
+    /// There is one for each of [`exits_of`].
+    late: Vec<Option<Late>>,
+    /// Those that were written already, by the old block where they go on.
+    exits: HashMap<Option<Block>, Vec<Exits>>,
 }
 
 /// Stands for the end of a block as the last use of a value.
@@ -212,10 +286,13 @@ impl Own<'_> {
     }
 
     fn block(&mut self, block: Block) {
+        self.share(Some(block));
         let f = self.to.old;
         let data = *f.block(block);
-        // A block has the first one as its parent, or a parent that comes before it.
-        let parent = if block.0 == 0 { Block(0) } else { self.blocks[data.parent.0 as usize] };
+        // A block has the first one as its parent, or a parent that comes before it. In a wide
+        // version, only the way to an exit says that it can use what was made before.
+        let parent = self.late[block.0 as usize].as_ref().map_or(data.parent, |late| late.from);
+        let parent = if block.0 == 0 { Block(0) } else { self.blocks[parent.0 as usize] };
         self.to.place = data.place;
         let here = self.to.start(parent);
         self.blocks.push(here);
@@ -227,6 +304,7 @@ impl Own<'_> {
         let mut at_end = vec![];
         uses_of_end(f, data.end, self.live, |v| at_end.push(v));
         data.end.targets().for_each(|t| at_end.extend(&self.needed[t.block.0 as usize]));
+        at_end.extend(self.late[block.0 as usize].iter().flat_map(|late| &late.left));
         at_end.retain(|&v| self.holds.get(v).is_owned());
         at_end.sort_unstable();
         at_end.dedup();
@@ -243,7 +321,10 @@ impl Own<'_> {
         for v in body {
             self.op(v);
         }
-        self.end(data.end, &at_end);
+        match self.late[block.0 as usize] {
+            Some(ref late) if !late.left.is_empty() => self.exit(here, data.end, &at_end),
+            _ => self.end(data.end, &at_end),
+        }
     }
 
     fn drop_if_unused(&mut self, v: Val) {
@@ -345,6 +426,10 @@ impl Own<'_> {
                 // takes over the arguments, so that no value of a loop is used outside of it.
                 let mut side = |to: Target| {
                     let target = self.target(to);
+                    if let Some(from) = self.late[to.block.0 as usize].as_ref().map(|late| late.from) {
+                        let left = owned.iter().copied().filter(|&v| self.owners(to, v) == 0).collect();
+                        self.late[to.block.0 as usize] = Some(Late { from, left });
+                    }
                     if self.passes_evenly(to, owned) {
                         return target;
                     }
@@ -378,6 +463,117 @@ impl Own<'_> {
         }
     }
 
+    /// Ends an exit, except for what it still has to release. Others may release the same.
+    fn exit(&mut self, here: Block, end: End, owned: &[Val]) {
+        let mut left = owned.to_vec();
+        if let End::Jump(to) = end {
+            self.new_owners(to).into_iter().for_each(|v| self.keep(v));
+            left.retain(|&v| {
+                let owners = self.owners(to, v);
+                (1..owners).for_each(|_| self.keep(v));
+                owners == 0
+            });
+            if left.is_empty() {
+                let to = self.target(to);
+                return self.to.end(End::Jump(to));
+            }
+        }
+        let to = end.targets().next().map(|to| to.block);
+        let mut others = self.exits.remove(&to).unwrap_or_default();
+        match others.iter_mut().find(|exits| self.is_same_end(exits.end, end)) {
+            Some(exits) => exits.all.push((here, left)),
+            None => others.push(Exits { end, all: vec![(here, left)] }),
+        }
+        self.exits.insert(to, others);
+    }
+
+    fn is_same_end(&self, a: End, b: End) -> bool {
+        let f = self.to.old;
+        let is_same = |a: Val, b: Val| match (f.op(a), f.op(b)) {
+            _ if a == b => true,
+            // Zero and minus zero are equal, but not the same.
+            (Op::Float(x), Op::Float(y)) => x.to_bits() == y.to_bits(),
+            (x, y) => x.is_constant() && (x, f.ty(a)) == (y, f.ty(b)),
+        };
+        match (a, b) {
+            (End::Return(a), End::Return(b)) => a.zip(b).is_none_or(|(a, b)| is_same(a, b)),
+            (End::Jump(a), End::Jump(b)) => f.list(a.args).iter().zip(f.list(b.args)).all(|(&a, &b)| is_same(a, b)),
+            _ => false,
+        }
+    }
+
+    /// Writes what the exits still have to do that go on with this block, or that leave the
+    /// function. What was made first is released last, so many of them end with the same steps.
+    fn share(&mut self, to: Option<Block>) {
+        for exits in self.exits.remove(&to).unwrap_or_default() {
+            let (mut steps, mut known): (Vec<Step>, _) = (vec![], HashMap::new());
+            for (block, left) in exits.all {
+                let mut next: Option<usize> = None;
+                for v in left {
+                    next = Some(*known.entry((next, v)).or_insert_with(|| {
+                        next.into_iter().for_each(|next| steps[next].before += 1);
+                        steps.push(Step { v, next, before: 0, from: vec![] });
+                        steps.len() - 1
+                    }));
+                }
+                steps[next.expect("it has something to release")].from.push(block);
+            }
+            self.write_steps(steps, exits.end);
+        }
+    }
+
+    /// Writes these steps, and `end` after each last one. Later steps lead to earlier ones, so
+    /// their blocks come first.
+    fn write_steps(&mut self, mut steps: Vec<Step>, end: End) {
+        let starts: Vec<bool> = steps.iter().map(|step| step.before != 1 || !step.from.is_empty()).collect();
+        let mut blocks = vec![Block(0); steps.len()];
+        let next_blocks = self.to.new.blocks.len() as u32..;
+        for (step, block) in (0..steps.len()).rev().filter(|&step| starts[step]).zip(next_blocks) {
+            blocks[step] = Block(block);
+        }
+        for first in (0..steps.len()).rev().filter(|&step| starts[step]) {
+            let from = std::mem::take(&mut steps[first].from);
+            let parent = from.iter().copied().reduce(|a, b| common_parent(&self.to.new, a, b));
+            let here = self.to.start(parent.expect("something leads to each step"));
+            debug_assert_eq!(here, blocks[first]);
+            let jump = End::Jump(Target { block: here, args: self.to.list([]) });
+            from.into_iter().for_each(|block| self.to.new.blocks[block.0 as usize].end = jump);
+            self.between.extend(end.targets().map(|to| (here, to.block)));
+            self.release(steps[first].v);
+            let mut next = steps[first].next;
+            while let Some(step) = next.filter(|&step| !starts[step]) {
+                self.release(steps[step].v);
+                next = steps[step].next;
+            }
+            match next {
+                Some(step) => steps[step].from.push(here),
+                None => self.end_exits(end),
+            }
+        }
+    }
+
+    /// Releases a value for several places, so the place where it was made stands for them.
+    fn release(&mut self, v: Val) {
+        self.to.now = v;
+        self.drop(v);
+    }
+
+    /// Ends the last block of some exits like each of them did.
+    fn end_exits(&mut self, end: End) {
+        let (f, live) = (self.to.old, self.live);
+        let mut usable = |v: Val| if f.op(v).is_constant() { self.to.emit(f.op(v), f.ty(v)) } else { self.get(v) };
+        let end = match end {
+            End::Return(value) => End::Return(value.map(usable)),
+            End::Jump(to) => {
+                let args = f.list(to.args).iter().zip(f.params(to.block)).filter(|(_, p)| live[p.0 as usize]);
+                let args: Vec<Val> = args.map(|(&a, _)| usable(a)).collect();
+                End::Jump(Target { block: Block(OLD | to.block.0), args: self.to.list(args) })
+            }
+            _ => unreachable!("exits leave the function or go to a handler"),
+        };
+        self.to.end(end);
+    }
+
     fn target(&mut self, to: Target) -> Target {
         let f = self.to.old;
         let args = f.list(to.args).iter().zip(f.params(to.block)).filter(|(_, p)| self.live[p.0 as usize]);
@@ -395,7 +591,8 @@ impl Own<'_> {
     /// The number of owners that a value needs on the other side of a jump.
     fn owners(&self, to: Target, v: Val) -> usize {
         let passed = self.passed(to).filter(|(a, _)| *a == v).count();
-        passed + self.needed[to.block.0 as usize].contains(&v) as usize
+        let is_late = self.late[to.block.0 as usize].as_ref().is_some_and(|late| late.left.binary_search(&v).is_ok());
+        passed + is_late as usize + self.needed[to.block.0 as usize].binary_search(&v).is_ok() as usize
     }
 
     /// The loans that turn into owned values on the way.

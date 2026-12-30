@@ -100,5 +100,6 @@ dependencies = [
 name = "typhon-syntax"
 version = "0.1.1"
 dependencies = [
+ "typhon-abi",
  "typhon-base",
 ]

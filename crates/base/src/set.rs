@@ -50,6 +50,10 @@ impl Set {
         self.high.iter_mut().zip(&other.high).for_each(|(a, b)| *a |= b);
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.low == 0 && self.high.iter().all(|&word| word == 0)
+    }
+
     /// Whether both have something in common.
     pub fn meets(&self, other: &Set) -> bool {
         self.low & other.low != 0 || self.high.iter().zip(&other.high).any(|(a, b)| a & b != 0)
@@ -89,6 +93,7 @@ mod tests {
         both.keep_common(&b);
         assert_eq!(both.iter().collect::<Vec<_>>(), [3, 64]);
         assert!(a.meets(&b) && !a.meets(&Set::default()));
+        assert!(Set::default().is_empty() && !a.is_empty());
         a.add_all(&b);
         assert_eq!(a.iter().collect::<Vec<_>>(), [3, 63, 64, 200, 500]);
         assert!(a.has(500) && !a.has(501) && !a.has(5000));

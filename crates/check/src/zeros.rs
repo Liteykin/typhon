@@ -78,9 +78,8 @@ impl Checker<'_, '_> {
     /// The function that computes something, or the main file. Nobody knows who else reads the
     /// variables of other files.
     fn code_around(&self, id: ExprId) -> Option<Code> {
-        let at = id.index() as u32;
-        let around = self.tree.functions.iter().filter(|f| (f.exprs.0..f.exprs.1).contains(&at));
-        if let Some(function) = around.min_by_key(|f| f.exprs.1 - f.exprs.0) {
+        if let Some(function) = self.functions_around(id).next() {
+            let function = &self.tree.functions[function as usize];
             let (exprs, body) = (function.exprs, function.body);
             // Functions inside of this one can read and set what they share with it.
             return (function.cells.len == 0 && function.inner.is_none()).then_some(Code {
