@@ -65,6 +65,9 @@ pub struct Errors {
     handled: Vec<Exception>,
     /// The shape of the exception for each failure that has occurred, or 0.
     shapes: [u16; Failure::ALL.len()],
+    /// What only a traceback adds to the messages of a few exceptions, by their addresses. The
+    /// message says whether it still is the same one.
+    near: Vec<(usize, Box<str>, Box<str>)>,
     /// Reports the last exception. Calling it through this pointer keeps it out of programs that
     /// don't need it.
     pub tell: Option<fn(&mut Context, bool) -> Vec<Told>>,
@@ -92,7 +95,7 @@ impl Context {
     fn errors(&mut self) -> &mut Errors {
         self.errors.get_or_insert_with(|| {
             let shapes = [0; Failure::ALL.len()];
-            Box::new(Errors { raised: None, handled: vec![], shapes, tell: Some(tell) })
+            Box::new(Errors { raised: None, handled: vec![], shapes, near: vec![], tell: Some(tell) })
         })
     }
 
@@ -232,11 +235,12 @@ const MOST_NEAR: usize = 16;
 /// Notes what a traceback adds to the message of an exception, for the last few of them.
 fn adds_when_shown(cx: &mut Context, error: Exception, near: &str) {
     let (address, message) = (error.0.address(), error.start().text.get());
-    cx.near.retain(|known| known.0 != address);
-    if cx.near.len() == MOST_NEAR {
-        cx.near.remove(0);
+    let known = &mut cx.errors().near;
+    known.retain(|known| known.0 != address);
+    if known.len() == MOST_NEAR {
+        known.remove(0);
     }
-    cx.near.push((address, message.str().into(), near.into()));
+    known.push((address, message.str().into(), near.into()));
 }
 
 /// Notes what may have been meant with the name of an attribute that isn't there.
@@ -672,7 +676,7 @@ fn status_of(exit: &Start) -> (Option<u8>, String) {
 fn message_of(cx: &mut Context, error: Exception) -> String {
     let text: String = error.start().text.get().str().into();
     let is_it = |near: &&(usize, Box<str>, Box<str>)| near.0 == error.0.address() && *near.1 == *text;
-    if let Some((.., near)) = cx.near.iter().find(is_it) {
+    if let Some((.., near)) = cx.errors().near.iter().find(is_it) {
         return text + near;
     }
     let Some(answer) = hooks::tell(cx, error.0) else { return text };

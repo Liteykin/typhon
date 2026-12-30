@@ -65,9 +65,6 @@ pub struct Context {
     /// What `repr` shows inside of the parentheses for an exception with that message, if the
     /// message doesn't say it.
     pub(crate) arguments: Option<Box<str>>,
-    /// What only a traceback adds to the messages of a few exceptions, by their addresses. The
-    /// message says whether it still is the same one.
-    pub(crate) near: Vec<(usize, Box<str>, Box<str>)>,
     /// What a traceback says below everything else, which is one of the program's constants.
     last_line: Option<Text>,
     /// Data that only programs with texts need.
@@ -164,7 +161,6 @@ impl Context {
             objects: None,
             message: None,
             arguments: None,
-            near: vec![],
             last_line: None,
             texts: None,
             capture: 0,
