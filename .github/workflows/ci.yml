@@ -13,32 +13,55 @@ concurrency:
   group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 env:
   RUSTUP_TOOLCHAIN: 1.101.0
   CARGO_BUILD_WARNINGS: deny
   CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
-  # A pull request that changes only documentation needs no tests.
+  # What a pull request has to test. On `main`, that is everything.
   changes:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
-      docs-only: ${{ steps.diff.outputs.docs-only }}
+      skip: ${{ steps.affected.outputs.skip || '[]' }}
+      crates: ${{ steps.affected.outputs.crates || '--workspace' }}
+      only: ${{ steps.affected.outputs.only }}
+      merged: ${{ steps.merged.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
+      - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+      - run: python3 tests/support/test_affected.py
       # For a pull request, HEAD is its merge into `main`, and HEAD^ is `main`.
-      - id: diff
+      - id: affected
         if: github.event_name == 'pull_request'
+        run: python3 tests/support/affected.py HEAD^ HEAD | tee -a "$GITHUB_OUTPUT"
+      # The last run of the pull request that became this commit. What it has built stays for three days.
+      - id: merged
+        if: github.event_name == 'push'
         run: |
-          if git diff --quiet HEAD^ HEAD -- ':!docs' ':!*.md'; then
-            echo docs-only=true >> "$GITHUB_OUTPUT"
-          fi
+          head=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].head.sha // "none"')
+          gh run list --workflow ci.yml --commit "$head" --created ">$(date -d '2 days ago' +%F)" --limit 1 \
+            --json databaseId --jq '.[] | "run=\(.databaseId)"' | tee -a "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
 
   lint:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip), 'lint') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -52,16 +75,22 @@ jobs:
 
   test:
     needs: changes
-    if: needs.changes.outputs.docs-only != 'true'
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip), 'test') }}
     strategy:
       fail-fast: false
       matrix:
-        # The image of Ubuntu 24.04 has the oldest clang that `typhon build` works with, 18.
-        os: [macos-26, ubuntu-26.04, ubuntu-26.04-arm, ubuntu-24.04]
+        # Ubuntu 24.04 has the oldest clang that `typhon build` works with, 18. `xcode-27` is macOS 27.
+        os: [ubuntu-24.04, ubuntu-26.04, ubuntu-26.04-arm, macos-26, xcode-27]
         # Each one takes a third of the test programs.
         part: [1, 2, 3]
+        # Only 5 jobs with macOS run at the same time, for all pull requests together. So its versions share the work:
+        # they have the same processor and the same version of clang.
+        exclude: [{ os: macos-26, part: 2 }, { os: macos-26, part: 3 }, { os: xcode-27, part: 1 }]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,10 +99,68 @@ jobs:
         with:
           python-version: "3.15.3"
       - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
-      - run: clang --version
-      - run: cargo test --workspace --locked
+
+      # Cargo builds on what `main` has built last. It goes by the time of the files, so only those that are different
+      # there may look new. The first job of each system keeps it.
+      - id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ matrix.os }}-target-${{ hashFiles('Cargo.lock') }}-
+      - if: steps.built.outputs.cache-matched-key
+        run: |
+          git fetch --depth 1 origin "$(cat target/commit)"
+          find crates scripts -exec touch -t 200001010000 {} +
+          git diff --name-only --diff-filter=d -z FETCH_HEAD HEAD | xargs -0 touch target/commit
+      - run: cargo test ${{ needs.changes.outputs.crates }} --locked --no-run
+      - if: github.event_name == 'push'
+        run: echo "$GITHUB_SHA" > target/commit
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ matrix.os }}-target-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+
+      # `clang` needs most of the time of the tests, so it only compiles what the last run hasn't. `main` can't read the
+      # caches of a pull request, so it also gets the machine code from the last run before the merge.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/objects
+          key: ${{ matrix.os }}-code-${{ matrix.part }}-
+      - if: needs.changes.outputs.merged
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ matrix.os }}-code-${{ matrix.part }}
+          path: ${{ runner.temp }}/objects
+          run-id: ${{ needs.changes.outputs.merged }}
+          github-token: ${{ github.token }}
+      - run: |
+          clang --version
+          kept=$RUNNER_TEMP/objects/$(clang --version | head -n 1 | tr -cs 'a-zA-Z0-9.\n' -)
+          mkdir -p "$kept" "$RUNNER_TEMP/clang"
+          rustc --edition 2024 -O tests/support/clang.rs -o "$RUNNER_TEMP/clang/clang"
+          printf '%s\n' "CLANG=$(command -v clang)" "KEPT=$kept" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/clang" >> "$GITHUB_PATH"
+      - id: suite
+        run: cargo test ${{ needs.changes.outputs.crates }} --locked
         env:
           PART: ${{ matrix.part }}/3
+          ONLY: ${{ needs.changes.outputs.only }}
+      - id: used
+        if: ${{ !cancelled() && steps.suite.outcome != 'skipped' && !needs.changes.outputs.only }}
+        run: find "$RUNNER_TEMP/objects" -type f ! -newer "$RUNNER_TEMP/clang/clang" -delete
+      - if: ${{ !cancelled() && steps.used.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/objects
+          key: ${{ matrix.os }}-code-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: ${{ !cancelled() && steps.used.outcome == 'success' && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.os }}-code-${{ matrix.part }}
+          path: ${{ runner.temp }}/objects
+          retention-days: 3
+          overwrite: true
 
   # The one check that `main` requires, so `needs` has to name every other job.
   # It always runs, because GitHub takes a skipped check for a passed one.
@@ -83,10 +170,10 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
-      - name: Every job has passed, or only the tests were skipped, for documentation
+      - name: Every job has passed, or had nothing to do
         run: |
-          jq -e '(.changes.outputs["docs-only"] == "true") as $docs
+          jq -e '(.changes.outputs.skip // "[]" | fromjson) as $skip
             | map_values(.result)
-            | ., (if $docs and .test == "skipped" then del(.test) end | all(. == "success"))' <<< "$NEEDS"
+            | ., (to_entries | all(.value == "success" or (.value == "skipped" and IN(.key; $skip[]))))' <<< "$NEEDS"
         env:
           NEEDS: ${{ toJSON(needs) }}
