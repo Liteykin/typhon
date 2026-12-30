@@ -1,5 +1,5 @@
 # Later: altsep chflags chroot confstr ctermid device_encoding environb execl execle execlp execlpe execv execve execvp execvpe fchdir fchmod fchown forkpty fwalk get_blocking getcwdb getenvb getgroups getloadavg getpriority lockf mknod PathLike pathconf posix_spawn posix_spawnp pread pwrite readv reload_environ sendfile set_blocking setegid seteuid setgid setgroups setpriority setuid spawnl spawnv statvfs sync sysconf tcgetpgrp times writev SEEK_DATA SEEK_HOLE WIFCONTINUED WIFSTOPPED WSTOPSIG WCOREDUMP popen putenv unsetenv
-from builtins.system import _call, _exit_code, _failure, _pipe, _read_part, _wake, _write_part
+from builtins.system import _call, _exit_code, _failure, _goes_on, _pipe, _read_part, _wake, _write_part
 from io import BufferedRandom, BufferedReader, BufferedWriter, TextIOWrapper, open as _open
 from os.path import _environ, _seconds, join, split, exists, isdir, isfile, islink
 from typing import Iterator, Literal, NamedTuple, StrPath
@@ -347,9 +347,9 @@ def urandom(size: int, /) -> bytes:
 def open(path: StrPath, flags: int, mode: int = 0o777) -> int:
     if "\0" in path:
         raise ValueError("open: embedded null character in path")
-    file = SystemOpen(path, flags, mode)
-    if file < 0:
-        raise _failure(LastFailure(), repr(path))
+    while (file := SystemOpen(path, flags, mode)) < 0:
+        if not _goes_on():
+            raise _failure(LastFailure(), repr(path))
     return file
 
 def fdopen(fd: int, mode: Literal["rb", "br"], buffering: int = -1) -> BufferedReader:

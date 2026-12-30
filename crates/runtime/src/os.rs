@@ -332,6 +332,8 @@ unsafe extern "C" {
     safe fn errno() -> &'static Cell<c_int>;
 }
 
+const INTERRUPTED: c_int = 4;
+
 /// The error number of the last system function that failed.
 pub fn last_error() -> c_int {
     errno().get()
@@ -360,7 +362,6 @@ unsafe fn text_at(at: *const c_char) -> Option<String> {
 
 /// Whether a signal interrupted the last system function.
 fn was_interrupted() -> bool {
-    const INTERRUPTED: c_int = 4;
     last_error() == INTERRUPTED
 }
 
@@ -568,7 +569,7 @@ pub fn set_clock(number: c_int, nanoseconds: i64) -> i64 {
 pub fn sleep(nanoseconds: i64) -> bool {
     let mut wanted = Moment::from(nanoseconds);
     let mut left = Moment::default();
-    let result = signals::until_signal(|| {
+    let result = signals::wait_until_signal(|| {
         let result = nanosleep(&wanted, &mut left);
         core::mem::swap(&mut wanted, &mut left);
         result as isize

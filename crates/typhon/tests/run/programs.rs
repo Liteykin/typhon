@@ -6,18 +6,18 @@ use super::*;
 
 #[test]
 fn programs_match_python() {
-    for file in files("tests/programs") {
-        let (ours, theirs) = (run_typhon("run", &file), run_python(&file));
+    each(files("tests/programs"), |file| {
+        let (ours, theirs) = (run_typhon("run", file), run_python(file));
         assert_eq!(theirs.code, Some(0), "{} fails on Python: {}", file.display(), theirs.err);
         assert_eq!(ours.out, theirs.out, "{} prints something else\n{}", file.display(), ours.err);
         assert_eq!(ours.code, theirs.code, "{}: {}", file.display(), ours.err);
-    }
+    });
 }
 
 #[test]
 fn failures_match_python() {
-    for file in files("tests/failures") {
-        let (ours, theirs) = (run_typhon("run", &file), run_python(&file));
+    each(files("tests/failures"), |file| {
+        let (ours, theirs) = (run_typhon("run", file), run_python(file));
         assert_eq!(ours.out, theirs.out, "{} prints something else\n{}", file.display(), ours.err);
         assert_eq!((ours.code, theirs.code), (Some(1), Some(1)), "{}: {}", file.display(), ours.err);
         if file.to_string_lossy().contains("recursion") {
@@ -33,7 +33,7 @@ fn failures_match_python() {
             };
             assert_eq!(lines(&ours.err), lines(&theirs.err), "{}", file.display());
         }
-    }
+    });
 }
 
 #[test]

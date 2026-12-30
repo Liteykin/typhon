@@ -13,7 +13,9 @@ print(uname == platform.uname(), uname != platform.uname())
 print(platform.system(), platform.node(), platform.release(), platform.version(), platform.machine())
 print(platform.architecture(), platform.architecture(bits="x"), platform.architecture("", "x", "y"), platform.win32_ver())
 print(platform.python_version(), platform.python_version_tuple(), platform.python_implementation())
-print(repr(platform.python_branch()), repr(platform.python_revision()))
+# Only the build of a CPython has a text for these.
+print(isinstance(platform.python_branch(), str), isinstance(platform.python_revision(), str))
+print(platform.processor() == uname.processor == uname[5] == uname[-1])
 if sys.platform == "darwin":
     print(platform.platform(), platform.platform(terse=True), platform.platform(aliased=True))
     print(platform.mac_ver(), platform.processor(), uname.processor, uname[5], platform.libc_ver())

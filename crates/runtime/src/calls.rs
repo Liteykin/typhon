@@ -4,7 +4,7 @@
 
 use crate::lists::List;
 use crate::objects::Ref;
-use crate::os::signals::until_signal;
+use crate::os::signals::{until_signal, wait_until_signal};
 use crate::os::{self, events, logs, processes};
 use crate::text::{self, Text};
 use crate::{Context, bytes};
@@ -53,7 +53,7 @@ fn both(low: c_int, high: c_int) -> i64 {
 /// A call that takes only numbers.
 pub fn call(_: &mut Context, what: i64, a: i64, b: i64) -> i64 {
     let (first, second) = (a as c_int, b as c_int);
-    let result = until_signal(|| {
+    let call = || {
         let result = match what {
             0 => os::close(first).into(),
             1 => processes::duplicate(first, 0).into(),
@@ -97,7 +97,9 @@ pub fn call(_: &mut Context, what: i64, a: i64, b: i64) -> i64 {
             _ => -1,
         };
         result as isize
-    });
+    };
+    // Those that wait for a process, a device or a signal.
+    let result = if matches!(what, 6 | 16 | 27 | 30 | 35) { wait_until_signal(call) } else { until_signal(call) };
     noted(result as i64)
 }
 
@@ -110,13 +112,13 @@ pub fn seek(_: &mut Context, file: i64, offset: i64, whence: i64) -> i64 {
 pub fn open(_: &mut Context, path: Text, flags: i64, mode: i64) -> i64 {
     let Ok(path) = CString::new(path.str()) else { return -1 };
     let flags = flags as c_int | os::CLOSE_ON_EXEC;
-    noted(until_signal(|| os::open_once(&path, flags, mode as c_int)) as i64)
+    noted(wait_until_signal(|| os::open_once(&path, flags, mode as c_int)) as i64)
 }
 
 /// Reads once, at most this many bytes.
 pub fn read(cx: &mut Context, file: i64, size: i64) -> Ref {
     let mut data = vec![0; size.clamp(0, 1 << 30) as usize];
-    let count = until_signal(|| os::read_once(file as c_int, &mut data));
+    let count = wait_until_signal(|| os::read_once(file as c_int, &mut data));
     clear_failure();
     noted(count as i64);
     let data = &data[..count.max(0) as usize];
@@ -126,7 +128,7 @@ pub fn read(cx: &mut Context, file: i64, size: i64) -> Ref {
 /// Writes once, from a place in the data on. Returns the number of bytes.
 pub fn write(cx: &mut Context, file: i64, data: List, start: i64) -> i64 {
     let data = data.bytes(cx).get(start as usize..).unwrap_or_default();
-    noted(until_signal(|| os::write_once(file as c_int, data)) as i64)
+    noted(wait_until_signal(|| os::write_once(file as c_int, data)) as i64)
 }
 
 /// Waits until something can be done with one of these files. The text has a number for each and
