@@ -45,6 +45,17 @@ impl DictMethod {
         !matches!(self, Copy | Get | Items | Keys | Values)
     }
 
+    /// Whether a key can lose its place. One that is equal to a new key stays.
+    pub fn removes_keys(self) -> bool {
+        use DictMethod::*;
+        matches!(self, Clear | Pop | PopItem)
+    }
+
+    /// Whether a value can lose its place.
+    pub fn removes_values(self) -> bool {
+        self.removes_keys() || self == DictMethod::Update
+    }
+
     /// The least and the most arguments that it takes.
     fn takes(self) -> (usize, usize) {
         use DictMethod::*;
@@ -107,6 +118,11 @@ impl SetMethod {
     pub fn changes(self) -> bool {
         use SetMethod::*;
         self.is_update() || matches!(self, Add | Clear | Discard | Pop | Remove)
+    }
+
+    /// Whether something can lose its place in the set. What is equal to something new stays.
+    pub fn removes(self) -> bool {
+        self.changes() && !matches!(self, SetMethod::Add | SetMethod::Update)
     }
 
     /// Whether it does to the set itself what an operator does to two.

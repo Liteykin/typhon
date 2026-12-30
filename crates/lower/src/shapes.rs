@@ -252,14 +252,18 @@ impl Objects {
                 .filter(|ty| matches!(ty, Ty::Dict(_)))
                 .for_each(|dict| resize(found, name_of(id), dict));
         };
-        let of_entries = |ty: Ty| known.entry(ty).map(|(_, value)| value).into_iter().chain(known.item(ty));
-        // `items *= 0` empties a list, and `|=` and the like can take something out of a set or a dictionary.
+        // Items and keys can lose their place, and so can the values of a dictionary.
+        let lose = |found: &mut Effects, ty: Ty, items: bool, values: bool| {
+            release(found, known.item(ty).filter(|_| items));
+            release(found, known.entry(ty).map(|(_, value)| value).filter(|_| values));
+        };
+        // Only one operator just adds something, and a key that is there already gets another value. All
+        // others can take something out: `items *= 0` empties a list.
         let update = |found: &mut Effects, name: Option<Sym>, ty: Ty, op: BinaryOp| {
             for ty in containers(ty) {
                 resize(found, name, ty);
-                if op == BinaryOp::Mul || !matches!(ty, Ty::List(_)) {
-                    of_entries(ty).for_each(|ty| release(found, Some(ty)));
-                }
+                let adds = if let Ty::List(_) = ty { BinaryOp::Add } else { BinaryOp::Or };
+                lose(found, ty, op != adds, true);
             }
         };
         let has_properties = self.has_properties;
@@ -430,13 +434,18 @@ impl Objects {
                     } else {
                         let text = tree.symbols.name(name);
                         for ty in containers(object) {
-                            let (resizes, loses) = match ty {
+                            let (resizes, items, values) = match ty {
                                 Ty::Dict(_) => {
-                                    let changes = DictMethod::named(text).is_some_and(DictMethod::changes);
+                                    let is = |what: fn(DictMethod) -> bool| DictMethod::named(text).is_some_and(what);
                                     // A loop over a dictionary can move its entries.
-                                    (changes || matches!(text, "keys" | "values" | "items"), changes)
+                                    let moves = matches!(text, "keys" | "values" | "items");
+                                    let changes = moves || is(DictMethod::changes);
+                                    (changes, is(DictMethod::removes_keys), is(DictMethod::removes_values))
                                 }
-                                Ty::Set(_) => [SetMethod::named(text).is_some_and(SetMethod::changes); 2].into(),
+                                Ty::Set(_) => {
+                                    let is = |what: fn(SetMethod) -> bool| SetMethod::named(text).is_some_and(what);
+                                    (is(SetMethod::changes), is(SetMethod::removes), false)
+                                }
                                 _ => {
                                     let Some(method) = ListMethod::named(text) else { continue };
                                     if matches!(method, ListMethod::Reverse | ListMethod::Sort) {
@@ -444,15 +453,13 @@ impl Objects {
                                     }
                                     let takes =
                                         matches!(method, ListMethod::Pop | ListMethod::Clear | ListMethod::Remove);
-                                    (method.resizes(), takes)
+                                    (method.resizes(), takes, false)
                                 }
                             };
                             if resizes {
                                 resize(found, name_of(of), ty);
                             }
-                            if loses {
-                                of_entries(ty).for_each(|ty| release(found, Some(ty)));
-                            }
+                            lose(found, ty, items, values);
                         }
                     }
                 }
@@ -525,10 +532,8 @@ impl Objects {
                     if let Ty::List(_) = ty {
                         change(found, name_of(object), ty, ITEMS);
                     }
-                    if resizes {
-                        release(found, known.item(ty));
-                    }
-                    release(found, known.entry(ty).map_or(known.item(ty), |(_, value)| Some(value)));
+                    // Another value for a key leaves the key where it is.
+                    lose(found, ty, resizes || !matches!(ty, Ty::Dict(_)), true);
                 }
             }
             [&checked.gets, &checked.sets, &checked.notes]
@@ -552,6 +557,10 @@ impl Objects {
                 let (shape, class) = (known.shape(checked.ty(object)), known.class_number(checked.ty(object)));
                 let fields = class.map_or(&[][..], |class| &known.classes[class as usize].fields);
                 let index = fields.iter().position(|f| f.name.sym == name);
+                // There is nothing in this place yet, and nobody has looked at it.
+                if checked.first_sets.contains(&place) {
+                    continue;
+                }
                 if index != Some(TRACE) || !class.is_some_and(|class| known.is_exception(class)) {
                     release(found, Some(checked.ty(place)));
                 }
