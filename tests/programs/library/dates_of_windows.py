@@ -18,7 +18,7 @@ def attempt(what: str, work: Callable[[], object]) -> None:
 for moment in (FIRST - 1, FIRST, -1, 0, LAST, LAST + 1, -(2**62), 2**62, 2**70, -1e300, 1e300, FIRST - 0.5, LAST + 0.5):
     attempt(f"gmtime({moment})", lambda: time.gmtime(moment))
     attempt(f"datetime({moment}, utc)", lambda: datetime.fromtimestamp(moment, timezone.utc))
-for moment in (FIRST - 1, -(2**62), 2**62, LAST + 86400):
+for moment in (FIRST - 1, FIRST, FIRST + 43200, -(2**62), 2**62, LAST + 86400):
     attempt(f"localtime({moment})", lambda: time.localtime(moment))
     attempt(f"ctime({moment})", lambda: time.ctime(moment))
     attempt(f"datetime({moment})", lambda: datetime.fromtimestamp(moment))

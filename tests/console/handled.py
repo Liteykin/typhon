@@ -35,5 +35,5 @@ print(repr(input()), file=out)
 print("ready", file=out, flush=True)
 try:
     input()
-except EOFError as problem:
-    print(problem, file=out)
+except EOFError:
+    print("the end", file=out)
