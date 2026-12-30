@@ -3,7 +3,9 @@
 import io
 import mimetypes
 import os
+import shutil
 import sys
+import tempfile
 import warnings
 
 NAMES = (
@@ -27,15 +29,17 @@ print(own.guess_type("p.ext2"), own.guess_all_extensions("a/b"), own.guess_type(
 own.add_type("x/z", ".mid", strict=False)
 print(own.guess_type("a.mid"), own.guess_type("a.mid", strict=False), own.guess_all_extensions("audio/midi", False))
 
-with open("own.types", "w") as file:
+folder = tempfile.mkdtemp()
+own_types = os.path.join(folder, "own.types")
+with open(own_types, "w") as file:
     file.write("a/one one uno\n#a/two two\n")
-found = mimetypes.read_mime_types("own.types")
+found = mimetypes.read_mime_types(own_types)
 if found is not None:
     print(len(found), found[".uno"], ".two" in found)
 print(mimetypes.read_mime_types("nothing.types"))
-mimetypes.init(["own.types"])
-print(mimetypes.guess_type("x.one"), mimetypes.MimeTypes(("own.types",)).guess_type("x.uno"))
-os.remove("own.types")
+mimetypes.init([own_types])
+print(mimetypes.guess_type("x.one"), mimetypes.MimeTypes((own_types,)).guess_type("x.uno"))
+shutil.rmtree(folder)
 
 # Without a kind or an ending there is nothing to add, and an ending without its dot is an old habit.
 own.add_type("", ".empty")

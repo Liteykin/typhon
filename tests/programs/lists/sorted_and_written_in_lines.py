@@ -1,4 +1,4 @@
-"""Lists that are sorted by every kind of item, both ways, and with keys that change their mind."""
+"""Lists sorted by every kind of item, both ways, and how `pprint` writes them in lines."""
 
 import pprint
 import sys

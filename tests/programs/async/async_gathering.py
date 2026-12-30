@@ -171,7 +171,9 @@ async def one_by_one() -> None:
     for one in asyncio.as_completed([number(1, 2), number(2)], timeout=100):
         order.append(await one)
     print(order)
-    for one in asyncio.as_completed([asyncio.sleep(0, "quick"), asyncio.sleep(100, "slow")], timeout=0.01):
+    quick = asyncio.create_task(asyncio.sleep(0, "quick"))
+    await quick
+    for one in asyncio.as_completed([quick, asyncio.sleep(100, "slow")], timeout=0.01):
         await said(one)
     rounds = asyncio.as_completed([asyncio.sleep(100, "slow")])
     first = asyncio.create_task(next(rounds))

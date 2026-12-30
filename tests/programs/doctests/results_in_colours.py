@@ -10,6 +10,7 @@ import doctest
 import os
 import re
 import sys
+import termios
 import unittest
 
 
@@ -38,6 +39,8 @@ def on_terminal(name: str) -> str:
         except BaseException as error:
             print("stopped", type(error))
         finally:
+            # On macOS, what nobody has read yet goes away together with this child.
+            termios.tcdrain(1)
             os._exit(0)
     parts: list[bytes] = []
     try:

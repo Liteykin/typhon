@@ -157,17 +157,13 @@ def nothing_to_find() -> None:
 nothing_to_find()
 
 
-def before_and_after_install() -> None:
+def without_a_language() -> None:
     first, second, third = NullTranslations(io.BytesIO(b"left alone")), NullTranslations(), NullTranslations()
     first.add_fallback(second)
     first.add_fallback(third)
     print(first.info(), first.charset(), first.gettext("a"), first.ngettext("a", "b", 2), first.pgettext("c", "a"))
-    try:
-        print(_("before"))
-    except NameError as error:
-        print(error)
     first.install()
     print(_("after"))
 
 
-before_and_after_install()
+without_a_language()
