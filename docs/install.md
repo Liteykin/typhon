@@ -12,6 +12,9 @@ On Windows, in PowerShell:
 irm https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.ps1 | iex
 ```
 
+> Windows comes with the next release. Version 0.1.1, the newest one today, isn't there for it, so until then this
+> command ends with an error, and you can only [build Typhon from source](#from-source).
+
 This puts one file, `typhon`, into `~/.local/bin`. You don't need Python, Rust or administrator
 rights for it.
 
@@ -67,7 +70,8 @@ takes a certain version too:
 curl -fsSL https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.sh | TYPHON_VERSION=0.1.1 sh
 ```
 
-On Windows, set the version before that command: `$env:TYPHON_VERSION = '0.1.1'`.
+On Windows, set the version before that command, such as `$env:TYPHON_VERSION = '1.2.3'`. Version 0.1.1 and older ones
+aren't there for Windows.
 
 `TYPHON_INSTALL_DIR` picks another folder in the same way.
 
@@ -108,6 +112,8 @@ Ubuntu 22.04 and Debian 12 is too old. [apt.llvm.org](https://apt.llvm.org) has 
 typhon build hello.py -o hello
 ./hello
 ```
+
+On Windows, the file is called `hello.exe`.
 
 ## From source
 

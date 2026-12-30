@@ -163,7 +163,7 @@ fn stops_where_python_would_go_further() {
     let folder = std::env::temp_dir();
     for (i, (code, reason)) in cases.into_iter().enumerate() {
         let code = &code.replace("{folder}", &folder.to_string_lossy().replace('\\', "/"));
-        let (file, built) = (Temporary::new(&format!("stop{i}.py")), Temporary::new(&format!("stop{i}")));
+        let (file, built) = (Temporary::new(&format!("stop{i}.py")), Temporary::program(&format!("stop{i}")));
         file.write(code);
         for ours in [run_typhon("run", &file.0), build_and_run(&file.0, &built.0)] {
             assert_eq!(ours.code, Some(3), "{code}\n{}{}", ours.out, ours.err);
@@ -183,7 +183,7 @@ fn too_many_values_stop() {
         list(|i| format!("    a{i} = xs[{}] ^ {i}\n", i % 8)),
         list(|i| format!("    y ^= a{i}\n")),
     );
-    let (file, built) = (Temporary::new("many.py"), Temporary::new("many"));
+    let (file, built) = (Temporary::new("many.py"), Temporary::program("many"));
     file.write(&code);
     for ours in [run_typhon("run", &file.0), build_and_run(&file.0, &built.0)] {
         assert_eq!((ours.code, ours.out.trim_end()), (Some(3), "1"), "{}", ours.err);

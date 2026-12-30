@@ -46,7 +46,7 @@ fn files_match_python() {
     // Runs a program in an empty folder. Returns what it did, and the files that it made.
     let outcome = |file: &Path, mode: &str| {
         let (file, folder) = (full(file), Temporary::new(mode));
-        let built = Temporary::new(&format!("{mode}-program"));
+        let built = Temporary::program(&format!("{mode}-program"));
         std::fs::create_dir(&folder.0).expect("it is new");
         let (mut python, mut typhon) = (python(), typhon());
         let command = match mode {

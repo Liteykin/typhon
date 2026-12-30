@@ -1,5 +1,7 @@
 //! Functions of the C library that don't need the system: mathematics, and searching bytes.
 
+#[cfg(any(windows, test))]
+use alloc::vec;
 use core::ffi::{c_int, c_void};
 
 // Windows has several C libraries. CPython uses this one, and the last digits depend on it.
@@ -111,18 +113,50 @@ pub fn find_bytes(all: &[u8], part: &[u8]) -> Option<usize> {
         (!found.is_null()).then(|| found.addr() - all.as_ptr().addr())
     }
     #[cfg(windows)]
-    {
-        let last = all.len().checked_sub(part.len())?;
-        let mut from = 0;
-        while let Some(next) = find_byte(&all[from..=last], part[0]) {
-            if all[from + next..].starts_with(part) {
-                return Some(from + next);
-            }
-            from += next + 1;
-            if from > last {
-                break;
+    find_in_steps(all, part)
+}
+
+/// The same without the C library. The number of steps grows like the sizes, even if the part nearly
+/// starts everywhere.
+#[cfg(any(windows, test))]
+fn find_in_steps(all: &[u8], part: &[u8]) -> Option<usize> {
+    // For each start of the part, how much of its end is a start of the part too. After a
+    // difference, that much is still the same.
+    let mut starts = vec![0; part.len()];
+    let mut same = 0;
+    for at in 1..part.len() {
+        while same > 0 && part[at] != part[same] {
+            same = starts[same - 1];
+        }
+        same += (part[at] == part[same]) as usize;
+        starts[at] = same;
+    }
+    let (mut at, mut same) = (0, 0);
+    while same < part.len() {
+        match all.get(at)? {
+            byte if *byte == part[same] => (at, same) = (at + 1, same + 1),
+            _ if same > 0 => same = starts[same - 1],
+            _ => at += find_byte(&all[at..], part[0])?,
+        }
+    }
+    Some(at - part.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_are_found_where_they_first_start() {
+        let all = b"aabaabaaabaabaabab";
+        for size in 2..=all.len() {
+            for from in 0..=all.len() - size {
+                let part = &all[from..from + size];
+                let first = all.windows(size).position(|other| other == part);
+                assert_eq!((find_in_steps(all, part), find_bytes(all, part)), (first, first));
             }
         }
-        None
+        assert_eq!(find_in_steps(all, b"abb"), None);
+        assert_eq!(find_in_steps(b"ab", b"abc"), None);
     }
 }

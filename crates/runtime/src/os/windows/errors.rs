@@ -26,7 +26,6 @@ pub const BROKEN_PIPE: c_int = 32;
 
 #[link(name = "kernel32", kind = "raw-dylib")]
 unsafe extern "system" {
-    safe fn GetLastError() -> u32;
     fn FormatMessageW(
         how: u32,
         source: *const c_void,

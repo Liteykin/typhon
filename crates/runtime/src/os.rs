@@ -45,7 +45,7 @@ pub trait Handler {
 }
 
 /// Whether a signal interrupted the last system function.
-fn was_interrupted() -> bool {
+pub fn was_interrupted() -> bool {
     last_error() == INTERRUPTED
 }
 
@@ -82,11 +82,11 @@ fn filled(room: &mut Room, read: impl FnOnce(&mut [MaybeUninit<u8>]) -> isize) -
     count
 }
 
-/// Reads once, and appends to `all`, which gets room for at least `least` more bytes.
-pub fn read_more(file: c_int, all: &mut Vec<u8>, least: usize) -> isize {
+/// Reads once with `read`, and appends to `all`, which gets room for at least `least` more bytes.
+pub fn read_more(file: c_int, all: &mut Vec<u8>, least: usize, read: fn(c_int, &mut Room) -> isize) -> isize {
     all.reserve(least);
     let mut room = Room::new(all.spare_capacity_mut());
-    let count = read_to(file, &mut room);
+    let count = read(file, &mut room);
     let size = room.filled().len();
     // SAFETY: the room was the unused part of `all`, and this many bytes of it are written.
     unsafe { all.set_len(all.len() + size) };

@@ -79,9 +79,11 @@ pub fn assembly(program: &typhon_lower::Program, source: &Source) -> Result<Stri
 
 /// The command for `clang`. On Windows, its installer doesn't add it to the search path.
 fn compiler() -> Command {
-    let installed = std::env::var_os("ProgramFiles").filter(|_| cfg!(windows));
-    let installed = installed.map(|folder| Path::new(&folder).join("LLVM").join("bin").join("clang.exe"));
-    Command::new(installed.filter(|file| file.is_file()).unwrap_or("clang".into()))
+    let variable = |name| std::env::var_os(name).filter(|_| cfg!(windows)).unwrap_or_default();
+    let installed = Path::new(&variable("ProgramFiles")).join("LLVM").join("bin");
+    let folders = std::env::split_paths(&variable("PATH")).chain([installed]).collect::<Vec<_>>();
+    let found = folders.iter().map(|folder| folder.join("clang.exe")).find(|file| file.is_file());
+    Command::new(found.unwrap_or("clang".into()))
 }
 
 fn clang<'a>(text: &str, args: impl Iterator<Item = &'a OsStr>) -> Result<String, String> {

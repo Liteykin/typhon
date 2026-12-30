@@ -163,6 +163,11 @@ impl Temporary {
         Temporary(std::env::temp_dir().join(format!("typhon-test-{}-{name}", std::process::id())))
     }
 
+    /// A path for a program that a test builds.
+    fn program(name: &str) -> Temporary {
+        Temporary::new(&format!("{name}{EXE_SUFFIX}"))
+    }
+
     /// A path for one test. The kind is part of its name because tests in several folders can have
     /// the same name.
     fn of(kind: &str, file: &Path) -> Temporary {

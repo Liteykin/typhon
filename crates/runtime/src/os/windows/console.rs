@@ -48,28 +48,34 @@ pub fn understand_colors(file: c_int) {
 /// `to` must have at least the size [`LEAST`].
 pub fn read(console: Handle, to: &mut [MaybeUninit<u8>]) -> isize {
     const END: u16 = 0x1A;
-    const STOPPED: c_int = -995;
+    const STOPPED: u32 = 995;
     // Every unit needs at most 3 bytes, and one more is read below.
     let mut units = vec![0u16; (to.len() / 3).min(8192)];
     let room = units.len() - 1;
     let mut read = |from: usize, most: usize| {
         let mut count = 0;
         let to = units[from..from + most].as_mut_ptr();
+        // Only the error says that a key has ended the reading.
+        SetLastError(0);
         // SAFETY: the pointer and the size describe a part of `units`.
-        let result = by_system(unsafe { ReadConsoleW(console, to, most as u32, &mut count, null()) });
-        (result, from + count as usize, units[(from + count as usize).saturating_sub(1)])
+        unsafe { ReadConsoleW(console, to, most as u32, &mut count, null()) };
+        let end = from + count as usize;
+        (if count == 0 { GetLastError() } else { 0 }, end, units[end.saturating_sub(1)])
     };
-    let (mut result, mut count, last) = read(0, room);
-    if result == 0 && count > 0 && (0xD800..0xDC00).contains(&last) {
+    let signal = triggers::next_signal();
+    let (mut failure, mut count, last) = read(0, room);
+    if failure == 0 && (0xD800..0xDC00).contains(&last) {
         // The other half of the last letter is still there.
-        (result, count, _) = read(count, 1);
+        (failure, count, _) = read(count, 1);
     }
-    if result < 0 || count == 0 && failed() == STOPPED {
-        // Ctrl+C ends the reading. The signal comes a little later, in another thread.
-        if last_error() == STOPPED {
-            fail_with(INTERRUPTED);
-        }
-        return -1;
+    if failure == STOPPED {
+        // It was Ctrl+C. The signal comes a little later, in another thread, unless the program
+        // ignores it.
+        WaitForSingleObject(signal, 100);
+        return fail_with(INTERRUPTED) as isize;
+    }
+    if failure != 0 {
+        return fail_with(-(failure as c_int)) as isize;
     }
     if units[0] == END {
         return 0;

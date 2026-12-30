@@ -11,7 +11,7 @@ use crate::os;
 use crate::room::Room;
 use crate::text::{self, Text};
 use crate::texts::quoted;
-use crate::{Context, bytes, context, exports};
+use crate::{Context, bytes, context, exports, hooks};
 use alloc::{boxed::Box, ffi::CString, format, string::String, vec, vec::Vec};
 use core::cell::Cell;
 use core::ffi::{CStr, c_int};
@@ -167,6 +167,11 @@ impl Problem {
     pub fn value(message: impl Into<String>) -> Problem {
         Problem(Failure::WrongMode, Some(message.into()))
     }
+
+    /// Whether a signal came before the file had something to read.
+    fn is_signal(&self) -> bool {
+        matches!(self, Problem(Failure::FileFailed, None))
+    }
 }
 
 impl File {
@@ -218,11 +223,15 @@ impl File {
         Ok(File::new(handle, owner, use_))
     }
 
-    /// Reads once, with room for this many more bytes. Returns how many were read.
+    /// Reads once, with room for this many more bytes. Returns how many were read. If the program
+    /// has to look at a signal first, the reading starts again after that.
     fn read_more(&mut self, room: usize) -> Result<usize> {
         self.flush()?;
-        let count = os::read_more(self.handle, &mut self.input, room);
-        usize::try_from(count).map_err(|_| Problem::of_system(None))
+        let count = os::read_more(self.handle, &mut self.input, room, os::read_unless_signal);
+        usize::try_from(count).map_err(|_| match os::was_interrupted() {
+            true => Failure::FileFailed.into(),
+            false => Problem::of_system(None),
+        })
     }
 
     /// Takes a chunk of the size that CPython would read, and turns it into text. Returns `false`
@@ -620,7 +629,7 @@ impl File {
         let mut bytes = Vec::with_capacity(size);
         os::lseek(self.handle, from, os::FROM_START);
         let mut left = size;
-        while left > 0 && os::read_more(self.handle, &mut bytes, left) > 0 {
+        while left > 0 && os::read_more(self.handle, &mut bytes, left, os::read_to) > 0 {
             left = size.saturating_sub(bytes.len());
         }
         os::lseek(self.handle, place, os::FROM_START);
@@ -817,28 +826,39 @@ impl Context {
         self.files().arguments = arguments;
     }
 
-    /// Runs `code` with an open file, and passes on its failure.
-    fn with_file<T: Default>(&mut self, number: i64, code: impl FnOnce(&mut File) -> Result<T>) -> T {
+    /// Runs `code` with an open file, and passes on its failure. It runs again after a signal, and
+    /// finds in the file what was read before.
+    fn with_file<T: Default>(&mut self, number: i64, mut code: impl FnMut(&mut File) -> Result<T>) -> T {
         let number = match number {
             OUTER_ERRORS.. => ERRORS,
             OUTER.. => OUTPUT,
             _ => number,
         };
-        let file = usize::try_from(number).ok().and_then(|number| self.files().all.get_mut(number));
-        let result = match file {
-            Some(file) if file.handle >= 0 => code(file),
-            _ if number == LEFT => Err(Problem(
-                Failure::NotYet,
-                Some("using a redirected output after its `with` is not supported yet".into()),
-            )),
-            _ => Err(Failure::FileClosed.into()),
-        };
-        result.unwrap_or_else(|problem| {
-            if problem.0 == Failure::NotUtf8 {
-                self.keep_undecoded(number as usize);
+        loop {
+            let file = usize::try_from(number).ok().and_then(|number| self.files().all.get_mut(number));
+            let result = match file {
+                Some(file) if file.handle >= 0 => code(file),
+                _ if number == LEFT => Err(Problem(
+                    Failure::NotYet,
+                    Some("using a redirected output after its `with` is not supported yet".into()),
+                )),
+                _ => Err(Failure::FileClosed.into()),
+            };
+            match result {
+                Ok(value) => return value,
+                Err(problem) if problem.is_signal() && hooks::tell_signal(self) => {
+                    if self.failure().is_some() {
+                        return T::default();
+                    }
+                }
+                Err(problem) => {
+                    if problem.0 == Failure::NotUtf8 {
+                        self.keep_undecoded(number as usize);
+                    }
+                    return self.fail_as(problem);
+                }
             }
-            self.fail_as(problem)
-        })
+        }
     }
 
     /// Notes the `args` of the exception for bytes that aren't UTF-8.
@@ -859,7 +879,7 @@ impl Context {
     }
 
     /// Reads from a file, and returns a text.
-    fn text_from(&mut self, number: i64, find: impl FnOnce(&mut File) -> Result<Range<usize>>) -> Ref {
+    fn text_from(&mut self, number: i64, mut find: impl FnMut(&mut File) -> Result<Range<usize>>) -> Ref {
         if number == INPUT {
             // The output may contain a question that the input answers.
             self.flush_early();
@@ -1185,7 +1205,7 @@ pub fn peek(cx: &mut Context, file: Stream) -> Ref {
 }
 
 /// Makes a `bytes` from what `find` gets ready.
-fn bytes_from(cx: &mut Context, file: Stream, find: impl FnOnce(&mut File) -> Result<usize>) -> Ref {
+fn bytes_from(cx: &mut Context, file: Stream, mut find: impl FnMut(&mut File) -> Result<usize>) -> Ref {
     let number = file.number();
     if number == INPUT {
         cx.flush_early();

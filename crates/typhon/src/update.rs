@@ -33,6 +33,8 @@ fn replace(version: Option<String>) -> io::Result<ExitCode> {
     let mut shell = Command::new(name);
     shell.args(options).arg(SCRIPT).env("TYPHON_INSTALL_DIR", program.parent().unwrap_or(&program));
     shell.env("TYPHON_INSTALLED", env!("CARGO_PKG_VERSION")).env("TYPHON_VERSION", version.unwrap_or_default());
+    // A newer PowerShell names its own modules there, which this one can't use.
+    shell.env_remove("PSModulePath");
     let status = shell.status().map_err(|problem| io::Error::other(format!("`{name}`: {problem}")))?;
     if !status.success() {
         // The script has said why.

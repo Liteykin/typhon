@@ -142,6 +142,10 @@ unsafe extern "system" {
     fn VirtualFree(at: *mut u8, size: usize, how: u32) -> c_int;
     fn FlushInstructionCache(process: Handle, start: *const u8, size: usize) -> c_int;
     safe fn GetCurrentProcess() -> Handle;
+    safe fn GetFileType(file: Handle) -> u32;
+    safe fn GetLastError() -> u32;
+    safe fn SetLastError(number: u32);
+    safe fn WaitForSingleObject(handle: Handle, milliseconds: u32) -> u32;
     safe fn GetCurrentProcessId() -> u32;
     safe fn GetActiveProcessorCount(group: u16) -> u32;
     fn GetEnvironmentVariableW(name: Start, to: *mut u16, size: u32) -> u32;

@@ -49,9 +49,9 @@ $ typhon run points.py
 curl -fsSL https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.sh | sh
 ```
 
-One file for Macs with Apple silicon, and for Linux and Windows on x86-64 or ARM64. It needs neither Python nor Rust.
-Only `typhon build` needs something else, a `clang` on your computer. [More about installing](docs/install.md), also on
-Windows and from source.
+One file for Macs with Apple silicon, and for Linux on x86-64 or ARM64. It needs neither Python nor Rust.
+Only `typhon build` needs something else, a `clang` on your computer. [More about installing](docs/install.md), also
+from source. Windows on x86-64 and ARM64 comes with the next release, and works from source today.
 
 ## Use
 

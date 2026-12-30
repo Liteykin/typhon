@@ -189,6 +189,9 @@ impl Calls {
     pub(crate) fn callees(&self, checker: &Checker, id: ExprId, all: &mut Vec<u32>) {
         let (tree, classes) = (checker.tree, &checker.out.known.classes);
         let any = tree.functions.len() as u32;
+        if let Expr::Call { callee, .. } = tree[id] {
+            all.extend(checker.runs_while_waiting(callee));
+        }
         match tree[id] {
             Expr::Call { callee, .. } => match checker.out.scope.get(callee) {
                 Use::Function(function) => all.push(function),

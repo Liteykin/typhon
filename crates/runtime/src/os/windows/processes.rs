@@ -35,7 +35,6 @@ unsafe extern "system" {
     safe fn GetProcessId(process: Handle) -> u32;
     safe fn GetExitCodeProcess(process: Handle, code: &mut u32) -> c_int;
     safe fn TerminateProcess(process: Handle, code: u32) -> c_int;
-    safe fn WaitForSingleObject(handle: Handle, milliseconds: u32) -> u32;
     fn CreatePipe(reads: &mut Handle, writes: &mut Handle, security: *const c_void, size: u32) -> c_int;
     safe fn DuplicateHandle(
         from: Handle,

@@ -1,12 +1,13 @@
 //! Tests `typhon build`, the cache, and how much code a program becomes.
 
 use super::*;
+use std::env::consts::EXE_EXTENSION;
 
 #[test]
 fn both_modes_do_the_same() {
     let all = ["tests/programs", "tests/failures", "tests/answers", "tests/strict"];
     each(all.into_iter().flat_map(files).collect(), |file| {
-        let output = Temporary::of("built", &file.with_extension(""));
+        let output = Temporary::of("built", &file.with_extension(EXE_EXTENSION));
         // Tracebacks contain the path as it was given.
         let file = &full(file);
         let (quick, best) = (run_typhon("run", file), build_and_run(file, &output.0));
@@ -52,10 +53,21 @@ fn the_cache_changes_nothing_but_time() {
 
 #[test]
 fn a_small_program_is_a_small_file() {
-    let built = Temporary::new("hello");
+    let built = Temporary::program("hello");
     build(Path::new("tests/speed/small/hello.py"), &built.0);
     let size = std::fs::metadata(&built.0).expect("it was built").len();
     assert!(size < 100_000, "{size} bytes");
+}
+
+/// Windows only starts programs with an ending.
+#[test]
+fn a_program_gets_the_ending_that_the_system_wants() {
+    let built = Temporary::program("ending");
+    for name in [&built.0.with_extension(""), &built.0] {
+        let said = run(typhon().args(["build", "tests/speed/small/hello.py", "-o"]).arg(name));
+        assert_eq!(said.out, format!("{}\n", built.0.display()), "{}", said.err);
+        std::fs::remove_file(&built.0).expect("it was built");
+    }
 }
 
 /// Small functions are inlined. If each calls several others that aren't known at compile time, the

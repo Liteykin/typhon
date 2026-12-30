@@ -2,7 +2,7 @@
 
 use crate::usage;
 use std::env::consts::EXE_EXTENSION;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use typhon_base::Source;
 use typhon_lower::Program;
@@ -10,8 +10,12 @@ use typhon_lower::Program;
 pub fn build(source: &Source, program: &Program, output: Option<&str>) -> ExitCode {
     let path = Path::new(source.path());
     // `src/main.py` becomes `main` in the current folder, like with other compilers.
-    let name = || Path::new(path.file_stem().unwrap_or_default()).with_added_extension(EXE_EXTENSION);
-    let output = output.map_or_else(name, PathBuf::from);
+    let name = output.map_or_else(|| path.file_stem().unwrap_or_default().as_ref(), Path::new);
+    let output = match output {
+        Some(_) if name.extension().is_some() => name.into(),
+        // Windows only starts programs with an ending.
+        _ => name.with_added_extension(EXE_EXTENSION),
+    };
     if output.is_dir() {
         return usage(&format!("`{}` is a folder; choose another name with `-o`", output.display()));
     }

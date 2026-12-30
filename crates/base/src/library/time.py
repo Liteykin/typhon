@@ -6,7 +6,7 @@
 import sys
 from builtins.moments import _DAYS, _FORMATS, _HALVES, _MONTHS, _SHORT_DAYS, _SHORT_MONTHS
 from builtins.moments import _check_day, _check_format, _check_moment, _day_with, _found_in, _is_longer, _number_of, _zones, struct_time
-from builtins.system import SystemCall, _call, _failure, _wake
+from builtins.system import SystemCall, _call, _wake
 from math import floor
 from builtins.environ import environ as _environ
 

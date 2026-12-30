@@ -5,6 +5,7 @@ use crate::flow::ModuleCall;
 use crate::inside::Native;
 use crate::walk::Checker;
 use crate::{Kind, SetMethod, Ty, Types, Use};
+use typhon_abi::{Hook, Routine};
 use typhon_base::{Diagnostic, Source, Span, listed};
 use typhon_syntax::{
     Act, Arg, BinaryOp, Builtin, CompareOp, Detail, Expr, ExprId, Fact, Given, Gives, Item, Like, List, Name, Param,
@@ -15,6 +16,9 @@ impl Checker<'_, '_> {
     #[inline]
     pub(crate) fn call(&mut self, id: ExprId, callee: Sym, args: List) -> Ty {
         let args = &self.tree.args[args.range()];
+        if let Some(watcher) = self.runs_while_waiting(callee) {
+            self.note_use(id, watcher);
+        }
         let meant = match self.locals.resolve(&self.out.scope, callee) {
             Use::Class(class) => {
                 self.members_for_class(class, args);
@@ -198,6 +202,20 @@ impl Checker<'_, '_> {
         let declared = self.read(name);
         let ty = self.narrowed_name(name.sym, declared);
         Some(self.call_value(id, ty, args, self.callee_span(id)))
+    }
+
+    /// What can run while a function of the runtime waits for a file: whatever looks at signals.
+    pub(crate) fn runs_while_waiting(&self, callee: Sym) -> Option<u32> {
+        let Use::Function(watcher) = self.out.scope.get(self.tree.watcher?) else { return None };
+        let routine = match self.out.scope.get(callee) {
+            Use::Builtin(Builtin::Input) => Some(Routine::TextInput),
+            Use::Function(function) => {
+                let code = &self.tree.functions[function as usize];
+                code.remarks.is_native.then(|| Routine::named(self.tree.name(code.name))).flatten()
+            }
+            _ => None,
+        };
+        routine.is_some_and(|routine| routine.hooks().contains(&Hook::Signal)).then_some(watcher)
     }
 
     /// Notes that an expression calls a function, and nothing else in its place.

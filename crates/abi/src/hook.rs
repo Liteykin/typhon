@@ -34,6 +34,9 @@ pub enum Hook {
     /// The program ends, and hands over what the variables of its modules have. The object and the
     /// answer mean nothing.
     Last,
+    /// A signal came while a file waited, and the program looks at it first. The object and the
+    /// answer mean nothing.
+    Signal,
 }
 
 /// Why a program that ends isn't done yet, if one of its objects still has something to do.
@@ -41,7 +44,7 @@ pub const HELD: &str = "a generator or coroutine that is still in a `with` or `t
     is not supported yet";
 
 impl Hook {
-    pub const ALL: [Hook; 13] = [
+    pub const ALL: [Hook; 14] = [
         Hook::Show,
         Hook::Equal,
         Hook::Hash,
@@ -55,11 +58,12 @@ impl Hook {
         Hook::Del,
         Hook::Weak,
         Hook::Last,
+        Hook::Signal,
     ];
 }
 
 impl Routine {
-    /// What this routine can ask about the objects that it gets, or about those inside of them.
+    /// What this routine can ask, mostly about the objects that it gets or those inside of them.
     pub fn hooks(self) -> &'static [Hook] {
         use Routine::*;
         match self {
@@ -72,6 +76,7 @@ impl Routine {
                 &[Hook::Hash, Hook::Equal, Hook::Number, Hook::Plain, Hook::Real, Hook::Others]
             }
             JsonWrite => &[Hook::Number, Hook::Plain, Hook::Real],
+            TextInput | FileRead | FileLine | FileReadBytes | FileLineBytes | FilePeek => &[Hook::Signal],
             _ => &[],
         }
     }

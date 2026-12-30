@@ -77,7 +77,6 @@ unsafe extern "system" {
         like: Handle,
     ) -> Handle;
     safe fn CloseHandle(handle: Handle) -> c_int;
-    pub safe fn GetFileType(file: Handle) -> u32;
     safe fn GetFileInformationByHandle(file: Handle, known: &mut Known) -> c_int;
     fn GetFinalPathNameByHandleW(file: Handle, to: *mut u16, size: u32, how: u32) -> u32;
     fn GetFullPathNameW(path: Start, size: u32, to: *mut u16, name: *mut *mut u16) -> u32;

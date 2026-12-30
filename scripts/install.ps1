@@ -3,8 +3,9 @@
 #     irm https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.ps1 | iex
 #
 # It puts one file, `typhon.exe`, into `~\.local\bin`, and changes nothing else. Two variables in
-# the environment change that: `$env:TYPHON_VERSION = '0.1.1'` selects a version, and
-# `$env:TYPHON_INSTALL_DIR` a folder. `install.sh` is the same for other systems.
+# the environment change that: `$env:TYPHON_VERSION` selects a version, and
+# `$env:TYPHON_INSTALL_DIR` a folder. Windows is there from the first version after 0.1.1 on.
+# `install.sh` is the same for other systems.
 #
 # `typhon update` has this file inside of it and runs it too. It sets `TYPHON_INSTALLED` to its own
 # version, so that nothing happens if that is the newest one.
@@ -94,13 +95,20 @@ function Install-Typhon {
         }
 
         # Windows doesn't delete a program that is running, but gives it another name.
-        if (Test-Path -LiteralPath "$folder\typhon.exe") {
-            Move-Item -LiteralPath "$folder\typhon.exe" "$folder\.typhon-old-$PID.exe"
+        $old = "$folder\.typhon-old-$PID.exe"
+        try {
+            if (Test-Path -LiteralPath "$folder\typhon.exe") { Move-Item -LiteralPath "$folder\typhon.exe" $old }
+            Move-Item -LiteralPath $new "$folder\typhon.exe"
+        } catch {
+            $problem = $_
+            if (Test-Path -LiteralPath $old) { Move-Item -LiteralPath $old "$folder\typhon.exe" }
+            Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath $new
+            throw "can't write $folder\typhon.exe, so nothing was installed.`n$problem"
         }
-        Move-Item -LiteralPath $new "$folder\typhon.exe"
         Get-ChildItem -LiteralPath $folder -Filter '.typhon-old-*.exe' | Remove-Item -Force -ErrorAction SilentlyContinue
     } finally {
-        Remove-Item -Recurse -Force $temporary
+        # Something else can still look at a file in there.
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $temporary
     }
 
     if ($installed) { return "Updated Typhon $installed to $version" }
@@ -113,9 +121,13 @@ function Install-Typhon {
             ''
         }
     } else {
-        "Windows doesn't look into this folder yet. Run this line once, and open a new terminal:"
+        # The first line keeps the names of variables in the list, and the second one tells other programs.
+        $key = 'HKCU:\Environment'
+        $list = "(Get-Item $key).GetValue('Path', '', 'DoNotExpandEnvironmentNames')"
+        "Windows doesn't look into this folder yet. Run these two lines once, and open a new terminal:"
         ''
-        "    [Environment]::SetEnvironmentVariable('Path', '$folder;' + [Environment]::GetEnvironmentVariable('Path', 'User'), 'User')"
+        "    Set-ItemProperty $key Path ('$($folder -replace "'", "''");' + $list) -Type ExpandString"
+        "    [Environment]::SetEnvironmentVariable('TYPHON_INSTALLED', `$null, 'User')"
         ''
     }
     'Try it:'

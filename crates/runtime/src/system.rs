@@ -216,7 +216,7 @@ pub fn copy_file(cx: &mut Context, from: Text, to: Text) {
 /// The same for an open file.
 fn copy_to(cx: &mut Context, source: c_int, name: &CStr, from: Text, to: Text) {
     let mut part = vec![];
-    let mut count = os::read_more(source, &mut part, CHUNK);
+    let mut count = os::read_more(source, &mut part, CHUNK, os::read_to);
     if count < 0 {
         // The source is a folder.
         return fail_at(cx, from);
@@ -228,7 +228,7 @@ fn copy_to(cx: &mut Context, source: c_int, name: &CStr, from: Text, to: Text) {
     }
     while count > 0 && os::write_all(target, &part) {
         part.clear();
-        count = os::read_more(source, &mut part, CHUNK);
+        count = os::read_more(source, &mut part, CHUNK, os::read_to);
     }
     // After a failure, the last part wasn't written.
     if count != 0 {

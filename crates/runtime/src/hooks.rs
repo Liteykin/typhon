@@ -227,6 +227,11 @@ pub fn tell_last(cx: &mut Context) {
     ask(cx, (0, Hook::Last), [None, None]);
 }
 
+/// Lets the program look at the signals that have come. Returns `false` if it has nothing for them.
+pub fn tell_signal(cx: &mut Context) -> bool {
+    ask(cx, (0, Hook::Signal), [None, None]).is_some()
+}
+
 /// The plain value that a member of an enum or a named tuple stands for.
 pub enum Plain {
     /// The number, also in the form that a place needs.
