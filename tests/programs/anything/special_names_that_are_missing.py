@@ -1,6 +1,7 @@
 """Names with two underscores that some values of an `Any` have, and functions and numbers don't."""
 
-from datetime import date
+from collections import OrderedDict
+from datetime import date, timedelta
 from typing import Any
 
 
@@ -54,3 +55,5 @@ module(range(3))
 module("text")
 module(ValueError("a"))
 module(date(2026, 12, 31))
+module(timedelta(1))
+module(OrderedDict([("a", 1)]))

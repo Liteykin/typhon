@@ -70,6 +70,8 @@ class _Fields(NamedTuple):
     tm_isdst: int
 
 class struct_time(_Fields):
+    __module__ = "time"
+
     tm_zone: str | None = None
     tm_gmtoff: int | None = None
 
