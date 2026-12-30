@@ -12,7 +12,7 @@ def attempt(what: str, wait: Callable[[], object]) -> None:
     print("ready", file=out, flush=True)
     try:
         print(what, repr(wait()), file=out)
-    except (KeyboardInterrupt, EOFError) as problem:
+    except KeyboardInterrupt as problem:
         print(what, type(problem).__name__, file=out)
 
 
@@ -28,8 +28,6 @@ for _ in range(2):
     attempt("readline", sys.stdin.readline)
     attempt("for", first_line)
 attempt("sleep", lambda: time.sleep(30))
-attempt("end", input)
 for _ in range(2):
     attempt("bytes", sys.stdin.buffer.readline)
-print("ready", file=out, flush=True)
-sys.stdin.buffer.readline()
+attempt("end", sys.stdin.buffer.readline)

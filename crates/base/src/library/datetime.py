@@ -810,13 +810,10 @@ def _tuple_of(day: date, second: int, summer: int) -> struct_time:
 
 # The moment some seconds after 1970 started in UTC, by the clock of a zone or of this place.
 def _at(seconds: int, microsecond: int, zone: tzinfo | None) -> datetime:
-    RefuseLater(abs(seconds) < 1 << 55, "a timestamp as large as this is not supported yet")
     seconds += microsecond // 1_000_000
-    offset = 0
-    if zone is None:
-        offset = _ahead_of_utc(seconds)
-    else:
-        _check_moment(seconds, False)
+    _check_moment(seconds, zone is None)
+    RefuseLater(abs(seconds) < 1 << 55, "a timestamp as large as this is not supported yet")
+    offset = 0 if zone is not None else _ahead_of_utc(seconds)
     number, rest = divmod(seconds + offset, 86400)
     year, month, day = _day_with(number + 719163)
     # Whether the clock showed the same less than a day ago.

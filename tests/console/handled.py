@@ -32,3 +32,8 @@ except Enough as problem:
     print(problem, file=out)
 print("ready", file=out, flush=True)
 print(repr(input()), file=out)
+print("ready", file=out, flush=True)
+try:
+    input()
+except EOFError as problem:
+    print(problem, file=out)

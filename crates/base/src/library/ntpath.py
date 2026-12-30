@@ -177,6 +177,8 @@ def _end_of(path: str, is_any_fine: bool) -> str | None:
             target = OsLink(path)
         except OSError:
             return path if _is_known(path, _ENDS_LINKS, is_any_fine) else None
+        except ValueError:
+            return path
         if not isabs(target):
             # Only for links it is known where such a path starts.
             if not islink(path):
