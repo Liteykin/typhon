@@ -2,6 +2,7 @@
 
 use super::*;
 use std::env::consts::EXE_EXTENSION;
+use std::ffi::OsStr;
 
 #[test]
 fn both_modes_do_the_same() {
@@ -34,6 +35,32 @@ fn a_program_gets_the_ending_that_the_system_wants() {
         let said = run(typhon().args(["build", "tests/speed/small/hello.py", "-o"]).arg(name));
         assert_eq!(said.out, format!("{}\n", built.0.display()), "{}", said.err);
         std::fs::remove_file(&built.0).expect("it was built");
+    }
+}
+
+/// The folder of a project can have a `clang.exe` of somebody else in it.
+#[test]
+fn nothing_in_the_current_folder_runs() {
+    let folder = Temporary::new("strangers");
+    for place in [folder.0.clone(), folder.0.join("LLVM/bin")] {
+        std::fs::create_dir_all(&place).expect("the folder can be made");
+        // As a `clang`, this one would complain about its arguments.
+        std::fs::copy(env!("CARGO_BIN_EXE_typhon"), place.join("clang.exe")).expect("it can be copied");
+    }
+    let file = full(Path::new("tests/speed/small/hello.py"));
+    let build = |path: &OsStr| {
+        let mut command = typhon();
+        command.args(["build", "--emit", "asm"]).arg(&file).env("PATH", path);
+        command
+    };
+    let usual = std::env::var_os("PATH").expect("there is one");
+    let folders = [PathBuf::new()].into_iter().chain(std::env::split_paths(&usual));
+    let found = run_in(&folder.0, &mut build(&std::env::join_paths(folders).expect("they were joined before")));
+    assert_eq!((found.code, &*found.err), (Some(0), ""));
+    for path in ["", "."] {
+        let missing = run_in(&folder.0, build(path.as_ref()).env_remove("ProgramFiles"));
+        assert_eq!(missing.code, Some(2));
+        assert!(missing.err.contains("`typhon build` needs `clang`; "), "{}", missing.err);
     }
 }
 

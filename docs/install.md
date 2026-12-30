@@ -85,7 +85,8 @@ typhon clean --all
 rm ~/.local/bin/typhon
 ```
 
-On Windows, the second command is `Remove-Item ~\.local\bin\typhon.exe`.
+On Windows, the second command is `Remove-Item ~\.local\bin\typhon.exe, ~\.local\bin\.typhon-old-*.exe`. It also
+deletes the one that an update has replaced.
 
 The first one deletes [what Typhon has compiled](#where-compiled-programs-are), except in your other
 projects: there, it is in `.typhon_cache`.

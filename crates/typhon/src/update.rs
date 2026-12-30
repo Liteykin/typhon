@@ -2,7 +2,7 @@
 
 use crate::{BAD_INPUT, folders, usage};
 use std::env::{self, consts::EXE_SUFFIX};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::{fs, io};
 
@@ -13,9 +13,20 @@ const SCRIPT: &str = include_str!("../../../scripts/install.sh");
 #[cfg(windows)]
 const SCRIPT: &str = include_str!("../../../scripts/install.ps1");
 
-/// What runs the script, and the options before it.
-const SHELL: (&str, &[&str]) =
-    if cfg!(windows) { ("powershell", &["-NoProfile", "-NonInteractive", "-Command"]) } else { ("sh", &["-c"]) };
+/// What runs the script. PowerShell has a fixed place in Windows, so no program in another folder can
+/// take its part.
+fn shell() -> Command {
+    if !cfg!(windows) {
+        let mut shell = Command::new("sh");
+        shell.arg("-c");
+        return shell;
+    }
+    let system = env::var_os("SystemRoot").map(PathBuf::from).filter(|folder| folder.is_absolute());
+    let system = system.unwrap_or_else(|| r"C:\Windows".into());
+    let mut shell = Command::new(system.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"));
+    shell.args(["-NoProfile", "-NonInteractive", "-Command"]);
+    shell
+}
 
 /// Goes to the newest version, or to a certain one.
 pub fn update(version: Option<String>) -> ExitCode {
@@ -29,13 +40,14 @@ fn replace(version: Option<String>) -> io::Result<ExitCode> {
         return Err(io::Error::other(format!("`{}` {reason}", program.display())));
     }
     let permissions = program.metadata()?.permissions();
-    let (name, options) = SHELL;
-    let mut shell = Command::new(name);
-    shell.args(options).arg(SCRIPT).env("TYPHON_INSTALL_DIR", program.parent().unwrap_or(&program));
+    let mut shell = shell();
+    shell.arg(SCRIPT).env("TYPHON_INSTALL_DIR", program.parent().unwrap_or(&program));
     shell.env("TYPHON_INSTALLED", env!("CARGO_PKG_VERSION")).env("TYPHON_VERSION", version.unwrap_or_default());
     // A newer PowerShell names its own modules there, which this one can't use.
     shell.env_remove("PSModulePath");
-    let status = shell.status().map_err(|problem| io::Error::other(format!("`{name}`: {problem}")))?;
+    let status = shell
+        .status()
+        .map_err(|problem| io::Error::other(format!("`{}`: {problem}", Path::new(shell.get_program()).display())))?;
     if !status.success() {
         // The script has said why.
         return Ok(ExitCode::from(BAD_INPUT));

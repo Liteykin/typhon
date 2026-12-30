@@ -77,17 +77,21 @@ pub fn assembly(program: &typhon_lower::Program, source: &Source) -> Result<Stri
     clang(&text(program, source), ["-S", "-o", "-"].map(OsStr::new).into_iter())
 }
 
-/// The command for `clang`. On Windows, its installer doesn't add it to the search path.
-fn compiler() -> Command {
-    let variable = |name| std::env::var_os(name).filter(|_| cfg!(windows)).unwrap_or_default();
-    let installed = Path::new(&variable("ProgramFiles")).join("LLVM").join("bin");
-    let folders = std::env::split_paths(&variable("PATH")).chain([installed]).collect::<Vec<_>>();
-    let found = folders.iter().map(|folder| folder.join("clang.exe")).find(|file| file.is_file());
-    Command::new(found.unwrap_or("clang".into()))
+/// The command for `clang`, if there is one. On Windows, its installer doesn't add it to the search
+/// path. Folders without a full path don't count there, because they depend on the current one, whose
+/// programs can be anybody's.
+fn compiler() -> Option<Command> {
+    if !cfg!(windows) {
+        return Some(Command::new("clang"));
+    }
+    let [path, programs] = ["PATH", "ProgramFiles"].map(|name| std::env::var_os(name).unwrap_or_default());
+    let installed = Path::new(&programs).join("LLVM").join("bin");
+    let folders = std::env::split_paths(&path).chain([installed]).filter(|folder| folder.is_absolute());
+    folders.map(|folder| folder.join("clang.exe")).find(|file| file.is_file()).map(Command::new)
 }
 
 fn clang<'a>(text: &str, args: impl Iterator<Item = &'a OsStr>) -> Result<String, String> {
-    let mut clang = compiler();
+    let mut clang = compiler().ok_or(MISSING)?;
     if cfg!(windows) {
         // Some versions of `clang` make programs for other libraries unless they are told.
         clang.arg(format!("--target={}-pc-windows-msvc", std::env::consts::ARCH));
@@ -106,9 +110,8 @@ fn clang<'a>(text: &str, args: impl Iterator<Item = &'a OsStr>) -> Result<String
     if result.status.success() {
         return Ok(String::from_utf8_lossy(&result.stdout).into_owned());
     }
-    if let Some(problem) =
-        compiler().arg("--version").output().ok().and_then(|version| too_old(&String::from_utf8_lossy(&version.stdout)))
-    {
+    let version = compiler().and_then(|mut clang| clang.arg("--version").output().ok());
+    if let Some(problem) = version.and_then(|version| too_old(&String::from_utf8_lossy(&version.stdout))) {
         return Err(problem);
     }
     Err(format!("`clang` couldn't compile the program:\n{}", String::from_utf8_lossy(&result.stderr).trim_end()))

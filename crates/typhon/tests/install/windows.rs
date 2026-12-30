@@ -265,9 +265,8 @@ fn keeps_itself_if_an_update_fails() {
 
     let nowhere = [("TYPHON_RELEASES", "http://127.0.0.1:1")];
     place.fails(2, "can't download http://127.0.0.1:1/", || place.update(&typhon, &[], &nowhere));
-    let commands = place.folder.join("commands");
-    let path = [("PATH", commands.to_str().expect("it is text"))];
-    place.fails(2, "can't update Typhon: `powershell`: ", || place.update(&typhon, &[], &path));
+    let system = place.folder.to_str().expect("it is text");
+    place.fails(2, "can't update Typhon: `", || place.update(&typhon, &[], &[("SystemRoot", system)]));
 }
 
 #[test]
