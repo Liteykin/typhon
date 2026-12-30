@@ -1072,8 +1072,7 @@ impl<'t> Checker<'t, '_> {
         let Expr::Attribute { object, name } = self.tree[place] else { return };
         let Ty::Class(class) = self.out.types[object.index()] else { return };
         let is_there = self.out.known.classes[class as usize].member(name).is_some();
-        let is_asked =
-            [&self.out.gets, &self.out.sets, &self.out.notes].into_iter().any(|all| all.contains_key(&place));
+        let is_asked = self.out.gets.contains_key(&place) && self.out.sets.contains_key(&place);
         if !is_there && !is_asked && self.out.types[place.index()] != Ty::Unknown {
             let what = format!("`{}=` for an attribute of several classes is", op.symbol());
             let problem = Diagnostic::unsupported(&what, self.tree.span(place));

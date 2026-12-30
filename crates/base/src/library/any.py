@@ -1374,8 +1374,13 @@ def _refuse_known(kind: str, name: str) -> None:
             there = name in ("real", "imag", "conjugate", "hex", "fromhex", "is_integer", "as_integer_ratio")
         case "bytes" | "bytearray":
             there = name in _METHODS_OF_BYTES
-        case _:
+        case "function" | "method" | "builtin_function_or_method":
+            there = name[:2] == "__"
+        case "str" | "tuple" | "NoneType":
             there = False
+        case _:
+            # An object of a class in the program knows the module of that.
+            there = name == "__module__"
     RefuseLater(not there, "this attribute of a value that is an `Any` is not supported yet")
 
 def _no_special(x: Any, name: str) -> None:

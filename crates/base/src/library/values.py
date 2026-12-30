@@ -193,12 +193,13 @@ def _module_of_held(held: _HeldClass) -> str:
         case _:
             return "builtins"
 
-# The class of a class. All of them are below `type`, which has the number `last`.
-def _type_of_held(held: _HeldClass, last: int, above: str) -> _HeldClass:
+# The class of a class. All of them are below `type`, whose number the compiler knows. The others get
+# `free` and those below it, which no class has.
+def _type_of_held(held: _HeldClass, number: int, above: str, free: int) -> _HeldClass:
     name, module = _kind_of_held(held), _module_of_held(held)
     if name == "type":
-        return _held_class(last, "<class 'type'>", name, name, module, above, "type")
-    number = last - 1 - ("EnumType", "ABCMeta", "_ProtocolMeta").index(name)
+        return _held_class(number, "<class 'type'>", name, name, module, above, "type")
+    number = free - ("EnumType", "ABCMeta", "_ProtocolMeta").index(name)
     if name == "_ProtocolMeta":
         above += f" {number + 1} "
     return _held_class(number, f"<class '{module}.{name}'>", name, name, module, f"{above} {number} ", "type")

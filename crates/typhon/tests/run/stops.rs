@@ -150,6 +150,12 @@ fn stops_where_python_would_go_further() {
             "an `Any` is used as something that it isn't",
         ),
         (
+            "from typing import Any\n\nclass A: ...\n\ndef f(x: int) -> None: ...\n\n\
+             def show(kind: Any) -> None:\n    try:\n        print(kind.__name__)\n    \
+             except AttributeError as error:\n        print(error)\n\nshow(A)\nshow(f)\n",
+            "this attribute of a value that is an `Any`",
+        ),
+        (
             "class A:\n    def __eq__(self, other: object) -> bool:\n        return True\n\nprint(1)\n\
              xs: list[A | int] = [A()]\nys: list[A | int] = [1]\nprint(xs == ys)\n",
             "an `__eq__` gets something",
