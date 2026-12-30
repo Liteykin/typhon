@@ -207,11 +207,6 @@ impl Exits {
     pub fn needs(&self, exit: &Exit) -> &[Val] {
         &self.values[exit.needs.start as usize..(exit.needs.start + exit.needs.len) as usize]
     }
-
-    /// The number of values that all exits need together.
-    pub fn size(&self) -> usize {
-        self.values.len()
-    }
 }
 
 /// Whether the result of an operation can need more than 64 bits, as long as the operation still

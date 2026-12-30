@@ -35,7 +35,9 @@ $ typhon run points.py
   fail.
 - **Types for free.** Scripts without types run too: Typhon works the types out, and starts if it finds all of them.
   `typhon check --fix` writes them into the file.
-- **Small.** One library, no runtime to install. A finished "hello" takes 34 KB.
+- **No external dependencies.** Not a single crate from outside: everything from the parser to the code generator is
+  Typhon's own. Only `typhon build` calls a tool of your system, which is `clang` with its LLVM.
+- **Small.** One file to install and no runtime. A finished "hello" takes 34 KB.
 
 > Typhon is young. The language is there, but much of the standard library isn't yet, and it doesn't use packages from
 > PyPI.

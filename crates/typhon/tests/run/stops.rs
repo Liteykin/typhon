@@ -168,3 +168,22 @@ fn stops_where_python_would_go_further() {
         }
     }
 }
+
+/// A number outgrows 64 bits while more values are needed than can move to the wide version.
+#[test]
+fn too_many_values_stop() {
+    let list = |line: fn(usize) -> String| (0..4200).map(line).collect::<String>();
+    let code = format!(
+        "def f(x: int, xs: list[int]) -> int:\n{}    y = 1\n    for i in range(100):\n        y = y * (x + 7)\n{}    \
+         return y\n\nprint(1)\nprint(f(len(\"\"), [1] * 8))\n",
+        list(|i| format!("    a{i} = xs[{}] ^ {i}\n", i % 8)),
+        list(|i| format!("    y ^= a{i}\n")),
+    );
+    let (file, built) = (Temporary::new("many.py"), Temporary::new("many"));
+    file.write(&code);
+    for ours in [run_typhon("run", &file.0), build_and_run(&file.0, &built.0)] {
+        assert_eq!((ours.code, ours.out.as_str()), (Some(3), "1\n"), "{}", ours.err);
+        assert!(ours.err.contains("line 4204, in f\n    y = y * (x + 7)"), "{}", ours.err);
+        assert!(ours.err.ends_with("this whole number needs more than 64 bits\n"), "{}", ours.err);
+    }
+}

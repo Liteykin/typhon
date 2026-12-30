@@ -9,7 +9,7 @@ inside. What comes next is in the [roadmap](roadmap.md), and what it achieves to
 When something doesn't serve one of them, it is cut.
 
 1. **Exact.** A program gives CPython's answer, or it stops with an error. It is never quietly wrong.
-2. **Small.** One library, one outside tool, and small programs that need nothing installed.
+2. **Small.** No library from outside, one tool, and small programs that need nothing installed.
 3. **Open about cost.** Anyone, human or agent, can ask what a line costs and why, and can lock the answer in.
 
 **Why Python, and not a new language?** Python is what people and AI models already write. It doesn't need new syntax to
@@ -203,10 +203,10 @@ mathematics, so there the limit has to be an `assert` inside the loop.
 ## 6. How it works
 
 ```text
- source ──▶ parser ──▶ checker ──▶ typed IR ──▶ proofs ──┬──▶ Cranelift ──▶ our linker ──▶ runs in memory
-                                                         │                                 typhon run
+ source ──▶ parser ──▶ checker ──▶ typed IR ──▶ proofs ──┬──▶ machine code ──▶ our linker ──▶ runs in memory
+                                                         │                                    typhon run
                                                          └──▶ LLVM text ──▶ clang ──▶ one file to ship
-                                                                                           typhon build
+                                                                                              typhon build
 ```
 
 **Two modes, one meaning.** Both start from the same IR, so they can't disagree about what a program means, and every
@@ -216,7 +216,7 @@ test compares them.
 |---|---|---|
 | For | Writing and testing | Shipping |
 | Optimizes for | The time until your program has finished | The speed of your program, whatever it takes |
-| Backend | Cranelift, on several threads | LLVM at its highest level, runtime included |
+| Backend | Our own, on several threads | LLVM at its highest level, runtime included |
 | Looks at | One function at a time | The whole program: what all callers pass, what is stored and what is returned |
 | Reuses | Every function that didn't change | Nothing |
 | Result | Code in memory | One file that needs nothing installed |
@@ -236,6 +236,13 @@ Five ideas carry the design.
    tests that are left.
 5. **Backends stay behind one door.** Each one only translates the final IR, and could be replaced without touching
    anything else.
+
+**The machine code of `typhon run` comes from Typhon itself,** in three steps for each function. The first one chooses
+instructions, backwards through each block, so that whatever nobody asks for is left out and a comparison or an address
+becomes part of the instruction that uses it. The second one gives every value a register, in one pass. What has to go to
+memory goes there once, where it was made. The third one writes the bytes. What almost never happens comes after the rest
+of the code. A processor is one file, with its registers and its instructions: one for ARM64, one for x86-64. In debug
+builds, a checker follows every value through the registers and stops where a wrong one would be read.
 
 **A program that fails costs nothing until it does.** Every check that can fail jumps to code kept far away from the
 loop. The places for the traceback aren't recorded while the program runs. They are found afterwards, from the return
@@ -300,11 +307,11 @@ editor with the same code.
 
 | | What | Why it earns its place |
 |---|---|---|
-| **Library** | [Cranelift](https://cranelift.dev) | Writing machine code for each processor is a project of its own |
+| **Libraries** | None | |
 | **Tool** | `clang` 18 or newer, for `typhon build` only | It is LLVM's optimizer and a linker in one |
 
-Everything else is Typhon's own, written with Rust's standard library: parser, checker, error messages, JSON, hashing,
-the linker for `typhon run`, big numbers, printing and reading floats, Unicode, files. Compiled programs don't even
+Everything is Typhon's own, written with Rust's standard library: parser, checker, error messages, JSON, hashing, the
+code generator and the linker for `typhon run`, big numbers, printing and reading floats, Unicode, files. Compiled programs don't even
 contain Rust's standard library. They need nothing but the system's C library.
 
 **The rule for adding one:** it must save more than 5,000 lines, have a license that suits code linked into users'
@@ -345,7 +352,7 @@ crates/
   check/       types and rules, and finding types
   ir/          the IR and the proofs on it
   lower/       from syntax tree to IR, inlining
-  native/      typhon run: Cranelift, the linker, reuse
+  native/      typhon run: machine code, the linker, reuse
   llvm/        typhon build
   insight/     why, strict mode, certain failures
   typhon/      the command line, the cache, and all tests that run programs
