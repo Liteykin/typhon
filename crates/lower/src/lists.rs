@@ -347,7 +347,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                 let place = self.int(index as i64);
                 self.fill(list, place, value);
             }
-            return list;
+            return self.with_all_items(list);
         }
         let values: Vec<Val> = items.iter().map(|&i| self.argument(i)).collect();
         self.list_of(ty, &values)
