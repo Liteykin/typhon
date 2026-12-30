@@ -11,7 +11,9 @@ There is one long-lived branch, `main`, and it always works.
 2. Open a pull request early. Large work goes in as several small ones. What isn't finished stays an error with a
    message (E0901), so that it can be on `main` and nobody gets a wrong answer.
 3. If `main` has moved on, rebase the branch instead of merging `main` into it.
-4. When everything is green, the pull request becomes one commit on `main`, and its branch goes away.
+4. When everything is green, the pull request becomes one commit on `main`, and its branch goes away. Nobody can push to
+   `main` directly, the maintainer included: the checks `ci` and `message` have to pass, and every conversation has to be
+   resolved.
 
 Before you push:
 
@@ -45,14 +47,17 @@ A `!` marks a change after which existing programs need a change too.
 
 ## Who worked on it
 
-The text ends with a line for everyone who worked on the change, yourself included:
+The text of the pull request ends with a line for you:
 
 ```text
 Co-authored-by: Your Name <you@users.noreply.github.com>
 ```
 
+Everyone else who worked on it, AI models too, has such a line at the end of the commits instead. GitHub adds those lines
+when it merges, so that everyone is named once.
+
 AI is welcome, under three conditions:
 
 - **Use the newest model** that its maker offers.
-- **Name it**, with a line of its own: `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>`.
+- **Name it** in the commits: `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>`.
 - **Answer for it.** You have read and tested everything, and can explain it.

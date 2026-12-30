@@ -12,6 +12,8 @@ concurrency:
 
 jobs:
   message:
+    permissions:
+      pull-requests: read
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     env:
@@ -25,10 +27,22 @@ jobs:
             echo '::error::Write the title like "fix(runtime): what it does", see CONTRIBUTING.md'
             exit 1
           fi
-      - name: The text names everyone who worked on it
+      # GitHub adds the co-authors of the commits below the text when it merges.
+      - name: Everyone who worked on it is named once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
         run: |
-          people=$(printf '%s\n' "$TEXT" | tr -d '\r' | grep -iE '^co-authored-by: [^<>]+ <[^<> ]+@[^<> ]+>$' || true)
-          if [ -z "$people" ] || printf '%s\n' "$people" | grep -qF 'you@users.noreply.github.com'; then
-            echo '::error::End the text with "Co-authored-by: Name <address>" for everyone, see CONTRIBUTING.md'
+          people() { tr -d '\r' | grep -iE '^co-authored-by: [^<>]+ <[^<> ]+@[^<> ]+>$' | grep -oE '<.+>' | tr '[:upper:]' '[:lower:]' | sort -u; }
+          text=$(printf '%s\n' "$TEXT" | people || true)
+          commits=$(gh api --paginate "$COMMITS" --jq '.[].commit.message')
+          commits=$(printf '%s\n' "$commits" | people || true)
+          if [ -z "$text" ] || printf '%s\n' "$text" | grep -qF 'you@users.noreply.github.com'; then
+            echo '::error::End the text with "Co-authored-by: Your Name <address>", see CONTRIBUTING.md'
+            exit 1
+          fi
+          twice=$(comm -12 <(echo "$text") <(echo "$commits"))
+          if [ -n "$twice" ]; then
+            echo "::error::Take $twice out of the text: the commits name them already, and GitHub adds that"
             exit 1
           fi
