@@ -969,6 +969,12 @@ impl<'t, 'p> Translator<'t, 'p> {
         self.line(format_args!("store {ty} {value}, ptr {to}, !tbaa !{note}"));
     }
 
+    /// Whether this is code of the module outside of its loops. A call costs nothing there, and it
+    /// tells LLVM that a new object is apart from all others, which speeds up the loops after it.
+    fn runs_once(&self) -> bool {
+        self.function == self.program.module() && self.f.depth(self.f.home(self.now)) == 0
+    }
+
     /// Changes how many owners an object has, if there is one.
     fn count_owner(&mut self, v: Val, which: Routine, object: &str, can_be_code: bool) {
         let (some, after) = (self.new_label("some"), self.new_label("after"));
@@ -1196,13 +1202,15 @@ impl<'t, 'p> Translator<'t, 'p> {
                 self.line(format_args!("%v{} = select i1 {any}, i64 {rounds}, i64 0", v.0));
             }
             Routine::New
-                if let Some(maker) = self.known(list[0]).and_then(|shape| self.constants.maker(shape as u16)) =>
+                if !self.runs_once()
+                    && let Some(maker) = self.known(list[0]).and_then(|shape| self.constants.maker(shape as u16)) =>
             {
                 self.line(format_args!("%v{} = call fastcc ptr {maker}()", v.0));
             }
             Routine::Drop
-                if let Some(loser) =
-                    self.constants.loser(self.f.ty(list[0]), self.f.is_placed(list[0]), self.f.ends) =>
+                if !self.runs_once()
+                    && let Some(loser) =
+                        self.constants.loser(self.f.ty(list[0]), self.f.is_placed(list[0]), self.f.ends) =>
             {
                 self.line(format_args!("call fastcc void {loser}(ptr {})", args[0]));
             }
