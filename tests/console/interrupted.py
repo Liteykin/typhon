@@ -1,5 +1,6 @@
 """Ctrl+C stops what waits for a line at the console, and the line after it is there as usual."""
 
+import signal
 import sys
 import time
 from collections.abc import Callable
@@ -21,6 +22,7 @@ def first_line() -> str:
     return "nothing"
 
 
+print(signal.getsignal(signal.SIGINT) is signal.default_int_handler, file=out)
 for _ in range(2):
     attempt("input", input)
     attempt("readline", sys.stdin.readline)

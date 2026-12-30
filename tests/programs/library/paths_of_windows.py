@@ -54,4 +54,8 @@ def reserved() -> None:
 
 
 reserved()
-print(ntpath.realpath("C:\\a\\..\\b"), ntpath.realpath("C:/a/./b", strict=True))
+print(ntpath.realpath("C:\\a\\..\\b"))
+try:
+    print(ntpath.realpath("C:/a/./b", strict=True))
+except FileNotFoundError as error:
+    print(error)

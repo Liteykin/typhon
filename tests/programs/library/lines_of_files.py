@@ -93,6 +93,9 @@ with tempfile.TemporaryDirectory() as folder, chdir(folder):
         print(list(lines))
     del sys.argv[1:]
     print([line for line in fileinput.input()], fileinput.isstdin(), fileinput.filename())
+    # Windows only deletes files that nothing reads any more.
+    with open(os.devnull) as nothing:
+        os.dup2(nothing.fileno(), 0)
 
 
 def in_place() -> None:
