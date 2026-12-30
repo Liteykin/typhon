@@ -1,7 +1,7 @@
 # Contributing
 
 Thank you for helping. A change is small, does one thing, and has a test. How the tests work is in
-[docs/testing.md](docs/testing.md).
+[docs/testing.md](docs/testing.md). AI agents also follow [AGENTS.md](AGENTS.md).
 
 ## From an idea to `main`
 
