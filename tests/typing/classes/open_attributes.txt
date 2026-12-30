@@ -76,7 +76,7 @@
  
      def add(self, leaf: Leaf) -> None:
          self.known[leaf.name] = leaf
-@@ -121,6 +121,6 @@
+@@ -121,7 +121,7 @@
  tree = Tree()
  tree.add(leaf)
  print(tree.known["oak"].name, Tree.leaves)
@@ -84,4 +84,20 @@
 +JOBS: queue.LifoQueue[float] = queue.LifoQueue()
  JOBS.put(1.5)
  print(JOBS.get() * 2)
+ 
+@@ -151,10 +151,10 @@
+ 
+ class Swaps:
+     def __init__(self) -> None:
+-        self.counts = Swapped(int)
+-        self.groups = Swapped(list)
+-        self.turned = Turned(int)
+-        self.table = SwappedTable()
++        self.counts: Swapped[str, int] = Swapped(int)
++        self.groups: Swapped[str, list[int]] = Swapped(list)
++        self.turned: Turned[int, str] = Turned(int)
++        self.table: SwappedTable[str, float] = SwappedTable()
+ 
+     def add(self, word: str) -> None:
+         self.counts[word] += 1
 

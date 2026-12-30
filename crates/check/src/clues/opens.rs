@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::generics::{Found, Pair, none_of};
-use typhon_syntax::{Arg, BinaryOp, Gives, Item, List};
+use typhon_syntax::{Arg, BinaryOp, Gives, Item, List, StandsFor};
 
 /// Where such a call ends in the text, which stands for all objects that it makes.
 type Place = u32;
@@ -232,7 +232,8 @@ impl Checker<'_, '_> {
             }
         };
         let pairs = self.pairs_of(&tree.params(&tree.functions[init as usize])[1..], args);
-        pairs.into_iter().filter_map(|pair| Some((gives(pair.wanted)?, pair.value?))).collect()
+        let given = |pair: Pair| Some((self.param_through(generic, init, gives(pair.wanted)?)?, pair.value?));
+        pairs.into_iter().filter_map(given).collect()
     }
 
     /// The methods of a generic class with a name, which it can have from its base. The library can
@@ -487,17 +488,37 @@ impl Checker<'_, '_> {
     fn found_through(&mut self, generic: u32, method: u32, pairs: Vec<Pair>) -> Found {
         let tree = self.tree;
         let mut found = none_of(&tree.generics[generic as usize].params);
-        let is_own = matches!(tree.generics[generic as usize].item, Item::Class(class)
-            if tree.functions[method as usize].class == Some(class));
-        if is_own {
+        if self.is_method_of(generic, method) {
             pairs.into_iter().for_each(|pair| self.find_in(pair.wanted, pair.found, pair.value, &mut found));
         } else if let Some((base, written)) = self.generic_base(generic) {
             let above = self.found_through(base, method, pairs);
-            let above: Vec<Ty> = above.iter().map(|ty| ty.1.unwrap_or(Ty::Unknown)).collect();
-            let above = self.types_side_by_side(&tree.generics[base as usize].params, &above);
-            self.find_in_each(&tree.each_type(written), &above, &mut found);
+            self.find_through_base(base, written, &above, &mut found);
         }
         found
+    }
+
+    /// The type parameter of a class that this one of the class with the method stands for: with
+    /// `class Swap[V, K](defaultdict[V, K])`, the `V` of a `defaultdict` is the `K` of a `Swap`.
+    fn param_through(&self, generic: u32, method: u32, name: Sym) -> Option<Sym> {
+        if self.is_method_of(generic, method) {
+            return Some(name);
+        }
+        let (base, written) = self.generic_base(generic)?;
+        let name = self.param_through(base, method, name)?;
+        let params = &self.tree.generics[base as usize].params;
+        let place = params.iter().position(|param| param.name.sym == name)?;
+        // After a `*Ts`, nothing stands at the same place.
+        let is_single = params.iter().all(|param| param.stands_for != StandsFor::Types);
+        match self.tree[*self.tree.each_type(written).get(place).filter(|_| is_single)?] {
+            Expr::Name(name) => Some(name),
+            _ => None,
+        }
+    }
+
+    /// Whether a method is written in this class, and not in a base.
+    fn is_method_of(&self, generic: u32, method: u32) -> bool {
+        matches!(self.tree.generics[generic as usize].item, Item::Class(class)
+            if self.tree.functions[method as usize].class == Some(class))
     }
 
     /// `object.method(...)`. Returns whether the object is one of these.
@@ -546,20 +567,25 @@ impl Checker<'_, '_> {
     /// What an item of such an object is, as far as its call says that.
     pub(crate) fn item_of_open(&self, object: ExprId) -> Option<Ty> {
         let place = self.made_at(object)?;
-        let open = &self.clues.as_ref()?.opens.calls[&place];
+        self.found_for_items(&self.clues.as_ref()?.opens.calls[&place])?.1
+    }
+
+    /// The type parameter that the items of such an object have, with what is known about it.
+    fn found_for_items(&self, open: &Open) -> Option<(Sym, Option<Ty>)> {
         let method = *self.methods_named(open.generic, "__getitem__").first()?;
         let Expr::Name(item) = self.tree[self.tree.functions[method as usize].returns?] else { return None };
-        open.found.iter().find(|found| found.0 == item)?.1
+        let item = self.param_through(open.generic, method, item)?;
+        open.found.iter().copied().find(|found| found.0 == item)
     }
 
     /// The same if only the use of an item says something about it. The call knows better.
     pub(super) fn note_open_hint(&mut self, object: ExprId, index: ExprId, item: Ty) -> bool {
         let Some(place) = self.made_at(object) else { return false };
         let open = &self.clues.as_ref().expect("it has the place").opens.calls[&place];
-        let last = open.found.last().and_then(|last| last.1);
-        let is_known = open.makes.is_some() || last.is_some_and(|ty| self.out.known.is_complete(ty));
+        let there = self.found_for_items(open).or(open.found.last().copied()).and_then(|found| found.1);
+        let is_known = open.makes.is_some() || there.is_some_and(|ty| self.out.known.is_complete(ty));
         // `groups[key].append(item)`, where the call says that it is a list
-        let is_sure = last.is_some_and(|last| self.out.known.kind(last) == self.out.known.kind(item));
+        let is_sure = there.is_some_and(|there| self.out.known.kind(there) == self.out.known.kind(item));
         if let (false, Some(clues)) = (is_known || is_sure, &mut self.clues) {
             clues.opens.guessed.insert(place);
         }

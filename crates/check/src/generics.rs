@@ -10,8 +10,8 @@ use crate::{Kind, Ty, Use};
 use std::collections::{HashMap, HashSet};
 use typhon_base::{Diagnostic, Span};
 use typhon_syntax::{
-    Arg, Builtin, ClassKind, Expr, ExprId, Generic, Given, Item, List, MethodKind, Param, StandsFor, Sym, Tree,
-    TypeParam,
+    Arg, Builtin, ClassKind, Expr, ExprId, Generic, Given, Item, List, MethodKind, Param, StandsFor, StmtKind, Sym,
+    Tree, TypeParam,
 };
 
 /// How often something with type parameters can need itself with other types.
@@ -1188,9 +1188,7 @@ impl<'t> Checker<'t, '_> {
                 let (types, mut doubts) = self.types_of_object(base, args);
                 doubts.lambdas.clear();
                 if let (Some(written), Some(generic)) = (of.base_types, tree.classes[base as usize].generic) {
-                    let types: Vec<Ty> = types.iter().map(|ty| ty.1.unwrap_or(Ty::Unknown)).collect();
-                    let types = self.types_side_by_side(&tree.generics[generic as usize].params, &types);
-                    self.find_in_each(&tree.each_type(written), &types, &mut found);
+                    self.find_through_base(generic, written, &types, &mut found);
                 }
                 return (found, doubts);
             }
@@ -1403,17 +1401,29 @@ impl<'t> Checker<'t, '_> {
             let mut above = none_of(&tree.generics[generic as usize].params);
             self.find_from_base(base.into(), wanted, &mut above);
             if let Some(written) = types.filter(|_| above.iter().any(|found| found.1.is_some())) {
-                let above: Vec<Ty> = above.iter().map(|ty| ty.1.unwrap_or(Ty::Unknown)).collect();
-                let above = self.types_side_by_side(&tree.generics[generic as usize].params, &above);
-                return self.find_in_each(&tree.each_type(written), &above, found);
+                return self.find_through_base(generic, written, &above, found);
             }
         }
+    }
+
+    /// What is known about the type parameters of a base says something about those of the class
+    /// below it. `written` is what stands in the brackets after the base.
+    pub(crate) fn find_through_base(&mut self, base: u32, written: ExprId, above: &Found, found: &mut Found) {
+        let tree = self.tree;
+        let types: Vec<Ty> = above.iter().map(|found| found.1.unwrap_or(Ty::Unknown)).collect();
+        let types = self.types_side_by_side(&tree.generics[base as usize].params, &types);
+        self.find_in_each(&tree.each_type(written), &types, found);
     }
 
     /// Calls that leave something open to the end.
     pub(crate) fn check_open(&mut self) {
         let tree = self.tree;
-        for Open { id, generic, found, doubts, .. } in std::mem::take(&mut self.open) {
+        let all = std::mem::take(&mut self.open);
+        if self.clues.is_none() && (self.lessons.is_new || self.needs_another_look()) {
+            // The next look can know more about the places of these.
+            return;
+        }
+        for Open { id, generic, found, doubts, .. } in all {
             if doubts.is_vague {
                 continue;
             }
@@ -1455,8 +1465,11 @@ impl<'t> Checker<'t, '_> {
             };
             let unknown = of.params.iter().zip(&found).filter(|(_, found)| found.1.is_none());
             let has_none = |param: &TypeParam| doubts.inside.contains(&param.name.sym);
+            // Not everything can be behind a weak reference.
+            let is_weak = |param: &TypeParam| tree.name(param.name) == "Weak";
             if doubts.lambdas.is_empty()
-                && unknown.clone().all(|(param, _)| !is_kept && is_taken(param) || has_none(param))
+                && (unknown.clone().all(|(param, _)| !is_kept && is_taken(param) || has_none(param))
+                    || !unknown.clone().any(|(param, _)| is_weak(param)) && self.is_never_read(id))
                 && self.lessons.instances.without.insert(id)
             {
                 self.lessons.instances.has_new_place = true;
@@ -1475,6 +1488,43 @@ impl<'t> Checker<'t, '_> {
                 Item::Function(_) => problem.help("give the variable for its result a type"),
             });
         }
+    }
+
+    /// Whether the result of a call is only in attributes that nobody ever reads. Then nobody can
+    /// put anything into it, and every type does the same.
+    fn is_never_read(&self, id: ExprId) -> bool {
+        let tree = self.tree;
+        if self.clues.is_some() {
+            // Something else that gets there can still say what it is.
+            return false;
+        }
+        let puts = || {
+            tree.stmts.iter().filter_map(|stmt| match stmt.kind {
+                StmtKind::Put { place, value } | StmtKind::PutSame { place, value } => Some((place, value)),
+                _ => None,
+            })
+        };
+        let set: HashSet<ExprId> = puts().map(|put| put.0).collect();
+        let mut own = puts().filter(|put| put.1 == id).map(|put| put.0).peekable();
+        own.peek().is_some() && own.all(|place| !self.is_read(place, &set))
+    }
+
+    /// Whether anybody reads an attribute. `set` has the places where one only gets a value.
+    fn is_read(&self, place: ExprId, set: &HashSet<ExprId>) -> bool {
+        let tree = self.tree;
+        let Expr::Attribute { object, name } = tree[place] else { return true };
+        let class_of = |object: ExprId| match self.out.known.sure(self.out.types[object.index()]) {
+            // One with type parameters has several classes for its objects.
+            Ty::Class(class) => Some(class).filter(|&class| tree.classes[class as usize].generic.is_none()),
+            _ => None,
+        };
+        let root = class_of(object).map(|class| self.out.known.root(class));
+        (1..tree.exprs.len()).map(ExprId::new).any(|id| {
+            let Expr::Attribute { object, name: other } = tree[id] else { return false };
+            let is_apart =
+                || root.zip(class_of(object)).is_some_and(|(root, class)| self.out.known.root(class) != root);
+            other == name && !set.contains(&id) && !self.source.is_built_in(tree.span(id)) && !is_apart()
+        })
     }
 
     /// `isinstance(value, Stack)` asks for the one that the value can be.

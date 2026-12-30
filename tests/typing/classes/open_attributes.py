@@ -124,3 +124,46 @@ print(tree.known["oak"].name, Tree.leaves)
 JOBS = queue.LifoQueue()
 JOBS.put(1.5)
 print(JOBS.get() * 2)
+
+
+class Swapped[V, K](defaultdict[V, K]):
+    pass
+
+
+class Turned[V, K](defaultdict[K, V]):
+    pass
+
+
+class Table[K, V]:
+    def __init__(self) -> None:
+        self.all: dict[K, V] = {}
+
+    def __getitem__(self, key: K) -> V:
+        return self.all[key]
+
+    def __setitem__(self, key: K, value: V) -> None:
+        self.all[key] = value
+
+
+class SwappedTable[V, K](Table[V, K]):
+    pass
+
+
+class Swaps:
+    def __init__(self) -> None:
+        self.counts = Swapped(int)
+        self.groups = Swapped(list)
+        self.turned = Turned(int)
+        self.table = SwappedTable()
+
+    def add(self, word: str) -> None:
+        self.counts[word] += 1
+        self.groups[word].append(len(word))
+        self.turned[word] += 2
+        self.table[word] = 1.5
+
+
+swaps = Swaps()
+for word in ["a", "ab", "a"]:
+    swaps.add(word)
+print(swaps.counts["a"] + 1, swaps.groups["a"], swaps.turned["ab"], swaps.table["a"] * 2)

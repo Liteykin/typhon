@@ -423,6 +423,7 @@ impl<'t, 'a> Checker<'t, 'a> {
 
     pub fn run(mut self) -> Outcome {
         self.lessons.is_new = false;
+        self.lessons.protocols.is_new = false;
         self.lessons.written.start();
         self.lessons.is_early = false;
         self.find_patterns();
@@ -477,8 +478,8 @@ impl<'t, 'a> Checker<'t, 'a> {
         self.remember_unclear();
         self.settle_arguments();
         self.check_lambdas();
-        self.check_open();
         self.find_protocols();
+        self.check_open();
         self.check_several();
         self.find_crossed();
         for (class, name) in std::mem::take(&mut self.late_if_made) {
