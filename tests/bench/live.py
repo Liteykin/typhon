@@ -7,20 +7,20 @@ ratio: the program of Typhon and the one in Rust take turns, so that both have t
 
 import json
 import statistics
-import subprocess
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 from bench.measure import CASES, OUT, ROOT, RUST, SMALLEST, TYPHON, Case, Numbers, computer, memory, once, version
 from bench.page import FOLDERS, row, times
 from bench.report import mean, short
+from support import commits
+from support.commits import Entry
 
 HOME = "https://github.com/Liteykin/typhon"
 PAGE = Path(__file__).with_suffix(".html")
-ABOUT = """The same programs with Typhon and in Rust. Rust is 1, and less is better: at 0.5, Typhon needs half as much.
-Compiling counts instructions too."""
+ABOUT = """The same programs with Typhon and in Rust, measured after changes of Typhon. Rust is 1, and less is better:
+at 0.5, Typhon needs half as much. Compiling counts instructions too."""
 MEASURES = {
     "ran": "Instructions",
     "cycles": "Cycles",
@@ -40,9 +40,8 @@ KEPT = 100
 type Value = list[float]  # Typhon's number, Rust's, and how far apart the runs are, as a part of the number
 type Values = dict[str, dict[str, Value]]  # for each program and each measure
 type Moves = dict[str, dict[str, float]]  # how much it moved, 0.1 for 10 % more
-# One commit: `commit`, `date`, `computer`, `tools`, `start`, `programs` with values, `mean`, and what has `changed`
-# since the one before, which can be more than one commit `later`.
-type Entry = dict[str, Any]
+# An entry has `commit`, `date`, `computer`, `tools`, `start` and `programs` with their values. And since the entry
+# before, which can be more than one commit `later`: which programs were `edited`, and what has `changed` in the others.
 
 
 def in_turns(ours: list[str], rust: list[str], rounds: int) -> list[tuple[Numbers, Numbers]]:
@@ -61,7 +60,7 @@ def apart(values: list[float]) -> float:
     return (high - low) / middle
 
 
-def counted(pairs: list[tuple[Numbers, Numbers]], measure: str) -> Value:
+def medians(pairs: list[tuple[Numbers, Numbers]], measure: str) -> Value:
     """A number that hardly differs between two runs."""
     ours, rust = ([numbers[measure] for numbers in one] for one in zip(*pairs, strict=True))
     return [statistics.median(ours), statistics.median(rust), apart(ours)]
@@ -83,9 +82,9 @@ def measured(case: Case) -> dict[str, Value]:
     most = [(memory([ours]), memory([rust])) for _ in range(MEMORY_RUNS)]
     sizes = [float(Path(file).stat().st_size) for file in (ours, rust)]
     return {
-        "ran": counted(running, "ran"),
+        "ran": medians(running, "ran"),
         "cycles": compared(running),
-        "memory": counted(most, "memory"),
+        "memory": medians(most, "memory"),
         "size": [*sizes, 0],
         "building": [*building, 0],
     }
@@ -97,6 +96,8 @@ def entry_of(cases: list[Case]) -> Entry:
     start = once([TYPHON, "run", str(CASES / "small" / "hello.py")], is_cold=True)[1].get("ran")
     if not start:
         sys.exit("the processor doesn't count here; on Linux, `sudo sysctl kernel.perf_event_paranoid=2` may help")
+    if not memory(["true"]):
+        sys.exit("on Linux, measuring the memory needs the program `time`, which isn't here")
     values = {}
     for number, case in enumerate(cases, 1):
         print(f"\r{number} of {len(cases)}: {case.name:20}", end="", file=sys.stderr, flush=True)
@@ -105,19 +106,13 @@ def entry_of(cases: list[Case]) -> Entry:
             for name, (ours, rust, apart) in measured(case).items()
         }
     print(file=sys.stderr)
-    commit, day = git("log", "-1", "--abbrev=8", "--format=%h %cs").split()
-    folders = {case.folder: [values[other.name] for other in cases if other.folder == case.folder] for case in cases}
-    means = {
-        folder: {name: round(mean(value[name][0] / value[name][1] for value in inside), 4) for name in MEASURES}
-        for folder, inside in folders.items()
-    }
+    commit, day = commits.newest()
     return {
         "commit": commit,
         "date": day,
         "computer": computer(),
         "tools": tools(),
         "start": start,
-        "mean": means,
         "programs": values,
     }
 
@@ -125,10 +120,6 @@ def entry_of(cases: list[Case]) -> Entry:
 def tools() -> str:
     clang = version("clang").splitlines()[0]
     return f"{clang} and Rust {version('rustc').split()[1]}"
-
-
-def git(*args: str) -> str:
-    return subprocess.run(["git", "-C", ROOT, *args], check=True, capture_output=True, text=True).stdout
 
 
 def moves(before: Values, now: Values, skipped: str = "") -> Moves:
@@ -190,7 +181,9 @@ def compared_with(entries: list[Entry]) -> str:
         text += f"\nTyphon isn't all that changed. The time before, it was {around(before)}.\n"
     if processor(before) != processor(now):
         both = f"{processor(before)} then and is a {processor(now)} now"
-        text += f"\nThe processor was a {both}, so cycles aren't compared.\n"
+        text += f"\nThe processor was a {both}, so cycles are left out.\n"
+    if now["edited"]:
+        text += f"\nEdited since then, and left out too: {', '.join(f'`{name}`' for name in now['edited'])}.\n"
     return text
 
 
@@ -212,39 +205,41 @@ def everything(now: Entry, cases: list[Case]) -> str:
             source = f"{HOME}/blob/{now['commit']}/{case.python.relative_to(ROOT).with_suffix('')}"
             ratios = (times(ours / rust) for ours, rust, _ in values.values())
             text += row([f"`{case.name}` [py]({source}.py) [rs]({source}.rs)", *ratios])
-    for folder, means in now["mean"].items():
-        title = f"Mean of the {FOLDERS[folder][0].lower()}"
-        text += row([f"**{part}**" for part in (title, *(times(means[name]) for name in MEASURES))])
+    for folder in dict.fromkeys(case.folder for case in cases):
+        inside = [now["programs"][case.name] for case in cases if case.folder == folder and case.name in now["programs"]]
+        means = (times(mean(values[name][0] / values[name][1] for values in inside)) for name in MEASURES)
+        text += row([f"**{part}**" for part in (f"Mean of the {FOLDERS[folder][0].lower()}", *means)])
     return text
 
 
 def page(entries: list[Entry], cases: list[Case]) -> str:
     """The page with the history of every program that there is now."""
     programs = {case.name: {"kind": case.folder, "about": case.about} for case in cases}
-    data = {"home": HOME, "measures": MEASURES, "programs": programs, "entries": entries}
-    # Inside of a script, only `</` could end the data too early.
-    return PAGE.read_text().replace("DATA", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))
+    data = {"home": HOME, "about": ABOUT, "measures": MEASURES, "programs": programs}
+    data |= {"steady": sorted(commits.steady(entries)), "entries": entries}
+    # Without any `<`, no text in the data can end it too early.
+    return PAGE.read_text().replace("DATA", json.dumps(data, separators=(",", ":")).replace("<", "\\u003c"))
 
 
 def write(folder: Path, now: Entry, cases: list[Case]) -> str:
     """Adds a commit to the history in this folder, and writes all that shows it. Returns a summary."""
     history = folder / "speed.json"
-    entries = json.loads(history.read_text()) if history.exists() else []
-    # The same commit again replaces its numbers.
-    if entries and entries[-1]["commit"] == now["commit"]:
-        entries.pop()
-    now |= {"changed": {}, "later": 0}
+    entries = commits.earlier(commits.read(history), now["commit"])
+    now |= {"later": 0, "edited": [], "changed": {}}
     if entries:
-        between = f"{entries[-1]['commit']}..{now['commit']}"
-        now["later"] = int(git("rev-list", "--count", between))
+        before = entries[-1]
+        now["later"] = commits.later(before["commit"], now["commit"])
         # Another program has other numbers, but not because of Typhon.
-        edited = {Path(name).stem for name in git("diff", "--name-only", between, "--", CASES).splitlines()}
+        between = commits.git("diff", "--name-only", f"{before['commit']}..{now['commit']}", "--", CASES)
+        files = {(ROOT / name).with_suffix("") for name in between.splitlines()}
+        edited = [case.name for case in cases if case.python.with_suffix("") in files]
+        now["edited"] = [name for name in edited if name in before["programs"]]
         same = {name: values for name, values in now["programs"].items() if name not in edited}
-        other_processor = processor(entries[-1]) != processor(now)
-        now["changed"] = moves(entries[-1]["programs"], same, skipped="cycles" if other_processor else "")
+        other_processor = processor(before) != processor(now)
+        now["changed"] = moves(before["programs"], same, skipped="cycles" if other_processor else "")
     entries = [*entries, now][-KEPT:]
     folder.mkdir(parents=True, exist_ok=True)
-    history.write_text("[\n" + ",\n".join(json.dumps(entry, separators=(",", ":")) for entry in entries) + "\n]\n")
+    commits.save(history, entries)
     (folder / "site").mkdir(exist_ok=True)
     (folder / "site" / "index.html").write_text(page(entries, cases))
     head, every = compared_with(entries), everything(now, cases)

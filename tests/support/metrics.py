@@ -6,25 +6,28 @@ Two pictures go into this folder, each for a light and a dark page: `progress` s
 `quality` how good Typhon is and how that has changed. `metrics.json` has the numbers, the newest last, and
 `README.md` says them as text, which is also printed. If the folder has a `metrics.json`, its numbers are the ones
 before. `--coverage` is a file with what `coverage.py --json` has printed, and the instructions are from the
-`speed.json` that `tests/speed.py --live` leaves in the folder for this commit. Without them, there are no such numbers.
+`speed.json` that `tests/speed.py --live` leaves in the folder. Without them, there are no such numbers.
 """
 
 import argparse
 import json
 import platform
 import re
+import statistics
 import subprocess
 import tempfile
 from datetime import date
 from html import escape
+from itertools import dropwhile
 from pathlib import Path
-from typing import Any
 
+import commits
 import count
+from commits import Entry
 
 ROOT = count.ROOT
 
-type Entry = dict[str, Any]  # `commit`, `date`, `system`, `progress` with what works and all, and `quality`
+# An entry has `commit`, `date`, `system`, `progress` with what works and all, and `quality`.
 type Row = tuple[str, str, float | None]  # a name, a number as text, and what to compare
 
 QUALITY = {
@@ -32,7 +35,7 @@ QUALITY = {
     "programs": ("Tests that match CPython", "{:,}"),
     "unsafe": ("Blocks of `unsafe` code", "{:,}"),
     "largest": ("Largest file", "{:,} lines"),
-    "ran": ("Instructions, Rust is 1", "{:.2f}"),
+    "ran": ("Instructions of {compared} programs", "{:.2f} × Rust"),
     "start": ("Instructions to run “hello”", "{:.2f} M"),
     "size": ("A finished “hello”", "{:.1f} KB"),
 }
@@ -66,14 +69,12 @@ def reached(coverage: str) -> float:
     return 1000 * total["covered"] // total["lines"] / 10
 
 
-def quality(coverage: Path | None, speed: Entry | None) -> dict[str, float | None]:
+def quality(coverage: Path | None) -> dict[str, float | None]:
     sources = {path: path.read_text() for kind in ("rs", "py") for path in ROOT.glob(f"crates/*/src/**/*.{kind}")}
     found: dict[str, float | None] = {"coverage": reached(coverage.read_text()) if coverage else None}
     found["programs"] = sum(tests(ROOT / "tests" / kind) for kind in ("programs", "failures"))
     found["unsafe"] = sum(unsafe(code) for path, code in sources.items() if path.suffix == ".rs")
     found["largest"] = max(len(code.splitlines()) for code in sources.values())
-    found["ran"] = speed["mean"]["large"]["ran"] if speed else None
-    found["start"] = round(speed["start"] / 1e6, 2) if speed else None
     with tempfile.TemporaryDirectory() as folder:
         hello = Path(folder) / "hello"
         command = [count.TYPHON, "build", ROOT / "tests/speed/small/hello.py", "-o", hello]
@@ -82,34 +83,50 @@ def quality(coverage: Path | None, speed: Entry | None) -> dict[str, float | Non
     return found
 
 
-def measured(coverage: Path | None, speeds: list[Entry]) -> Entry:
-    command = ["git", "-C", ROOT, "log", "-1", "--abbrev=8", "--format=%h %cs"]
-    commit, day = subprocess.run(command, check=True, capture_output=True, text=True).stdout.split()
-    speed = next((each for each in speeds if each["commit"] == commit), None)
+def measured(coverage: Path | None) -> Entry:
+    commit, day = commits.newest()
     return {
         "commit": commit,
         "date": day,
         "system": " ".join(SYSTEMS.get(part, part) for part in (platform.machine(), platform.system())),
         "progress": {part.name: [part.works, part.all] for part in count.parts()},
-        "quality": quality(coverage, speed),
+        "quality": quality(coverage),
     }
 
 
 def joined(entries: list[Entry], now: Entry) -> list[Entry]:
-    """The history with a new commit. The same commit again replaces its numbers. Those of another system go, because
-    Python has other modules there, and a program another size."""
-    same = [each for each in entries if each.get("system") == now["system"] and each["commit"] != now["commit"]]
-    return [*same, now][-KEPT:]
+    """The history with a new commit. The numbers of another system go, because Python has other modules there, and a
+    program another size."""
+    same = [each for each in entries if each.get("system") == now["system"]]
+    return [*commits.earlier(same, now["commit"]), now][-KEPT:]
+
+
+def add_speed(entries: list[Entry], speeds: list[Entry]) -> None:
+    """Gives each commit its instructions: the mean of the realistic programs that all of these commits have in common."""
+    known = {each["commit"] for each in entries}
+    speeds = [*dropwhile(lambda each: each["commit"] not in known, speeds)]
+    names = commits.steady(speeds) & {path.stem for path in ROOT.glob("tests/speed/large/*.py")}
+    measured = {each["commit"]: each for each in speeds}
+    for entry in entries:
+        speed, found = measured.get(entry["commit"]), entry["quality"]
+        ran = [ours / rust for ours, rust, _ in (speed["programs"][name]["ran"] for name in names)] if speed else []
+        found["compared"] = len(names)
+        found["ran"] = round(statistics.geometric_mean(ran), 4) if ran else None
+        found["start"] = round(speed["start"] / 1e6, 2) if speed else None
 
 
 def shown(key: str, value: float | None) -> str:
     return "–" if value is None else QUALITY[key][1].format(value)
 
 
+def title(key: str, quality: dict[str, float | None]) -> str:
+    return QUALITY[key][0].format(compared=quality.get("compared", 0))
+
+
 def rows(entry: Entry) -> list[Row]:
     progress = [(name, f"{works:,} of {of:,}", works) for name, (works, of) in entry["progress"].items()]
     quality = entry["quality"]
-    return progress + [(name, shown(key, quality.get(key)), quality.get(key)) for key, (name, _) in QUALITY.items()]
+    return progress + [(title(key, quality), shown(key, quality.get(key)), quality.get(key)) for key in QUALITY]
 
 
 def as_text(entries: list[Entry]) -> str:
@@ -158,9 +175,10 @@ def progress_rows(entries: list[Entry]) -> list[str]:
 
 def quality_rows(entries: list[Entry]) -> list[str]:
     drawn = []
-    for place, (key, (name, _)) in enumerate(QUALITY.items()):
+    now = entries[-1]["quality"]
+    for place, key in enumerate(QUALITY):
         y = FIRST + STEP * place
-        parts = [text_at(0, y, "name", name), text_at(WIDTH, y, "number", shown(key, entries[-1]["quality"].get(key)))]
+        parts = [text_at(0, y, "name", title(key, now)), text_at(WIDTH, y, "number", shown(key, now.get(key)))]
         known = [each for entry in entries if (each := entry["quality"].get(key)) is not None]
         if len(known) > 1:
             parts.append(trend(known, y - 5))
@@ -199,7 +217,7 @@ def write(folder: Path, entries: list[Entry]) -> None:
         progress = picture("How much of Python works", progress_rows(entries), "Compared with CPython 3.15", colors)
         (folder / f"progress-{mode}.svg").write_text(progress)
         (folder / f"quality-{mode}.svg").write_text(picture("Quality", quality_rows(entries), when, colors))
-    (folder / "metrics.json").write_text("[\n" + ",\n".join(map(json.dumps, entries)) + "\n]\n")
+    commits.save(folder / "metrics.json", entries)
     more = "\n[How fast each program is](speed.md)\n" if (folder / "speed.md").exists() else ""
     (folder / "README.md").write_text(as_text(entries) + more)
 
@@ -209,9 +227,8 @@ def main() -> None:
     parser.add_argument("folder", type=Path)
     parser.add_argument("--coverage", type=Path, metavar="FILE")
     args = parser.parse_args()
-    files = args.folder / "metrics.json", args.folder / "speed.json"
-    before, speeds = (json.loads(file.read_text()) if file.exists() else [] for file in files)
-    entries = joined(before, measured(args.coverage, speeds))
+    entries = joined(commits.read(args.folder / "metrics.json"), measured(args.coverage))
+    add_speed(entries, commits.read(args.folder / "speed.json"))
     args.folder.mkdir(parents=True, exist_ok=True)
     write(args.folder, entries)
     print(as_text(entries))

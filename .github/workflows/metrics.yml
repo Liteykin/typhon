@@ -11,10 +11,12 @@ on:
       - .github/workflows/metrics.yml
       - tests/bench/**
       - tests/speed.py
+      - tests/support/commits.py
       - tests/support/count.py
       - tests/support/coverage.py
       - tests/support/metrics.py
       - tests/support/test_metrics.py
+      - tests/test_publish.py
       - tests/test_speed.py
 
 permissions:
@@ -47,6 +49,7 @@ jobs:
           python-version: "3.15.3"
       - run: python3 tests/support/test_metrics.py
       - run: python3 tests/test_speed.py
+      - run: python3 tests/test_publish.py
       - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal --component llvm-tools
       - run: cargo build --release --locked
       - name: Get the numbers so far
@@ -76,7 +79,9 @@ jobs:
           path: metrics
           if-no-files-found: error
 
-  # The only job that may write. It runs nothing of the repository, and takes the results only if they look like it.
+  # The only job that may write. It runs nothing of the repository. The JSON needs the right form, the page has to be
+  # `live.html` of this commit with the same numbers in it, and a comment can only lead to commits. The pictures and the
+  # other two texts are only checked for their names and sizes, because GitHub runs nothing that is in them.
   publish:
     if: github.ref == 'refs/heads/main'
     needs: measure
@@ -90,16 +95,25 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.site.outputs.page_url }}
+    defaults:
+      run:
+        shell: bash # stops if any part of a pipeline fails
     env:
       GH_TOKEN: ${{ github.token }}
       HERE: ${{ github.server_url }}/${{ github.repository }}
       LC_ALL: C.UTF-8
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          persist-credentials: false
+          sparse-checkout: /tests/bench/live.html
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: metrics
           path: metrics
-      - name: Only the files that belong there, and only numbers and names of programs
+      - name: Check the results
         working-directory: metrics
         run: |
           find . -type f ! -path ./comment.md | LC_ALL=C sort | diff - <(printf './%s\n' README.md metrics.json \
@@ -108,29 +122,49 @@ jobs:
           jq --exit-status 'length <= 50 and all(.[]; (.commit | test("^[0-9a-f]{8,40}$")) and
             all(.quality[]; . == null or type == "number") and all(.progress[][]; type == "number"))' metrics.json
           jq --exit-status 'length <= 100 and all(.[]; (.commit | test("^[0-9a-f]{8,40}$")) and
-            (.start | type == "number") and all(.programs | keys[]; test("^[a-z_]+$")) and
+            (.start | type == "number") and all(.programs | keys[]; test("^[a-z0-9_]+$")) and
             all(.programs[][]; length == 3 and all(.[]; type == "number"))
-            and all(.changed | keys[]; test("^[a-z_]+$")) and all(.changed[][]; type == "number"))' speed.json
+            and all(.changed | keys[]; test("^[a-z0-9_]+$")) and all(.changed[][]; type == "number"))' speed.json
+          tag='<script type="application/json" id="data">'
+          sed "s|^$tag[^<]*</script>\$|${tag}DATA</script>|" site/index.html | diff - ../main/tests/bench/live.html
+          sed -n "s|^$tag\([^<]*\)</script>\$|\1|p" site/index.html |
+            jq --exit-status --arg here "$HERE" --slurpfile entries speed.json '.home == $here and
+              .entries == $entries[0] and all(.programs | keys[]; test("^[a-z0-9_]+$")) and
+              all(.programs[]; .kind == "large" or .kind == "small")'
           if [ -e comment.md ]; then
             test "$(wc -c < comment.md)" -lt 5000
-            if grep --invert-match --extended-regexp '^[]A-Za-z0-9_ .,:|`*+%×/()[-]*$' comment.md ||
-              grep --only-matching 'http[^)]*' comment.md | grep --invert-match "^$HERE/commit/[0-9a-f]*$"; then
-              exit 1
-            fi
+            if grep --invert-match --extended-regexp '^[]A-Za-z0-9_ .,:|`*+%×/()[-]*$' comment.md; then exit 1; fi
+            # Without the links to commits, there is nothing left that leads somewhere, or that GitHub makes a link of.
+            commit="]($(sed 's/\./\\./g' <<< "$HERE")/commit/[0-9a-f]*)"
+            if sed "s|$commit||g" comment.md | grep --ignore-case --extended-regexp '\]\(|//|www\.'; then exit 1; fi
+            mv comment.md "$RUNNER_TEMP/comment.md"
           fi
           mv site "$RUNNER_TEMP/site"
-          if [ -e comment.md ]; then mv comment.md "$RUNNER_TEMP/comment.md"; fi
 
       # The branch `metrics` has a single commit with the newest state. The README shows its pictures.
-      - working-directory: metrics
+      - name: Write the branch
+        working-directory: metrics
         run: |
           git init --quiet --initial-branch=metrics
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git config credential.helper '!gh auth git-credential'
+          known=$(git ls-remote "$HERE" refs/heads/metrics | cut -f 1)
+          if [ -n "$known" ]; then
+            git fetch --quiet --depth=1 "$HERE" "$known"
+            # An older run that is repeated doesn't have what was measured after it.
+            if [ -n "$(git ls-tree "$known" speed.json)" ]; then
+              newest=$(git show "$known:speed.json" | jq --raw-output '.[-1].commit')
+              if ! jq --exit-status --arg newest "$newest" 'any(.[]; .commit == $newest)' speed.json; then
+                echo "::error::The branch already has $newest, which was measured after these results"
+                exit 1
+              fi
+            fi
+          fi
           git add .
           git commit --quiet --message="Numbers of $GITHUB_SHA"
-          git push --force "$HERE" metrics
+          # Refused if somebody else has written the branch since it was read above.
+          git push --force-with-lease="metrics:$known" "$HERE" metrics
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
@@ -138,20 +172,25 @@ jobs:
       - id: site
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
-      # One comment, only if a program changed. Measuring the same commit again changes the comment.
-      - run: |
-          cd "$RUNNER_TEMP"
-          if [ ! -e comment.md ]; then exit 0; fi
+      # One comment, only if a program changed. Measuring the same commit again changes the comment or takes it back.
+      - name: Tell the pull request
+        working-directory: ${{ runner.temp }}
+        run: |
           number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq 'map(select(.merged_at))[0].number // empty')
           if [ -z "$number" ]; then exit 0; fi
-          printf '<!-- speed -->\n%s\n\n%s\n' "$(cat comment.md)" "[The history of every program]($PAGE)" > body.md
           comments=repos/$GITHUB_REPOSITORY/issues
           known=$(gh api --paginate "$comments/$number/comments" --jq '.[] | select(.user.login == "github-actions[bot]")
-            | select(.body | startswith("<!-- speed -->")) | .id' | head -n 1)
-          if [ -n "$known" ]; then
-            gh api --silent --method PATCH "$comments/comments/$known" --field body=@body.md
-          else
-            gh api --silent "$comments/$number/comments" --field body=@body.md
+            | select(.body | startswith("<!-- speed -->")) | .id')
+          known=${known%%$'\n'*}
+          if [ -e comment.md ]; then
+            printf '<!-- speed -->\n%s\n\n%s\n' "$(cat comment.md)" "[The history of every program]($PAGE)" > body.md
+            if [ -n "$known" ]; then
+              gh api --silent --method PATCH "$comments/comments/$known" --field body=@body.md
+            else
+              gh api --silent "$comments/$number/comments" --field body=@body.md
+            fi
+          elif [ -n "$known" ]; then
+            gh api --silent --method DELETE "$comments/comments/$known"
           fi
         env:
           PAGE: ${{ steps.site.outputs.page_url }}

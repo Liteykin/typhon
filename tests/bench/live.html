@@ -48,11 +48,13 @@ input[type=radio] { width: 16px; height: 16px; margin: 0; accent-color: var(--ac
 .commit button:hover:enabled { background: var(--hover) }
 .commit button:disabled { color: var(--line); cursor: default }
 .charts:focus-visible { outline-offset: 12px }
-.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 32px; margin: 24px 0 }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 32px; margin: 24px 0 }
 figure { margin: 0; min-width: 0 }
 figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px }
 figcaption span:first-child { flex-basis: 100%; font-weight: 600 }
 figcaption strong { font-size: 28px; line-height: 1.3; letter-spacing: -.01em }
+/* Only for those who listen to the page. */
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
 small { font-size: 14px; color: var(--quiet) }
 .better { color: var(--better) }
@@ -96,8 +98,7 @@ footer { margin-top: 48px }
 
 <header>
   <h1>How fast Typhon is</h1>
-  <p>The same programs with Typhon and in Rust, measured after changes of Typhon. Rust is 1, and less is better: at 0.5,
-  Typhon needs half as much. Compiling counts instructions too.</p>
+  <p id="introduction"></p>
 </header>
 
 <form role="search">
@@ -111,7 +112,7 @@ footer { margin-top: 48px }
 
 <section aria-labelledby="title">
   <div class="head">
-    <div><h2 id="title"></h2><p id="about"></p></div>
+    <div><h2 id="title" tabindex="-1"></h2><p id="about"></p></div>
     <div class="commit">
       <button type="button" id="earlier" aria-label="The commit before">‹</button>
       <span id="commit" aria-live="polite"></span>
@@ -131,7 +132,7 @@ footer { margin-top: 48px }
 <script>
 "use strict"
 const data = JSON.parse(document.getElementById("data").textContent)
-const { home, measures, programs, entries } = data
+const { home, measures, programs, steady, entries } = data
 const find = (selector) => document.querySelector(selector)
 const charts = find(".charts")
 // The five charts, with what each needs to show another commit.
@@ -158,7 +159,8 @@ const percent = (part) => `${(100 * part).toFixed(1)} %`
 const day = (entry) => new Date(entry.date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
 
 function short(value, measure) {
-  const [size, unit] = [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""]].find(([size]) => value >= size) ?? [1, ""]
+  // From 999.5 on, three digits are 1.00 of the next unit.
+  const [size, unit] = [[1e12, "T"], [1e9, "G"], [1e6, "M"], [1e3, "k"]].find(([size]) => value >= size * 0.9995) ?? [1, ""]
   return `${(value / size).toPrecision(3)} ${unit}${["ran", "building"].includes(measure) ? "" : "B"}`
 }
 
@@ -171,7 +173,8 @@ function chosen() {
     (!kind || programs[name].kind === kind) && `${name} ${programs[name].about.toLowerCase()}`.includes(word))
 }
 
-// What the charts show of a commit: one program, or the geometric mean of many. `line` says what belongs together.
+// What the charts show of a commit: one program, or the geometric mean of many. `line` says what belongs together, and
+// half of the runs are not farther than `apart` from the middle.
 function value(entry, names, measure) {
   const known = names.map((name) => entry.programs[name]?.[measure]).filter(Boolean)
   if (!known.length) return null
@@ -179,13 +182,14 @@ function value(entry, names, measure) {
   const line = measure === "cycles" ? processor(entry) : processors[0]
   if (names.length > 1) return { ratio, line, apart: 0 }
   const [ours, rust, apart] = known[0]
-  return { ratio, line, apart, ours, rust, moved: entry.changed?.[names[0]]?.[measure] }
+  return { ratio, line, apart: apart / 2, ours, rust, moved: entry.changed?.[names[0]]?.[measure] }
 }
 
 function delta(moved) {
   if (moved === undefined) return ""
-  const text = `${moved > 0 ? "▲" : "▼"} ${percent(Math.abs(moved))}`
-  return make("small", { class: moved > 0 ? "worse" : "better", "aria-label": `${percent(Math.abs(moved))} ${moved > 0 ? "more" : "less"} than before` }, text)
+  return make("small", { class: moved > 0 ? "worse" : "better" },
+    make("span", { "aria-hidden": "true" }, moved > 0 ? "▲ " : "▼ "), percent(Math.abs(moved)),
+    make("span", { class: "hidden" }, moved > 0 ? " more than before" : " less than before"))
 }
 
 function ticks(low, high) {
@@ -284,13 +288,14 @@ function showCommit() {
 }
 
 function showHistory() {
-  const names = state.program ? [state.program] : chosen()
+  // A program that came later, or was edited, would move the mean without a change of Typhon.
+  const names = state.program ? [state.program] : chosen().filter((name) => steady.includes(name))
   const { kind } = programs[state.program] ?? {}
-  find("#title").textContent = state.program ?? `Mean of ${names.length} programs`
+  find("#title").textContent = state.program ?? `Mean of ${names.length} ${names.length === 1 ? "program" : "programs"}`
   const source = (ending) => `${home}/blob/${entries.at(-1).commit}/tests/speed/${kind}/${state.program}.${ending}`
   find("#about").replaceChildren(...(state.program
     ? [...described(state.program), " ", make("a", { href: source("py") }, "Python"), " · ", make("a", { href: source("rs") }, "Rust"), " · ", make("a", { href: "#" }, "All programs")]
-    : ["A name below shows the history of that program."]))
+    : ["They are the same in all commits shown here. A name below shows the history of that program."]))
 
   drawn = Object.entries(measures).map(([measure, title]) => {
     const points = entries.map((entry) => value(entry, names, measure))
@@ -341,7 +346,7 @@ function showPrograms() {
 }
 
 function show() {
-  const name = decodeURIComponent(location.hash.slice(1))
+  const name = location.hash.slice(1)
   state.program = Object.hasOwn(programs, name) ? name : null
   document.title = state.program ? `${state.program} – how fast Typhon is` : "How fast Typhon is"
   showHistory()
@@ -364,6 +369,8 @@ charts.addEventListener("keydown", (event) => {
 })
 addEventListener("hashchange", () => {
   show()
+  // The link that was chosen is drawn again and has lost the focus.
+  find("#title").focus({ preventScroll: true })
   if (state.program) find("#title").scrollIntoView({ block: "center" })
 })
 let known = 0
@@ -371,6 +378,7 @@ new ResizeObserver(([{ contentRect }]) => {
   if (contentRect.width !== known) showHistory()
   known = contentRect.width
 }).observe(charts)
+find("#introduction").textContent = data.about
 find("#careful").href = `${home}/blob/main/docs/performance.md`
 show()
 </script>
