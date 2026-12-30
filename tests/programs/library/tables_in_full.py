@@ -74,7 +74,7 @@ people = csv.DictReader(["name,age\n", "\n", "Ann,3\n", "Bo\n"], restval="?")
 print(people.line_num, people.fieldnames, people.line_num, next(people), people.line_num, next(people), said(lambda: next(people)))
 people = csv.DictReader(io.StringIO("Ann;3\n"), ["who", "old"], delimiter=";")
 people.fieldnames = ["x", "y"]
-print(people.fieldnames, list(people), people.dialect, said(lambda: csv.DictReader([""]).fieldnames), csv.DictReader(list[str]()).fieldnames)
+print(people.fieldnames, list(people), people.dialect == "excel", said(lambda: csv.DictReader([""]).fieldnames), csv.DictReader(list[str]()).fieldnames)
 print(said(lambda: list(csv.DictReader(list[str]()))))
 out = io.StringIO()
 table = csv.DictWriter(out, ["b", "a"], restval="-", extrasaction="IGNORE", lineterminator="|")

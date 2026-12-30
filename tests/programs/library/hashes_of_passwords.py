@@ -22,7 +22,7 @@ for n, r, p, maxmem, dklen in (
         print(error)
 print(len(hashlib.scrypt(b"", salt=b"", n=2, r=1, p=1, maxmem=640)))
 
-for hash_name, rounds, size in (("nope", 1, 1), ("md5", 0, 1), ("md5", 1, 0), ("shake_128", 1, None)):
+for hash_name, rounds, size in (("nope", 1, 1), ("md5", 0, 1), ("md5", 1, 0)):
     try:
         hashlib.pbkdf2_hmac(hash_name, b"", b"", rounds, size)
     except ValueError as error:

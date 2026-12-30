@@ -3,13 +3,13 @@
 # whole numbers of the smallest step among them.
 from collections import Counter
 from bisect import bisect_left, bisect_right
-from math import (acos, asin, atan, cos, cosh, erfc, exp, fabs, fma, frexp, fsum, hypot, inf, isfinite, isqrt, ldexp,
-                  log, pi, sin, sqrt, sumprod, tan, tau)
-from os import uname
+from math import (acos, asin, atan, cos, cosh, erfc, exp, fabs, frexp, fsum, hypot, inf, isfinite, isqrt, ldexp, log,
+                  pi, sin, sqrt, sumprod, tan, tau)
 from random import Random, random
 from typing import Callable, Iterable, NamedTuple, Self, Sequence
 
 def RefuseLater(allowed: bool, text: str) -> None: ...
+def MathMulAdd(a: float, b: float, c: float) -> float: ...
 
 class StatisticsError(ValueError): pass
 
@@ -405,29 +405,23 @@ _END_UNDER = [
     1.48753612908506148525e-2, 1.36929880922735805310e-1, 5.99832206555887937690e-1, 1.0,
 ]
 
-# The C compilers for ARM round once after a product and its sum, and those for Intel round twice.
-_ROUNDS_ONCE = uname().machine in ("arm64", "aarch64")
-
-def _with_product(a: float, b: float, c: float) -> float:
-    return fma(a, b, c) if _ROUNDS_ONCE else a * b + c
-
 def _polynomial(factors: list[float], x: float) -> float:
     value = factors[0]
     for i in range(1, 8):
-        value = _with_product(value, x, factors[i])
+        value = MathMulAdd(value, x, factors[i])
     return value
 
 def _normal_at(p: float, mu: float, sigma: float) -> float:
     q = p - 0.5
     if fabs(q) <= 0.425:
-        r = _with_product(-q, q, 0.180625)
-        return _with_product(_polynomial(_MIDDLE_OVER, r) * q / _polynomial(_MIDDLE_UNDER, r), sigma, mu)
+        r = MathMulAdd(-q, q, 0.180625)
+        return MathMulAdd(_polynomial(_MIDDLE_OVER, r) * q / _polynomial(_MIDDLE_UNDER, r), sigma, mu)
     r = sqrt(-log(p if q <= 0.0 else 1.0 - p))
     if r <= 5.0:
         x = _polynomial(_SIDE_OVER, r - 1.6) / _polynomial(_SIDE_UNDER, r - 1.6)
     else:
         x = _polynomial(_END_OVER, r - 5.0) / _polynomial(_END_UNDER, r - 5.0)
-    return _with_product(-x if q < 0.0 else x, sigma, mu)
+    return MathMulAdd(-x if q < 0.0 else x, sigma, mu)
 
 class NormalDist:
     def __init__(self, mu: float = 0.0, sigma: float = 1.0) -> None:
