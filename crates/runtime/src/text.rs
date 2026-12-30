@@ -137,6 +137,29 @@ fn letters_before(bytes: &[u8]) -> usize {
     count + bytes[..bytes.len() - count].iter().rev().take(7).take_while(|byte| byte.is_ascii()).count()
 }
 
+/// How many characters with this number of bytes, which is more than one, these bytes start with, as
+/// far as anyone looks. The first one is known to be one.
+fn others_after(bytes: &[u8], width: usize) -> usize {
+    // The highest bits say whether a byte starts a character, and how many bytes that has. A word
+    // has room for several characters.
+    let (starts, bits, size) = match width {
+        2 => (0x80C0_80C0_80C0_80C0, 0xC0E0_C0E0_C0E0_C0E0, 8),
+        3 => (0x8080_E080_80E0, 0xC0C0_F0C0_C0F0, 6),
+        _ => (0x8080_80F0_8080_80F0, 0xC0C0_C0F8_C0C0_C0F8, 8),
+    };
+    let mut at = 0;
+    while at < NEIGHBOURS
+        && let Some(word) = bytes[at..].first_chunk()
+    {
+        let other = (u64::from_le_bytes(*word) ^ starts) & bits;
+        if other != 0 {
+            return at / width + other.trailing_zeros() as usize / 8 / width;
+        }
+        at += size;
+    }
+    (at / width).max(1)
+}
+
 /// What the runtime keeps for programs with text.
 pub struct Texts {
     /// All ASCII characters.
@@ -248,20 +271,18 @@ impl Text {
         let (bytes, run) = (self.str().as_bytes(), &mut cx.run);
         let mut near = if place <= self.length() / 2 { (0, 0) } else { (self.length(), self.size()) };
         if run.text == self.address() {
-            for index in [0, run.count] {
-                let known = (run.first + index, run.byte(index));
-                if known.0.abs_diff(place) < near.0.abs_diff(place) {
-                    near = known;
-                }
+            let after = run.first + run.count;
+            let known = if place >= after { (after, run.byte(run.count)) } else { (run.first, run.byte(0)) };
+            if known.0.abs_diff(place) < near.0.abs_diff(place) {
+                near = known;
             }
         }
-        let byte = self.next_to(near.1, near.0, place);
+        let byte = if near.0 == place { near.1 } else { self.next_to(near.1, near.0, place) };
         let rest = &bytes[byte..];
         let width = width_of(rest[0]);
         let has_more = width > 1 && rest.get(width).is_some_and(|next| !next.is_ascii());
         let (first, start, count, width) = if has_more {
-            let next = rest.chunks_exact(width).take(NEIGHBOURS / 8);
-            (place, byte, next.take_while(|next| width_of(next[0]) == width).count(), width)
+            (place, byte, others_after(rest, width), width)
         } else if width > 1 {
             // The letters after a single other character are worth more than the character.
             (place + 1, byte + width, letters_after(&rest[width..]), 1)
@@ -662,8 +683,12 @@ pub fn code(cx: &mut Context, text: Text, place: usize) -> i64 {
         let at = text.byte_of(cx, place);
         text.str()[at..].chars().next().map_or(0, |c| c as i64)
     }
-    match text.known_byte_of(cx, place).and_then(|at| text.str().as_bytes().get(at)) {
-        Some(&byte @ 0..128) => byte.into(),
+    // The lowest bits of the first byte, and six of each further one.
+    let join = |first: u8, rest: &[u8]| rest.iter().fold(first.into(), |all, &byte| all << 6 | i64::from(byte & 63));
+    match text.known_byte_of(cx, place).and_then(|at| text.str().as_bytes().get(at..)) {
+        Some(&[byte @ 0..128, ..]) => byte.into(),
+        Some(&[first @ 0xC0..0xE0, second, ..]) => join(first & 31, &[second]),
+        Some(&[first @ 0xE0..0xF0, second, third, ..]) => join(first & 15, &[second, third]),
         _ => other(cx, text, place),
     }
 }
