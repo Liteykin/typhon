@@ -64,9 +64,19 @@ instead. GitHub adds those lines when it merges, so that everyone is named once.
 
 AI is welcome, under three conditions:
 
-- **Use the newest model** that its maker offers.
-- **Name it** in the commits: `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>`.
+- **Use a model from this list.** They are the best ones for code that their makers offer.
+- **Name it** in the commits, with its line from the list.
 - **Answer for it.** You have read and tested everything, and can explain it.
+
+| Maker | Line at the end of the commits |
+|---|---|
+| Anthropic | `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>` |
+| | `Co-authored-by: Claude Fable 5.2 <noreply@anthropic.com>` |
+| Google | `Co-authored-by: Gemini 4 Carbon <noreply@google.com>` |
+| OpenAI | `Co-authored-by: GPT-6.3 Astra <noreply@openai.com>` |
+
+`message` refuses other models. If a maker has a better one, propose it with a pull request that changes only this list.
+What counts for the code itself is the same for everyone: the tests, the coverage and the review.
 
 ## A new version
 
