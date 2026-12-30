@@ -103,14 +103,31 @@ impl<'b> Builder<'b, '_, '_> {
 
     /// Whether all values of a type can be converted to another one, part by part.
     fn can_become(&self, ty: Type, other: Type) -> bool {
+        self.parts_become(ty, other, &mut self.converting.clone())
+    }
+
+    /// The tuples in an `object` can have more of them inside. Whoever comes to the same two types
+    /// again on the way there would never get to the end, so that isn't a way.
+    fn parts_become(&self, ty: Type, other: Type, asked: &mut Vec<(Type, Type)>) -> bool {
         if ty == other {
             return true;
         }
+        if asked.contains(&(ty, other)) {
+            return false;
+        }
+        asked.push((ty, other));
+        let can = self.each_becomes(ty, other, &mut |ty, other| self.parts_become(ty, other, asked));
+        asked.pop();
+        can
+    }
+
+    /// Asks `becomes` for everything that a value of the first type consists of or can be.
+    fn each_becomes(&self, ty: Type, other: Type, becomes: &mut dyn FnMut(Type, Type) -> bool) -> bool {
         if let Some(sure) = self.is_maybe(other) {
-            return self.can_become(self.is_maybe(ty).unwrap_or(ty), sure);
+            return becomes(self.is_maybe(ty).unwrap_or(ty), sure);
         }
         if let Some(to) = self.choices(other) {
-            let fits = |ty: Type| to.iter().any(|&other| self.can_become(ty, other));
+            let mut fits = |ty: Type| to.contains(&ty) || to.iter().any(|&other| becomes(ty, other));
             return match self.choices(ty) {
                 Some(from) => from.iter().all(|&ty| fits(ty)),
                 None => fits(self.is_maybe(ty).unwrap_or(ty)),
@@ -124,13 +141,14 @@ impl<'b> Builder<'b, '_, '_> {
             _ => None,
         };
         if let Some(item) = row(other) {
-            let same = row(ty).map(|ty| self.can_become(ty, item));
-            let parts = || self.tuple_parts(ty).is_some_and(|parts| parts.iter().all(|&ty| self.can_become(ty, item)));
-            return same.unwrap_or_else(parts);
+            return match row(ty) {
+                Some(ty) => becomes(ty, item),
+                None => self.tuple_parts(ty).is_some_and(|parts| parts.iter().all(|&ty| becomes(ty, item))),
+            };
         }
         match (self.tuple_parts(ty), self.tuple_parts(other)) {
             (Some(from), Some(to)) if from.len() == to.len() => {
-                from.iter().zip(to).all(|(&ty, &other)| self.can_become(ty, other))
+                from.iter().zip(to).all(|(&ty, &other)| becomes(ty, other))
             }
             _ => false,
         }
@@ -168,8 +186,9 @@ impl<'b> Builder<'b, '_, '_> {
         same.or_else(|| types.iter().position(|&other| self.can_become(ty, other))).or_else(|| {
             let from = self.tuple_parts(ty);
             let is_close = |&other: &Type| {
-                self.is_row(other) && (from.is_some() || self.is_row(ty))
-                    || from.zip(self.tuple_parts(other)).is_some_and(|(from, to)| self.are_close(from, to))
+                let is_tuple = self.is_row(other) && (from.is_some() || self.is_row(ty))
+                    || from.zip(self.tuple_parts(other)).is_some_and(|(from, to)| self.are_close(from, to));
+                is_tuple && !self.converting.contains(&(ty, other))
             };
             // An object with a `__call__` goes where functions go.
             let is_object = match ty {

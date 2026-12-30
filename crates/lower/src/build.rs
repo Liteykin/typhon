@@ -73,6 +73,8 @@ pub struct Builder<'b, 'c, 'a> {
     pub selves: Vec<(Val, Vec<u16>)>,
     /// The values that are being taken apart, by the expression or the loop they come from.
     pub wholes: Vec<(ExprId, Option<Val>)>,
+    /// The tuples whose parts get another form around this point, by the types before and after.
+    pub converting: Vec<(Type, Type)>,
     /// What is taken apart right now, and all of its targets.
     pub targets: Option<(ExprId, Span)>,
     /// The same for the lists of what `a, b = value` needs from something else.
@@ -270,6 +272,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
             is_rare: false,
             best_of: None,
             wholes: vec![],
+            converting: vec![],
             targets: None,
             apart: vec![],
             turns: vec![],

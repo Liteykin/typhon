@@ -272,11 +272,18 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         // A tuple of the same length, with parts that can be `None` where they couldn't before,
         // or one of any length.
         let convert = |b: &mut Self| {
-            let Some(from) = from else { return b.other_row(value, wanted) };
-            let Some(to) = to else { return b.as_row(value, wanted).expect("it is a tuple") };
-            let parts: Vec<Val> = (0..from.len() as u32).map(|index| b.field(value, index)).collect();
-            debug_assert_eq!(from.len(), to.len());
-            b.tuple(wanted, &parts)
+            b.converting.push((have, wanted));
+            let new = match (from, to) {
+                (None, _) => b.other_row(value, wanted),
+                (_, None) => b.as_row(value, wanted).expect("it is a tuple"),
+                (Some(from), Some(to)) => {
+                    let parts: Vec<Val> = (0..from.len() as u32).map(|index| b.field(value, index)).collect();
+                    debug_assert_eq!(from.len(), to.len());
+                    b.tuple(wanted, &parts)
+                }
+            };
+            b.converting.pop();
+            new
         };
         if !have.is_ref() {
             return convert(self);
