@@ -16,6 +16,7 @@ class BaseException:
     _calls: _traceback | None = None
     _count: int = 0
     _arguments: tuple[Any, ...] | None = None
+    _shows_later: bool = False
 
     def __init__(self) -> None:
         self._text = ""
@@ -26,12 +27,26 @@ class BaseException:
         self._place = 0
         self._trace = None
 
+    # The first lines of both are only there if some exception has arguments that can change. Then
+    # its texts are made when somebody looks.
     def __str__(self) -> str:
+        self._make_texts(False)
         return self._text
 
     def __repr__(self) -> str:
+        self._make_texts(True)
         args = self._args
         return type(self).__name__ + "(" + (repr(self._text) if args is None else args) + ")"
+
+    def _make_texts(self, is_repr: bool) -> None:
+        values = self._arguments
+        if not self._shows_later or values is None:
+            return
+        if not is_repr and len(values) == 1 and not isinstance(self, KeyError):
+            self._text = str(values[0])
+            return
+        self._args = ", ".join([repr(one) for one in values])
+        self._text = self._args if len(values) < 2 else f"({self._args})"
 
     @property
     def __cause__(self) -> BaseException | None:
@@ -62,7 +77,9 @@ class BaseException:
     def __notes__(self) -> list[str]:
         notes = self._notes
         if notes is None:
-            raise AttributeError(f"'{type(self).__name__}' object has no attribute '__notes__'")
+            error = AttributeError(f"'{type(self).__name__}' object has no attribute '__notes__'")
+            ErrorNear(error, "__notes__", "__ne__")
+            raise error
         return notes
 
     @__notes__.setter
@@ -110,6 +127,7 @@ class BaseException:
     # A program that only gives texts to its exceptions gets this from the compiler.
     @property
     def args(self) -> tuple[Any, ...]:
+        self._take_parts()
         values = self._arguments
         if values is None:
             shown = self._args
@@ -119,18 +137,19 @@ class BaseException:
             self._arguments = values
         return values
 
+    def _take_parts(self) -> None:
+        if self._arguments is None and isinstance(self, UnicodeDecodeError):
+            self._arguments = (self.encoding, self.object, self.start, self.end, self.reason)
+
     @args.setter
     def args(self, value: tuple[Any, ...]) -> None:
         has_parts = isinstance(self, (OSError, UnicodeError, SystemExit))
         RefuseLater(not has_parts, "changing the `args` of an exception with other attributes is not supported yet")
         self._arguments = value
-        self._args = ", ".join([repr(one) for one in value])
-        if len(value) == 1 and not isinstance(self, KeyError):
-            self._text = str(value[0])
-        else:
-            self._text = self._args if len(value) < 2 else f"({self._args})"
+        self._shows_later = True
 
 def RefuseLater(allowed: bool, text: str) -> None: ...
+def BytesOf(text: str, is_utf8: int) -> bytes: ...
 
 # The runtime only says how `repr` shows the arguments of its own exceptions.
 def _values_in(shown: str) -> list[Any]:
@@ -168,6 +187,7 @@ def ErrorPlaces(error: BaseException) -> int: ...
 def ErrorPlace(error: BaseException, index: int) -> int: ...
 def ErrorPasses(error: BaseException, place: int) -> None: ...
 def ErrorForgets(error: BaseException, left: int) -> None: ...
+def ErrorNear(error: BaseException, name: str, names: str) -> None: ...
 def ErrorTrace(error: BaseException) -> str: ...
 
 class _code:
@@ -352,12 +372,27 @@ class UnicodeError(ValueError):
 class UnicodeDecodeError(UnicodeError):
     @property
     def encoding(self) -> str:
-        return self._text[1:].partition("'")[0]
+        return _quoted_at(self._args or "", 0)[0]
+
+    @property
+    def object(self) -> bytes:
+        shown = self._args or ""
+        start = _quoted_at(shown, 0)[1]
+        return BytesOf(_quoted_at(shown, start + 3)[0], 0)
 class UnicodeEncodeError(UnicodeError):
     @property
     def encoding(self) -> str:
-        return self._text[1:].partition("'")[0]
-class UnicodeTranslateError(UnicodeError): pass
+        return _quoted_at(self._args or "", 0)[0]
+
+    @property
+    def object(self) -> str:
+        shown = self._args or ""
+        start = _quoted_at(shown, 0)[1]
+        return _quoted_at(shown, start + 2)[0]
+class UnicodeTranslateError(UnicodeError):
+    @property
+    def object(self) -> str:
+        return _quoted_at(self._args or "", 0)[0]
 class Warning(Exception): pass
 class DeprecationWarning(Warning): pass
 class FutureWarning(Warning): pass

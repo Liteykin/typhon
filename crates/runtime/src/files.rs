@@ -47,6 +47,14 @@ pub struct Files {
     errors: Vec<Vec<u8>>,
 }
 
+/// The last bytes that weren't UTF-8, where the mistake is, and what is wrong with it.
+#[derive(Default)]
+struct Undecoded {
+    data: Vec<u8>,
+    place: Range<usize>,
+    why: &'static str,
+}
+
 struct File {
     /// The system's number for it, or -1 if it isn't open.
     handle: c_int,
@@ -81,6 +89,7 @@ struct File {
     keeps: bool,
     /// Whether the text is different from its bytes.
     is_changed: bool,
+    undecoded: Undecoded,
     /// Whether the start of the file wasn't read yet, where a byte order mark can be.
     is_new: bool,
     /// Whether the system supports `seek` for it. Then a read also always returns as much as there
@@ -168,6 +177,7 @@ impl File {
             each: 0.0,
             keeps: false,
             is_changed: false,
+            undecoded: Undecoded::default(),
             is_new: true,
             has_places: os::lseek(handle, 0, os::FROM_HERE) >= 0,
             is_lent: false,
@@ -352,6 +362,7 @@ impl File {
             _ if matches!(byte, 0x80..=0xC1 | 0xF5..) => "invalid start byte",
             _ => "invalid continuation byte",
         };
+        self.undecoded = Undecoded { data: new[self.keeps as usize..].to_vec(), place: at..at + size, why };
         // The bytes that were left from the chunk before stay.
         let left = from - self.raw;
         self.input.copy_within(self.raw..from, self.taken - left);
@@ -713,7 +724,20 @@ impl Context {
             )),
             _ => Err(Failure::FileClosed.into()),
         };
-        result.unwrap_or_else(|problem| self.fail_as(problem))
+        result.unwrap_or_else(|problem| {
+            if problem.0 == Failure::NotUtf8 {
+                self.keep_undecoded(number as usize);
+            }
+            self.fail_as(problem)
+        })
+    }
+
+    /// Notes the `args` of the exception for bytes that aren't UTF-8.
+    #[cold]
+    fn keep_undecoded(&mut self, number: usize) {
+        let Undecoded { data, place, why } = core::mem::take(&mut self.files().all[number].undecoded);
+        let data = bytes::shown(self, &data);
+        self.arguments = Some(format!("'utf-8', {data}, {}, {}, '{why}'", place.start, place.end).into());
     }
 
     #[cold]

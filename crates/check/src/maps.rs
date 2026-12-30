@@ -168,7 +168,10 @@ impl Checker<'_, '_> {
                         (Ty::Unknown, Ty::Unknown)
                     }
                 },
-                _ => (self.value(entry[0]), self.value(entry[1])),
+                _ => {
+                    self.value(entry[0]);
+                    (self.as_key(entry[0]), self.value(entry[1]))
+                }
             };
             keys.push((entry[0], key));
             values.push((entry[1], value));
@@ -211,7 +214,11 @@ impl Checker<'_, '_> {
 
     /// `{a, b, c}`
     pub(crate) fn set_display(&mut self, items: List) -> Ty {
-        let items: Vec<_> = self.tree.items[items.range()].iter().map(|&i| (i, self.value_or_items(i))).collect();
+        let items = self.tree.items[items.range()].iter().map(|&i| {
+            self.value_or_items(i);
+            (i, self.as_key(i))
+        });
+        let items: Vec<_> = items.collect();
         let item = self.gather(&items, "the items of a set must have the same type");
         self.need_key(items[0].0, item);
         self.out.known.set_of(item)

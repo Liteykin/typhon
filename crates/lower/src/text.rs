@@ -628,7 +628,7 @@ impl Builder<'_, '_, '_> {
     }
 
     /// Whether what a value looks like can change.
-    fn is_mutable(&self, ty: Ty) -> bool {
+    pub(crate) fn is_mutable(&self, ty: Ty) -> bool {
         let known = &self.program.checked.known;
         let (mut open, mut unions) = (vec![ty], vec![]);
         while let Some(ty) = open.pop() {

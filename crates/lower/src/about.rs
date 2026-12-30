@@ -3,9 +3,12 @@
 use crate::build::Builder;
 use crate::{Constant, Program};
 use std::cell::RefCell;
-use typhon_check::{Origin, Ty};
-use typhon_ir::{Failure, Op, Routine, Type, Val};
-use typhon_syntax::{Arg, ClassKind, Detail, ExprId, Fact, Name, Sym};
+use typhon_check::{Near, Origin, Ty};
+use typhon_ir::{Failure, Routine, Type, Val};
+use typhon_syntax::{Arg, ClassKind, Detail, Expr, ExprId, Fact, List, Name, Sym};
+
+/// How Python starts the message about what stands for a function with `lru_cache`.
+const CACHED: &str = "'functools._lru_cache_wrapper'";
 
 /// What somebody asks a function that is a value.
 #[derive(Clone, Copy)]
@@ -14,6 +17,33 @@ struct Asked {
     wanted: Type,
     /// Whether an object asks it that stands for this function, such as the one of `lru_cache`.
     is_behind: bool,
+}
+
+impl Builder<'_, '_, '_> {
+    /// `value.__set_name__(class, name)`. If that ends the program, the traceback says so. An
+    /// exception that somebody can catch gets no such note.
+    pub fn name_value(&mut self, call: ExprId, args: List) {
+        let tree = self.program.tree;
+        let [value, owner, name] = [0, 1, 2].map(|index| tree.args[args.start as usize + index].value);
+        let (Ty::Class(class), Expr::Name(owner), Expr::Str(name), true) =
+            (self.program.checked.ty(value), tree[owner], tree[name], self.can_only_stop())
+        else {
+            return self.effect(call);
+        };
+        let end = format!("instance '{}' in '{}'", tree.texts[name as usize], tree.symbols.name(owner));
+        let object = self.value(value);
+        let line = self.by_class(class, object, u32::from, |b, class| {
+            let class = tree.name_of_class(tree.classes[class as usize].name);
+            Some(b.literal_text(format!("Error calling __set_name__ on '{class}' {end}\n")))
+        });
+        let line = line.expect("every class has a line");
+        self.routine(Routine::LastLine, &[line], Type::Nothing);
+        self.effect(call);
+        if self.reachable {
+            let nothing = self.literal_text("");
+            self.routine(Routine::LastLine, &[nothing], Type::Nothing);
+        }
+    }
 }
 
 impl Program<'_, '_> {
@@ -114,6 +144,23 @@ impl Builder<'_, '_, '_> {
     fn about_type(&mut self, value: Val, ty: Ty, what: Detail, wanted: Type) -> Val {
         let (program, known) = (self.program, &self.program.checked.known);
         match ty {
+            Ty::Class(_) if let Some(held) = known.held.filter(|_| known.is_held(ty)) => {
+                let function = match what {
+                    Detail::Name | Detail::Qualified => held.namer,
+                    Detail::Module => held.finder,
+                    Detail::Doc => {
+                        self.fails(Failure::NotYet, "the `__doc__` of the class of a class is not supported yet");
+                        return self.zero(wanted);
+                    }
+                };
+                let text = self.call_function(function, &[value]).expect("it returns a text");
+                self.fit(text, wanted)
+            }
+            Ty::Class(class) if self.is_mixed(class) => self.if_held(
+                (class, value),
+                |b, value, held| b.about_type(value, held, what, wanted),
+                |b| b.by_fact(class, value, wanted, |class| program.about_class(class, what)),
+            ),
             Ty::Class(class) if !known.is_function(ty) => {
                 self.by_fact(class, value, wanted, |class| program.about_class(class, what))
             }
@@ -155,7 +202,7 @@ impl Builder<'_, '_, '_> {
 
     /// The object in `object.method.__name__`.
     fn object_of_method(&mut self, method: ExprId) -> Val {
-        let typhon_syntax::Expr::Attribute { object, .. } = self.program.tree[method] else {
+        let Expr::Attribute { object, .. } = self.program.tree[method] else {
             unreachable!("only an attribute is a method of an object")
         };
         self.value(object)
@@ -186,8 +233,13 @@ impl Builder<'_, '_, '_> {
             Fact::Nothing => self.zero(wanted),
             Fact::Missing(problem) => {
                 let never = self.constant(Constant::Bool(false));
-                let text = self.text(problem);
-                self.emit(Op::Check(never, Failure::NoAttribute, Some(text)), Type::Nothing);
+                let near = |name: &str| Some(Near { name: name.into(), index: None });
+                let near = match problem.rsplit('\'').nth(1) {
+                    Some("__name__") => near("__ne__"),
+                    Some("__qualname__") if problem.starts_with(CACHED) => near("cache_parameters.__qualname__"),
+                    _ => None,
+                };
+                self.fail_unless(never, &problem, near.as_ref());
                 self.zero(wanted)
             }
             Fact::Unknown | Fact::Own => {
@@ -279,7 +331,7 @@ impl Builder<'_, '_, '_> {
         let fact = match fact {
             Fact::Missing(_) if asked.is_behind => {
                 let name = self.program.tree.symbols.name(asked.what.sym());
-                Fact::Missing(format!("'functools._lru_cache_wrapper' object has no attribute '{name}'"))
+                Fact::Missing(format!("{CACHED} object has no attribute '{name}'"))
             }
             fact => fact,
         };

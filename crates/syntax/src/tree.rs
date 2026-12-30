@@ -1071,6 +1071,8 @@ pub struct Tree<'a> {
     pub wrong_bases: Vec<Diagnostic>,
     /// All bases as they are written, with the number of the class.
     pub bases: Vec<(u32, Base)>,
+    /// The classes with `metaclass=ABCMeta`.
+    pub abstract_classes: Vec<u32>,
     /// The function that runs all tests, which nobody wrote.
     pub tests: Option<u32>,
     /// The last statement of the program, if that runs even after an exception.

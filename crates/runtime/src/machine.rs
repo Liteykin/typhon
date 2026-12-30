@@ -58,6 +58,8 @@ pub struct Stop {
     pub told: Vec<Told>,
     /// Whether something would still have to run when its objects go away.
     pub is_held: bool,
+    /// What the traceback says below everything else.
+    pub last_line: String,
 }
 
 /// The program that is running, for the handler.
@@ -221,7 +223,7 @@ unsafe fn ask(running: *mut Running, stop: Stop) -> Stop {
         let context = (*running).context;
         (*context).finish();
         let message = (*context).take_message().map(String::from);
-        let stop = Stop { is_held: (*context).held > 0, ..stop };
+        let stop = Stop { is_held: (*context).held > 0, last_line: (*context).last_line(), ..stop };
         if (*context).errors.is_none() {
             return Stop { message, ..stop };
         }
@@ -290,8 +292,8 @@ fn stop(cx: &mut Context, failure: Failure, back: usize, frame: usize) -> ! {
     let running = RUNNING.load(Ordering::Acquire);
     let (link, stack, overflow, message, told) = (0, 0, false, None, vec![]);
     // The call is right before its return address.
-    let stop =
-        Stop { at: back - 1, frame, link, stack, overflow, failure: Some(failure), message, told, is_held: false };
+    let (failure, last_line) = (Some(failure), String::new());
+    let stop = Stop { at: back - 1, frame, link, stack, overflow, failure, message, told, is_held: false, last_line };
     // SAFETY: only compiled code gets here, so `running` lives. Nothing on the program's stack is
     // needed any more.
     unsafe {
@@ -390,6 +392,7 @@ extern "C" fn handler(signal: c_int, details: *const u8, state: *mut u8) {
             message: None,
             told: vec![],
             is_held: false,
+            last_line: String::new(),
         });
         // The program continues in `leave`, which only needs the context's register. Compiled code
         // never changes that register.

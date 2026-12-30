@@ -49,97 +49,83 @@ error[E0201]: expected an `int`, found a `str`
  38 | kinds[0]("a")
     |          ^^^ this is a `str`
 
-error[E0901]: keeping the type of this is not supported yet
-   --> tests/errors/classes/classes_as_values.py:39:5
-    |
- 39 | k = type(3)
-    |     ^^^^^^^
-    |
-help: `type(x) is int` and `type(x).__name__` work, and so does `isinstance`
-
 error[E0203]: `is` asks if two objects are the same, not equal
-   --> tests/errors/classes/classes_as_values.py:40:15
+   --> tests/errors/classes/classes_as_values.py:39:15
     |
- 40 | if type(A(1)) is 3:
+ 39 | if type(A(1)) is 3:
     |               ^^
     |
 help: compare values with `==`
     |
- 40 | if type(A(1)) == 3:
+ 39 | if type(A(1)) == 3:
     |               ~~
 
 error[E0901]: the type `type[int]` is not supported yet
-   --> tests/errors/classes/classes_as_values.py:42:4
+   --> tests/errors/classes/classes_as_values.py:41:4
     |
- 42 | t: type[int] = int
+ 41 | t: type[int] = int
     |    ^^^^^^^^^
     |
 help: this version knows `int`, `float`, `bool`, `str`, your classes, `list[...]`, `dict[...]`, `set[...]`, `tuple[...]`, `Callable[[...], ...]`, and `... | None`
 
 error[E0901]: using `int` as a value here is not supported yet
-   --> tests/errors/classes/classes_as_values.py:42:16
+   --> tests/errors/classes/classes_as_values.py:41:16
     |
- 42 | t: type[int] = int
+ 41 | t: type[int] = int
     |                ^^^
     |
 help: its place has to say what it takes, for example `Callable[[int], str]`
 
 error[E0201]: expected a `type[A]`, found a `type[Holder]`
-   --> tests/errors/classes/classes_as_values.py:43:14
+   --> tests/errors/classes/classes_as_values.py:42:14
     |
- 43 | u: type[A] = Holder
+ 42 | u: type[A] = Holder
     | -            ^^^^^^ this is a `type[Holder]`
     | |
     | declared here
 
 error[E0901]: making a class with `type` is not supported yet
-   --> tests/errors/classes/classes_as_values.py:44:1
+   --> tests/errors/classes/classes_as_values.py:43:1
     |
- 44 | type("X", (), {})
+ 43 | type("X", (), {})
     | ^^^^^^^^^^^^^^^^^
 
-error[E0901]: the type of `None` is not supported yet
-   --> tests/errors/classes/classes_as_values.py:45:7
-    |
- 45 | print(type(None))
-    |       ^^^^^^^^^^
-
 error[E0901]: comparing the class of an `A | int | None` with this is not supported yet
-   --> tests/errors/classes/classes_as_values.py:49:12
+   --> tests/errors/classes/classes_as_values.py:47:12
     |
- 49 |     return type(a) is type(b)
+ 47 |     return type(a) is type(b)
     |            ^^^^^^^
 
 error[E0901]: comparing the class of an `A | None` with this is not supported yet
-   --> tests/errors/classes/classes_as_values.py:49:23
+   --> tests/errors/classes/classes_as_values.py:47:23
     |
- 49 |     return type(a) is type(b)
+ 47 |     return type(a) is type(b)
     |                       ^^^^^^^
 
 error[E0201]: `Self` can be a `Below`, and this is always a `Base`
-   --> tests/errors/classes/classes_as_values.py:54:16
+   --> tests/errors/classes/classes_as_values.py:52:16
     |
- 53 |     def again(self) -> Self:
+ 51 |     def again(self) -> Self:
     |                        ---- declared here
- 54 |         return Base()
+ 52 |         return Base()
     |                ^^^^
     |
 help: make one of the same class
     |
- 54 |         return type(self)()
+ 52 |         return type(self)()
     |                ~~~~~~~~~~
 
 error[E0201]: `Self` can be a `Below`, and this is always a `Base`
-   --> tests/errors/classes/classes_as_values.py:58:16
+   --> tests/errors/classes/classes_as_values.py:56:16
     |
- 57 |     def make(cls) -> Self | None:
+ 55 |     def make(cls) -> Self | None:
     |                      ----------- declared here
- 58 |         return Base()
+ 56 |         return Base()
     |                ^^^^
     |
 help: make one of the same class
     |
- 58 |         return cls()
+ 56 |         return cls()
     |                ~~~
 
-17 errors in tests/errors/classes/classes_as_values.py
+15 errors in tests/errors/classes/classes_as_values.py

@@ -139,6 +139,9 @@ impl Checker<'_, '_> {
         self.note_pattern_call(id, function);
         self.arguments(id, function, args, 0);
         let code = &self.tree.functions[function as usize];
+        if code.remarks.is_native && self.tree.name(code.name) == "ErrorLine" {
+            self.shows_any();
+        }
         if code.remarks.is_native
             && let Some(native) = Native::named(self.tree.name(code.name))
         {
@@ -177,9 +180,7 @@ impl Checker<'_, '_> {
             _ => return None,
         };
         let known = &self.out.known;
-        let can_be_called = |ty: Ty| {
-            known.is_function(ty) || matches!(known.sure(ty), Ty::ClassOf(_)) || known.special(ty, Sym::CALL).is_some()
-        };
+        let can_be_called = |ty: Ty| known.is_function(ty) || known.can_be_called(ty);
         let is_possible = |ty: Ty| {
             known.alternatives(ty).into_iter().any(|ty| match ty {
                 // A test can have found out that it is one of those below.
@@ -885,7 +886,7 @@ impl Checker<'_, '_> {
             ) => return self.text_function(id, builtin, &args),
             (Builtin::Hash, &[(value, _)]) => {
                 let ty = self.settle(value);
-                if !matches!(self.out.known.sure(ty), Ty::Class(_)) && self.out.known.shows_class(ty) {
+                if !matches!(self.out.known.sure(ty), Ty::Class(_)) && self.out.known.shows_class(ty).is_some() {
                     let problem = Diagnostic::unsupported("the hash of a class is", self.tree.span(value));
                     self.report(problem.help("in Python, it is another one in each run"));
                     return Ty::Int;
@@ -1489,7 +1490,11 @@ impl Checker<'_, '_> {
         if let Ty::ClassOf(_) = self.out.known.sure(ty) {
             return;
         }
-        if self.out.known.shows_class(ty) {
+        if let Some(class) = self.out.known.shows_class(ty) {
+            if self.out.known.any_class == Some(class) {
+                // The objects for classes have a text.
+                self.source.hold_types();
+            }
             let problem = Diagnostic::unsupported("printing a class inside of something else is", self.tree.span(id));
             return self.report(problem.help("print its `__name__`"));
         }

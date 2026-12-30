@@ -29,7 +29,7 @@ const FLAGS: &str = "_flag_start _flag_all _flag_singles _flag_parts _flag_name 
     _flag_strict _flag_whole _flag_conform _flag_kept";
 
 /// What every exception has and few programs look at, with what that needs.
-const OF_ERRORS: [&str; 22] = [
+const OF_ERRORS: [&str; 26] = [
     "__cause__",
     "__context__",
     "__suppress_context__",
@@ -41,18 +41,31 @@ const OF_ERRORS: [&str; 22] = [
     "_calls",
     "_count",
     "_arguments",
+    "_shows_later",
+    "_make_texts",
+    "_take_parts",
     "_values_in",
     "_value_at",
     "ErrorPlaces",
     "ErrorPlace",
     "ErrorPasses",
     "ErrorForgets",
+    "ErrorNear",
     "ErrorTrace",
     "_code",
     "_frame",
     "_traceback",
     "_calls_at",
 ];
+
+/// Those of them whose calls are left out too.
+const RARE_LINES: [&str; 2] = ["_make_texts", "_take_parts"];
+
+/// What keeps the arguments of exceptions.
+const ARGUMENTS: &str = "_arguments _make_texts";
+
+/// What the text of a program has if it reads files as text.
+const READING: [&str; 5] = ["open", "read", "input", "stdin", "File"];
 
 /// What the parser makes of something that has another name in a program.
 const OTHER_NAMES: &[(&str, &str)] = &[
@@ -322,6 +335,14 @@ fn methods<'a>(source: &'a Source, class: usize, all: &mut Vec<Part<'a>>) {
     for line in source.snippet(span).split_inclusive('\n') {
         let lo = at;
         at += line.len() as u32;
+        let call = line.trim_start().strip_prefix("self.").and_then(|rest| rest.split('(').next());
+        if let Some(call) = call.filter(|name| RARE_LINES.contains(name)) {
+            if let Some(name) = open {
+                let span = Span::new(start.replace(at).unwrap_or(lo), lo);
+                all.push(Part { names: vec![name], span, file, class: Some(class) });
+            }
+            all.push(Part { names: vec![call], span: Span::new(lo, at), file, class: Some(class) });
+        }
         // Everything else goes on with what is above it.
         let Some(member) = line.strip_prefix("    ").filter(|rest| !rest.starts_with([' ', ')', ']', '\n'])) else {
             continue;
@@ -336,9 +357,12 @@ fn methods<'a>(source: &'a Source, class: usize, all: &mut Vec<Part<'a>>) {
             let member = member.strip_prefix("async ").unwrap_or(member);
             let name = member.strip_prefix("def ").and_then(|rest| words(rest).next());
             let name = name.or(member.split_once(": ").map(|(name, _)| name).filter(|name| is_rare(name)));
-            // Many programs have some `args`, and few mean those of an exception.
-            let name = name.map(|name| {
-                if name == "args" && [Source::PRELUDE, Source::FUNCTIONS].contains(&file) { "_arguments" } else { name }
+            // Many programs have some `args`, few mean those of an exception, and fewer set them.
+            let is_setter = || source.snippet(Span::new(start.unwrap_or(lo), lo)).contains(".setter");
+            let name = name.map(|name| match name {
+                "args" if file == Source::PRELUDE && is_setter() => "_make_texts",
+                "args" if [Source::PRELUDE, Source::FUNCTIONS].contains(&file) => "_arguments",
+                _ => name,
             });
             open = name.filter(|name| !name.starts_with('_') || is_rare(name));
             start = open.and(start.or(Some(lo)));
@@ -375,9 +399,10 @@ impl Parser<'_> {
         // The class of a template string is needed without its name being there.
         let templates = files.iter().copied().find(|&file| source.files()[file].module == "string.templatelib");
         let has_any = templates.is_some()
-            || any_file_has(|text| values::has_any(text) || text.contains(".args") || values::asks_by_name(text));
+            || any_file_has(|text| values::has_any(text) || text.contains(".args") || values::asks_by_name(text))
+            || source.needs_arguments();
         read.extend(has_any.then_some(Source::ANY));
-        self.has_hooks = any_file_has(values::has_hooks);
+        self.has_hooks = any_file_has(values::has_hooks) || source.needs_classes();
         self.calls_members =
             any_file_has(|text| text.contains("__call__") && (text.contains("Enum") || text.contains("Flag")));
         self.tree.has_guards = any_file_has(|text| text.contains("TypeIs") || text.contains("TypeGuard"));
@@ -388,7 +413,7 @@ impl Parser<'_> {
             ["DecodeError(", "EncodeError(", "TranslateError("].iter().any(|name| source.text_of(file).contains(name))
         };
         read.extend(own.clone().any(makes_error).then_some(Source::BYTES));
-        let has_values = own.clone().any(|file| values::has_some(source.text_of(file)));
+        let has_values = own.clone().any(|file| values::has_some(source.text_of(file))) || source.needs_classes();
         read.extend(has_values.then_some(Source::VALUES));
         let mut based = own.clone().flat_map(|file| based::names_for(source.text_of(file))).peekable();
         read.extend(based.peek().is_some().then_some(Source::BASED));
@@ -461,15 +486,34 @@ impl Parser<'_> {
                 Used::Part(name) => look(name, &mut open),
             }
         }
+        let any_file = |is_there: fn(&str) -> bool| own.clone().any(|file| is_there(source.text_of(file)));
+        let sets_args = |text: &str| ["self.args = ", "self.args: "].iter().any(|written| text.contains(written));
+        let is_set = any_file(|text| text.contains("setattr("))
+            || read.iter().any(|&file| file != Source::PRELUDE && sets_args(source.text_of(file)));
+        if source.needs_arguments() || is_set && any_file(|text| text.contains(".args")) {
+            look(ARGUMENTS, &mut open);
+        }
+        if any_file(|text| text.contains(".args") && READING.iter().any(|word| text.contains(word))) {
+            look("_take_parts", &mut open);
+        }
         if templates.is_some() {
             look("Template Interpolation", &mut open);
         }
-        let any_file = |is_there: fn(&str) -> bool| own.clone().any(|file| is_there(source.text_of(file)));
         if any_file(values::keeps_range) {
             look("_range", &mut open);
         }
         if any_file(values::has_any_class) {
             look("_type", &mut open);
+        }
+        if source.needs_classes() {
+            look(
+                "_HeldClass _held_class _kind_of_held _module_of_held _type_of_held _is_instance _is_subclass",
+                &mut open,
+            );
+            look(BY_NAME, &mut open);
+            if any_file(values::has_any) || source.needs_any() {
+                look("_is_instance_of_any _is_subclass_of_any _as_any", &mut open);
+            }
         }
         if any_file(values::has_descriptors) {
             look("_no_descriptor", &mut open);

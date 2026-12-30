@@ -77,7 +77,7 @@ impl Checker<'_, '_> {
             all.push(Do::If(self.test_for(asked.takes[0], class), vec![then.clone()]));
         }
         let kind = Say::Call(Sym::of(Builtin::Named), vec![OBJECT]);
-        let args = vec![kind, Say::Text("__dict__".into())];
+        let args = vec![kind, Say::Text("__dict__".into()), Say::Text(String::new())];
         all.push(Do::Say(Say::Call(self.library_name("_missing"), args)));
         all
     }

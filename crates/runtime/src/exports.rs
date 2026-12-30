@@ -337,12 +337,14 @@ exports! {
     ErrorPlaces = errors::places(error: Exception) -> usize;
     ErrorPlace = errors::place(error: Exception, index: usize) -> i64;
     ErrorPasses = errors::passes(error: Exception, place: i64);
+    ErrorNear = errors::look_for_near(error: Exception, name: Text, names: Text);
     ErrorForgets = errors::forgets(error: Exception, left: usize);
     ErrorFollows = errors::follows(new: Exception, old: Exception);
     ErrorIsPart = errors::is_part(new: Exception, old: Exception) -> bool;
     HandledError = errors::handled_error() -> Ref;
     IsHandling = errors::is_handling() -> bool;
     ForgetNote = errors::forget_note();
+    LastLine = context::set_last_line(line: Text);
     Entered = errors::entered();
     Left = errors::left() -> bool;
     Again = errors::again(error: Exception);

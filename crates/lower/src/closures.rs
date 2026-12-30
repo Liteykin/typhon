@@ -301,6 +301,7 @@ impl Builder<'_, '_, '_> {
     pub fn call_value(&mut self, id: ExprId, value: Val, args: &[Arg]) -> Option<Val> {
         let (tree, checked) = (self.program.tree, self.program.checked);
         match checked.called[&id] {
+            ty if checked.known.is_held(ty) => self.call_held(id, value, args),
             ty @ Ty::Class(class) => {
                 let object = self.fit(value, self.program.machine(Some(ty)));
                 let function = checked.known.classes[class as usize].method(Sym::CALL).expect("the checker found it");

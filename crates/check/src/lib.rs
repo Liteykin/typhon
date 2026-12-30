@@ -37,6 +37,7 @@ mod generators;
 mod generics;
 mod groups;
 mod guards;
+mod held;
 mod hooks;
 mod infer;
 mod inside;
@@ -44,6 +45,7 @@ mod instead;
 mod json;
 mod kept;
 mod lacks;
+mod later;
 mod left_out;
 mod lessons;
 mod listed;
@@ -53,6 +55,7 @@ mod maps;
 mod members;
 mod mixins;
 mod narrow;
+mod near;
 mod new;
 mod objects;
 mod once;
@@ -98,9 +101,11 @@ pub use flow::not_always_set;
 pub use formats::{Amount, Format};
 pub use generators::{Iteration, Start};
 pub use guards::Guard;
+pub use held::HeldClass;
 pub use inside::Asked;
 pub use managers::Managed;
 pub use maps::{DictMethod, SetMethod};
+pub use near::{AllNear, Near};
 pub use scope::{Locals, Scope, Use, Variable};
 pub use special::{Place, Special};
 pub use text::{Gives, Takes, TextMethod};
@@ -199,6 +204,10 @@ pub struct Checked {
     pub details: HashMap<ExprId, (Option<Origin>, Ty)>,
     /// The calls of functions with `TypeIs` or `TypeGuard` whose answers have to be right.
     pub guards: HashMap<ExprId, Guard>,
+    /// The classes that stand where something takes anything, by their types.
+    pub held: HashMap<ExprId, Ty>,
+    /// The functions that call the class behind an `Any`, by the calls of that.
+    pub makes: HashMap<ExprId, u32>,
     /// What an example uses as if it couldn't be `None`.
     pub presumed: HashSet<ExprId>,
     /// Where a variable is needed that not every path sets, and where that happens first.
@@ -209,6 +218,7 @@ pub struct Checked {
     pub sure_keys: HashSet<ExprId>,
     /// The variables of `name: ClassVar[...]` in a class that leaves it to the ones below.
     pub never_set: HashSet<u32>,
+    pub near: AllNear,
     pub per_class: per_class::PerClass,
     /// Calls of `get` that something needs a value from, as in `max(counts, key=counts.get)`.
     pub wanted: HashSet<ExprId>,
@@ -274,6 +284,8 @@ pub struct Checked {
     /// The classes that `isinstance` asks for too, by what it asks for: those that Python has below
     /// a class of the library, and here only have one of its objects inside.
     pub asked_too: HashMap<ExprId, Vec<Ty>>,
+    /// Calls of a class that a value is, and classes that don't take these arguments.
+    pub unmade: HashSet<(ExprId, u16)>,
     /// Which type of a union the variable has that `name op= value` changes, by the value.
     pub updated: HashMap<ExprId, Ty>,
     /// Calls that only an exception gets out of.

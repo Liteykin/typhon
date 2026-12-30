@@ -32,6 +32,8 @@ pub(crate) enum What {
     Forget,
     /// Makes another object of the same class, for `copy`
     Copy,
+    /// Calls a class that is an `Any`
+    Make,
 }
 
 /// Who has a say in what happens.
@@ -79,7 +81,7 @@ impl Named {
     }
 
     /// Whether this can be the name of something that Python itself gives to all objects.
-    fn can_be_special(&self) -> bool {
+    pub(crate) fn can_be_special(&self) -> bool {
         match self {
             Named::Exactly(text) => text.starts_with("__"),
             Named::Like(parts) => {
@@ -95,6 +97,12 @@ pub(crate) struct Known {
     text: String,
     pub name: Sym,
     member: Member,
+}
+
+impl Known {
+    pub(crate) fn is_method(&self) -> bool {
+        matches!(self.member, Member::Method(_))
+    }
 }
 
 /// The parts that all these functions are made of.
@@ -246,6 +254,7 @@ impl Checker<'_, '_> {
             Ty::Type(class) => vec![class],
             Ty::ClassOf(class) => self.out.known.family(class).collect(),
             Ty::Class(class) if self.tree.classes[class as usize].is_enum() => self.out.known.family(class).collect(),
+            Ty::Class(class) if self.out.known.is_held(ty) => vec![class],
             Ty::Class(_) => self.classes_of(ty).unwrap_or_default(),
             _ => vec![],
         };
@@ -305,13 +314,13 @@ impl Checker<'_, '_> {
     }
 
     /// The members of an enum that a name can stand for. Each member has all others too.
-    fn members_by_name(&self, class: u16, name: &Named) -> Vec<&str> {
+    pub(crate) fn members_by_name(&self, class: u16, name: &Named) -> Vec<&str> {
         let names = &self.tree.members[self.tree.classes[class as usize].names.range()];
         names.iter().map(|member| self.tree.name(member.0)).filter(|text| name.can_be(text)).collect()
     }
 
     /// What happens if the name is that of a member.
-    fn code_for_member(&self, parts: &Parts, class: u16, name: &Named) -> Option<Do> {
+    pub(crate) fn code_for_member(&self, parts: &Parts, class: u16, name: &Named) -> Option<Do> {
         let names = self.members_by_name(class, name);
         let enum_name = self.tree.classes[class as usize].name.sym;
         let find = self.tree.finders.iter().find(|of| of.0 == enum_name).filter(|_| !names.is_empty())?.2;
@@ -326,6 +335,14 @@ impl Checker<'_, '_> {
             }
         };
         Some(Do::If(is_one, vec![Do::Return(then)]))
+    }
+
+    /// The type of a method that the class itself gives, which takes the object as well.
+    fn type_with_object(&mut self, class: u16, member: Member) -> Option<Ty> {
+        let bound = self.type_by_name(class, member)?;
+        let signed = self.out.known.signed(bound)?.clone();
+        let params = [&[Ty::Class(class)], &signed.params[..]].concat();
+        Some(self.out.known.function_of(params, signed.returns))
     }
 
     /// The type of a value that such an attribute has, or nothing if it can't be a value yet.
@@ -381,6 +398,7 @@ impl Checker<'_, '_> {
             What::Names => return Ok((takes[1], self.fill_names(takes[0]))),
             What::Note | What::Forget => return Ok((Ty::None, self.note_in_order(asked))),
             What::Copy => return Ok((takes[0], self.code_to_copy(takes[0], span)?)),
+            What::Make => return Ok((self.whatever(Sym::ANY), self.code_to_make(asked))),
             _ => self.note_extras_of(asked),
         }
         let (name_to_say, last) = match name {
@@ -399,6 +417,11 @@ impl Checker<'_, '_> {
         }
         let classes = self.classes_by_name(takes[0]);
         for (at, &class) in classes.iter().enumerate() {
+            if self.out.known.is_held(Ty::Class(class)) {
+                let code = self.code_for_held(asked, &parts);
+                body.push(Do::If(self.test_for(takes[0], class), code));
+                continue;
+            }
             let above = self.bases_of(class).skip(1).find(|above| !is_class && classes[at..].contains(above));
             let (mut found, is_all) = self.frozen_by_name(&parts, class, is_class);
             if is_all {
@@ -416,11 +439,7 @@ impl Checker<'_, '_> {
                 if above.is_none_or(|above| self.differs(class, above, known.name))
                     || self.has_own_owner(class, known.name)
                 {
-                    let then = self.code_for(&parts, class, &known, asked);
-                    match name {
-                        Named::Exactly(_) => found.extend(then),
-                        Named::Like(_) => found.push(Do::If(parts.name.clone().equals(&known.text), then)),
-                    }
+                    found.extend(self.code_by_name(&parts, class, &known, asked));
                 }
             }
             if *how != How::Own {
@@ -486,6 +505,16 @@ impl Checker<'_, '_> {
         let (mut found, mut is_any) = (vec![], false);
         let is_class = self.is_one_of_classes(asked.takes[0]);
         for class in self.classes_by_name(asked.takes[0]) {
+            if self.out.known.is_held(Ty::Class(class)) {
+                for class in self.lessons.held.clone().into_iter().filter(|ty| matches!(ty, Ty::Type(_))) {
+                    let asked = Asked { takes: vec![class], ..asked.clone() };
+                    match self.found_by_name(&asked) {
+                        Some(types) => found.extend(types),
+                        None => is_any = true,
+                    }
+                }
+                continue;
+            }
             let mut own = vec![];
             for known in self.names_for(asked.how, class, &asked.name) {
                 if is_class && self.is_of_member(class, known.name) {
@@ -495,6 +524,7 @@ impl Checker<'_, '_> {
                     Some(found) => {
                         self.given_by_descriptor(found, if is_class { Ty::Type(class) } else { Ty::Class(class) })
                     }
+                    None if is_class && self.is_plain_method(&known) => self.type_with_object(class, known.member),
                     None => self.type_by_name(class, known.member),
                 };
                 is_any |= ty.is_none();
@@ -538,6 +568,20 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Whether this is a method that needs an object.
+    pub(crate) fn is_plain_method(&self, known: &Known) -> bool {
+        matches!(known.member, Member::Method(function) if self.code_of(function).kind == MethodKind::Object)
+    }
+
+    /// What happens if the attribute has this name.
+    pub(crate) fn code_by_name(&mut self, parts: &Parts, class: u16, known: &Known, asked: &Asked) -> Vec<Do> {
+        let then = self.code_for(parts, class, known, asked);
+        match asked.name {
+            Named::Exactly(_) => then,
+            Named::Like(_) => vec![Do::If(parts.name.clone().equals(&known.text), then)],
+        }
+    }
+
     /// What happens if the object has this attribute.
     fn code_for(&mut self, parts: &Parts, class: u16, known: &Known, asked: &Asked) -> Vec<Do> {
         if let Some(found) = self.descriptor(class, known.name).filter(|_| parts.how != How::Own) {
@@ -549,7 +593,9 @@ impl Checker<'_, '_> {
         let lack = match known.member {
             Member::Field(at) if is_class => {
                 let field = &self.out.known.classes[class as usize].fields[at as usize];
-                return match field.default {
+                // Python has something in the class that finds each part of a tuple and each slot.
+                let is_found = self.tree.classes[class as usize].like != Like::Nothing || self.has_slots(class);
+                return match field.default.or(is_found.then_some(ExprId::PLACEHOLDER)) {
                     Some(_) => vec![self.refuse_by_name(&format!("finding `{}` of a class by a name", known.text))],
                     None => vec![],
                 };
@@ -708,7 +754,7 @@ impl Checker<'_, '_> {
                     continue;
                 }
                 Ty::Type(_) | Ty::ClassOf(_) if !asked.name.can_be_special() && !asked.name.can_be("mro") => continue,
-                Ty::Class(_) if !asked.name.can_be_special() => continue,
+                Ty::Class(_) if !asked.name.can_be_special() || self.out.known.is_held(ty) => continue,
                 Ty::Class(_) | Ty::Function(_) if self.out.known.is_function(ty) => {
                     has_functions = true;
                     continue;
@@ -823,9 +869,13 @@ impl Checker<'_, '_> {
 
     /// Whether what is found can be a method, which is a function among the values of an `Any`.
     fn gives_method(&mut self, asked: &Asked) -> bool {
+        let is_held = |class: u16| self.out.known.is_held(Ty::Class(class));
         self.out.known.is_any(asked.takes[0])
             && matches!(asked.what, What::Get | What::GetOr)
             && self.classes_by_name(asked.takes[0]).into_iter().any(|class| {
+                if is_held(class) {
+                    return self.gives_method_of_held(asked);
+                }
                 let is_method = |known: &Known| match known.member {
                     Member::Method(function) => self.code_of(function).kind != MethodKind::Property,
                     _ => false,
@@ -845,6 +895,35 @@ impl Checker<'_, '_> {
         all.extend(self.asked_last(asked, parts));
         all.extend(self.code_for_missing(asked, parts));
         all
+    }
+
+    /// What reads an attribute of an `Any` if it is none of the classes that can be asked by name,
+    /// but another type has something with this name.
+    fn read_by_others(&self, asked: &Asked) -> Vec<Do> {
+        let (How::Hooked, Named::Exactly(name)) = (asked.how, &asked.name) else { return vec![] };
+        let (tree, known) = (self.tree, &self.out.known);
+        let mut body = vec![];
+        for ty in known.alternatives(asked.takes[0]).into_iter().filter(|&ty| self.classes_by_name(ty).is_empty()) {
+            match ty {
+                Ty::Class(class) => {
+                    let class = &known.classes[class as usize];
+                    let fields = class.fields.iter().map(|field| field.name.sym);
+                    let others = class.methods.iter().map(|method| method.0);
+                    let mut all = fields.chain(others).chain(class.shared.iter().map(|shared| shared.0));
+                    let found = all.find(|&sym| tree.symbols.name(sym) == name);
+                    let is_it = OBJECT.is_a(class.name.sym);
+                    body.extend(found.map(|sym| Do::If(is_it, vec![Do::Return(OBJECT.attribute(sym))])));
+                }
+                _ if let Some(builtin) = known.builtin_of(ty)
+                    && listed::of_type(builtin.name()).is_some_and(|names| names.contains(&&**name)) =>
+                {
+                    let what = format!("reading `{name}` of `{}` as an `Any`", builtin.name());
+                    body.push(Do::If(OBJECT.is_a(Sym::of(builtin)), vec![self.refuse_by_name(&what)]));
+                }
+                _ => {}
+            }
+        }
+        body
     }
 
     fn code_for_missing(&self, asked: &Asked, parts: &Parts) -> Vec<Do> {
@@ -872,7 +951,7 @@ impl Checker<'_, '_> {
             What::Has => vec![Do::Return(Say::Bool(false))],
             What::GetOr => vec![Do::Return(parts.last.clone())],
             What::Get | What::Delete => {
-                let mut all = vec![];
+                let mut all = if parts.what == What::Get { self.read_by_others(asked) } else { vec![] };
                 let classes = self.classes_by_name(asked.takes[0]).into_iter();
                 for class in classes.filter(|&class| parts.what == What::Delete && !self.has_dictionary(class)) {
                     let slots = self.bases_of(class).flat_map(|class| self.slots(class).unwrap_or_default());
@@ -885,7 +964,24 @@ impl Checker<'_, '_> {
                     then.push(Do::Say(Say::Call(self.library_name("_no_place"), args)));
                     all.push(Do::If(OBJECT.is_a(self.out.known.classes[class as usize].name.sym), then));
                 }
-                all.push(Do::Say(Say::Call(self.library_name("_missing"), vec![kind, parts.name.clone()])));
+                let missing = |names: Option<&Listed>| {
+                    let own = |name: &&String| !name.starts_with("__");
+                    let names: Vec<&str> = names.into_iter().flatten().filter(own).map(String::as_str).collect();
+                    let args = vec![kind.clone(), parts.name.clone(), Say::Text(names.join(" "))];
+                    Do::Say(Say::Call(self.library_name("_missing"), args))
+                };
+                let listed = self.listed_names(asked.takes[0]).unwrap_or_default();
+                match &listed[..] {
+                    [(_, names)] => all.push(missing(Some(names))),
+                    _ => {
+                        for (class, names) in &listed {
+                            if let Some(class) = *class {
+                                all.push(Do::If(self.test_for(asked.takes[0], class), vec![missing(Some(names))]));
+                            }
+                        }
+                        all.push(missing(None));
+                    }
+                }
                 all
             }
             What::Set => vec![Do::Say(Say::Call(self.library_name("_no_place"), vec![kind, parts.name.clone()]))],

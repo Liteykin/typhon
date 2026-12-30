@@ -32,7 +32,7 @@ pub fn which_pick(tree: &Tree, checked: &Checked) -> Vec<bool> {
 
 impl Program<'_, '_> {
     /// How Python writes a class.
-    fn text_of_class(&self, class: u16) -> String {
+    pub fn text_of_class(&self, class: u16) -> String {
         let class = &self.tree.classes[class as usize];
         if class.is_enum() {
             let kind = if class.is_flag { "flag" } else { "enum" };
@@ -98,7 +98,7 @@ impl Builder<'_, '_, '_> {
     }
 
     /// Does something for whatever class a value is.
-    fn for_class(&mut self, class: u16, value: Val, mut each: impl FnMut(&mut Self, u16) -> Val) -> Val {
+    pub fn for_class(&mut self, class: u16, value: Val, mut each: impl FnMut(&mut Self, u16) -> Val) -> Val {
         self.by_class(class, value, |c| c.into(), |b, class| Some(each(b, class as u16))).expect("it has a value")
     }
 
@@ -119,7 +119,14 @@ impl Builder<'_, '_, '_> {
 
     /// `kind(...)`
     pub fn construct_any(&mut self, id: ExprId, class: u16, value: Val, args: &[Arg]) -> Val {
-        self.for_any_class(class, value, |b, class| b.construct(id, class, args))
+        self.for_any_class(class, value, |b, class| {
+            if b.program.checked.unmade.contains(&(id, class)) {
+                b.fails(Failure::NotYet, "calling this class of the library with these arguments is not supported yet");
+                let ty = b.program.machine(Some(Ty::Class(class)));
+                return b.never(Some(ty)).expect("it has a type");
+            }
+            b.construct(id, class, args)
+        })
     }
 
     /// Makes an object of whatever class a value is.
@@ -133,6 +140,10 @@ impl Builder<'_, '_, '_> {
             |b, class| {
                 let class = class as u16;
                 let (tree, known) = (b.program.tree, &b.program.checked.known);
+                if known.is_hidden_class(tree, class) {
+                    b.fails(Failure::NotYet, "making another object of this class of the library is not supported yet");
+                    return b.never(Some(wanted));
+                }
                 if tree.classes[class as usize].kind == ClassKind::Written && known.missing(tree, class).is_none() {
                     let object = make(b, class);
                     return Some(b.fit(object, wanted));

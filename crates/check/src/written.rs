@@ -58,6 +58,16 @@ impl Written {
         self.all.iter_mut().for_each(|function| function.is_used = function.is_filled);
     }
 
+    /// Where the program asks for what this function does, if the compiler wrote all of it.
+    pub fn asked_at(&self, number: u32) -> Option<(Span, &'static str)> {
+        let function = self.with_number(number).filter(|function| !function.is_filled)?;
+        let what = match function.asked.what {
+            What::Make => "calling each class that this can be is",
+            _ => "asking each class that this can have for this name is",
+        };
+        Some((function.span, what))
+    }
+
     pub fn has(&self, number: u32) -> bool {
         self.with_number(number).is_some()
     }

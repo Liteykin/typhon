@@ -251,6 +251,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             viewed: None,
             plain_items: HashMap::new(),
             asked_too: HashMap::new(),
+            unmade: HashSet::new(),
             updated: HashMap::new(),
             types: vec![Ty::Unknown; tree.exprs.len()],
             known: Types::default(),
@@ -279,11 +280,14 @@ impl<'t, 'a> Checker<'t, 'a> {
             equalities: Default::default(),
             details: HashMap::new(),
             guards: HashMap::new(),
+            held: HashMap::new(),
+            makes: HashMap::new(),
             presumed: Default::default(),
             members: Default::default(),
             unset: Default::default(),
             sure_keys: Default::default(),
             never_set: Default::default(),
+            near: Default::default(),
             per_class: Default::default(),
             wanted: Default::default(),
             of_a_kind: Default::default(),
@@ -539,6 +543,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         self.type_places();
         self.type_loose();
         self.note_ends();
+        self.find_near();
     }
 
     #[cold]
@@ -557,6 +562,9 @@ impl<'t, 'a> Checker<'t, 'a> {
             // Its copies have the same code, and know what comes after them.
             let problem = self.explain_await(problem);
             return self.in_copied.push((class, problem));
+        }
+        if let Some((span, what)) = self.current.and_then(|function| self.lessons.written.asked_at(function)) {
+            problem = Diagnostic::unsupported(what, span).help(problem.title);
         }
         // Nobody can look at what is built in.
         problem.others.retain(|label| !self.source.is_built_in(label.span));
@@ -1050,6 +1058,9 @@ impl<'t, 'a> Checker<'t, 'a> {
 
     /// `type`, which can be any class of the program.
     fn any_class(&mut self, id: ExprId) -> Ty {
+        if let Some(held) = self.out.known.held.filter(|_| self.source.holds_types()) {
+            return Ty::Class(held.class);
+        }
         self.out.known.any_class.map_or_else(|| self.unknown_type(id), Ty::ClassOf)
     }
 
@@ -1373,8 +1384,9 @@ impl<'t, 'a> Checker<'t, 'a> {
             }
             StmtKind::For { target, items, other } => {
                 self.expr(items);
+                let declared = self.items_as_declared(target, items);
                 let item = self.items(items);
-                let item = self.unmix(item);
+                let item = declared.unwrap_or(self.unmix(item));
                 self.look_at_calls();
                 if self.clues.is_some() {
                     self.note_items(self.slot(target), items);
@@ -1410,6 +1422,7 @@ impl<'t, 'a> Checker<'t, 'a> {
                     self.value(message);
                     let ty = self.settle(message);
                     self.printable(message, ty);
+                    self.failed_assertion(message);
                 }
                 let is_wrong = self.tree.literal_truth(test) == Some(false) || self.decided(test) == Some(false);
                 self.assume(test, true);
@@ -1518,6 +1531,21 @@ impl<'t, 'a> Checker<'t, 'a> {
         test.inspect(|&t| self.assume(t, false));
         self.block(other, end);
         self.flow.join(mark, exit, end);
+    }
+
+    /// In `for x in [int, 5]`, a type that `x` has before the loop says what the list can hold.
+    fn items_as_declared(&mut self, target: Name, items: ExprId) -> Option<Ty> {
+        if !matches!(self.tree[items], Expr::List(_)) {
+            return None;
+        }
+        let variable = &self.variables[self.slot(target) as usize];
+        let ty = variable.ty.filter(|_| variable.declared)?;
+        if self.out.known.anything(ty).is_none() && !matches!(ty, Ty::Union(_)) {
+            return None;
+        }
+        let all = self.out.known.list_of(ty);
+        self.fit(items, all, Some((self.tree.name_span(target), "this has a type already")));
+        Some(ty)
     }
 
     /// `a, b = value`, where each target is a statement of its own.

@@ -16,16 +16,28 @@ struct Given<'a> {
 }
 
 impl Builder<'_, '_, '_> {
-    /// `value(...)` for an `Any`
-    pub fn call_unclear(&mut self, id: ExprId, value: Val, ty: Ty, args: &[Arg]) -> Option<Val> {
+    /// The arguments of the call `id`, in their order.
+    fn given_for<'a>(&mut self, id: ExprId, args: &'a [Arg]) -> Given<'a> {
         let checked = self.program.checked;
         let returns = self.program.own_type(id);
-        let given = Given {
+        Given {
             args,
             values: args.iter().map(|arg| self.value(arg.value)).collect(),
             types: args.iter().map(|arg| checked.ty(arg.value)).collect(),
             returns: (returns != Ty::None).then(|| self.program.machine(Some(returns))),
-        };
+        }
+    }
+
+    /// `value(...)` for the object of a class
+    pub fn call_held(&mut self, id: ExprId, value: Val, args: &[Arg]) -> Option<Val> {
+        let given = self.given_for(id, args);
+        self.make_held(id, value, &given)
+    }
+
+    /// `value(...)` for an `Any`
+    pub fn call_unclear(&mut self, id: ExprId, value: Val, ty: Ty, args: &[Arg]) -> Option<Val> {
+        let checked = self.program.checked;
+        let given = self.given_for(id, args);
         // A test can have ruled out some of the types that a variable has.
         let value = self.fit(value, self.program.machine(Some(ty)));
         self.by_type(value, ty, &mut |b, found| match found {
@@ -47,6 +59,7 @@ impl Builder<'_, '_, '_> {
                     checked.known.classes[class as usize].method(Sym::CALL).unwrap_or(count + u32::from(class))
                 };
                 b.by_class(class, object, of, |b, function| match function.checked_sub(count) {
+                    Some(class) if checked.known.is_held(Ty::Class(class as u16)) => b.make_held(id, object, &given),
                     Some(class) => b.not_callable(tree.name(tree.classes[class as usize].name), &given),
                     None => b.call_with(object, function, &given),
                 })
@@ -55,6 +68,20 @@ impl Builder<'_, '_, '_> {
             Some((_, ty)) => b.not_callable(b.program.plain_type_name(ty), &given),
             None => b.not_callable("NoneType", &given),
         })
+    }
+
+    /// The same for the object of a class.
+    fn make_held(&mut self, id: ExprId, object: Val, given: &Given) -> Option<Val> {
+        let checked = self.program.checked;
+        let Some(&function) = checked.makes.get(&id) else { return self.refuse_call(given) };
+        let wanted = &checked.signatures[function as usize].params;
+        let mut values = vec![self.fit(object, self.program.machine(Some(wanted[0])))];
+        let wanted = &wanted[1..];
+        values
+            .extend((0..).zip(wanted).filter(|&(_, &ty)| ty != Ty::None).map(|(at, &ty)| self.given_as(given, at, ty)));
+        let made = self.call_function(function, &values)?;
+        let returns = given.returns?;
+        Some(if self.reachable { self.fit(made, returns) } else { self.zero(returns) })
     }
 
     /// The functions that a union can hold.

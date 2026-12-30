@@ -15,6 +15,7 @@ use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
 use core::cell::Cell;
 use core::mem::offset_of;
 use typhon_abi::layout::{EXIT, exception, exceptions_of};
+use typhon_abi::near::{ONLY_SHOWN, closest, instead};
 use typhon_abi::{Failure, Layout, Type};
 
 /// An exception that is an object. Compiled code only passes objects of exception classes for it.
@@ -201,11 +202,13 @@ fn system_error(message: &str) -> Option<(&str, &str)> {
 fn object_for(cx: &mut Context, failure: Failure) -> Exception {
     let given = cx.take_message();
     let message = given.as_deref().unwrap_or(failure.message());
+    let (message, near) = message.split_once(ONLY_SHOWN).unwrap_or((message, ""));
     let kind = kind_of(cx, failure);
     let text = text::new(cx, &[message]);
     let args = match failure {
         // The message is the `repr` of the key.
         _ if failure.exception() == Some("KeyError") => text.keep(),
+        Failure::NotUtf8 => cx.arguments.take().map_or(Ref::NONE, |args| text::new(cx, &[&args])),
         Failure::PowerTooLarge => text::new(cx, &[message.trim_matches(['(', ')'])]),
         _ if message.is_empty() && given.is_none() => text::empty(),
         // Python keeps the number and its meaning in `args`, and the path in another attribute.
@@ -216,7 +219,32 @@ fn object_for(cx: &mut Context, failure: Failure) -> Exception {
         }
         _ => Ref::NONE,
     };
-    new(cx, kind, Text::of(text), Text::of(args))
+    let error = new(cx, kind, Text::of(text), Text::of(args));
+    if !near.is_empty() {
+        adds_when_shown(cx, error, near);
+    }
+    error
+}
+
+/// So many exceptions keep what a traceback adds to their messages.
+const MOST_NEAR: usize = 16;
+
+/// Notes what a traceback adds to the message of an exception, for the last few of them.
+fn adds_when_shown(cx: &mut Context, error: Exception, near: &str) {
+    let (address, message) = (error.0.address(), error.start().text.get());
+    cx.near.retain(|known| known.0 != address);
+    if cx.near.len() == MOST_NEAR {
+        cx.near.remove(0);
+    }
+    cx.near.push((address, message.str().into(), near.into()));
+}
+
+/// Notes what may have been meant with the name of an attribute that isn't there.
+pub fn look_for_near(cx: &mut Context, error: Exception, name: Text, names: Text) {
+    let (name, names) = (name.str(), names.str().split(' '));
+    if let Some(near) = closest(name, names.filter(|near| name.starts_with('_') || !near.starts_with('_'))) {
+        adds_when_shown(cx, error, &instead(near, name));
+    }
 }
 
 /// Adds a place to the pending exception. Fails if it can't be caught.
@@ -480,9 +508,13 @@ pub fn name_of(cx: &mut Context, object: Ref) -> Ref {
 /// another reason. The exceptions that led to it come first.
 fn tell(cx: &mut Context, is_raised: bool) -> Vec<Told> {
     let last = if is_raised { cx.errors().raised } else { cx.handled() };
-    // The methods of the exceptions can fail, too.
+    // The methods of the exceptions can fail, too. What they raise takes the place of this one.
     cx.forget_failure();
-    last.map_or(vec![], |last| about(cx, last, true))
+    let Some(last) = last else { return vec![] };
+    last.0.keep();
+    let told = about(cx, last, true);
+    objects::drop(cx, last.0);
+    told
 }
 
 /// The number of places in the traceback of an exception.
@@ -636,11 +668,19 @@ fn status_of(exit: &Start) -> (Option<u8>, String) {
     }
 }
 
+/// The message, with what may have been meant instead of an attribute that isn't there.
 fn message_of(cx: &mut Context, error: Exception) -> String {
-    let answer = hooks::tell(cx, error.0);
+    let text: String = error.start().text.get().str().into();
+    let is_it = |near: &&(usize, Box<str>, Box<str>)| near.0 == error.0.address() && *near.1 == *text;
+    if let Some((.., near)) = cx.near.iter().find(is_it) {
+        return text + near;
+    }
+    let Some(answer) = hooks::tell(cx, error.0) else { return text };
     if cx.failure().is_some() {
         cx.forget_failure();
         return "<exception str() failed>".into();
     }
-    answer.unwrap_or(error.start().text.get()).str().into()
+    let message = answer.str().into();
+    objects::drop(cx, answer.object());
+    message
 }

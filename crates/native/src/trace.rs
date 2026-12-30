@@ -55,6 +55,7 @@ pub struct Halt {
     points: Vec<Point>,
     told: Vec<Told>,
     is_held: bool,
+    last_line: String,
 }
 
 impl Halt {
@@ -190,7 +191,8 @@ impl Program {
             points.extend(caller(back));
             frame = above;
         }
-        Halt { failure, message: stop.message, points, told: stop.told, is_held: stop.is_held }
+        let Stop { message, told, is_held, last_line, .. } = stop;
+        Halt { failure, message, points, told, is_held, last_line }
     }
 
     /// A call belongs to the instruction before the one it returns to.
@@ -289,6 +291,9 @@ impl Program {
         match raised.last_mut() {
             Some(last) if is_object => last.trace = trace,
             _ => raised.push(Raised::plain(trace, halt.failure, message)),
+        }
+        if let Some(last) = raised.last_mut() {
+            last.notes += &halt.last_line;
         }
         let mut failure = halt.failure;
         if halt.is_held && failure.exception().is_some() {

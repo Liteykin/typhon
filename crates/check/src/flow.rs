@@ -212,7 +212,7 @@ impl Checker<'_, '_> {
                     self.explain_early_call(&call, &mut tops);
                 }
             } else if call.at.0 < self.defined[call.callee as usize] {
-                if self.overrides.has(call.callee) {
+                if self.needs_object(call.callee) {
                     // There is no object of its class yet, so another method runs.
                     continue;
                 }

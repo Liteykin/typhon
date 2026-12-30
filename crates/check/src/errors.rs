@@ -1,9 +1,10 @@
 //! Exceptions: what can be raised and handled, and what a `try` means for variables.
 
+use crate::dynamic::Need;
 use crate::flow::Exit;
 use crate::walk::Checker;
 use crate::{Ty, Types, Use, Variable};
-use typhon_base::{Diagnostic, Source};
+use typhon_base::{Diagnostic, Source, Span};
 use typhon_syntax::{Arg, Builtin, Expr, ExprId, Name, StmtId, StmtKind, Sym, Tree};
 
 /// Whether every exception has something with this special name, which programs can ask for.
@@ -68,8 +69,13 @@ impl Types {
 
     /// Whether the exceptions of a program can keep what they got, for those who ask for it.
     pub fn place_of_arguments(&self, tree: &Tree) -> Option<u32> {
+        self.rare_field(tree, "_arguments")
+    }
+
+    /// An attribute of all exceptions that only some programs have.
+    pub(crate) fn rare_field(&self, tree: &Tree, name: &str) -> Option<u32> {
         let fields = &self.classes.first().filter(|_| self.has_exceptions)?.fields;
-        fields.iter().position(|field| tree.symbols.name(field.name.sym) == "_arguments").map(|index| index as u32)
+        fields.iter().position(|field| tree.symbols.name(field.name.sym) == name).map(|index| index as u32)
     }
 
     /// Whether this is `OSError` or a class below it, which show a number and a path in their way.
@@ -78,7 +84,7 @@ impl Types {
     }
 
     /// Whether this is an exception of Python with a certain name, or a class below it.
-    fn is_based_on(&self, tree: &Tree, class: u16, name: Sym) -> bool {
+    pub(crate) fn is_based_on(&self, tree: &Tree, class: u16, name: Sym) -> bool {
         let known = &tree.classes[..tree.prelude.classes as usize];
         let base = known.iter().position(|class| class.name.sym == name);
         base.is_some_and(|base| self.is_below(class, base as u16))
@@ -218,15 +224,26 @@ impl Checker<'_, '_> {
 
     fn handled_class(&mut self, id: ExprId) -> Option<Ty> {
         let (tree, span) = (self.tree, self.tree.span(id));
-        let Expr::Name(sym) = tree[id] else {
-            let title = "only a class or several in parentheses can follow `except`";
-            self.report(Diagnostic::new("E0201", title, span, ""));
-            return None;
+        let sym = match tree[id] {
+            Expr::Name(sym) => sym,
+            Expr::Attribute { .. } | Expr::Call { .. } | Expr::Method { .. } | Expr::Item { .. } => {
+                self.report(only_while_running(span));
+                return None;
+            }
+            _ => {
+                let title = "only a class or several in parentheses can follow `except`";
+                self.report(Diagnostic::new("E0201", title, span, ""));
+                return None;
+            }
         };
         let class = match self.locals.resolve(&self.out.scope, sym) {
             Use::Class(class) => class,
             Use::Nothing => {
                 self.undefined(Name { sym, at: span.lo });
+                return None;
+            }
+            Use::Local(_) | Use::Global(_) => {
+                self.report(only_while_running(span));
                 return None;
             }
             _ => {
@@ -287,7 +304,7 @@ impl Checker<'_, '_> {
             self.report(problem.fix("to end it, return", vec![(span, "return".into())]));
         }
         match value {
-            Some(value) => self.raised(value, "raised"),
+            Some(value) => self.raised(value, Need::Raised, "raised"),
             None if self.handlers == 0 => {
                 let what = "`raise` on its own outside of an `except` is";
                 self.report(Diagnostic::unsupported(what, self.tree.stmt_span(self.at)));
@@ -297,16 +314,30 @@ impl Checker<'_, '_> {
         if let Some(cause) = cause {
             match self.tree[cause] {
                 Expr::NoneValue => _ = self.expr(cause),
-                _ => self.raised(cause, "the cause of another one"),
+                _ => self.raised(cause, Need::Cause, "the cause of another one"),
             }
         }
         self.flow.reachable = false;
     }
 
+    /// Reports something that the program raises as an `Any`, where that is no exception.
+    pub(crate) fn not_raised(&mut self, id: ExprId, found: Ty) {
+        let span = self.tree.span(id);
+        if self.out.known.held.is_some() {
+            let problem = Diagnostic::unsupported("raising a class in an `Any` is", span);
+            return self.report(problem.help("call it, so that there is an object of it"));
+        }
+        let label = format!("this is {}, and no exception gets there", self.a(found));
+        self.report(Diagnostic::new("E0201", "only an exception can be raised", span, &label));
+    }
+
     /// An exception, or a class of which one is made.
-    fn raised(&mut self, id: ExprId, what: &str) {
-        let ty = self.expr(id);
+    fn raised(&mut self, id: ExprId, need: Need, what: &str) {
+        self.expr(id);
+        self.need(id, need);
+        let ty = self.out.types[id.index()];
         let class = match ty {
+            _ if self.out.known.is_held(ty) => return self.not_raised(id, ty),
             Ty::Class(class) | Ty::Type(class) if self.out.known.is_exception(class) => class,
             Ty::Union(_) if self.out.known.fits(ty, Ty::Class(Types::EXCEPTION)) => Types::EXCEPTION,
             Ty::Unknown => return,
@@ -343,8 +374,9 @@ impl Checker<'_, '_> {
         self.can_show(id, Ty::Class(class), false);
     }
 
-    /// If no handler fits, the text of any exception can be printed.
-    fn shows_any(&mut self) {
+    /// If no handler fits, or if the program asks for its last line, the text of any exception can
+    /// be printed.
+    pub(crate) fn shows_any(&mut self) {
         for method in self.out.known.implementations(self.tree, Types::EXCEPTION, Sym::STR) {
             self.note_call(ExprId::new(1), method);
         }
@@ -365,6 +397,7 @@ impl Checker<'_, '_> {
         }
         self.shown_arguments(args);
         self.kept_arguments(class, args);
+        self.shown_later(id, class, args);
         if args.len() > 1 && self.out.known.is_os_error(tree, class) {
             let types: Vec<Ty> = args.iter().map(|arg| self.out.types[arg.value.index()]).collect();
             if tree.classes[class as usize].name.sym == Sym::OS_ERROR {
@@ -418,7 +451,7 @@ impl Checker<'_, '_> {
     }
 
     /// The class with such a text that a class is or is based on, and the function for it.
-    fn unicode_base(&self, class: u16) -> Option<(u16, &'static str)> {
+    pub(crate) fn unicode_base(&self, class: u16) -> Option<(u16, &'static str)> {
         let mut next = Some(class);
         while let Some(class) = next {
             match self.tree.classes[self.out.known.as_written(class) as usize].name.sym {
@@ -464,8 +497,7 @@ impl Checker<'_, '_> {
         if !self.out.known.is_error_args(self.tree, Ty::Class(class), name) {
             return;
         }
-        let have_parts = [Sym::OS_ERROR, Sym::UNICODE_ERROR, Sym::SYSTEM_EXIT];
-        if have_parts.iter().any(|&base| self.out.known.is_based_on(self.tree, class, base)) {
+        if self.out.known.has_parts_in_text(self.tree, class) {
             let what = format!("changing the `args` of {} is", self.a(Ty::Class(class)));
             let problem = Diagnostic::unsupported(&what, self.tree.span(place));
             self.report(problem.help("make a new exception with these arguments"));
@@ -519,4 +551,11 @@ impl Checker<'_, '_> {
         self.report(problem);
         true
     }
+}
+
+/// Reports an `except` with something that isn't the name of a class.
+#[cold]
+fn only_while_running(span: Span) -> Diagnostic {
+    let what = "handling exceptions whose class is only known while running is";
+    Diagnostic::unsupported(what, span).help("write the names of the classes there, several in parentheses")
 }

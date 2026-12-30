@@ -168,7 +168,7 @@ pub struct Class {
     /// The built-in type that its objects are too.
     pub like: Like,
     /// The built-in type that this class of the library is for, if others have it as their base.
-    pub(crate) for_built_in: Option<Builtin>,
+    pub for_built_in: Option<Builtin>,
     /// Whether it is only there as the base of others.
     pub(crate) is_only_base: bool,
     /// Whether it only says what other classes have to have.
@@ -312,6 +312,8 @@ pub struct Types {
     pub slice: Option<u16>,
     pub complex: Option<u16>,
     pub view: Option<u16>,
+    /// What stands for a class in a place that takes anything, if the program has that.
+    pub held: Option<crate::HeldClass>,
     /// What stands for all classes of the program in the annotation `type`.
     pub any_class: Option<u16>,
     /// The classes of objects that a weak reference can lead to, and what the library does at their
@@ -677,7 +679,7 @@ impl Types {
             Ty::Bool if builtin == Builtin::Int => return true,
             Ty::Function(_) | Ty::Lambda(_) | Ty::ClassOf(_) | Ty::Type(_) => Builtin::Callable,
             Ty::Class(class) if builtin == Builtin::Callable => {
-                return self.classes[class as usize].method(Sym::CALL).is_some();
+                return self.classes[class as usize].method(Sym::CALL).is_some() || self.is_held(Ty::Class(class));
             }
             Ty::Int => Builtin::Int,
             Ty::Float => Builtin::Float,

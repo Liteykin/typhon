@@ -330,7 +330,7 @@ impl Checker<'_, '_> {
                 self.out.types[id.index()]
             }
             // For `isinstance`, all classes of `(Dog, Cat)` are looked at in one go.
-            Ty::Type(_) if let Expr::Tuple(classes) = self.tree[id] => {
+            Ty::Type(_) | Ty::BuiltIn(_) | Ty::Mixed if let Expr::Tuple(classes) = self.tree[id] => {
                 let parts = self.tree.items[classes.range()].iter().map(|&class| self.value(class)).collect();
                 self.out.types[id.index()] = self.out.known.tuple_of(parts);
                 self.out.types[id.index()]
@@ -572,9 +572,9 @@ impl Checker<'_, '_> {
                 return Ty::Unknown;
             }
             (Ty::BuiltIn(_) | Ty::Mixed, _) if self.typed_value(id).is_some() => {
-                let problem = Diagnostic::unsupported("keeping the type of this is", self.tree.span(id));
-                self.report(problem.help("`type(x) is int` and `type(x).__name__` work, and so does `isinstance`"));
-                return Ty::Unknown;
+                self.out.types[id.index()] = ty;
+                self.hold(id);
+                return self.out.types[id.index()];
             }
             (Ty::BuiltIn(_) | Ty::Type(_), _) => return self.callable(id, Left::Nothing),
             (Ty::Super(_), _) => "using `super()` as a value is",
@@ -651,12 +651,13 @@ impl Checker<'_, '_> {
             return ty;
         }
         let mut is_open = false;
-        for ty in types.iter_mut().filter(|ty| **ty != Ty::None) {
+        for (ty, item) in types.iter_mut().zip(items).filter(|(ty, _)| **ty != Ty::None) {
             if !self.can_be_one_of_several(*ty) {
                 (*ty, is_open) = (self.out.known.settled(*ty), true);
             }
             // What a `lambda` takes is up to its place too.
-            if !self.can_be_one_of_several(*ty) && !matches!(ty, Ty::Lambda(_)) {
+            let is_up_to_place = |ty: Ty| self.out.known.has_lambda(ty) || self.has_class_in(item.0);
+            if !self.can_be_one_of_several(*ty) && !is_up_to_place(*ty) {
                 return self.disagree(first, odd, title);
             }
         }
@@ -845,6 +846,9 @@ impl Checker<'_, '_> {
         if let Some(name) = self.out.known.anything(wanted) {
             let odd = if self.open.is_empty() { None } else { self.fill_open(id, wanted) };
             return odd.or_else(|| self.adopt_as_anything(id, wanted, name));
+        }
+        if self.adopt_held(id, wanted) {
+            return None;
         }
         if self.out.known.anything(self.out.types[id.index()]) == Some(Sym::ANY) {
             // `xs: list[int] = json.loads(text)` can read a list of numbers right away.
@@ -1471,6 +1475,10 @@ impl Checker<'_, '_> {
             matches!(self.out.types[right.index()], Ty::Each(_)) && matches!(op, CompareOp::In | CompareOp::NotIn);
         let (l, r) =
             (self.out.types[left.index()], if is_loop { self.out.types[right.index()] } else { self.value(right) });
+        let (l, r) = match op {
+            CompareOp::In | CompareOp::NotIn if self.out.known.held.is_some() => self.holds_items(left, right),
+            _ => (l, r),
+        };
         if l.is_number() && r.is_number() && op as u8 <= CompareOp::Ge as u8 || self.any_comparison(op, left, right) {
             return;
         }

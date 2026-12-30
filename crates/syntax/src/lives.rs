@@ -20,6 +20,8 @@ struct Place {
     /// `None` for a parameter.
     stmt: Option<StmtId>,
     has_type: bool,
+    /// Whether it only gives a type, and leaves the value to the next place.
+    is_bare: bool,
 }
 
 /// The names that belong to variables of their own, each with the number of its variable.
@@ -78,7 +80,7 @@ impl Tree<'_> {
         };
         let mut start = 0;
         if function.is_some_and(is_param) {
-            walk.places.push(Place { stmt: None, has_type: true });
+            walk.places.push(Place { stmt: None, has_type: true, is_bare: false });
             start = 1;
         }
         walk.block(from, end, start);
@@ -316,8 +318,10 @@ impl Walk<'_, '_> {
         }
         let known = self.places.iter().position(|place| place.stmt == Some(at));
         let number = known.unwrap_or_else(|| {
-            let has_type = matches!(self.tree[at].kind, StmtKind::Declare { .. });
-            self.places.push(Place { stmt: Some(at), has_type });
+            let kind = self.tree[at].kind;
+            let has_type = matches!(kind, StmtKind::Declare { .. });
+            let is_bare = matches!(kind, StmtKind::Declare { value: None, .. });
+            self.places.push(Place { stmt: Some(at), has_type, is_bare });
             self.places.len() - 1
         });
         if number >= Sets::BITS as usize {
@@ -356,6 +360,11 @@ impl Walk<'_, '_> {
         self.reads.iter().map(|read| read.1).chain(self.same.iter().copied()).for_each(&mut join);
         let mut in_order: Vec<usize> = (0..self.places.len()).collect();
         in_order.sort_by_key(|&number| self.places[number].stmt.map(|stmt| stmt.0));
+        for next in in_order.windows(2) {
+            if self.places[next[0]].is_bare && !self.places[next[1]].has_type {
+                join(1 << next[0] | 1 << next[1]);
+            }
+        }
         let mut typed = None;
         for &number in in_order.iter().filter(|_| types_hold) {
             match typed {

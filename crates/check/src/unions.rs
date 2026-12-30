@@ -586,6 +586,7 @@ impl Checker<'_, '_> {
     /// Whether all values of a type have an attribute or a method with this name.
     pub(crate) fn has_member(&self, ty: Ty, name: Sym) -> bool {
         match ty {
+            _ if self.out.known.is_held(ty) => self.is_in_held(name, true),
             Ty::Class(class) => self.out.known.classes[class as usize].member(name).is_some(),
             _ => self.has_method(ty, self.tree.symbols.name(name)),
         }
@@ -594,6 +595,9 @@ impl Checker<'_, '_> {
     /// Why an attribute can't be used without knowing which class of a union an object has.
     #[cold]
     pub(crate) fn not_in_all(&mut self, object: ExprId, name: Sym, ty: Ty) {
+        if self.changes_held(object, name, ty) {
+            return;
+        }
         let known = &self.out.known;
         let text = self.tree.symbols.name(name);
         let all = known.alternatives(ty);

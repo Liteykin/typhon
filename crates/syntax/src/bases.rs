@@ -323,6 +323,35 @@ impl Tree<'_> {
         }
     }
 
+    /// The name of the class of a class, or nothing if only the library knows it.
+    pub fn name_of_kind(&self, class: u32) -> Option<&'static str> {
+        let class = self.written(class);
+        let code = &self.classes[class as usize];
+        if class < self.prelude.classes {
+            let is_root = |&above: &u32| self.name(self.classes[above as usize].name) == "BaseException";
+            return self.line(class).iter().any(is_root).then_some("type");
+        }
+        if code.is_enum() {
+            return Some("EnumType");
+        }
+        let mut kind = if self.abstract_classes.contains(&class) { "ABCMeta" } else { "type" };
+        if code.protocol != Protocol::No {
+            kind = "_ProtocolMeta";
+        }
+        for base in self.written_bases(class) {
+            let above = match self.above(class, base) {
+                Some(Above::Class(above)) => self.name_of_kind(above)?,
+                Some(Above::Abc) => "ABCMeta",
+                _ => continue,
+            };
+            // The class of a protocol is below that of an abstract class.
+            if kind == "type" || above == "_ProtocolMeta" {
+                kind = above;
+            }
+        }
+        Some(kind)
+    }
+
     /// The classes that are written of a class and all in the line above it.
     fn line(&self, class: u32) -> Vec<u32> {
         let above = |&at: &u32| self.class_named(at, self.classes.get(at as usize)?.base?.sym);

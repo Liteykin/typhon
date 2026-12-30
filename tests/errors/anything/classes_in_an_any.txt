@@ -1,0 +1,57 @@
+error[E0901]: changing `name` of a class in an `Any` is not supported yet
+   --> tests/errors/anything/classes_in_an_any.py:15:6
+    |
+ 15 | kind.name = "other"
+    |      ^^^^
+
+error[E0901]: changing `name` of a class in an `Any` is not supported yet
+   --> tests/errors/anything/classes_in_an_any.py:16:10
+    |
+ 16 | del kind.name
+    |          ^^^^
+
+error[E0901]: changing `name` of a class in an `Any` is not supported yet
+   --> tests/errors/anything/classes_in_an_any.py:17:9
+    |
+ 17 | setattr(kind, "name", "other")
+    |         ^^^^
+
+error[E0901]: `__mro__` of a class in an `Any` is not supported yet
+   --> tests/errors/anything/classes_in_an_any.py:18:7
+    |
+ 18 | print(kind.__mro__)
+    |       ^^^^
+    |
+help: `__name__`, `__qualname__` and `__module__` work
+
+error[E0901]: `__doc__` of a class in an `Any` is not supported yet
+   --> tests/errors/anything/classes_in_an_any.py:19:7
+    |
+ 19 | print(kind.__doc__)
+    |       ^^^^
+    |
+help: `__name__`, `__qualname__` and `__module__` work
+
+error[E0901]: a class of a class in an `Any` is not supported yet
+   --> tests/errors/anything/classes_in_an_any.py:20:7
+    |
+ 20 | print(kind.Inner.size)
+    |       ^^^^
+    |
+help: `Plugin.Inner` is the same class
+
+error[E0303]: nothing here is an `Any` with an attribute `missing`
+   --> tests/errors/anything/classes_in_an_any.py:21:7
+    |
+ 21 | print(kind.missing)
+    |       ^^^^
+
+error[E0901]: raising a class in an `Any` is not supported yet
+   --> tests/errors/anything/classes_in_an_any.py:23:7
+    |
+ 23 | raise error
+    |       ^^^^^
+    |
+help: call it, so that there is an object of it
+
+8 errors in tests/errors/anything/classes_in_an_any.py

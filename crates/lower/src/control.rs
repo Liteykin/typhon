@@ -459,7 +459,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             }
             StmtKind::Expr(value) => {
                 let outer = self.unused.replace(tree.span(value));
-                self.effect(value);
+                match tree[value] {
+                    Expr::Method { args, .. } if tree.set_names.contains(&value) => self.name_value(value, args),
+                    _ => self.effect(value),
+                }
                 self.unused = outer;
                 if self.program.checked.endless.contains(&value) {
                     self.end(End::Never);

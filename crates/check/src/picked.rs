@@ -12,12 +12,12 @@ impl Types {
         matches!(ty, Ty::Int | Ty::Float | Ty::Bool | Ty::Str | Ty::None | Ty::Class(_)) || self.kind(ty).is_some()
     }
 
-    /// Whether printing a value would show a class that is somewhere inside of it.
-    pub(crate) fn shows_class(&self, ty: Ty) -> bool {
+    /// The class that printing a value would show somewhere inside of it.
+    pub(crate) fn shows_class(&self, ty: Ty) -> Option<u16> {
         let (mut open, mut seen, mut unions) = (vec![ty], vec![], vec![]);
         while let Some(ty) = open.pop() {
             match ty {
-                Ty::ClassOf(_) => return true,
+                Ty::ClassOf(class) => return Some(class),
                 Ty::Maybe(_) => open.push(self.sure(ty)),
                 Ty::List(_) | Ty::Set(_) => open.extend(self.item(ty)),
                 Ty::Dict(_) => open.extend(self.entry(ty).into_iter().flat_map(<[Ty; 2]>::from)),
@@ -33,7 +33,7 @@ impl Types {
                 _ => {}
             }
         }
-        false
+        None
     }
 }
 
@@ -59,7 +59,7 @@ impl Checker<'_, '_> {
             Ty::Unknown => Ty::Unknown,
             Ty::Class(class) if self.can_be_picked(class) => Ty::ClassOf(class),
             // It can only be compared.
-            Ty::Maybe(_) | Ty::Union(_) => Ty::Mixed,
+            Ty::Maybe(_) | Ty::Union(_) | Ty::None => Ty::Mixed,
             Ty::Int => Ty::BuiltIn(Builtin::Int),
             Ty::Float => Ty::BuiltIn(Builtin::Float),
             Ty::Bool => Ty::BuiltIn(Builtin::Bool),
@@ -130,6 +130,9 @@ impl Checker<'_, '_> {
         if !matches!(op, CompareOp::Is | CompareOp::IsNot | CompareOp::Eq | CompareOp::Ne) {
             return false;
         }
+        if self.holds_compared(left, right) | self.holds_compared(right, left) {
+            return false;
+        }
         let sides = [(left, right), (right, left)].map(|(side, other)| {
             let is_open = self.out.types[side.index()] == Ty::Mixed;
             (side, self.typed_value(side).filter(|_| is_open), self.out.types[other.index()])
@@ -172,12 +175,25 @@ impl Checker<'_, '_> {
         }
         let known = &self.out.known;
         let has_objects = |&c: &u16| {
-            self.tree.classes[c as usize].kind == ClassKind::Written && known.missing(self.tree, c).is_none()
+            self.tree.classes[c as usize].kind == ClassKind::Written
+                && known.missing(self.tree, c).is_none()
+                && !known.is_hidden_class(self.tree, c)
         };
         let family: Vec<u16> = known.family(class).filter(has_objects).collect();
         for of in family {
+            if self.unicode_base(of).is_some() {
+                // A function of the library makes these, which takes the place of the whole call.
+                self.out.unmade.insert((id, of));
+                continue;
+            }
             let before = self.problems.len();
             self.construct(id, of, args);
+            if u32::from(of) < self.tree.prelude.classes && of != class && self.problems.len() > before {
+                // Hardly anybody means it, so the program only stops if it gets there.
+                self.problems.truncate(before);
+                self.out.unmade.insert((id, of));
+                continue;
+            }
             if self.problems.len() > before {
                 if of != class
                     && let Some(problem) = self.problems.pop()

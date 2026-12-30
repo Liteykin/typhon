@@ -15,14 +15,6 @@ error[E0203]: `+` doesn't work on an `E` and an `E`
  22 | print(E() + E())
     |       ^^^^^^^^^
 
-error[E0901]: a class in an `Any` is not supported yet
-   --> tests/errors/special_methods/operators_refused.py:30:25
-    |
- 30 | things: list[Any] = [1, C]
-    |                         ^
-    |
-help: a type like `type[User] | int` can say what else is there
-
 error[E0207]: `q` isn't a valid format
    --> tests/errors/special_methods/operators_refused.py:31:36
     |
@@ -41,4 +33,4 @@ error[E0203]: everything is an `object`, so this is always `True`
  37 |             return isinstance(x, (int, object))
     |                                        ^^^^^^
 
-6 errors in tests/errors/special_methods/operators_refused.py
+5 errors in tests/errors/special_methods/operators_refused.py

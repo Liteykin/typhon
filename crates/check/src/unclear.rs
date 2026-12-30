@@ -5,7 +5,7 @@ use crate::closures::UNCLEAR;
 use crate::walk::Checker;
 use crate::{Ty, Types};
 use typhon_base::{Diagnostic, Span};
-use typhon_syntax::{Arg, Expr, ExprId, Given, Sym, Tree};
+use typhon_syntax::{Arg, Expr, ExprId, Given, Param, Sym, Tree};
 
 /// Where a parameter gets its value from.
 #[derive(Clone, PartialEq, Debug)]
@@ -23,7 +23,11 @@ pub enum Supply {
 /// this. The object or class of a method isn't among them.
 pub fn supplies(tree: &Tree, function: u32, args: &[Arg]) -> Option<Vec<Supply>> {
     let code = &tree.functions[function as usize];
-    let params = &tree.params(code)[code.class.is_some() as usize..];
+    supplied(&tree.params(code)[code.class.is_some() as usize..], args)
+}
+
+/// The same for these parameters.
+pub(crate) fn supplied(params: &[Param], args: &[Arg]) -> Option<Vec<Supply>> {
     let mut supplies = vec![];
     for param in params {
         supplies.push(match param.given {
@@ -51,9 +55,8 @@ pub fn supplies(tree: &Tree, function: u32, args: &[Arg]) -> Option<Vec<Supply>>
             }
         }
     }
-    let or_default = |(supply, param): (Option<Supply>, &typhon_syntax::Param)| {
-        supply.or_else(|| param.default.map(|_| Supply::Default))
-    };
+    let or_default =
+        |(supply, param): (Option<Supply>, &Param)| supply.or_else(|| param.default.map(|_| Supply::Default));
     supplies.into_iter().zip(params).map(or_default).collect()
 }
 
@@ -109,6 +112,7 @@ impl Checker<'_, '_> {
                     self.note_any(id, number.into());
                     returns.push(self.out.known.functions[number as usize].returns);
                 }
+                _ if self.out.known.is_held(ty) => returns.push(self.make_held(id, ty, args)),
                 _ => returns.extend(self.unclear_method(id, ty, args)),
             }
         }

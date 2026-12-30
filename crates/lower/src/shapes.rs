@@ -289,6 +289,12 @@ impl Objects {
                 }
                 None => {}
             }
+            if let (true, Some(held)) = (checked.held.contains_key(&id), known.held) {
+                each_call(found, held.maker);
+            }
+            if let Some(&function) = checked.makes.get(&id) {
+                each_call(found, function);
+            }
             if let Some(Cast { found: before, other: Some((function, _)) }) = checked.casts.get(&id) {
                 each_call(found, *function);
                 let classes = checked.stand_ins(*before, checked.ty(id));

@@ -488,6 +488,7 @@ routines! {
     /// Adds one, as if the exception came by there.
     ErrorPasses(Object, Int) -> Nothing Acts;
     /// Leaves only so many of them, the first ones.
+    ErrorNear(Object, Text, Text) -> Nothing Acts;
     ErrorForgets(Object, Int) -> Nothing Acts;
     /// These two are for the parts of an `ExceptionGroup`.
     ErrorFollows(Object, Object) -> Nothing Acts;
@@ -624,6 +625,9 @@ routines! {
     Again(Object) -> Nothing Acts;
     /// Notes that an exception passed through this place.
     Note() -> Nothing Acts;
+    /// A traceback ends with this line if the program stops before the next call of this, unless
+    /// the text is empty.
+    LastLine(Text) -> Nothing Acts;
     /// The last noted place is a `yield` where the exception left the block of a `with`.
     Entered() -> Nothing Acts;
     /// Whether the exception came in like that. If so, that place and all after it are forgotten.

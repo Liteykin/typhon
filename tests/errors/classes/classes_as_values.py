@@ -36,13 +36,11 @@ print(kinds)
 kinds[0].n
 kinds[0].missing
 kinds[0]("a")
-k = type(3)
 if type(A(1)) is 3:
     pass
 t: type[int] = int
 u: type[A] = Holder
 type("X", (), {})
-print(type(None))
 
 
 def f(a: A | int | None, b: A | None) -> bool:

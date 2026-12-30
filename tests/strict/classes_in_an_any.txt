@@ -1,0 +1,25 @@
+error[E0403]: this could end the program with `AttributeError`
+   --> tests/strict/classes_in_an_any.py:23:11
+    |
+ 23 |     print(kind.name)
+    |           ^^^^^^^^^ this is raised here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0403]: this could end the program with `TypeError`
+   --> tests/strict/classes_in_an_any.py:24:11
+    |
+ 24 |     print(isinstance(5, kind))
+    |           ^^^^^^^^^^^^^^^^^^^ this is raised here
+    |
+help: catch it where something can be done about it, or end the program with `sys.exit(message)`
+
+error[E0403]: this could end the program with `TypeError`
+   --> tests/strict/classes_in_an_any.py:25:11
+    |
+ 25 |     print(kind("5"))
+    |           ^^^^^^^^^ this can fail
+    |
+help: catch it with `except TypeError:`
+
+3 errors in tests/strict/classes_in_an_any.py

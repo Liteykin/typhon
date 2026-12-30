@@ -301,6 +301,11 @@ impl<'b> Builder<'b, '_, '_> {
     /// Takes a value for something else than its type says.
     pub fn cast_value(&mut self, value: Val, found: Ty, wanted: Ty, failure: Failure) -> Val {
         let sure = self.program.checked.known.sure(wanted);
+        if let Ty::ClassOf(class) = sure
+            && let Some(value) = self.cast_class(value, (found, wanted), class, failure)
+        {
+            return value;
+        }
         let [ty, own] = [wanted, sure].map(|ty| self.program.machine(Some(ty)));
         if let Some(is_strict) = self.program.takes_tuples(sure)
             && let Some((is_other, tuple)) = self.other_tuple(value, own, 1 + is_strict as i64)
@@ -625,29 +630,19 @@ impl<'b> Builder<'b, '_, '_> {
     /// The name of the class of a value.
     pub fn type_name(&mut self, value: Val, ty: Ty) -> Val {
         let program = self.program;
-        let (tree, known) = (program.tree, &program.checked.known);
+        let known = &program.checked.known;
         let name = match ty {
             Ty::Class(_) | Ty::Function(_) if known.is_function(ty) => {
                 return self.about_type_of_function(value, ty, Detail::Name, Type::Text);
             }
-            Ty::Class(class) => {
-                let is_plain = matches!(self.f.ty(value), Type::Value(_));
-                let shapes = if is_plain { vec![] } else { self.shapes_of(class, value) };
-                // Python can have another name for it, or one that nobody knows here.
-                let is_other = |class: u16| {
-                    let name = tree.name(tree.classes[class as usize].name);
-                    !matches!(program.about_class(class, Detail::Name), Fact::Text(text) if text == name)
-                };
-                if is_other(class) || shapes.iter().any(|&shape| is_other(program.class_of_shape(shape))) {
-                    return self.by_fact(class, value, Type::Text, |class| program.about_class(class, Detail::Name));
-                }
-                let class = match shapes[..] {
-                    [] => class,
-                    [shape] => self.program.class_of_shape(shape),
-                    _ => return self.routine(Routine::NameOf, &[value], Type::Text),
-                };
-                tree.name(tree.classes[class as usize].name)
+            Ty::Class(_) if let Some(held) = known.held.filter(|_| known.is_held(ty)) => {
+                return self.call_function(held.namer, &[value]).expect("it returns the name");
             }
+            Ty::Class(class) if self.is_mixed(class) => {
+                let of_class = |b: &mut Self, value, held| b.type_name(value, held);
+                return self.if_held((class, value), of_class, |b| b.name_of_object(value, class));
+            }
+            Ty::Class(class) => return self.name_of_object(value, class),
             Ty::Maybe(_) if !self.is_union(value) => {
                 let sure = known.sure(ty);
                 let is_there = self.is_none(value, false);
@@ -670,6 +665,26 @@ impl<'b> Builder<'b, '_, '_> {
             ty => self.program.plain_type_name(ty),
         };
         self.literal_text(name)
+    }
+
+    fn name_of_object(&mut self, value: Val, class: u16) -> Val {
+        let program = self.program;
+        let is_plain = matches!(self.f.ty(value), Type::Value(_));
+        let shapes = if is_plain { vec![] } else { self.shapes_of(class, value) };
+        // Python can have another name for it, or one that nobody knows here.
+        let is_other = |class: u16| {
+            let name = program.tree.name(program.tree.classes[class as usize].name);
+            !matches!(program.about_class(class, Detail::Name), Fact::Text(text) if text == name)
+        };
+        if is_other(class) || shapes.iter().any(|&shape| is_other(program.class_of_shape(shape))) {
+            return self.by_fact(class, value, Type::Text, |class| program.about_class(class, Detail::Name));
+        }
+        let class = match shapes[..] {
+            [] => class,
+            [shape] => program.class_of_shape(shape),
+            _ => return self.routine(Routine::NameOf, &[value], Type::Text),
+        };
+        self.literal_text(program.tree.name(program.tree.classes[class as usize].name))
     }
 
     /// Does something for a number, whichever type of a union it has. `whole` is the type of the

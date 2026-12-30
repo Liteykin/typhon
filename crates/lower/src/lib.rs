@@ -18,6 +18,7 @@ mod depth;
 mod errors;
 mod forms;
 mod generators;
+mod held;
 mod hooks;
 mod kept;
 mod lacks;
@@ -399,6 +400,7 @@ impl<'c, 'a> Program<'c, 'a> {
     fn own_type(&self, id: ExprId) -> Ty {
         let plain = self.checked.plain.get(&id).map(|plain| plain.1);
         let own = plain.or_else(|| self.checked.casts.get(&id).map(|cast| cast.found));
+        let own = own.or_else(|| self.checked.held.get(&id).copied());
         match own.unwrap_or(self.checked.ty(id)) {
             each @ Ty::Each(_) => self.checked.kept.get(&id).map_or(each, |&class| Ty::Class(class)),
             own => own,

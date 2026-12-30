@@ -22,6 +22,8 @@ pub enum Say {
     /// `a is b`
     Same(Box<Say>, Box<Say>),
     Call(Sym, Vec<Say>),
+    /// An argument with a name, for such a call.
+    Named(Sym, Box<Say>),
     Method(Box<Say>, &'static str, Vec<Say>),
     List(Vec<Say>),
 }
@@ -81,6 +83,7 @@ impl Writer<'_, '_> {
             &Say::Bool(value) => Expr::Bool(value),
             Say::None => Expr::NoneValue,
             Say::Attribute(object, name) => Expr::Attribute { object: self.say(object), name: *name },
+            Say::Named(_, value) => return self.say(value),
             Say::Not(value) => Expr::Unary(UnaryOp::Not, self.say(value)),
             Say::Equal(left, right) => {
                 let left = self.say(left);
@@ -91,8 +94,14 @@ impl Writer<'_, '_> {
                 Expr::Compare(CompareOp::Is, left, self.say(right))
             }
             Say::Call(callee, args) => {
-                let args: Vec<ExprId> = args.iter().map(|arg| self.say(arg)).collect();
-                Expr::Call { callee: *callee, args: self.tree.keep_args(&args) }
+                let values: Vec<ExprId> = args.iter().map(|arg| self.say(arg)).collect();
+                let kept = self.tree.keep_args(&values);
+                for (at, arg) in kept.range().zip(args) {
+                    if let &Say::Named(sym, _) = arg {
+                        self.tree.args[at].name = Some(Name { sym, at: self.span.lo });
+                    }
+                }
+                Expr::Call { callee: *callee, args: kept }
             }
             Say::List(items) => {
                 let items: Vec<ExprId> = items.iter().map(|item| self.say(item)).collect();
