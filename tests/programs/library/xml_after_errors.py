@@ -22,12 +22,17 @@ DOCUMENTS = [
 
 def read(pieces: list[bytes] | list[str]) -> None:
     parser = expat.ParserCreate()
+    is_wrong = False
     for index, piece in enumerate(pieces):
         try:
             parser.Parse(piece, index == len(pieces) - 1)
             print(" ", parser.CurrentLineNumber, parser.CurrentColumnNumber, parser.CurrentByteIndex)
         except expat.ExpatError as error:
-            print(" ", error.code, error.lineno, error.offset, parser.CurrentByteIndex, parser.ErrorCode)
+            print(" ", error.code, parser.CurrentByteIndex, parser.ErrorCode)
+            # Older versions of `expat`, such as the one of macOS, count wrong after the first one.
+            if not is_wrong:
+                print("   ", error.lineno, error.offset)
+            is_wrong = True
 
 
 for document in DOCUMENTS:

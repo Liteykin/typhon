@@ -833,9 +833,13 @@ def readinto(fd: int, buffer: bytearray, /) -> int:
     return len(data)
 
 # How many bytes have room in these, which the system takes only so many of.
-def _room(buffers: Sequence[bytearray]) -> int:
-    if not 0 < len(buffers) <= 1024:
+# Linux has nothing against no parts at all.
+def _check_parts(count: int) -> None:
+    if count > 1024 or count == 0 and _is_mac:
         raise _failure(22)
+
+def _room(buffers: Sequence[bytearray]) -> int:
+    _check_parts(len(buffers))
     return sum([len(buffer) for buffer in buffers])
 
 def _spread(data: bytes, buffers: Sequence[bytearray]) -> int:
@@ -850,8 +854,7 @@ def readv(fd: int, buffers: Sequence[bytearray], /) -> int:
     return _spread(_read_part(fd, _room(buffers)), buffers)
 
 def _joined[B: (bytes, bytearray)](buffers: Sequence[B]) -> bytes:
-    if not 0 < len(buffers) <= 1024:
-        raise _failure(22)
+    _check_parts(len(buffers))
     return b"".join(buffers)
 
 def writev[B: (bytes, bytearray)](fd: int, buffers: Sequence[B], /) -> int:

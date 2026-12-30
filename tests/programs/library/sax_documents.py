@@ -9,6 +9,10 @@ from typing import Callable
 from xml.sax import expatreader, handler, saxutils, xmlreader
 
 
+# Older versions of `expat`, such as the one of macOS, count wrong after one of these.
+problems: list[Exception] = []
+
+
 class Shows(handler.ContentHandler):
     def __init__(self) -> None:
         super().__init__()
@@ -16,7 +20,7 @@ class Shows(handler.ContentHandler):
 
     def show(self, *parts: object) -> None:
         place = self.place
-        where = "" if place is None else f"{place.getLineNumber()}:{place.getColumnNumber()}"
+        where = "" if place is None or problems else f"{place.getLineNumber()}:{place.getColumnNumber()}"
         print("  ", where, *[repr(part) if isinstance(part, str) else str(part) for part in parts])
 
     def setDocumentLocator(self, locator: xmlreader.Locator) -> None:
@@ -67,10 +71,11 @@ class Forgives(handler.ErrorHandler):
         print("error", exception)
 
     def fatalError(self, exception: Exception) -> None:
-        print("fatal", exception, type(exception).__name__)
+        problems.append(exception)
+        print("fatal", type(exception).__name__)
         if isinstance(exception, xml.sax.SAXParseException):
-            print("  ", exception.getMessage(), repr(exception.getException()), exception.getLineNumber())
-            print("  ", exception.getColumnNumber(), exception.getSystemId(), exception.getPublicId())
+            print("  ", exception.getMessage(), repr(exception.getException())[:20])
+            print("  ", exception.getSystemId(), exception.getPublicId())
 
     def warning(self, exception: Exception) -> None:
         print("warning", exception)
@@ -161,6 +166,7 @@ def documents() -> None:
         print(document[:60])
         attempt(lambda: xml.sax.parseString(document, Shows()))
         attempt(lambda: xml.sax.parseString(document.encode(), Shows(), Forgives()))
+        problems.clear()
         parser = xml.sax.make_parser()
         parser.setFeature(handler.feature_namespaces, True)
         parser.setProperty(handler.property_lexical_handler, Words())
@@ -221,7 +227,7 @@ def pieces() -> None:
     print(parser.getLineNumber(), parser.getColumnNumber())
     for piece in ("<a>", "</b>", "x", "\ny"):
         parser.feed(piece)
-        print(parser.getLineNumber(), parser.getColumnNumber())
+        print(len(problems))
     parser.close()
     parser.feed("<r")
     parser.reset()

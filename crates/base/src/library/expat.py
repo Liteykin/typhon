@@ -353,8 +353,6 @@ class _Reader:
         self._place = 0
         self._line = 1
         self._column = 0
-        # The line and the column where the current piece starts.
-        self._first = (1, 0)
         self._error = 0
         self._cut = _ENDS
         self._value_at = -1
@@ -452,15 +450,9 @@ class _Reader:
             self._error = 36
             raise _Broken(36, 0)
         if self._error:
-            # Each further piece fails like the first one, as if its text came once more.
-            self._where()
-            lines, columns = self._line - self._first[0], self._column - self._first[1]
-            self._first = (self._line, 0 if lines else self._column)
-            self._line += lines
-            self._column += 0 if lines else columns
+            # Each further piece fails like the first one.
             raise _Broken(self._error, self._event)
         self._move((self._sources[0] if self._sources else self._now).at)
-        self._first = (self._line, self._column)
         try:
             if isinstance(data, str):
                 self._feed_text(data, is_last)

@@ -1,6 +1,7 @@
 # Later: datetime_CAPI date.__init_subclass__ time.__init_subclass__ datetime.__init_subclass__
 # Dates and times.
 from math import floor, frexp, modf
+from builtins.moments import _FORMATS
 from builtins.moments import _check_day, _day_with, _first_monday, _found_in, _number_in_week, _number_of, struct_time
 from typing import ClassVar, NamedTuple, final
 from warnings import _deprecated_here
@@ -842,6 +843,9 @@ def _shown(format: str, year: int, seconds: int, microsecond: int, offset: timed
             at += 1
         elif letter == "Z":
             letter = (zone or "").replace("%", "%%")
+        elif letter == "c" and "%Z" in _FORMATS["c"]:
+            RefuseLater(offset is None, "`%c` with a zone is not supported yet in this language")
+            letter = _FORMATS["c"].replace("%Z", "")
         elif letter in ("Y", "C", "F", "G") and year < 1000:
             day = f"{year:04d}-%m-%d"
             iso = date.fromordinal(seconds // 86400 + 719163).isocalendar().year if letter == "G" else 0

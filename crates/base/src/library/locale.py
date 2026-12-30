@@ -7,6 +7,7 @@ from typing import Any, Callable, Iterable
 def LocaleText(what: int, number: int, name: str) -> str: ...
 def LocaleNumber(place: int, one: str, other: str) -> int: ...
 def SysPlatform() -> str: ...
+def SystemText(what: int, number: int) -> str: ...
 def RefuseLater(allowed: bool, text: str) -> None: ...
 
 class Error(Exception):
@@ -20,7 +21,8 @@ LC_COLLATE: int = 1 if _IS_MAC else 3
 LC_MONETARY: int = 3 if _IS_MAC else 4
 LC_MESSAGES: int = 6 if _IS_MAC else 5
 LC_ALL: int = 0 if _IS_MAC else 6
-CHAR_MAX: int = 127
+# Letters in C have no sign in Linux for ARM.
+CHAR_MAX: int = 127 if _IS_MAC or not SystemText(4, 0).endswith("aarch64") else 255
 
 CODESET: int = 0 if _IS_MAC else 0xE
 D_T_FMT: int = 1 if _IS_MAC else 0x20028
