@@ -56,7 +56,7 @@ print(longest([Vec3(1.0, 2.0, 2.0), Vec3(0.0, 3.0, 4.0)]))
 | **Exceptions** | `try` with `except`, `except*`, `else` and `finally`, Python's classes and your own, groups, causes, notes, and CPython's tracebacks |
 | **Text** | f-strings, t-strings, `%` and `.format`, and all methods, with the Unicode rules of CPython 3.15 |
 | **Programs** | Several files and folders, `PYTHONPATH`, arguments and exit codes, files with text or bytes |
-| **Library** | More than 40 modules, without some rarely used parts, among them `argparse`, `collections`, `csv`, `datetime`, `functools`, `itertools`, `json`, `math`, `os`, `pathlib`, `random`, `re`, `statistics`, `time` and `unittest` |
+| **Library** | More than 80 whole modules and parts of others, among them `argparse`, `collections`, `csv`, `datetime`, `functools`, `itertools`, `json`, `math`, `os`, `pathlib`, `random`, `re`, `statistics`, `time` and `unittest` |
 
 `python3 tests/support/count.py --missing` runs a small program for each part of Python and lists those that don't work
 yet. Using one is an error before the program starts (E0901), and never a surprise while it runs. The page about
@@ -69,7 +69,9 @@ yet. Using one is an error before the program starts (E0901), and never a surpri
    `cast` is a loud stop. Python would go on.
 3. A variable keeps one type. It can be a union, and then a test says which part it is. A class has the attributes that
    `__init__` and its body give it.
-4. An `int` is not a `float` when it is passed to a function. Mixing them in arithmetic is fine.
+4. An `int` is not a `float` when it is passed to a function, because Python keeps it as an `int` and prints it like
+   one. `typhon check` reports it. `typhon run` and `typhon build` take the parameter for an `int | float` instead.
+   Mixing them in arithmetic is fine.
 5. A value that can be `None` is tested before it is used.
 6. Imports are fixed before the program runs, and so are the texts for `eval` and `exec`.
 7. Compare values with `==`. Use `is` only for `None` and ordinary objects.
@@ -113,25 +115,30 @@ These are the only differences:
 1. The order of a `set` with text in it, which changes with every run of CPython as well. Sets of numbers have
    CPython's order.
 2. The depth at which `RecursionError` is raised, where Python's library or its faster calls count in another way. Without
-   an `except RecursionError`, the end of the stack stops the program, and so does running out of memory.
+   an `except RecursionError`, that is the end of the stack, some million calls deep. The program ends with the error
+   then, also where Python would catch it with `except Exception`. Running out of memory stops the program.
 3. The values that `id()` returns.
 4. A parameter of type `Iterable` or `Sequence` is a list inside of the function, whatever was passed. Only the text of
    an `IndexError` shows it. Where more could show it, that is an error before the program starts.
-5. What nobody sees unless they print it: how often `__eq__` and `__hash__` are asked while something is searched, and
+5. An iterator that raised "changed size during iteration" ends after that. Python raises the same error again.
+6. What nobody sees unless they print it: how often `__eq__` and `__hash__` are asked while something is searched, and
    when a circle of objects that nobody has any more goes away.
-6. On Linux with an ARM processor, the last digit of `math.gamma` and `math.lgamma` depends on how CPython was built.
+7. On Linux with an ARM processor, the last digit of `math.gamma` and `math.lgamma` depends on how CPython was built.
    Typhon does it like the CPython in Docker's official image. Just as open is which zero `math.fmin(-0.0, 0.0)` returns
    on Intel.
-7. When a program stops, in one case. If a loop only calculates and has a single check, on floats, `typhon build` tests
+8. When a program stops, in one case. If a loop only calculates and has a single check, on floats, `typhon build` tests
    it once after the loop, so that several rounds can run at the same time. The error is the same, but it comes when the
    loop has ended. `typhon run` stops at once.
 
 **A loud stop is not an exception.** An exception is Python's own answer, and the program exits with 1. Where Typhon
-can't go on although Python would, it says so and exits with 3. `typhon why` lists all of these cases. The ones to know:
+can't go on although Python would, it says so and exits with 3. Errors in the code or the command exit with 2.
+`typhon why` lists all of these cases. The ones to know:
 
 - `a ** b` for two `int`s with a negative `b`, because Python would switch to a `float` there.
 - A few places where CPython's answer depends on which objects happen to be the same, mostly with NaN.
 - Text files in another encoding than UTF-8.
+- A `cast`, a `TypeIs` or a `TypeGuard` that says something wrong about a value.
+- Giving up a generator inside of a `with` or a `try`, unless only a loop had it.
 - Changing the size of a `bytearray` before a `memoryview` of it is released, by `with` or `.release()`. Python only
   raises a `BufferError` while the view still exists.
 
@@ -181,8 +188,8 @@ help: with these limits, everything in this function is proven
 
 - **The limit isn't a guess.** Typhon searches for the widest round number that proves the whole function.
 - **What passes has no hidden checks.** Only the `assert`s that you can see are left, usually before the loop.
-- **What it doesn't cover:** running out of memory, endless recursion, and Ctrl-C. An `assert` and `sys.exit` are
-  decisions, so they may end the program.
+- **What it doesn't cover:** running out of memory, recursion that needs more than the stack, and Ctrl-C. An `assert`
+  and `sys.exit` are decisions, so they may end the program.
 
 Some things can't be proven by anyone. Whether every Collatz sequence stays below 64 bits is an open question in
 mathematics, so there the limit has to be an `assert` inside the loop.
@@ -191,8 +198,8 @@ mathematics, so there the limit has to be an `assert` inside the loop.
 
 | Python type | Native form |
 |---|---|
-| `int` | One 64-bit register. A function whose numbers outgrow it goes on in a second version of itself, with numbers of any size |
-| `int` in a list or an object | 64 bits. A larger one is the address of a number next to the object. While there is one, functions that work with ints in objects run in their second versions |
+| `int` | One 64-bit register. A function whose numbers outgrow it goes on in a second version of itself, with numbers of any size. `typhon build` compiles both, unless it can prove that the second one is never needed |
+| `int` in a list or an object | 64 bits. A larger one is the address of a number next to the object. While there is one, functions that work with ints in objects run in their second versions, which are slower |
 | `float`, `bool` | A 64-bit float, one byte |
 | `tuple`, and small classes that never change | Their parts in registers, with no allocation. Typhon finds out by itself whether anybody changes one, or asks which one it is |
 | Other classes | A pointer to a fixed layout |
@@ -218,7 +225,7 @@ test compares them.
 | Optimizes for | The time until your program has finished | The speed of your program, whatever it takes |
 | Backend | Our own, on several threads | LLVM at its highest level, runtime included |
 | Looks at | One function at a time | The whole program: what all callers pass, what is stored and what is returned |
-| Reuses | Every function that didn't change | Nothing |
+| Reuses | The machine code of every function that didn't change | Nothing |
 | Result | Code in memory | One file that needs nothing installed |
 
 Five ideas carry the design.
@@ -226,9 +233,11 @@ Five ideas carry the design.
 1. **The checker trusts nobody.** Signatures have types, so each function is checked alone, using only the signatures
    that it mentions. A test of a variable holds until the variable changes. A test of an attribute holds until something
    could have changed the object, and from then on the program tests it again.
-2. **Signatures are firewalls.** Editing the body of a function can't change how another one is checked. So the whole
-   incremental system is one fingerprint per function, taken from its IR with everything inlined. If the fingerprint is
-   known, the machine code is reused. Code contains no addresses, so it can be stored on disk and linked again as it is.
+2. **Signatures are firewalls.** Editing the body of a function can't change how another one with written types is
+   checked. There is one exception: what an `Any` or an `object` can be comes from the whole program. The incremental
+   system is one fingerprint per function, taken from its IR with everything inlined. If the fingerprint is known, the
+   machine code is reused. Code contains no addresses, so it can be stored on disk and linked again as it is. Everything
+   before the machine code runs again after each change: parsing, checking and proving.
 3. **One IR.** Typed operations in blocks, 16 bytes each, in one flat array. It has a readable form
    (`typhon build --emit ir`), and debug builds verify it after every step.
 4. **A test is part of the program.** The IR has one operation for "stop here unless this holds". So the length of a
@@ -248,9 +257,10 @@ builds, a checker follows every value through the registers and stops where a wr
 loop. The places for the traceback aren't recorded while the program runs. They are found afterwards, from the return
 addresses on the stack. Inside of a `try`, only calls that can raise something are tested.
 
-**Memory follows one rule.** A value is freed right after its last use. Objects count their owners, but passing one to a
-function, or reading it out of a list, only lends it. Objects that own each other in a circle are found by a collector
-that only looks at classes where that is possible.
+**Memory follows one rule.** A value is freed right after its last use. Only objects with a `__del__` stay for as long as
+in CPython, because somebody could see the difference. Objects count their owners, but passing one to a function, or
+reading it out of a list, only lends it. Objects that own each other in a circle are found by a collector that only looks
+at classes where that is possible.
 
 ### The passes
 
@@ -298,7 +308,7 @@ edits that a program can apply.
 `typhon check --fix` replaces it by what is really in there.
 
 **The rules come from the compiler.** `typhon why` prints the same error codes and examples everywhere, and a test
-compiles every example, so they can't fall out of date.
+compiles every example.
 
 Typhon doesn't rebuild what is already good. uv manages packages, Ruff formats and lints, and ty or Pyrefly work in the
 editor with the same code.

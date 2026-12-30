@@ -19,20 +19,27 @@ that the program says why it can't go on, and exits with 3.
 ## Iterators and generators
 
 - **Everything that gives its items one by one can be kept:** generator expressions, `zip`, `map`, `filter`,
-  `enumerate`, `reversed`, all of `itertools`, and the views of dictionaries.
+  `enumerate`, `reversed`, all of `itertools`, and the views of dictionaries. In a place for an `Iterator[T]`, the items
+  have to be a `T` exactly, and `count`, `cycle`, `repeat`, `tee` and `groupby` are refused there.
 - **The order of effects is Python's.** `iter` is called on the first iterable right away, and everything else is read
   late. `product`, `permutations` and `combinations` copy their arguments at once.
 - **A loop that is done on the spot has no object at all.** Its code becomes part of the loop around it.
 - An iterator that raised "changed size during iteration" ends after that. Python raises the same error again.
-- Giving up an unfinished generator inside of a `with` or a `try` stops the program, unless only a loop had it.
+- An unfinished generator inside of a `with` or a `try` is closed if only a loop had it. If a variable, an attribute or
+  `islice` had it, giving it up stops the program. Its `close()` helps.
 - Printing an iterator is refused, because Python would print an address. So is asking for the name of its class.
 
 ## Classes
 
 - **Several bases.** A class can have several bases with code. Python's order of classes decides what `super()` means,
   and each class gets its own version of the mixins above it.
-- **Bases from Python.** A class can be based on `list`, `dict`, `set`, `str`, `int`, `float`, and on the classes of
-  `collections`. Built-in methods don't call overridden ones where CPython's don't.
+- **Bases from Python.** A class can be based on `list`, `dict`, `set`, `frozenset`, `tuple`, `str`, `bytes`, `int`,
+  `float`, `complex`, and on the classes of `collections`. Built-in methods don't call overridden ones where CPython's
+  don't.
+- **Classes are values.** They can be compared, called, and kept in lists and dictionaries, as a `type[Base]`.
+- **Read-only types.** A `list[Dog]` fits a parameter of type `Iterable[Animal]` or `Sequence[Animal]`. For `Mapping`,
+  `Iterator`, `frozenset` and generic classes of your own, the types inside have to be the same. Other checkers allow
+  more there.
 - **Special methods** all work, also when they are called by their names: operators, items, `__new__`, `__del__`,
   `__getattr__`, `__buffer__` and descriptors among them.
 - **Attributes that come and go.** An object can lack an attribute that a `del` takes away or that not every path sets.
@@ -72,14 +79,16 @@ comprehension over a temporary list, the last item goes one step earlier or late
 - **`except*` and groups** work, with classes of your own below them.
 - **Exceptions have all of their attributes:** `args`, notes, causes, contexts and tracebacks. `args` is a
   `tuple[str, ...]` if a program only gives texts to its exceptions, and a `tuple[Any, ...]` otherwise.
-- **The end of the stack.** A program with `except RecursionError` counts its calls with Python's limit. In others, the
-  end of the stack stops the program. A `MemoryError` can be caught for a list, a text or bytes of a size that no
-  computer has.
+- **The end of the stack.** A program that names `RecursionError` in an `except` counts its calls with Python's limit,
+  which makes every call slower. In others, functions can call each other some million times, and then the program ends
+  with a `RecursionError`. No `except Exception` catches that one.
+- **The end of the memory.** A `MemoryError` can be caught for a list, a text or bytes of a size that no computer has.
 
 ## Async
 
 - **A coroutine is one object with a state,** and `await` of a known function is a plain call.
-- **The event loop runs in one thread and in CPython's order.** `to_thread`, networking and subprocesses are refused.
+- **The event loop runs in one thread and in CPython's order.** `asyncio` can't start threads, connections or processes
+  yet. The modules `socket`, `select` and `subprocess` work without it.
 - A coroutine that certainly nobody awaits is an error (E0306).
 - Strict mode reports an exception of a task where it is raised.
 
