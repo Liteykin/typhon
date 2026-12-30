@@ -184,6 +184,10 @@ fn add(a: f64, b: f64, c: &f64) -> f64 {
     if cfg!(all(target_arch = "aarch64", target_os = "macos")) { clib::fma(a, b, *c) } else { a * b + c }
 }
 
+pub fn mul_add(_: &mut Context, a: f64, b: f64, c: f64) -> f64 {
+    add(a, b, &c)
+}
+
 /// NaN where the function isn't defined, and infinity where the result is too large.
 pub fn gamma(_: &mut Context, x: f64) -> f64 {
     use core::f64::consts::PI;

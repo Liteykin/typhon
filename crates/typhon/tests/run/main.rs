@@ -23,6 +23,7 @@ mod programs;
 mod stops;
 mod typing;
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -72,12 +73,24 @@ fn build_and_run(file: &Path, output: &Path) -> Outcome {
 }
 
 /// All tests in a folder, sorted.
-fn files(folder: &str) -> Vec<PathBuf> {
+fn all_files(folder: &str) -> Vec<PathBuf> {
     let mut found = vec![];
     add_files(Path::new(folder), &mut found);
     assert!(!found.is_empty(), "no tests in {folder}");
     found.sort();
     found
+}
+
+/// Tests in a folder, which are all of them, or with the environment variable `PART=2/3` every third
+/// one, from the second one on. So several computers can share the work.
+fn files(folder: &str) -> Vec<PathBuf> {
+    let found = all_files(folder);
+    let Ok(part) = std::env::var("PART") else { return found };
+    let numbers = part.split_once('/').and_then(|(part, all)| Some((part.parse().ok()?, all.parse().ok()?)));
+    let Some((part @ 1.., all)) = numbers.filter(|(part, all): &(usize, usize)| part <= all) else {
+        panic!("`PART` has to be like 2/3, and this is {part}")
+    };
+    found.into_iter().skip(part - 1).step_by(all).collect()
 }
 
 fn add_files(folder: &Path, found: &mut Vec<PathBuf>) {
@@ -95,18 +108,23 @@ fn add_files(folder: &Path, found: &mut Vec<PathBuf>) {
 }
 
 /// Calls `check` with every file, several at a time. The environment variable `JOBS` says how many.
+/// A file that fails doesn't keep the others from being checked.
 fn each(files: Vec<PathBuf>, check: impl Fn(&Path) + Sync) {
     let jobs = std::env::var("JOBS").ok().and_then(|jobs| jobs.parse().ok()).unwrap_or(4);
-    let (check, next) = (&check, &AtomicUsize::new(0));
+    let (check, next, failed) = (&check, &AtomicUsize::new(0), &AtomicUsize::new(0));
     std::thread::scope(|scope| {
         for _ in 0..jobs {
             scope.spawn(|| {
                 while let Some(file) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    check(file);
+                    if catch_unwind(AssertUnwindSafe(|| check(file))).is_err() {
+                        failed.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
             });
         }
     });
+    let failed = failed.load(Ordering::Relaxed);
+    assert_eq!(failed, 0, "{failed} of {} tests failed", files.len());
 }
 
 /// A file or folder outside of the project that is deleted after the test.

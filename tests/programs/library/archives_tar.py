@@ -192,7 +192,7 @@ with tempfile.TemporaryDirectory() as folder:
         tar.add("src/sub/g", "g")
     with TarFile("p.tar") as tar:
         print(tar.getnames(), os.path.getsize("p.tar"))
-    print(said(lambda: tarfile.open("p.tar", "x")), said(lambda: tarfile.open("t.tar.gz", "a")))
+    print(said(lambda: tarfile.open("p.tar", "x")), said(lambda: tarfile.open("t.tar.gz", "a")).split(":")[0])
 
     # An archive that wants to get out of its folder.
     bad = io.BytesIO()

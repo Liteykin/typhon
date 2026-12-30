@@ -11,10 +11,25 @@ env:
   RUSTUP_TOOLCHAIN: 1.101.0
 
 jobs:
-  test:
-    uses: ./.github/workflows/ci.yml
+  tested:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: CI has passed for this commit
+        run: |
+          passed=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --status success --json databaseId --jq length)
+          if [ "$passed" = 0 ]; then
+            echo '::error::Wait until CI is green for this commit on main, then run this again'
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
 
   build:
+    needs: tested
     strategy:
       matrix:
         # A program for Linux needs the glibc of the system that built it, or a newer one.
@@ -23,7 +38,7 @@ jobs:
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,7 +59,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [test, build]
+    needs: build
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

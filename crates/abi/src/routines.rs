@@ -533,6 +533,8 @@ routines! {
     MathPower(Float, Float) -> Float Pure;
     MathRemainder(Float, Float) -> Float Pure;
     MathFma(Float, Float, Float) -> Float Pure;
+    /// `a * b + c`, rounded once or twice, like the same line of C in CPython.
+    MathMulAdd(Float, Float, Float) -> Float Pure;
     /// A float is `m * 2**e`, where `MathMantissa` is `m`, from 0.5 up to 1, and `MathExponent` is
     /// `e`.
     MathExponent(Float) -> Int Pure;

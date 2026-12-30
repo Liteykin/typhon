@@ -30,6 +30,11 @@ def two(name: str, function: Callable[[float, float], float]) -> None:
                 print(name, x, y, type(error).__name__, error)
 
 
+def erfc(x: float) -> float:
+    # The last digit of `erfc(-1.0)` depends on how CPython was built.
+    return math.erfc(x) if x > 0 else round(math.erfc(x), 15)
+
+
 one("acos", math.acos)
 one("acosh", math.acosh)
 one("asin", math.asin)
@@ -41,7 +46,7 @@ one("cos", math.cos)
 one("cosh", math.cosh)
 one("degrees", math.degrees)
 one("erf", math.erf)
-one("erfc", math.erfc)
+one("erfc", erfc)
 one("exp", math.exp)
 one("exp2", math.exp2)
 one("expm1", math.expm1)

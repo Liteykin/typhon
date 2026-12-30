@@ -7,7 +7,7 @@ def MathCopySign(size: float, sign: float) -> float: ...
 def MathCosWithSin(x: float) -> float: ...
 def MathCosh(x: float) -> float: ...
 def MathExp(x: float) -> float: ...
-def MathFma(x: float, y: float, z: float) -> float: ...
+def MathMulAdd(a: float, b: float, c: float) -> float: ...
 def MathHypot(x: float, y: float) -> float: ...
 def MathLog(x: float) -> float: ...
 def MathLog1p(x: float) -> float: ...
@@ -154,7 +154,7 @@ def _log(z: complex) -> complex:
         both = MathHypot(x, y)
         if 0.71 <= both <= 1.73:
             most, least = (x, y) if x > y else (y, x)
-            size = MathLog1p(MathFma(most - 1.0, most + 1.0, least * least)) / 2.0
+            size = MathLog1p(MathMulAdd(most - 1.0, most + 1.0, least * least)) / 2.0
         else:
             size = MathLog(both)
     return complex(size, MathAtanOf(z.imag, z.real))
@@ -252,8 +252,8 @@ def tanh(z: complex, /) -> complex:
     real, imag = MathTanh(x), MathTan(angle)
     small = 1.0 / MathCosh(x)
     both = real * imag
-    below = MathFma(both, both, 1.0)
-    return complex(real * MathFma(imag, imag, 1.0) / below, imag / below * small * small)
+    below = MathMulAdd(both, both, 1.0)
+    return complex(real * MathMulAdd(imag, imag, 1.0) / below, imag / below * small * small)
 
 def tanh(z: _Number, /) -> complex:
     return tanh(_complex(z))
@@ -266,7 +266,7 @@ def acosh(z: complex, /) -> complex:
     if _is_large(z):
         return complex(_log_of_large(z), MathAtanOf(z.imag, z.real))
     a, b = sqrt(complex(z.real - 1.0, z.imag)), sqrt(complex(z.real + 1.0, z.imag))
-    real = MathAsinh(MathFma(a.real, b.real, a.imag * b.imag))
+    real = MathAsinh(MathMulAdd(a.real, b.real, a.imag * b.imag))
     return complex(real, 2.0 * MathAtanOf(a.imag, b.real))
 
 def acosh(z: _Number, /) -> complex:
@@ -281,8 +281,8 @@ def asinh(z: complex, /) -> complex:
         size = MathCopySign(_log_of_large(z), z.real)
         return complex(size, MathAtanOf(z.imag, abs(z.real)))
     a, b = sqrt(complex(1.0 + z.imag, -z.real)), sqrt(complex(1.0 - z.imag, z.real))
-    real = MathAsinh(MathFma(a.real, b.imag, -(b.real * a.imag)))
-    return complex(real, MathAtanOf(z.imag, MathFma(a.real, b.real, -(a.imag * b.imag))))
+    real = MathAsinh(MathMulAdd(a.real, b.imag, -(b.real * a.imag)))
+    return complex(real, MathAtanOf(z.imag, MathMulAdd(a.real, b.real, -(a.imag * b.imag))))
 
 def asinh(z: _Number, /) -> complex:
     return asinh(_complex(z))
@@ -303,8 +303,8 @@ def atanh(z: complex, /) -> complex:
         real = -MathLog(FloatRoot(y) / FloatRoot(MathHypot(y, 2.0)))
         return complex(real, MathCopySign(MathAtanOf(2.0, -y) / 2.0, z.imag))
     left = 1.0 - x
-    real = MathLog1p(4.0 * x / MathFma(left, left, y * y)) / 4.0
-    return complex(real, -MathAtanOf(-2.0 * z.imag, MathFma(left, 1.0 + x, -(y * y))) / 2.0)
+    real = MathLog1p(4.0 * x / MathMulAdd(left, left, y * y)) / 4.0
+    return complex(real, -MathAtanOf(-2.0 * z.imag, MathMulAdd(left, 1.0 + x, -(y * y))) / 2.0)
 
 def atanh(z: _Number, /) -> complex:
     return atanh(_complex(z))
@@ -332,7 +332,7 @@ def acos(z: complex, /) -> complex:
     if _is_large(z):
         return complex(MathAtanOf(abs(z.imag), z.real), MathCopySign(_log_of_large(z), -z.imag))
     a, b = sqrt(complex(1.0 - z.real, -z.imag)), sqrt(complex(1.0 + z.real, z.imag))
-    imag = MathAsinh(MathFma(b.real, a.imag, -(b.imag * a.real)))
+    imag = MathAsinh(MathMulAdd(b.real, a.imag, -(b.imag * a.real)))
     return complex(2.0 * MathAtanOf(a.real, b.real), imag)
 
 def acos(z: _Number, /) -> complex:

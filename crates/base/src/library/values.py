@@ -712,7 +712,7 @@ def MathAtanOf(y: float, x: float) -> float: ...
 def MathCopySign(size: float, sign: float) -> float: ...
 def MathCosWithSin(x: float) -> float: ...
 def MathExp(x: float) -> float: ...
-def MathFma(x: float, y: float, z: float) -> float: ...
+def MathMulAdd(a: float, b: float, c: float) -> float: ...
 def MathHypot(x: float, y: float) -> float: ...
 def MathLog(x: float) -> float: ...
 def MathPower(x: float, y: float) -> float: ...
@@ -926,33 +926,33 @@ def _times(a: complex, b: complex) -> complex:
         is_found = True
     if not is_found:
         return complex(float("nan"), float("nan"))
-    real = MathFma(a_real, b_real, -(a_imag * b_imag))
-    return complex(inf * real, inf * MathFma(a_real, b_imag, a_imag * b_real))
+    real = MathMulAdd(a_real, b_real, -(a_imag * b_imag))
+    return complex(inf * real, inf * MathMulAdd(a_real, b_imag, a_imag * b_real))
 
 def _over(a: complex, b: complex) -> complex:
     inf, nan = float("inf"), float("nan")
     if abs(b._real) >= abs(b._imag):
         RefuseZero(b._real != 0.0, "division by zero")
         ratio = b._imag / b._real
-        below = MathFma(b._imag, ratio, b._real)
-        real = MathFma(a._imag, ratio, a._real) / below
-        imag = MathFma(-a._real, ratio, a._imag) / below
+        below = MathMulAdd(b._imag, ratio, b._real)
+        real = MathMulAdd(a._imag, ratio, a._real) / below
+        imag = MathMulAdd(-a._real, ratio, a._imag) / below
     elif abs(b._imag) >= abs(b._real):
         ratio = b._real / b._imag
-        below = MathFma(b._real, ratio, b._imag)
-        real = MathFma(a._real, ratio, a._imag) / below
-        imag = MathFma(a._imag, ratio, -a._real) / below
+        below = MathMulAdd(b._real, ratio, b._imag)
+        real = MathMulAdd(a._real, ratio, a._imag) / below
+        imag = MathMulAdd(a._imag, ratio, -a._real) / below
     else:
         real = imag = nan
     if real != real and imag != imag:
         if (abs(a._real) == inf or abs(a._imag) == inf) and abs(b._real) < inf and abs(b._imag) < inf:
             x, y = _boxed(a._real), _boxed(a._imag)
-            real = inf * MathFma(x, b._real, y * b._imag)
-            imag = inf * MathFma(y, b._real, -(x * b._imag))
+            real = inf * MathMulAdd(x, b._real, y * b._imag)
+            imag = inf * MathMulAdd(y, b._real, -(x * b._imag))
         elif (abs(b._real) == inf or abs(b._imag) == inf) and abs(a._real) < inf and abs(a._imag) < inf:
             x, y = _boxed(b._real), _boxed(b._imag)
-            real = 0.0 * MathFma(a._real, x, a._imag * y)
-            imag = 0.0 * MathFma(a._imag, x, -(a._real * y))
+            real = 0.0 * MathMulAdd(a._real, x, a._imag * y)
+            imag = 0.0 * MathMulAdd(a._imag, x, -(a._real * y))
     return complex(real, imag)
 
 def _part_of(a: float, b: complex) -> complex:
@@ -960,12 +960,12 @@ def _part_of(a: float, b: complex) -> complex:
     if abs(b._real) >= abs(b._imag):
         RefuseZero(b._real != 0.0, "division by zero")
         ratio = b._imag / b._real
-        below = MathFma(b._imag, ratio, b._real)
+        below = MathMulAdd(b._imag, ratio, b._real)
         real = a / below
         imag = -a * ratio / below
     elif abs(b._imag) >= abs(b._real):
         ratio = b._real / b._imag
-        below = MathFma(b._real, ratio, b._imag)
+        below = MathMulAdd(b._real, ratio, b._imag)
         real = a * ratio / below
         imag = -a / below
     else:
@@ -995,7 +995,7 @@ def _power(base: complex, by: complex) -> complex:
         phase = angle * by._real
         if by._imag != 0.0:
             length *= MathExp(-angle * by._imag)
-            phase = MathFma(by._imag, MathLog(size), phase)
+            phase = MathMulAdd(by._imag, MathLog(size), phase)
         result = complex(length * MathCosWithSin(phase), length * MathSinWithCos(phase))
     if abs(result._real) == float("inf") or abs(result._imag) == float("inf"):
         raise OverflowError("complex exponentiation")

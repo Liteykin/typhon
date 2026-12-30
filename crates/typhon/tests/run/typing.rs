@@ -181,7 +181,7 @@ def normalize(parameters, reference, options):
 #[test]
 fn clashes_can_be_repaired() {
     let mut all = String::new();
-    for file in files("tests/typing").iter().filter(|file| !file.ends_with("main.py")) {
+    for file in all_files("tests/typing").iter().filter(|file| !file.ends_with("main.py")) {
         let name = file.strip_prefix("tests/typing").expect("it is in there").with_extension("");
         let name = name.display();
         let copy = Temporary::of("repaired", file);

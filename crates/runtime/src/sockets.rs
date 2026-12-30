@@ -6,7 +6,7 @@
 use crate::calls::{clear_failure, noted, noted_text};
 use crate::lists::List;
 use crate::objects::Ref;
-use crate::os::signals::until_signal;
+use crate::os::signals::wait_until_signal;
 use crate::os::sockets::{self, Address, Way};
 use crate::text::{self, Text};
 use crate::{Context, bytes};
@@ -55,7 +55,7 @@ pub fn address(cx: &mut Context, what: i64, file: i64, data: List) -> Ref {
         3 => sockets::other_address(file).map(some_bytes),
         4 => {
             let mut from = Address::new();
-            let new = until_signal(|| sockets::accept_from(file, &mut from) as isize) as c_int;
+            let new = wait_until_signal(|| sockets::accept_from(file, &mut from) as isize) as c_int;
             (new >= 0).then(|| [&new.to_le_bytes()[..], from.bytes()].concat())
         }
         5 => sockets::read_address(file, &written),
@@ -80,7 +80,7 @@ pub fn option(cx: &mut Context, file: i64, level: i64, option: i64, data: List, 
 pub fn send(cx: &mut Context, file: i64, data: List, start: i64, flags: i64, to: List) -> i64 {
     let (data, to) = (data.bytes(cx), to.bytes(cx));
     let data = &data[(start as usize).min(data.len())..];
-    noted(until_signal(|| sockets::send_to(file as c_int, data, flags as c_int, to)) as i64)
+    noted(wait_until_signal(|| sockets::send_to(file as c_int, data, flags as c_int, to)) as i64)
 }
 
 /// Gets at most `size` bytes. In front of them are the size of the address of who sent them, and
@@ -89,7 +89,7 @@ pub fn receive(cx: &mut Context, file: i64, size: i64, flags: i64) -> Ref {
     let mut data = vec![0; size as usize];
     let mut from = Address::new();
     clear_failure();
-    let count = until_signal(|| sockets::receive_from(file as c_int, &mut data, flags as c_int, &mut from));
+    let count = wait_until_signal(|| sockets::receive_from(file as c_int, &mut data, flags as c_int, &mut from));
     if noted(count as i64) < 0 {
         return bytes::new(cx, 0, |_| ());
     }

@@ -443,6 +443,7 @@ exports! {
     MathPower = math::pow(x: f64, y: f64) -> f64;
     MathRemainder = math::remainder(x: f64, y: f64) -> f64;
     MathFma = math::fma(x: f64, y: f64, z: f64) -> f64;
+    MathMulAdd = math::mul_add(a: f64, b: f64, c: f64) -> f64;
     MathExponent = math::exponent(x: f64) -> i64;
     MathScale = math::scale(x: f64, power: i64) -> f64;
     MathNext = math::next(x: f64, y: f64, steps: i64) -> f64;
