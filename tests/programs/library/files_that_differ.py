@@ -4,9 +4,10 @@ import filecmp
 import os
 import shutil
 import sys
+import tempfile
 
-for side in ("left", "right"):
-    shutil.rmtree(side, ignore_errors=True)
+folder = tempfile.mkdtemp()
+os.chdir(folder)
 
 
 def write(path: str, text: str, moment: int = 1_000_000_000) -> None:
@@ -57,6 +58,14 @@ for found in (filecmp.dircmp("left", "right"), filecmp.dircmp("left", "right", [
     print("--")
     found.report_full_closure()
 print(filecmp.DEFAULT_IGNORES, filecmp.BUFSIZE)
+
+# More files than anybody remembers.
+for number in range(105):
+    write("left/many", "ab", number)
+    write("right/many", "ab" if number % 2 else "ba", number + 1)
+    if filecmp.cmp("left/many", "right/many") != bool(number % 2):
+        print("wrong", number)
+
 for side in ("left", "right"):
     shutil.rmtree(side)
 for path in (__file__, "left"):
@@ -64,3 +73,5 @@ for path in (__file__, "left"):
         shutil.rmtree(path)
     except OSError as error:
         print(type(error).__name__, error.errno, str(error).replace(repr(path), "PATH"))
+os.chdir("/")
+shutil.rmtree(folder)

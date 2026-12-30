@@ -16,6 +16,8 @@ def show(work: Callable[[], object]) -> None:
         print(type(error).__name__, error)
 
 
+show(lambda: _("nobody has installed it"))
+
 forms = [
     "n", "0", "n!=1", "n==1?0:1", "", "(n", "n)", "n n", "1 2", "a", "n+", "!n", "!!n", "-n", "n-1", "n?1", "n:1", "n?1:",
     "n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2", "n$", "n==1==0", "n<2<3", "n%0",
@@ -129,3 +131,39 @@ print(greet(), [_(word) for word in ("a", "b")])
 german.install()
 print(_("c\x04a"))
 print(struct.calcsize("<I"))
+
+
+def nothing_to_find() -> None:
+    try:
+        gettext.NullTranslations(io.BytesIO(b"nothing")).add_fallback(gettext.NullTranslations())
+        print("fine")
+    except Exception as error:
+        print(error)
+    first = gettext.NullTranslations()
+    first.add_fallback(gettext.NullTranslations())
+    first.add_fallback(gettext.NullTranslations())
+    print(first.gettext("text"), first.ngettext("one", "many", 2))
+    print(
+        gettext.find("nothing", "/nowhere", ["de"], all=True), gettext.find("nothing", "/nowhere", ["de"], True),
+        gettext.find("nothing", "/nowhere", ["de"]),
+    )
+    try:
+        gettext.Catalog("nothing", "/nowhere", ["de"])
+    except FileNotFoundError as error:
+        print(error)
+    print(gettext.Catalog("nothing", "/nowhere", ["de"], None, True).gettext("same"))
+
+
+nothing_to_find()
+
+
+def without_a_language() -> None:
+    first, second, third = NullTranslations(io.BytesIO(b"left alone")), NullTranslations(), NullTranslations()
+    first.add_fallback(second)
+    first.add_fallback(third)
+    print(first.info(), first.charset(), first.gettext("a"), first.ngettext("a", "b", 2), first.pgettext("c", "a"))
+    first.install()
+    print(_("after"))
+
+
+without_a_language()

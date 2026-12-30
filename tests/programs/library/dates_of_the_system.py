@@ -1,5 +1,8 @@
 # Only on Unix: it uses `clock_gettime`, and formats that Windows refuses.
+"""Dates and times as the system's own functions tell them, also in a time zone that the program sets."""
+
 import calendar
+import os
 import sys
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -59,3 +62,42 @@ def problem(number: int) -> None:
 
 for number in range(11 + len(sys.argv)):
     problem(number)
+
+
+def directives() -> None:
+    for count in (8, 9, 12):
+        try:
+            print(time.struct_time(list(range(count))))
+        except TypeError as error:
+            print(error)
+    for text, format in (
+        ("2024 \u02bc 05", "%Y ' %m"), ("2024 ' 05", "%Y ' %m"), ("2024  05", "%Y%n%m"), ("5 01 2024", "%-d %m %Y"),
+        ("+01:0030 2024", "%:z %Y"), ("2024 +01:00:30", "%Y %:z"),
+        ("2024 +01:0030", "%Y %:z"), ("2024 3 1", "%Y %V %u"),
+        ("2024 3", "%G %V"), ("3 1", "%V %u"), ("2024 60", "%Y %j"), ("2024 1 1", "%Y %U %w"),
+    ):
+        try:
+            print(datetime.strptime(text, format))
+        except ValueError as error:
+            print(error)
+    print(time.asctime(time.gmtime(0)), len(time.asctime()) == 24)
+    for name in ("time", "monotonic", "perf_counter", "process_time", "thread_time"):
+        print(name, time.get_clock_info(name).adjustable, time.get_clock_info(name).monotonic)
+    try:
+        time.get_clock_info("sun")
+    except ValueError as error:
+        print(error)
+
+
+directives()
+
+
+def zones_by_name() -> None:
+    os.environ["TZ"] = "CET-1CEST,M3.5.0,M10.5.0/3"
+    time.tzset()
+    winter, summer = (2024, 1, 5, 1, 2, 3, 4, 5, 0), (2024, 7, 5, 1, 2, 3, 4, 5, 1)
+    print(time.strftime("%Z", winter), time.strftime("%Z", summer), time.strftime("%Z %z", time.localtime(0)))
+    print(time.strftime("%z", time.gmtime(0)), time.strftime("%Z", time.gmtime(0)))
+
+
+zones_by_name()

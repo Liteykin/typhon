@@ -1,3 +1,5 @@
+"""`calendar`: months and years as text and as HTML, and what is wrong with a month."""
+
 import calendar
 from calendar import HTMLCalendar, TextCalendar, monthrange
 from collections.abc import Callable
@@ -76,3 +78,23 @@ print(len(calendar.month_name), "May" in calendar.month_name, [name[0] for name 
 print(calendar.JANUARY, repr(calendar.JANUARY), calendar.Day(3), repr(calendar.Day.FRIDAY), [*calendar.Month][:3])
 print(calendar.timegm((2024, 2, 29, 12, 30, 1)), calendar.timegm((1969, 12, 31, 23, 59, 59, 0, 0, 0)))
 print(calendar.formatstring(["a", "bb"], 5, 3), end="|\n")
+
+
+def other_first_day() -> None:
+    calendar.setfirstweekday(calendar.SUNDAY)
+    days = calendar.TextCalendar(6).monthdays2calendar(2024, 2)[0]
+    calendar.prweek(days, 3)
+    print(repr(calendar.week(days, 2)))
+    calendar.format(["one", "two"], 5, 1)
+    calendar.TextCalendar(6).prweek(days, 2)
+    print()
+    calendar.setfirstweekday(calendar.MONDAY)
+    for month in (0, 13):
+        try:
+            print(calendar.HTMLCalendar().formatmonthname(2024, month))
+        except ValueError as error:
+            print(type(error).__name__, error)
+    print(calendar.standalone_month_name[2], list(calendar.standalone_month_abbr)[:3])
+
+
+other_first_day()

@@ -43,3 +43,10 @@ print(type(view).__name__)
 for key in view:
     print(key)
 print(dict(view), view.copy())
+
+# Everything else that a dictionary gives.
+other = MappingProxyType(view)
+print(list(reversed(view)), other == view, other != d, view | other, d | view, str(view), view.get("n"), view.get("none"), view.get("none", 7))
+print(view.keys(), view.values(), view.items(), list(view.keys()), sum(view.values()), "m" in view.keys(), len(view.items()))
+d["late"] = 3
+print(other, other["late"], len(other))

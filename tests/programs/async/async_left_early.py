@@ -1,3 +1,5 @@
+"""Asynchronous generators and context managers that a program leaves before they are finished."""
+
 import asyncio
 from collections.abc import AsyncIterator, AsyncGenerator
 from contextlib import asynccontextmanager, aclosing
@@ -137,3 +139,25 @@ async def main() -> None:
 
 
 asyncio.run(main())
+
+
+async def cancels_itself(count: int) -> str:
+    task = asyncio.current_task()
+    assert task is not None
+    for number in range(count):
+        print(task.cancel(f"by itself {number}"), task.cancelling())
+    try:
+        never: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        await never
+    except asyncio.CancelledError as error:
+        print("cancelled", error.args, task.cancelling())
+    await asyncio.sleep(0)
+    return "done"
+
+
+async def cancel_twice() -> None:
+    print(await asyncio.create_task(cancels_itself(1)))
+    print(await asyncio.create_task(cancels_itself(2)))
+
+
+asyncio.run(cancel_twice())

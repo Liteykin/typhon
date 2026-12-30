@@ -10,7 +10,7 @@ use crate::text::{self, Text};
 use crate::values::{NewPlace, new_places};
 use crate::{Context, maps, word};
 use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
-use typhon_abi::{Failure, Layout, Shape, Type};
+use typhon_abi::{Failure, Shape, Type};
 
 /// How deep values can be nested. CPython reads any depth, but can't write that much.
 const DEEPEST: usize = 20_000;
@@ -522,10 +522,7 @@ impl<'d> Maker<'_, 'd, '_> {
             Form::Int => Type::Int,
             Form::Float => Type::Float,
             Form::Bool => Type::Bool,
-            Form::Text => {
-                let is_text = |shape: &objects::Shape| matches!(shape.layout, Layout::Text);
-                Type::Ref(Shape(cx.shapes().iter().position(is_text).expect("texts have a shape") as u16))
-            }
+            Form::Text => Type::Text,
             &Form::Tuple(ty, _) => ty,
             &(Form::Bytes(shape) | Form::ByteArray(shape) | Form::List(shape, _) | Form::Row(shape, _)) => {
                 Type::Ref(Shape(shape as u16))

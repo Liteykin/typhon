@@ -44,3 +44,14 @@ for path in ["", "D:\\x"]:
         print(error)
 print(ntpath.sep, ntpath.altsep, ntpath.pathsep, ntpath.curdir, ntpath.pardir, ntpath.extsep, ntpath.devnull, ntpath.defpath)
 print(ntpath.exists(__file__), ntpath.isfile(__file__), ntpath.isdir("."), ntpath.basename("a/b"), ntpath.dirname("a/b"))
+
+
+def reserved() -> None:
+    print(
+        ntpath.isreserved("a<b"), ntpath.isreserved("c:/x/a|b.txt"), ntpath.isreserved("a.b"),
+        ntpath.isreserved("a\x01"),
+    )
+
+
+reserved()
+print(ntpath.realpath("C:\\a\\..\\b"), ntpath.realpath("C:/a/./b", strict=True))

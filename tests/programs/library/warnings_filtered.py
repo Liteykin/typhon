@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import sys
 import warnings
 from os.path import basename
 def f() -> None:
@@ -73,3 +74,31 @@ except RuntimeError as e:
 with warnings.catch_warnings(action="ignore", category=UserWarning):
     f()
 print(repr(warnings.WarningMessage(UserWarning("m"), UserWarning, "f", 3)))
+
+
+def ask(module: str | None, file: str) -> str:
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.resetwarnings()
+        warnings.filterwarnings("ignore", module="shown")
+        warnings.filterwarnings("ignore", module="<unknown>")
+        warnings.filterwarnings("ignore", module="<string>")
+        warnings.filterwarnings("ignore", module="/a/b")
+        warnings.filterwarnings("ignore", module=r"c\.d")
+        if module is None:
+            warnings.warn_explicit("text", UserWarning, file, 1)
+        else:
+            warnings.warn_explicit("text", UserWarning, file, 1, module=module)
+        return "seen" if seen else "hidden"
+
+
+def by_file() -> None:
+    for module, file in (
+        (None, ""), (None, "<string>"), (None, "<other>"), (None, "/a/b.py"), (None, "/x/c/d.py"),
+        (None, "/x/c/d/__init__.py"), (None, "/x/shown"), ("shown", "/x"), ("other", "/a/b.py"),
+    ):
+        print(module, file, ask(module, file))
+    warnings.showwarning(UserWarning("to a file"), UserWarning, "x.py", 5, sys.stdout, "code")
+    print(warnings.formatwarning("a", UserWarning, "x.py", 5, "  line  "), end="")
+
+
+by_file()

@@ -55,3 +55,22 @@ class Shape:
 
 make = partial(Shape, n + 6)
 print(make().times(2, 3))
+
+
+def three(a: int, b: str, c: float) -> str:
+    return f"{a} {b} {c}"
+
+
+def two(a: int, b: str) -> str:
+    return f"{a} {b}"
+
+
+def by_place() -> None:
+    print(functools.partial(two, 1, "x")(), functools.partial(two, 1)("y"))
+    print(
+        functools.partial(three, 1)("b", 2.5), functools.partial(three, 1, "b")(3.5),
+        functools.partial(three, 1, "b", 4.5)(),
+    )
+
+
+by_place()

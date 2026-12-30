@@ -1,5 +1,6 @@
 """`pprint` of random values, for several widths and depths."""
 
+import io
 import pprint
 import random
 import sys
@@ -82,3 +83,14 @@ for wrong in range(3):
         print(pprint.pformat(1, -1 if wrong == 0 else 1, wrong, 0 if wrong == 1 else 1))
     except ValueError as e:
         print(e)
+
+
+def into_a_stream() -> None:
+    to = io.StringIO()
+    printer = pprint.PrettyPrinter(width=20, stream=to)
+    printer.pprint({"a": [1, 2, 3], "b": ["long text here", "and more"]})
+    printer.pprint(5)
+    print(to.getvalue())
+
+
+into_a_stream()

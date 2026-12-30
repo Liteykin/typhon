@@ -7,6 +7,7 @@ import struct
 from collections.abc import Callable
 from datetime import timedelta, timezone
 from plistlib import FMT_BINARY, FMT_XML, UID, dumps, loads
+from typing import Any
 
 
 def show(work: Callable[[], object]) -> None:
@@ -98,3 +99,51 @@ target = io.BytesIO(b"xx")
 target.seek(2)
 plistlib.dump([1], target, fmt=FMT_BINARY)
 print(target.getvalue())
+
+
+def broken_bytes() -> None:
+    try:
+        plistlib.loads("text", fmt=plistlib.FMT_BINARY)
+    except TypeError as error:
+        print(error)
+    for wide in ("utf-16", "utf-16-le", "utf-16-be", "utf-8-sig"):
+        text = "<?xml version='1.0' encoding='utf-16'?><plist><integer>5</integer></plist>".replace(
+            "utf-16", wide if wide != "utf-8-sig" else "utf-8",
+        )
+        start = {"utf-16-le": b"\xff\xfe", "utf-16-be": b"\xfe\xff"}.get(wide, b"")
+        try:
+            print(wide, plistlib.loads(start + text.encode(wide)))
+        except (plistlib.InvalidFileException, ValueError, LookupError) as error:
+            print(wide, type(error).__name__, error)
+    for kind in (plistlib.FMT_XML, plistlib.FMT_BINARY):
+        try:
+            print(plistlib.dumps({"a": {1, 2}}, fmt=kind))
+        except TypeError as error:
+            print(error)
+    good = plistlib.dumps([1, 2.5, "x" * 20, b"yy", plistlib.UID(5)], fmt=plistlib.FMT_BINARY)
+    kinds: dict[str, int] = {}
+    for at in range(len(good)):
+        for value in (0, 0x4F, 0xFF):
+            broken = bytearray(good)
+            broken[at] = value
+            try:
+                answer = "fine" if plistlib.loads(bytes(broken)) else "empty"
+            except Exception as error:
+                answer = type(error).__name__
+            kinds[answer] = kinds.get(answer, 0) + 1
+    print(sorted(kinds.items()))
+
+
+broken_bytes()
+
+
+def other_types() -> None:
+    number: dict[str, Any] = {"a": 1j}
+    nothing: dict[str, Any] = {"a": [None]}
+    several: dict[str, Any] = {"a": {1, 2}}
+    for value in (number, nothing, several):
+        show(lambda: dumps(value, fmt=FMT_BINARY))
+        show(lambda: dumps(value))
+
+
+other_types()

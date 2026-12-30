@@ -1,6 +1,7 @@
 """Archives that `shutil` makes and unpacks, and what it does with disks and open files."""
 
 import io
+import logging
 import os
 import shutil
 import sys
@@ -121,3 +122,30 @@ print(inside(os.path.join(folder, "tree")))
 shutil.copytree(source, os.path.join(folder, "tree"), False, None, shutil.copy, False, True)
 print(shutil.move(os.path.join(folder, "tree"), os.path.join(folder, "moved"), copy_function=shutil.copy).endswith("moved"))
 shutil.rmtree(folder)
+
+
+def what_is_told() -> None:
+    # What is told about an archive, and what would be done without doing it.
+    told = logging.getLogger("told")
+    told.setLevel(logging.INFO)
+    told.addHandler(logging.StreamHandler(sys.stdout))
+    with tempfile.TemporaryDirectory() as top:
+        os.chdir(top)
+        os.makedirs("in/sub")
+        with open("in/a.txt", "w") as file:
+            file.write("a")
+        os.symlink("nowhere", "in/lost")
+        for kind in ("zip", "tar", "gztar"):
+            for is_dry in (True, False):
+                made = shutil.make_archive(f"out {is_dry}/{kind}", kind, base_dir="in", dry_run=is_dry, logger=told)
+                print(made, os.path.exists(made))
+        try:
+            shutil.unpack_archive("out False/zip.zip", "there", filter="data")
+        except TypeError as error:
+            print(error, os.path.exists("there"))
+        shutil.unpack_archive("out False/zip.zip", "there")
+        print(sorted(os.listdir("there/in")))
+        os.chdir("/")
+
+
+what_is_told()
