@@ -108,7 +108,8 @@ def in_place() -> None:
         with fileinput.input([path], inplace=True) as lines:
             for line in lines:
                 print(line.upper(), end="")
-                if lines.isfirstline():
+                # Windows doesn't delete what is still open.
+                if lines.isfirstline() and os.name != "nt":
                     os.unlink(path + ".bak")
         with open(path) as file:
             print(file.read(), os.listdir(top))
