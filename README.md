@@ -66,19 +66,22 @@ source.
 `typhon check --strict` and `typhon build --strict` accept nothing that could go wrong unseen: every number has to fit,
 every index has to exist, and every exception has to be caught.
 
-## How much of Python works
+## Where it stands
 
-<!-- support -->
-| | | | |
-|---|---|---|---|
-| Syntax | `████████████████████` | 100 % | 105 of 105 |
-| Built-in functions and types | `████████████████████` | 100 % | 76 of 76 |
-| Methods of built-in types | `████████████████████` | 100 % | 242 of 242 |
-| Exceptions | `████████████████████` | 100 % | 71 of 71 |
-| Special methods | `████████████████████` | 100 % | 99 of 99 |
-| Modules with all of their names | `██████░░░░░░░░░░░░░░` | 30 % | 83 of 273 |
-| Names in modules | `██████████░░░░░░░░░░` | 47 % | 2838 of 5941 |
-<!-- support -->
+<p>
+  <a href="https://github.com/Liteykin/typhon/tree/metrics"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Liteykin/typhon/metrics/progress-dark.svg">
+    <img width="414" src="https://raw.githubusercontent.com/Liteykin/typhon/metrics/progress-light.svg" alt="How much of Python works: its syntax, built-ins, methods, exceptions and library, as bars. The link has the numbers as text.">
+  </picture></a>
+  <a href="https://github.com/Liteykin/typhon/tree/metrics"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Liteykin/typhon/metrics/quality-dark.svg">
+    <img width="414" src="https://raw.githubusercontent.com/Liteykin/typhon/metrics/quality-light.svg" alt="Numbers about quality, such as the test coverage, and how they have changed. The link has them as text.">
+  </picture></a>
+</p>
+
+Every change of `main` measures this again. [The same numbers as text](https://github.com/Liteykin/typhon/tree/metrics)
+also say what changed since the time before, and the thin lines show the last 50 times. Only the cycles and the time for
+“hello” come from [the page about speed](docs/performance.md), because a shared computer can't measure them well.
 
 Each part of the language has a small program. It counts if Typhon prints exactly what CPython prints, so this measures
 breadth and not every detail. A name of the library counts if a program can import it. Completing the library is what

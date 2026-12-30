@@ -56,6 +56,18 @@ Linux runs all test programs on x86-64, with the oldest `clang` and with the new
 computers with macOS. So for a pull request, macOS 26 runs a third of the programs and macOS 27 the others. On `main`,
 macOS 26 runs all of them, and macOS 27 two thirds.
 
+## Numbers
+
+After every change of `main`, `.github/workflows/metrics.yml` measures how much of Python works and how good the code is.
+It puts the pictures in the README, the last 50 results and a table of them on the branch `metrics`, which has no
+history. A pull request that changes code shows in the summary of its run what it does to these numbers. The same on
+your computer, after `cargo build`:
+
+```sh
+python3 tests/support/metrics.py target/metrics   # measures, and draws the pictures
+python3 tests/support/count.py --missing          # lists the parts of Python that don't work yet
+```
+
 ## Adding a test
 
 Put a file into the folder of its kind and topic, such as `programs/dicts_and_sets/`. It is found there, and nothing
