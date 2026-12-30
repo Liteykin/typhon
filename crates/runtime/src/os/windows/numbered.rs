@@ -244,7 +244,6 @@ const KINDS: usize = 0x8000_0000_u32.cast_signed() as usize;
 
 /// The ends of the names of files with the kinds of data that the registry knows for them.
 fn kinds_of_files() -> String {
-    const NO_MORE: u32 = 259;
     let mut all: Vec<String> = vec![];
     for index in 0.. {
         let mut name = [0; 256];
@@ -253,11 +252,11 @@ fn kinds_of_files() -> String {
         let failure = unsafe {
             RegEnumKeyExW(KINDS, index, name.as_mut_ptr(), &mut size, null_mut(), null_mut(), null_mut(), null_mut())
         };
-        if failure == NO_MORE {
+        if failure != 0 {
             break;
         }
         let end = until_zero(&name);
-        if failure == 0 && end.starts_with('.') {
+        if end.starts_with('.') {
             let kind = registered(KINDS, &end, "Content Type");
             all.extend((!kind.is_empty()).then_some([end, kind]).into_iter().flatten());
         }

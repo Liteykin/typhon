@@ -120,6 +120,17 @@ pub fn find_bytes(all: &[u8], part: &[u8]) -> Option<usize> {
 /// starts everywhere.
 #[cfg(any(windows, test))]
 fn find_in_steps(all: &[u8], part: &[u8]) -> Option<usize> {
+    if part.len() <= 32 {
+        // Comparing so few bytes takes hardly longer than a step below, and needs no memory.
+        let mut at = 0;
+        loop {
+            at += find_byte(all.get(at..)?, part[0])?;
+            if all[at..].starts_with(part) {
+                return Some(at);
+            }
+            at += 1;
+        }
+    }
     // For each start of the part, how much of its end is a start of the part too. After a
     // difference, that much is still the same.
     let mut starts = vec![0; part.len()];
@@ -148,15 +159,16 @@ mod tests {
 
     #[test]
     fn parts_are_found_where_they_first_start() {
-        let all = b"aabaabaaabaabaabab";
+        let all = b"aabaabaaabaabaabab".repeat(3);
         for size in 2..=all.len() {
             for from in 0..=all.len() - size {
                 let part = &all[from..from + size];
                 let first = all.windows(size).position(|other| other == part);
-                assert_eq!((find_in_steps(all, part), find_bytes(all, part)), (first, first));
+                assert_eq!((find_in_steps(&all, part), find_bytes(&all, part)), (first, first));
             }
         }
-        assert_eq!(find_in_steps(all, b"abb"), None);
-        assert_eq!(find_in_steps(b"ab", b"abc"), None);
+        for part in [&b"abb"[..], &[b"aab".repeat(12), b"b".to_vec()].concat(), &all.repeat(2)] {
+            assert_eq!(find_in_steps(&all, part), None);
+        }
     }
 }
