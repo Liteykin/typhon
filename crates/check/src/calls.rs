@@ -16,7 +16,10 @@ impl Checker<'_, '_> {
     pub(crate) fn call(&mut self, id: ExprId, callee: Sym, args: List) -> Ty {
         let args = &self.tree.args[args.range()];
         let meant = match self.locals.resolve(&self.out.scope, callee) {
-            Use::Class(class) => self.maker(id, class, args).map_or(Use::Class(class), Use::Function),
+            Use::Class(class) => {
+                self.members_for_class(class, args);
+                self.maker(id, class, args).map_or(Use::Class(class), Use::Function)
+            }
             meant => meant,
         };
         match meant {
@@ -958,7 +961,8 @@ impl Checker<'_, '_> {
                 match self.settle(value) {
                     Ty::List(_) | Ty::Dict(_) | Ty::Set(_) | Ty::Tuple(_) | Ty::Str | Ty::Unknown => {}
                     Ty::Maybe(_) | Ty::None => self.might_be_none(value),
-                    ty if self.goes_into_enum(self.tree.span(value), ty).is_some() => {}
+                    ty if self.members_instead(value).is_some()
+                        || self.goes_into_enum(self.tree.span(value), ty).is_some() => {}
                     ty => {
                         let title = format!("{} has no length", self.a(ty));
                         self.report(Diagnostic::new("E0201", title, self.tree.span(value), ""));

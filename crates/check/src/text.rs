@@ -259,7 +259,14 @@ impl Checker<'_, '_> {
         }
         self.value(value);
         self.settle(value);
-        let ty = self.operand_as_number(value, how, format);
+        let mut ty = self.operand_as_number(value, how, format);
+        if how == Conversion::None
+            && format.is_some()
+            && self.is_based(ty)
+            && let Ty::Class(_) = self.plain_type(ty)
+        {
+            ty = self.plain_for(value, &[Sym::FORMAT]);
+        }
         if how == Conversion::None && self.own_format(id, value, ty, format) {
             return Ty::Str;
         }

@@ -187,6 +187,9 @@ impl Checker<'_, '_> {
                 if matches!(op, CompareOp::In | CompareOp::NotIn) && self.look_through(id, op, left, right) {
                     return Ty::Bool;
                 }
+                if self.is_in_flag(id, op, left, right) {
+                    return Ty::Bool;
+                }
                 self.compare(op, left, right);
                 Ty::Bool
             }
@@ -243,6 +246,11 @@ impl Checker<'_, '_> {
             Expr::Item { object, index } if self.asks_library(object) => self.any_item(id, object, index),
             Expr::Item { object, index } if let Some(owner) = self.owner_of(object) => {
                 self.by_name(id, What::Get, How::Own, &[owner, index]).unwrap_or(Ty::Unknown)
+            }
+            Expr::Item { object, .. }
+                if let Some(ty) = self.finds_member(id, Some(object), self.out.types[object.index()]) =>
+            {
+                ty
             }
             Expr::Item { object, index } => {
                 if let Some(ty) = self.split(id, Act::Item, object, &[object, index], Checker::can_give_items) {
@@ -331,6 +339,7 @@ impl Checker<'_, '_> {
                 self.out.types[id.index()] = Ty::ClassOf(class);
                 Ty::ClassOf(class)
             }
+            Ty::Super(class) if self.lessons.plain_supers.contains(&id) => self.stands_as_base(id, class),
             ty @ (Ty::Mixed | Ty::Each(_) | Ty::Type(_) | Ty::BuiltIn(_) | Ty::Super(_)) => self.not_a_value(id, ty),
             ty => ty,
         }
@@ -1508,11 +1517,17 @@ impl Checker<'_, '_> {
         let what = match op {
             CompareOp::Is | CompareOp::IsNot => return self.identity(op, (left, l), (right, r)),
             CompareOp::In | CompareOp::NotIn => {
-                let l = self.plain_in(left, right);
+                if !self.is_flag(self.out.types[right.index()]) {
+                    self.members_instead(right);
+                }
+                let mut l = self.plain_in(left, right);
                 let item = match self.plain_for(right, &[Sym::CONTAINS]) {
                     Ty::Str => Ty::Str,
                     _ => self.settle(right),
                 };
+                if self.out.known.has_bytes(item) && self.is_based(l) {
+                    l = self.plain(left);
+                }
                 let item = match item {
                     Ty::Unknown => return,
                     Ty::Maybe(_) => return self.might_be_none(right),
@@ -1596,8 +1611,10 @@ impl Checker<'_, '_> {
             }
             CompareOp::Eq | CompareOp::Ne => {
                 if !l.is_number() && !r.is_number() {
-                    // What is written out right here can have the type of the other side.
-                    if self.adopt(right, l).is_none() || self.adopt(left, r).is_none() {
+                    // What is written out right here can have the type of the other side. An `Any`
+                    // can't have the one of a value next to it.
+                    let is_open = self.out.known.anything(r).is_some();
+                    if !is_open && self.adopt(right, l).is_none() || self.adopt(left, r).is_none() {
                         self.settle(left);
                         self.settle(right);
                         return;

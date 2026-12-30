@@ -429,8 +429,12 @@ impl<'t> Checker<'t, '_> {
             }
             None if is_open => {
                 let (span, ty) = (self.tree.span(object), self.out.types[object.index()]);
-                if let Some(ty) = self.goes_into_enum(span, ty) {
-                    return Some(ty);
+                let mut found = self.finds_member(id, Some(object), ty);
+                if found.is_none() && !self.lacks_member(ty, name) {
+                    found = self.goes_into_enum(span, ty);
+                }
+                if found.is_some() {
+                    return found;
                 }
                 self.no_attribute(object, name, Ty::ClassOf(class));
                 Some(Ty::Unknown)
@@ -806,6 +810,15 @@ impl<'t> Checker<'t, '_> {
         {
             self.flow.set(variable, self.after());
         }
+        let found = match self.tree[place] {
+            Expr::Item { index, .. } if self.out.is_slice(self.tree, index) && self.is_based(found) => {
+                self.plain_for(value, &[Sym::ITER])
+            }
+            Expr::Item { index, .. } if self.out.is_slice(self.tree, index) => {
+                self.members_instead(value).unwrap_or(found)
+            }
+            _ => found,
+        };
         if let Expr::Item { index, .. } = self.tree[place]
             && self.out.is_slice(self.tree, index)
             && self.out.known.has_bytes(wanted)
@@ -1287,6 +1300,7 @@ impl<'t> Checker<'t, '_> {
             return self.out.known.item(list);
         }
         self.need(of, Need::Parts);
+        self.members_instead(of);
         if self.is_based(self.out.types[of.index()]) {
             self.plain_for(of, &[Sym::ITER]);
         }
@@ -1448,6 +1462,7 @@ impl<'t> Checker<'t, '_> {
                 self.report(Diagnostic::unsupported(&what, self.tree.span(id)));
                 Ty::Unknown
             }
+            _ if let Some(all) = self.members_instead(id) => self.out.known.item(all).unwrap_or(Ty::Unknown),
             ty if let Some(ty) = self.goes_into_enum(self.tree.span(id), ty) => ty,
             ty => {
                 let title = format!("a loop can't go over {}", self.a(ty));
@@ -1658,7 +1673,7 @@ impl<'t> Checker<'t, '_> {
                 if let Some(ty) = self.copy_below(id, object, class, name) {
                     return ty;
                 }
-                if !self.super_as_plain(object, class, name) {
+                if !self.super_as_plain(object, class, name, &args[1..]) {
                     return self.method_of_base(id, class, name, args);
                 }
             }

@@ -231,6 +231,12 @@ impl Checker<'_, '_> {
             }
             return self.same(value, found, wanted, || (param.ty, "declared here"));
         }
+        if view == View::Places && self.only_enum(found).is_some() {
+            let title = "the members of an enum have no place";
+            let problem = Diagnostic::new("E0201", title, self.tree.span(value), "a `Sequence` is needed here");
+            let ways = "`list(...)` puts them in a row";
+            return self.report(problem.also(self.tree.span(param.ty.expect("it is one")), "declared here").help(ways));
+        }
         let is_single = self.gives_one_by_one(self.numbered(value));
         if view == View::Places
             && (matches!(found, Ty::Set(_) | Ty::Dict(_)) || is_single && matches!(found, Ty::Each(_)))

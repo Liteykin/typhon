@@ -1,0 +1,75 @@
+error[E0201]: the members of an enum have no place
+   --> tests/errors/enums/wrong_uses_of_a_value.py:13:25
+    |
+ 13 |     print(random.choice(Color))
+    |                         ^^^^^ a `Sequence` is needed here
+    |
+help: `list(...)` puts them in a row
+
+error[E0201]: the members of an enum have no place
+   --> tests/errors/enums/wrong_uses_of_a_value.py:14:25
+    |
+ 14 |     print(random.sample(Color, 2))
+    |                         ^^^^^ a `Sequence` is needed here
+    |
+help: `list(...)` puts them in a row
+
+error[E0201]: the members of an enum have no place
+   --> tests/errors/enums/wrong_uses_of_a_value.py:15:26
+    |
+ 15 |     print(random.choices(Color, k=2))
+    |                          ^^^^^ a `Sequence` is needed here
+    |
+help: `list(...)` puts them in a row
+
+error[E0201]: expected a `list[int]`, found a `type[Color]`
+   --> tests/errors/enums/wrong_uses_of_a_value.py:16:20
+    |
+ 16 |     random.shuffle(Color)
+    |                    ^^^^^ this is a `type[Color]`
+
+error[E0201]: `choice` takes `Sequence[T]` here
+   --> tests/errors/enums/wrong_uses_of_a_value.py:17:25
+    |
+ 17 |     print(random.choice(kinds))
+    |                         ^^^^^ this is a `type[Color]`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/enums/wrong_uses_of_a_value.py:18:17
+    |
+  7 | class Color(Enum):
+    |       ----- declared here
+...
+ 18 |     print(kinds[0])
+    |                 ^ this is an `int`
+
+error[E0303]: a `type[Color]` has no attribute `BLUE`
+   --> tests/errors/enums/wrong_uses_of_a_value.py:19:17
+    |
+  7 | class Color(Enum):
+    |       ----- defined here
+...
+ 19 |     print(kinds.BLUE)
+    |                 ^^^^
+
+error[E0205]: `Color(...)` takes the value of a member
+   --> tests/errors/enums/wrong_uses_of_a_value.py:20:11
+    |
+ 20 |     print(kinds(1, 2))
+    |           ^^^^^^^^^^^
+
+error[E0203]: a `type[Color]` can't be put in order with a `type[Color]`
+   --> tests/errors/enums/wrong_uses_of_a_value.py:21:17
+    |
+ 21 |     print(kinds < kinds)
+    |                 ^
+
+error[E0901]: going into an enum that is a value is not supported yet
+   --> tests/errors/enums/wrong_uses_of_a_value.py:27:35
+    |
+ 27 |     return [kind.name for kind in kinds]
+    |                                   ^^^^^
+    |
+help: write the name of the enum there
+
+10 errors in tests/errors/enums/wrong_uses_of_a_value.py

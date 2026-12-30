@@ -214,6 +214,13 @@ impl Checker<'_, '_> {
             let wanted = self.out.signatures[start as usize].params[1];
             let is_one =
                 args.len() == 1 && args[0].name.is_none() && !matches!(self.tree[args[0].value], Expr::Spread(_));
+            let more = self.tree.params(self.code_of(start)).get(2);
+            if let Some(more) = more.filter(|more| is_one && more.default.is_none()) {
+                let name = self.tree.name(more.name);
+                let title = format!("the type below {} also needs its `{name}`", self.a(Ty::Class(class)));
+                let problem = Diagnostic::new("E0205", title, self.tree.span(id), "this always raises `TypeError`");
+                return self.report(problem.help("the type below it gets the same arguments as `__init__`"));
+            }
             if !is_one || taken != Ty::Unknown && taken != wanted {
                 let what =
                     format!("{} that isn't made of a single `{}` is", self.a(Ty::Class(class)), known.name(wanted));
@@ -342,11 +349,7 @@ impl Checker<'_, '_> {
             wanted.iter().any(|wanted| match *wanted {
                 Ty::Type(class) => plain != below && is_one_of(plain, class),
                 Ty::BuiltIn(Builtin::Dict) if is_pattern => known.above(plain).any(|above| self.is_mapping(above)),
-                // A `frozendict` or a section of a `ConfigParser` is only like one.
-                Ty::BuiltIn(Builtin::Dict) => {
-                    let names = ["OrderedDict", "defaultdict", "Counter", "_attributes"];
-                    self.own_dict(plain).is_some() && names.contains(&self.name_of_class(plain))
-                }
+                Ty::BuiltIn(Builtin::Dict) => self.is_other_dict(plain),
                 _ => false,
             })
         };
@@ -357,6 +360,20 @@ impl Checker<'_, '_> {
         if !found.is_empty() {
             self.out.asked_too.insert(classes, found.into_iter().map(Ty::Type).collect());
         }
+    }
+
+    /// Whether this is a class of the library that Python has below `dict`. A `frozendict` or a
+    /// section of a `ConfigParser` is only like one.
+    fn is_other_dict(&self, class: u16) -> bool {
+        let names = ["OrderedDict", "defaultdict", "Counter", "_attributes"];
+        self.is_from_library(class) && names.contains(&self.name_of_class(class))
+    }
+
+    /// Whether Python has a class below `dict` because of one of the library.
+    pub(crate) fn is_below_dict(&self, class: u16) -> bool {
+        let known = &self.out.known;
+        let plain = known.class_number(self.plain_type(Ty::Class(class))).unwrap_or(class);
+        [class, plain].into_iter().any(|class| known.above(class).any(|above| self.is_other_dict(above)))
     }
 
     fn name_of_class(&self, class: u16) -> &str {
@@ -378,6 +395,10 @@ impl Checker<'_, '_> {
         };
         let has_it = |class: u16| {
             let plain = known.based(class).map(|_| self.plain_type(Ty::Class(class)));
+            let kind = plain.and_then(|plain| known.kind(plain));
+            if matches!(plain, Some(Ty::Tuple(_))) || matches!(kind, Some(Kind::List | Kind::Tuple)) {
+                return true;
+            }
             let above = plain.and_then(|plain| known.class_number(plain)).unwrap_or(class);
             known.above(above).any(is_one)
         };
@@ -410,21 +431,56 @@ impl Checker<'_, '_> {
     }
 
     /// `super().append(item)`, where the base only has the method from its built-in type.
-    pub(crate) fn super_as_plain(&mut self, object: ExprId, class: u16, name: Sym) -> bool {
+    pub(crate) fn super_as_plain(&mut self, object: ExprId, class: u16, name: Sym, args: &[Arg]) -> bool {
+        // `super().__lt__(other)`, where the other one is of the built-in type itself.
+        let is_order = matches!(name, Sym::EQ | Sym::NE | Sym::LT | Sym::LE | Sym::GT | Sym::GE);
+        let other = args.first().filter(|_| is_order).map(|other| self.value(other.value));
         let known = &self.out.known;
         let Some(base) = known.classes[class as usize].base else { return false };
         let is_object = self
             .current
             .is_some_and(|function| matches!(self.code_of(function).kind, MethodKind::Object | MethodKind::Property));
-        let (Some(method), None) = (known.based(base), known.classes[base as usize].method(name)) else { return false };
-        let plain = self.plain_type(Ty::Class(base));
-        if !is_object || name == Sym::DUNDER_INIT || !self.plain_has(plain, name) {
+        if known.based(base).is_none() {
             return false;
         }
+        let plain = self.plain_type(Ty::Class(base));
+        let is_other = |other: Ty| match name {
+            Sym::EQ | Sym::NE => other != Ty::Unknown && !known.fits(other, Ty::Class(base)),
+            _ => other == plain,
+        };
+        let is_plain = other.is_some_and(is_other) && !matches!(plain, Ty::Class(_));
+        let has_own = known.classes[base as usize].method(name).is_some_and(|own| !is_plain || !self.is_from_base(own));
+        if has_own || !is_object || name == Sym::DUNDER_INIT || !self.plain_has(plain, name) {
+            return false;
+        }
+        if let Some(other) = other
+            && self.out.known.alternatives(other).iter().any(|&ty| self.is_based(ty))
+        {
+            // The operator would ask that object, and Python doesn't here.
+            let what = format!("this method for {} is", self.a(other));
+            let help = "find out first what it is, for example with `isinstance` and the name of the class";
+            self.report(Diagnostic::unsupported(&what, self.tree.span(args[0].value)).help(help));
+            self.out.types[object.index()] = Ty::Unknown;
+            return true;
+        }
+        // The method can become an operator.
+        self.lessons.plain_supers.insert(object);
+        self.stands_as_base(object, class);
+        true
+    }
+
+    /// Lets `super()` stand for what a class has as its base.
+    pub(crate) fn stands_as_base(&mut self, object: ExprId, class: u16) -> Ty {
+        let known = &self.out.known;
+        let Some((base, method)) = known.classes[class as usize].base.and_then(|base| Some((base, known.based(base)?)))
+        else {
+            return Ty::Unknown;
+        };
+        let plain = self.plain_type(Ty::Class(base));
         self.note_call(object, method);
         self.out.plain.insert(object, (Plain::By(method), Ty::Class(base)));
         self.out.types[object.index()] = plain;
-        true
+        plain
     }
 
     /// Whether what an object stands for has a method.

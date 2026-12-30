@@ -50,6 +50,7 @@ mod listed;
 mod literals;
 mod managers;
 mod maps;
+mod members;
 mod mixins;
 mod narrow;
 mod new;
@@ -73,6 +74,7 @@ mod spelled;
 mod split;
 mod spread;
 mod stops;
+mod subclass;
 mod text;
 mod types;
 mod unclear;
@@ -130,6 +132,8 @@ pub enum Plain {
     ByClass,
     /// The special method with this name.
     Asked(Sym),
+    /// This function, which doesn't take the object.
+    Instead(u32),
 }
 
 /// Everything later stages need to know about a program that passed.

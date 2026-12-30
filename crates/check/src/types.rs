@@ -397,7 +397,8 @@ impl Types {
             for_built_in: Builtin::ALL
                 .iter()
                 .copied()
-                .find(|builtin| is_only_base && text.strip_prefix('_') == Some(builtin.name())),
+                .find(|builtin| is_only_base && text.strip_prefix('_') == Some(builtin.name()))
+                .or((is_only_base && text == "_row").then_some(Builtin::Tuple)),
             is_only_base,
             callee: None,
         });
@@ -542,8 +543,12 @@ impl Types {
 
     /// Whether only making an object of a class can say what it is, as for one below `str`.
     pub fn is_fixed(&self, class: u16) -> bool {
-        let base = self.built_in_base(class).and_then(|base| self.classes[base as usize].for_built_in);
-        base.is_some_and(|base| !matches!(base, Builtin::List | Builtin::Dict | Builtin::Set | Builtin::ByteArray))
+        let Some(base) = self.built_in_base(class) else { return false };
+        let base = &self.classes[base as usize];
+        match base.for_built_in {
+            Some(base) => !matches!(base, Builtin::List | Builtin::Dict | Builtin::Set | Builtin::ByteArray),
+            None => base.text.starts_with("frozenset") || base.text == "complex",
+        }
     }
 
     /// What a class stands for, if it is a copy for other bases.

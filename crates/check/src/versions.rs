@@ -126,12 +126,16 @@ impl Checker<'_, '_> {
         args.iter().any(|arg| self.out.types[value(arg).index()] == Ty::Unknown)
     }
 
+    /// The functions of the library that have the name of a class and make an object of it.
+    pub(crate) fn makers_of(&self, class: u16) -> Vec<u32> {
+        self.versions_in(self.tree.classes[class as usize].methods.1..self.tree.prelude.functions).collect()
+    }
+
     /// The function that makes the object if `Counter(...)` isn't for the class itself. In such a
     /// function, only those before it can be meant. An `__init__` that takes something private is
     /// only there for them.
     pub(crate) fn maker(&mut self, id: ExprId, class: u16, args: &[Arg]) -> Option<u32> {
-        let after = self.tree.classes[class as usize].methods.1..self.tree.prelude.functions;
-        let mut makers: Vec<u32> = self.versions_in(after).collect();
+        let mut makers = self.makers_of(class);
         if let Some(own) = makers.iter().position(|&maker| self.current == Some(maker)) {
             makers.truncate(own);
         }

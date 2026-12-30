@@ -279,7 +279,7 @@ impl Objects {
                 operator(found, Place::Stored(id));
             }
             match checked.plain.get(&id) {
-                Some(&(Plain::By(function), _)) => each_call(found, function),
+                Some(&(Plain::By(function) | Plain::Instead(function), _)) => each_call(found, function),
                 Some(&(Plain::Asked(name), Ty::Class(class))) => any_method(found, class, name),
                 Some(&(_, ty)) => {
                     let all = known.alternatives(ty).into_iter();

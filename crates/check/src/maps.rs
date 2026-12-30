@@ -344,6 +344,16 @@ impl Checker<'_, '_> {
             false if self.out.known.kind(found).is_some() => self.out.known.item(found).unwrap_or(Ty::Unknown),
             _ => self.items(pairs),
         };
+        let mut pair = pair;
+        if let Ty::Class(class) = pair
+            && let Ty::Tuple(_) = self.plain_type(pair)
+            && !self.has_own(pair, &[Sym::ITER, Sym::LEN])
+            && let Some(method) = self.plain_method(class)
+        {
+            self.note_call(pairs, method);
+            self.out.plain_items.insert(pairs, method);
+            pair = self.plain_type(pair);
+        }
         match self.out.known.parts(pair) {
             Some(&[key, value]) => {
                 self.need_key(pairs, key);

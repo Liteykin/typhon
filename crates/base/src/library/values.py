@@ -774,7 +774,7 @@ class complex:
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, complex):
-            return self._real == other._real and self._imag == other._imag
+            return self._real == other.real and self._imag == other.imag
         if isinstance(other, int):
             return self._real == other and self._imag == 0.0
         if isinstance(other, float):

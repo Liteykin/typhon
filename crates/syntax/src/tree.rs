@@ -1009,6 +1009,9 @@ pub struct Tree<'a> {
     pub shown: Vec<(ExprId, Span)>,
     /// The name of each enum, and of the functions that find a member by its value and by its name.
     pub finders: Vec<(Sym, Sym, Sym)>,
+    /// The name of each enum, of the function that lists its members, and for a `Flag` of the one
+    /// that says whether something is in it.
+    pub member_lists: Vec<(Sym, Sym, Sym)>,
     /// The methods that call what a decorator made. The one that the code has is a function with
     /// the same name in the same place.
     pub forwarding: Vec<Name>,

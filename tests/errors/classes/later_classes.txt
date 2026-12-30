@@ -6,10 +6,4 @@ error[E0201]: `__iter__` has to return an iterator
    |
 help: either `Iterator[...]`, or an object with a `__next__`
 
-error[E0901]: inheriting from `bytes` is not supported yet
-   --> tests/errors/classes/later_classes.py:13:9
-    |
- 13 | class N(bytes):
-    |         ^^^^^
-
-2 errors in tests/errors/classes/later_classes.py
+1 error in tests/errors/classes/later_classes.py
