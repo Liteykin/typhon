@@ -86,10 +86,10 @@ async def together() -> None:
     print(await gather(*[value(i) for i in range(4)]), await gather(*list[asyncio.Task[int]]()))
     print(await gather(later("x", 0.02), later("bad", 0.001), return_exceptions=True))
     try:
-        await gather(later("late", 0.02), later("bad", 0.001))
+        await gather(later("late", 0.25), later("bad", 0.001))
     except ValueError as e:
         print("error", e)
-    await asyncio.sleep(0.05)
+    await asyncio.sleep(0.3)
     n, a, _ = await gather(name(), value(36), quiet(1))
     print(n.upper(), a + 1)
     x, y = await gather(name(), fails(3), return_exceptions=True)

@@ -84,7 +84,11 @@ signal.signal(signal.SIGALRM, counter.tick)
 print(signal.setitimer(signal.ITIMER_REAL, 0.01, 0.01))
 start = time.monotonic()
 time.sleep(0.1)
-print(0.1 <= time.monotonic() - start < 2, counter.count >= 3)
+print(0.1 <= time.monotonic() - start < 2)
+# A busy computer may miss some.
+while counter.count < 3 and time.monotonic() - start < 10:
+    time.sleep(0.01)
+print(counter.count >= 3)
 left, again = signal.setitimer(signal.ITIMER_REAL, 0)
 print(0 <= left < 0.02, again, signal.getitimer(signal.ITIMER_REAL))
 print(signal.alarm(20), signal.alarm(0), signal.alarm(0))
