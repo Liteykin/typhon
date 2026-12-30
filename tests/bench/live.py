@@ -224,10 +224,14 @@ def history(entries: list[Entry]) -> str:
     """The means of the newest commits in a table. Many small steps in the same direction only show there."""
     newest = entries[-SHOWN:]
     names = commits.steady(newest)
-    text = row(["Commit", "Date", *MEASURES.values()]) + row(["---", "---", *["--:"] * len(MEASURES)])
+    if not names:
+        return "No program is the same in all of these commits.\n"
+    text = row(["Commit", "Date", "Processor", *MEASURES.values()]) + row(["---"] * 3 + ["--:"] * len(MEASURES))
     for entry in reversed(newest):
-        text += row([link(entry), entry["date"], *(f"{value:.3f}" for value in means_of(entry, names))])
-    return f"The means of the {len(names)} programs that are the same in all of these commits.\n\n{text}"
+        means = (f"{value:.3f}" for value in means_of(entry, names))
+        text += row([link(entry), entry["date"], processor(entry), *means])
+    about = f"The means of the programs that are the same in all of these commits, which are {len(names)}."
+    return f"{about} Cycles only compare on the same processor.\n\n{text}"
 
 
 def write(folder: Path, now: Entry, cases: list[Case]) -> str:
@@ -252,8 +256,7 @@ def write(folder: Path, now: Entry, cases: list[Case]) -> str:
     head, every = compared_with(entries), everything(now, cases)
     (folder / "speed.md").write_text(
         f"# How fast Typhon is\n\n{ABOUT}\n\n{head}\n{changed(entries, 1000)}\n## All programs\n\n{every}\n"
-        f"## History\n\n{history(entries)}\n"
-        f"Measured on {now['computer']} with {now['tools']}.\n"
+        f"Measured on {now['computer']} with {now['tools']}.\n\n## History\n\n{history(entries)}"
     )
     # A comment for the pull request, if Typhon did something and not another compiler or system.
     if now["changed"] and around(entries[-2]) == around(now):

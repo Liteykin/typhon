@@ -192,10 +192,16 @@ class Writing(unittest.TestCase):
             for commit, ran in ("12345678", 1000), ("abcdef01", 1000), ("abcdef02", 500):
                 live.write(results, entry(commit, fib=values(ran=ran)), CASES)
             table = (results / "speed.md").read_text().partition("## History")[2]
-        self.assertIn("The means of the 2 programs", table)
+        self.assertIn("which are 2.", table)
         rows = [line for line in table.splitlines() if "/commit/" in line]
         self.assertEqual([line.split("`")[1] for line in rows], ["abcdef02", "abcdef01"])
-        self.assertIn("| 2026-12-03 | 0.354 | 1.500 | 2.000 | 0.100 | 0.250 |", rows[0])
+        self.assertIn("| 2026-12-03 | Neoverse-N2 | 0.354 | 1.500 | 2.000 | 0.100 | 0.250 |", rows[0])
+
+    def test_without_a_common_program_there_is_no_mean(self) -> None:
+        with folder(edited="tests/speed/small/fib.py\ntests/speed/large/orders.py\n") as results:
+            for commit in "12345678", "abcdef01":
+                live.write(results, entry(commit), CASES)
+            self.assertIn("No program is the same", (results / "speed.md").read_text())
 
 
 if __name__ == "__main__":
