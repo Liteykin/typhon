@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
-from bench.measure import IS_MAC, KINDS, ROOT, RUST, SMALLEST, TYPHON, Case, Numbers, computer, output
+from bench.measure import KINDS, ROOT, RUST, SMALLEST, TYPHON, Case, Numbers, computer, output
 from bench.report import mean, short
 
 type All = dict[Case, dict[str, Numbers]]
@@ -98,13 +98,15 @@ def compiling(found: All) -> str:
 
 
 def page(found: All) -> str:
-    work = "cycles" if IS_MAC else "time"
+    work = "cycles" if all("cycles" in numbers["build"] for numbers in found.values()) else "time"
     ratios = sorted(((ratio(numbers, "build", work), case.name) for case, numbers in found.items()), reverse=True)
     slower = [f"`{name}` ({times(more)})" for more, name in ratios if more > 1.05]
     text = f"""# Performance
 
 The same programs with Typhon, in Rust and on CPython. A script measures all of this and writes this page. Every
-program it knows is on it, also those where Typhon loses.
+program it knows is on it, also those where Typhon loses. The computer has nothing else to do then. GitHub measures
+what gets merged on a computer that others use too, so [its history of every
+program](https://liteykin.github.io/typhon/) shows what a change did, and this page how fast Typhon is.
 
 | | |
 |---|---|
@@ -153,7 +155,8 @@ Compiling one program, the median of all:
 ## Measuring it again
 
 This needs `rustc`, `clang` and Python 3.15. It takes about ten minutes, and the computer should have nothing else to
-do. Without the counters of macOS, there are no cycles and instructions.
+do. On Linux, there are only cycles and instructions if the processor isn't hidden, as on most virtual computers, and
+after `sudo sysctl kernel.perf_event_paranoid=2`.
 
 ```sh
 cargo build --release

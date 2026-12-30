@@ -5,16 +5,19 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 from xml.etree import ElementTree
 
+import commits
 import metrics
 
 
 def entry(commit: str = "12345678", **quality: float | None) -> metrics.Entry:
     known: dict[str, Any] = {"coverage": 96.4, "programs": 1298, "unsafe": 283, "largest": 3606}
-    known |= {"cycles": 1.32, "start": 9.7, "size": 34.0}
+    known |= {"compared": 12, "ran": 1.77, "start": 6.53, "size": 34.0}
     progress = {"Syntax": [105, 105], "Names in modules": [3466, 5941]}
-    return {"commit": commit, "date": "2026-12-03", "progress": progress, "quality": known | quality}
+    now = {"commit": commit, "date": "2026-12-03", "system": "ARM64 Linux"}
+    return now | {"progress": progress, "quality": known | quality}
 
 
 def drawn(*entries: metrics.Entry) -> dict[str, str]:
@@ -41,21 +44,50 @@ class Measuring(unittest.TestCase):
         self.assertEqual(metrics.reached('{"total": {"covered": 99999, "lines": 100000}, "crates": {}}'), 99.9)
         self.assertEqual(metrics.reached('{"total": {"covered": 1000, "lines": 1000}, "crates": {}}'), 100)
 
-    def test_the_page_about_speed_has_the_numbers(self) -> None:
-        page = metrics.PAGE.read_text()
-        self.assertRegex(metrics.cell(page, "`typhon build`", "Cycles"), r"^\d+\.\d+$")
-        self.assertRegex(metrics.cell(page, "`hello`", "`typhon run`, with compiling"), r"^\d+(\.\d+)? ms$")
-        with self.assertRaises(ValueError):
-            metrics.cell(page, "`hello`", "Colors")
+
+class History(unittest.TestCase):
+    def test_it_only_has_what_can_be_compared(self) -> None:
+        old, again, now = entry(), entry("abcdef01"), entry("abcdef01", unsafe=1)
+        with patch.object(commits, "git", return_value="1\n"):
+            self.assertEqual(metrics.joined([old, again], now), [old, now])
+            self.assertEqual(metrics.joined([old | {"system": "ARM64 macOS"}], now), [now])
+            self.assertEqual(len(metrics.joined([entry(str(number)) for number in range(90)], now)), metrics.KEPT)
+
+    def test_an_older_commit_does_not_become_the_newest(self) -> None:
+        with patch.object(commits, "git", return_value="0\n"):
+            with self.assertRaisesRegex(SystemExit, "12345678 is older than abcdef01"):
+                metrics.joined([entry(), entry("abcdef01")], entry())
+
+    def test_the_instructions_are_those_of_the_same_programs(self) -> None:
+        def speed(commit: str, *edited: str, **ran: float) -> metrics.Entry:
+            programs = {name: {"ran": [ours, 100, 0]} for name, ours in ran.items()}
+            return {"commit": commit, "start": 6.534e6, "edited": edited, "programs": programs}
+
+        # A commit that has no other numbers any more, one without `sheet`, and one that only edits a program.
+        speeds = [
+            speed("00000000", orders=1),
+            speed("12345678", "orders", chess=200, orders=800, fib=1),
+            speed("abcdef01", chess=200, orders=800, sheet=900, fib=1),
+            speed("abcdef02", "chess", chess=900, orders=800, sheet=900, fib=1),
+        ]
+        entries = [entry(), entry("abcdef01"), entry("99999999")]
+        metrics.add_speed(entries, speeds[:3])
+        found = [[each["quality"][name] for name in ("compared", "ran", "start")] for each in entries]
+        self.assertEqual(found, [[2, 4.0, 6.53], [2, 4.0, 6.53], [2, None, None]])
+        metrics.add_speed(entries, speeds)
+        self.assertEqual([each["quality"]["ran"] for each in entries], [8.0, 8.0, None])
+        metrics.add_speed(entries, [])
+        self.assertEqual([each["quality"]["ran"] for each in entries], [None, None, None])
 
 
 class Text(unittest.TestCase):
     def test_what_changed_is_next_to_it(self) -> None:
-        now = entry("abcdef01", coverage=96.5, programs=2500, unsafe=280, cycles=1.3)
+        now = entry("abcdef01", coverage=96.5, programs=2500, unsafe=280, ran=1.7)
         text = metrics.as_text([entry(), now])
-        self.assertIn("Typhon at abcdef01, 2026-12-03, compared with 12345678", text)
+        self.assertIn("Typhon at abcdef01, 2026-12-03, on ARM64 Linux, compared with 12345678", text)
         self.assertIn("| Names in modules | 3,466 of 5,941 |  |", text)
-        for row in ["96.5 % | +0.1 |", "2,500 | +1,202 |", "280 | -3 |", "1.30 | -0.02 |", "34.0 KB |  |"]:
+        self.assertIn("| Instructions of 12 programs | 1.70 × Rust | -0.07 |", text)
+        for row in ["96.5 % | +0.1 |", "2,500 | +1,202 |", "280 | -3 |", "34.0 KB |  |"]:
             self.assertIn(row, text)
 
     def test_what_was_not_measured_has_no_number(self) -> None:
@@ -74,7 +106,14 @@ class Pictures(unittest.TestCase):
             )
             self.assertLessEqual({"Syntax", "100 %", "Names in modules", "3,466 of 5,941", "58 %"}, {*progress})
             self.assertLessEqual({"Blocks of unsafe code", "–", "3,606 lines", "34.0 KB"}, {*quality})
-            self.assertIn("Measured at 12345678, 3 December 2026", quality)
+            self.assertIn("Measured on ARM64 Linux at 12345678, 3 Dec 2026", quality)
+
+    def test_the_table_leads_to_the_programs(self) -> None:
+        self.assertNotIn("speed.md", drawn(entry())["README.md"])
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "speed.md").touch()
+            metrics.write(Path(folder), [entry()])
+            self.assertIn("[How fast each program is](speed.md)", (Path(folder) / "README.md").read_text())
 
     def test_light_and_dark_differ_only_in_colors(self) -> None:
         files = drawn(entry())

@@ -79,9 +79,10 @@ every index has to exist, and every exception has to be caught.
   </picture></a>
 </p>
 
-Every change of `main` measures this again. [The same numbers as text](https://github.com/Liteykin/typhon/tree/metrics)
-also say what changed since the time before, and the thin lines show the last 50 times. Only the cycles and the time for
-“hello” come from [the page about speed](docs/performance.md), because a shared computer can't measure them well.
+A merge into `main` measures this again. [The same numbers as text](https://github.com/Liteykin/typhon/tree/metrics)
+also say what changed since the time before, and the thin lines show the last 50 times. The instructions are the mean of
+the realistic programs below that stayed the same in that time, because a shared computer can't tell how long something
+takes.
 
 Each part of the language has a small program. It counts if Typhon prints exactly what CPython prints, so this measures
 breadth and not every detail. A name of the library counts if a program can import it. Completing the library is what
@@ -114,6 +115,8 @@ map, and [`sheet`](tests/speed/large/sheet.py) is a spreadsheet. The small progr
 These numbers are geometric means, and they hide the worst cases: `documents` needs 3 times the cycles of Rust, and
 `sheet` 2.4 times. `typhon check` takes 7 ms for a typical program of these, `typhon build` 105 ms, and `rustc -O`
 186 ms. [All programs, and how they are measured](docs/performance.md)
+
+A merge into `main` measures each program again, and [this page shows its history](https://liteykin.github.io/typhon/).
 
 ## Documentation
 

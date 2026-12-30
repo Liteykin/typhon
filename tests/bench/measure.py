@@ -11,6 +11,8 @@ import json
 import os
 import platform
 import re
+import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -109,6 +111,15 @@ def output(command: list[str]) -> str:
 
 # The offsets of these numbers in a `rusage_info_v4` of macOS, in units of 8 bytes.
 COUNTERS = {"memory": 30, "ran": 31, "cycles": 32}
+# What Linux calls these numbers in `perf_event_open`, and the number of that call.
+EVENTS = {"cycles": 0, "ran": 1}
+OPEN_EVENT = {"x86_64": 298, "aarch64": 241}
+# A shell that waits until these are ready, and then becomes the program.
+WAITING = ["sh", "-c", 'read -r _; exec "$@"', "sh"]
+if not IS_MAC:
+    # Linux gives a program random addresses. They decide whether a list can grow where it is, and so how much memory it
+    # needs. With this, all programs that start from here get the same addresses each time.
+    ctypes.CDLL(None).personality(0x0040000)
 
 
 def counters(process: int) -> Numbers:
@@ -119,38 +130,81 @@ def counters(process: int) -> Numbers:
     return {name: float(words[place]) for name, place in COUNTERS.items()}
 
 
+def events(process: int) -> dict[str, int]:
+    """Counters of Linux for the next program that this process becomes, and all that it starts, but without the work of
+    the system. There are none if the processor is hidden, as on most virtual computers, or if
+    `kernel.perf_event_paranoid` is above 2."""
+    # Off until a program starts, also for processes that start later, and neither the system nor what is below it.
+    how = 1 | 1 << 1 | 1 << 5 | 1 << 6 | 1 << 12
+    opened = {}
+    for name, event in EVENTS.items() if platform.machine() in OPEN_EVENT else ():
+        wanted = struct.pack("IIQQQQQ", 0, 112, event, 0, 0, 0, how).ljust(112, b"\0")
+        file = ctypes.CDLL(None).syscall(OPEN_EVENT[platform.machine()], wanted, process, -1, -1, 0)
+        if file >= 0:
+            opened[name] = file
+    return opened
+
+
+def counted(file: int) -> float:
+    count = int.from_bytes(os.read(file, 8), sys.byteorder)
+    os.close(file)
+    return float(count)
+
+
+def once(command: list[str], *, is_cold: bool = False, allowed: tuple[int, ...] = (0,)) -> tuple[str, Numbers]:
+    """Runs a program. Returns its output and its numbers. `work` is processor time, also that of programs it starts."""
+    with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile("w+") as out:
+        environment = os.environ | ({"TYPHON_CACHE_DIR": folder} if is_cold else {})
+        begin = time.perf_counter()
+        process = subprocess.Popen(
+            command if IS_MAC else [*WAITING, *command], stdin=subprocess.DEVNULL if IS_MAC else subprocess.PIPE,
+            stdout=out, stderr=subprocess.PIPE if len(allowed) > 1 else None, env=environment,
+        )
+        files = {} if IS_MAC else events(process.pid)
+        if process.stdin:
+            begin = time.perf_counter()
+            process.stdin.write(b"\n")
+            process.stdin.close()
+        if process.stderr:
+            process.stderr.read()
+        os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
+        found = {"time": time.perf_counter() - begin}
+        if IS_MAC:
+            found |= counters(process.pid)
+        _, status, usage = os.wait4(process.pid, 0)
+        found |= {name: counted(file) for name, file in files.items()}
+        found["work"] = usage.ru_utime + usage.ru_stime
+        process.returncode = os.waitstatus_to_exitcode(status)
+        if process.returncode not in allowed:
+            sys.exit(f"{' '.join(command)} ended with {process.returncode}")
+        out.seek(0)
+        return out.read(), found
+
+
+def memory(command: list[str]) -> Numbers:
+    """The most memory that a program has. On Linux, a process that Python starts begins with Python's own memory, which
+    counts for the most it had, so the small `time` stands between them. Without `time`, there is no such number."""
+    if IS_MAC:
+        return {"memory": once(command)[1]["memory"]}
+    if not (between := shutil.which("time")):
+        return {}
+    with tempfile.NamedTemporaryFile("r") as file:
+        subprocess.run([between, "--format=%M", f"--output={file.name}", *command], capture_output=True)
+        return {"memory": float(file.read().split()[-1]) * 1024}
+
+
 def measure(
     command: list[str], most: int = 7, *, is_cold: bool = False, allowed: tuple[int, ...] = (0,)
 ) -> tuple[str, Numbers]:
-    """Runs a program up to `most` times, fewer if that takes long. Returns its output, and the
-    lowest value of each number. `work` is processor time, also that of programs it starts."""
-    best: Numbers = {}
+    """Runs a program up to `most` times, fewer if that takes long. Returns its output, and the lowest value of each
+    number."""
+    best: Numbers = {} if IS_MAC else memory(command)
     text, start = "", time.perf_counter()
     for round in range(most):
         if round >= 2 and time.perf_counter() - start > 2:
             break
-        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile("w+") as out:
-            environment = os.environ | ({"TYPHON_CACHE_DIR": folder} if is_cold else {})
-            begin = time.perf_counter()
-            process = subprocess.Popen(
-                command, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.PIPE if len(allowed) > 1 else None,
-                env=environment,
-            )
-            if process.stderr:
-                process.stderr.read()
-            os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
-            found = {"time": time.perf_counter() - begin}
-            if IS_MAC:
-                found |= counters(process.pid)
-            _, status, usage = os.wait4(process.pid, 0)
-            found |= {"work": usage.ru_utime + usage.ru_stime}
-            found.setdefault("memory", usage.ru_maxrss * 1024)
-            process.returncode = os.waitstatus_to_exitcode(status)
-            if process.returncode not in allowed:
-                sys.exit(f"{' '.join(command)} ended with {process.returncode}")
-            out.seek(0)
-            text = out.read()
-        best = {name: min(best.get(name, value), value) for name, value in found.items()}
+        text, found = once(command, is_cold=is_cold, allowed=allowed)
+        best |= {name: min(best.get(name, value), value) for name, value in found.items()}
     return text, best
 
 
@@ -278,6 +332,7 @@ def computer() -> str:
     if IS_MAC:
         chip, memory = (output(["sysctl", "-n", name]).strip() for name in ("machdep.cpu.brand_string", "hw.memsize"))
         return f"{chip}, {int(memory) >> 30} GB, macOS {platform.mac_ver()[0]}"
-    chip = re.search(r"model name\s*: (.*)", Path("/proc/cpuinfo").read_text())
+    chip = re.search(r"Model name:\s*(.*)", output(["lscpu"]))
     memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-    return f"{chip[1] if chip else platform.machine()}, {memory >> 30} GB, Linux {platform.release()}"
+    system = platform.freedesktop_os_release()["PRETTY_NAME"]
+    return f"{chip[1] if chip else platform.machine()}, {memory >> 30} GB, {system}"
