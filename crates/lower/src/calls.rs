@@ -15,7 +15,8 @@ const SMALL: u32 = 40;
 const DEEPEST: u32 = 6;
 const LARGEST: usize = 20_000;
 /// The same for code that only runs once. In place, it knows its values, which is worth something
-/// in a small program. In a long one, it would be compiled again after every change.
+/// in a small program. In a long one, it would be compiled again after every change. What a module
+/// does when it is imported doesn't count, or strict mode would prove less after each `import`.
 const LARGEST_ONCE: usize = 1_000;
 /// How much code a single call may add, with everything that is put in place inside of it. Without
 /// that, a few levels of small functions that each call several others multiply.
@@ -497,7 +498,8 @@ impl Builder<'_, '_, '_> {
         let small = small && !self.program.keeps_ending(function) && self.program.limits_of(function).is_none();
         let runs_once = self.is_module && self.loops.is_empty();
         let room = match self.program.recursive[function as usize] {
-            false => self.f.ops.len() < if runs_once { LARGEST_ONCE } else { LARGEST },
+            false if runs_once => self.f.ops.len() - self.imported.unwrap_or(0) < LARGEST_ONCE,
+            false => self.f.ops.len() < LARGEST,
             true => self.f.ops.len() < LARGEST_RECURSIVE && self.steps(function) < STEPS,
         };
         if small && room {
@@ -595,8 +597,9 @@ impl Builder<'_, '_, '_> {
                     let form = checked.known.json_form(of.expect("the value goes into a list"), &shape_of);
                     values[2] = self.literal_text(form);
                 }
-                if name == "JsonWrite" {
-                    values[5] = self.literal_text(self.program.classes_in_json());
+                if let "JsonWrite" | "JsonStarts" = name {
+                    let last = values.len() - 1;
+                    values[last] = self.literal_text(self.program.classes_in_json());
                 }
                 if let "PickleWrite" | "PickleRead" = name {
                     let checked = self.program.checked;
@@ -616,7 +619,10 @@ impl Builder<'_, '_, '_> {
                 let routine = Routine::named(name).expect("the library only names routines");
                 let result = self.call_routine(routine, &values, returns.unwrap_or(Type::Nothing));
                 match name {
-                    "JsonRead" | "PickleRead" | "PatternUnpack" => self.forget(values[1], What::Part(Part::Length)),
+                    "JsonRead" | "JsonGoesOn" | "JsonTake" | "PickleRead" | "PatternUnpack" => {
+                        self.forget(values[1], What::Part(Part::Length));
+                    }
+                    "JsonParts" => values[3..].iter().for_each(|&list| self.forget(list, What::Part(Part::Length))),
                     "PatternRead" => self.forget(values[2], What::Part(Part::Length)),
                     "PatternTake" => self.forget(values[5], What::Part(Part::Length)),
                     "FileWrite" => self.printed(),

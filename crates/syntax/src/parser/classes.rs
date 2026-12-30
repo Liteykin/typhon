@@ -18,7 +18,9 @@ pub(super) enum Helper {
     /// `_: KW_ONLY`
     ByName,
     /// `replace`, which makes an object like another one.
-    Replace,
+    Replace {
+        only_data: bool,
+    },
     /// A base class that adds nothing.
     Base,
     /// `metaclass=ABCMeta` says the same.
@@ -154,7 +156,8 @@ pub(super) fn helper(module: &str, name: &str) -> Option<Helper> {
         ("dataclasses", "fields") => Helper::Fields,
         ("dataclasses", "is_dataclass") => Helper::IsData,
         ("dataclasses", "make_dataclass") => Helper::NewData,
-        ("dataclasses" | "copy", "replace") => Helper::Replace,
+        ("dataclasses", "replace") => Helper::Replace { only_data: true },
+        ("copy", "replace") => Helper::Replace { only_data: false },
         ("abc", "ABC") => Helper::Base,
         ("abc", "ABCMeta") => Helper::Meta,
         ("abc", "abstractmethod") => Helper::Abstract,
@@ -367,8 +370,12 @@ impl<'a> Parser<'a> {
         matches!(self.helper(name), Some(Helper::NewTypeVar | Helper::NewParamSpec | Helper::NewTypeVarTuple))
     }
 
-    pub(super) fn is_replace(&self, name: Sym) -> bool {
-        self.helper(name) == Some(Helper::Replace)
+    /// Whether this is a `replace`, and then if it only takes objects of data classes.
+    pub(super) fn replaces(&self, name: Sym) -> Option<bool> {
+        match self.helper(name)? {
+            Helper::Replace { only_data } => Some(only_data),
+            _ => None,
+        }
     }
 
     pub(super) fn is_suppress(&self, name: Sym) -> bool {
@@ -1297,7 +1304,8 @@ impl<'a> Parser<'a> {
             return self.end_of_line();
         }
         let mut name = self.name("an attribute")?;
-        if self.in_library && !self.tree.name(name).ends_with("__") {
+        let text = self.tree.name(name);
+        if self.in_library && (!text.ends_with("__") || text == "__replace__") {
             name.sym = self.private(name.sym);
         }
         let shared = self.tree.shared[self.first_shared..].iter().filter(|s| !s.is_default);

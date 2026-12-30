@@ -539,11 +539,18 @@ impl Checker<'_, '_> {
         all.into_iter().find(|&builtin| self.out.known.is_built_in(ty, builtin)).map(Ty::BuiltIn)
     }
 
-    /// The same, where the type is what a type parameter stands for.
+    /// What `isinstance` asks for in such a function, where the class is a type parameter. For a
+    /// type of Python's own that is exactly this type, because `list[int] | list[str]` are two.
     pub(crate) fn class_given(&self, name: Sym) -> Option<Ty> {
         let is_split = |function: u32| self.tree.functions[function as usize].remarks.is_split;
         self.current.filter(|&function| is_split(function))?;
-        self.class_tested(self.type_given(name)?)
+        let ty = self.type_given(name)?;
+        self.class_tested(ty).map(|class| if let Ty::Type(_) = class { class } else { ty })
+    }
+
+    /// Whether `isinstance` asks for such a type here.
+    pub(crate) fn is_exact(&self, classes: ExprId) -> bool {
+        matches!(self.tree[classes], Expr::Name(name) if self.class_given(name).is_some())
     }
 
     /// Learns what a function returns whose code had a look now.

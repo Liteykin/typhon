@@ -163,7 +163,10 @@ impl<'a> Parser<'a> {
         let name = self.name_as_text(param.name, at);
         let ty = match self.type_as_text(param.name) {
             Some(text) => self.text(text.into(), at),
-            None => self.add(Expr::NoneValue, at),
+            None => {
+                self.tree.typed_field.get_or_insert(param.name);
+                self.add(Expr::NoneValue, at)
+            }
         };
         let (mut default, mut factory) = (Expr::Name(missing), Expr::Name(missing));
         match param.default.map(|value| self.tree[value]) {

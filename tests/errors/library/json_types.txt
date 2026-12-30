@@ -22,14 +22,6 @@ error[E0201]: a `dict[tuple[int, int], int]` can't be written as JSON
     |
 help: a key has to be a text, a number, a bool or `None`
 
-error[E0901]: writing a `Counter[str]` as JSON is not supported yet
-   --> tests/errors/library/json_types.py:21:6
-    |
- 21 | json.dumps(Counter("abc"))
-    |      ^^^^^
-    |
-help: `dict(...)` makes a dictionary of it, which works
-
 error[E0201]: a `Color` can't be written as JSON
    --> tests/errors/library/json_types.py:22:6
     |
@@ -79,4 +71,4 @@ help: did you mean `indent`?
  29 | json.dumps([1], indent=2)
     |                 ~~~~~~
 
-10 errors in tests/errors/library/json_types.py
+9 errors in tests/errors/library/json_types.py

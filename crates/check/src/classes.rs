@@ -331,8 +331,10 @@ impl<'t> Checker<'t, '_> {
             let known = &self.out.known.classes[index];
             let field = known.fields.iter().position(|f| f.name.sym == shared.name.sym);
             let is_open = shared.value == ExprId::PLACEHOLDER;
-            let is_replaced = (self.set_in_objects.contains(&(is_library, shared.name.sym))
-                || self.lessons.extras.replaced.contains(&(index, shared.name.sym)))
+            // A class of the library gives those a type that programs are meant to set.
+            let is_set = self.set_in_objects.contains(&(is_library, shared.name.sym))
+                || shared.ty.is_some() && self.set_in_objects.contains(&(false, shared.name.sym));
+            let is_replaced = (is_set || self.lessons.extras.replaced.contains(&(index, shared.name.sym)))
                 && !self.is_descriptor(index, shared);
             if field.is_some() || !is_open && is_replaced {
                 // An object can have its own value, so all of them get one.
@@ -1631,6 +1633,21 @@ impl<'t> Checker<'t, '_> {
         }
     }
 
+    /// Says that `replace` doesn't take this object.
+    #[cold]
+    pub(crate) fn wants_data(&mut self, object: ExprId, ty: Ty) {
+        let title = format!("`replace` needs an object of a data class, not {}", self.a(ty));
+        let problem = Diagnostic::new("E0203", title, self.tree.span(object), "");
+        let has_own = matches!(ty, Ty::Class(class) if self.has_own_replace(class));
+        self.report(if has_own { problem.help("`copy.replace` also takes this one") } else { problem });
+    }
+
+    /// Whether objects of a class can be replaced although it is no data class.
+    pub(crate) fn has_own_replace(&self, class: u16) -> bool {
+        let class = &self.out.known.classes[class as usize];
+        class.like == Like::Tuple || class.method(Sym::REPLACED).is_some()
+    }
+
     /// `replace(object, name=value)`: a new object, with everything else as it is in this one.
     pub(crate) fn replaced(&mut self, id: ExprId, class: u16, args: &[Arg]) -> Ty {
         let (tree, known) = (self.tree, &self.out.known.classes[class as usize]);
@@ -2005,6 +2022,7 @@ impl<'t> Checker<'t, '_> {
         } else if !matches!(self.out.types[classes.index()], Ty::Type(_) | Ty::Unknown)
             && !matches!(self.out.types[classes.index()], Ty::BuiltIn(builtin) if Types::is_type(builtin))
             && !matches!(self.tree[classes], Expr::Name(CALLABLE))
+            && !self.is_exact(classes)
         {
             let title = "the second argument of `isinstance` has to be a class";
             self.report(Diagnostic::new("E0205", title, self.tree.span(classes), ""));

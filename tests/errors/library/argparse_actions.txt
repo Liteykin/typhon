@@ -1,0 +1,9 @@
+error[E0901]: `argparse.Action` is not supported yet
+  --> tests/errors/library/argparse_actions.py:4:23
+   |
+ 4 | class Append(argparse.Action):
+   |                       ^^^^^^
+   |
+help: `type=` takes any function, and what the parser gives can be changed afterwards
+
+1 error in tests/errors/library/argparse_actions.py

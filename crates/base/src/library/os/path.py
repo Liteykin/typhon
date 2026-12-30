@@ -273,3 +273,14 @@ def _variables() -> dict[str, str]:
     return found
 
 _environ: dict[str, str] = _variables()
+_given = OsVariables()
+# What `os.putenv` and `os.unsetenv` said about a variable, and what `os.environ` had for it.
+_said: dict[str, tuple[str | None, str | None]] = {}
+
+# The variables for another program: nothing if it gets the same ones as this one, or `=` and then
+# all of them. What `os.environ` had since then counts more than what `os.putenv` said.
+def _environment() -> str:
+    all = [f"{name}={value}" for name, value in _environ.items() if name not in _said or _said[name][1] != value]
+    all += [f"{name}={now}" for name, (now, had) in _said.items() if now is not None and _environ.get(name) == had]
+    now = "\0".join(all)
+    return "" if now == _given else "=" + now

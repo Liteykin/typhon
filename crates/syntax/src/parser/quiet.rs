@@ -76,7 +76,7 @@ impl Parser<'_> {
                     own.push((self.source.file_of(target.at), target.sym));
                     (self.is_quiet(value, &mut used), after)
                 }
-                StmtKind::Expr(value) => (self.is_quiet(value, &mut used), after),
+                StmtKind::Expr(value) => (self.adds_folder(value) || self.is_quiet(value, &mut used), after),
                 // `if __name__ == "__main__":` in a file that isn't the program
                 StmtKind::If { test, other } if matches!(self.tree[test], Expr::Bool(false)) => (true, other),
                 _ => (false, after),
@@ -91,6 +91,13 @@ impl Parser<'_> {
             at = next;
         }
         None
+    }
+
+    /// Whether this is a `sys.path.insert(0, folder)`, whose folder was known before the program.
+    fn adds_folder(&self, value: ExprId) -> bool {
+        let Expr::Method { args, .. } = self.tree[value] else { return false };
+        let Expr::Name(list) = self.tree[self.tree.args[args.range()][0].value] else { return false };
+        self.tree.symbols.name(list).trim_end() == "_folders"
     }
 
     /// Whether a value is the same whenever it is computed, and nothing else happens then, as

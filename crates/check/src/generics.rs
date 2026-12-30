@@ -665,6 +665,10 @@ impl<'t> Checker<'t, '_> {
             self.find_in(returns, made, None, &mut found);
         }
         let doubts = self.find_types(pairs, &mut found);
+        if let Some(ty) = self.convert_any(id, function, args) {
+            self.given = outside;
+            return Err(ty);
+        }
         let of = found.len().checked_sub(2).and_then(|place| found[place].1);
         let by_type = self.type_of_converted(id, function, args, of);
         if by_type == Some(Ty::Unknown) {
@@ -1460,7 +1464,7 @@ impl<'t> Checker<'t, '_> {
         let first = self.lessons.unions.first_of(written).unwrap_or(written);
         let Some(generic) = tree.classes[first as usize].generic else { return };
         let is_split = self.current.is_some_and(|at| tree.functions[at as usize].remarks.is_split);
-        if is_split || self.is_past_hooks() {
+        if is_split || self.is_past_hooks() || self.is_exact(id) {
             // Such a function names each copy itself.
             return;
         }

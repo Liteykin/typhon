@@ -1024,6 +1024,10 @@ pub struct Tree<'a> {
     pub own_attributes: HashSet<ExprId>,
     /// The texts at the start of classes and functions.
     pub docs: Vec<(Name, u32)>,
+    /// The calls of `dataclasses.replace`, which takes fewer objects than `copy.replace`.
+    pub only_data: HashSet<ExprId>,
+    /// A field that `fields` returns and whose type is no text, if there is one.
+    pub typed_field: Option<Name>,
     /// The calls of `__set_name__` after the classes whose values can have one.
     pub set_names: Vec<ExprId>,
     /// The classes inside of others, in the order of the text of each file.

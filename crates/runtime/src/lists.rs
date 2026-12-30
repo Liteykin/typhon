@@ -566,9 +566,21 @@ impl Texts {
     }
 }
 
+/// Adds a text, which the list then owns.
+pub fn push_text(cx: &mut Context, list: List, text: Text) -> bool {
+    assert!(list.item_type(cx) == Type::Text, "this is a list of something else");
+    Texts(list).push(cx, text)
+}
+
 pub fn push_int(cx: &mut Context, list: List, number: i64) -> bool {
     assert!(list.item_type(cx) == Type::Int && !list.0.has_large(), "this is a list of something else");
     list.push(cx, number.to_ne_bytes())
+}
+
+/// Makes room for one more item. Returns `false` if there isn't enough memory.
+pub fn make_room(cx: &mut Context, list: List) -> bool {
+    let size = list.shape(cx).size;
+    list.start().grow(cx, size)
 }
 
 /// An empty place for one more item at the end of a list. `None` if there isn't enough memory.

@@ -13,17 +13,38 @@ use typhon_syntax::{Arg, Builtin, Do, Expr, ExprId, Say, Sym};
 impl Checker<'_, '_> {
     /// The object before `.__dict__`, where the code only wants one of its attributes.
     pub(crate) fn owner_of(&self, dictionary: ExprId) -> Option<ExprId> {
-        let Expr::Call { callee, args } = self.tree[dictionary] else { return None };
+        let owner = self.given_to(dictionary, "_own_dict")?;
+        // A `SimpleNamespace` really has such a dictionary, and so does what a parser gives.
+        let ty = self.out.types[owner.index()];
+        let is_space = matches!(ty, Ty::Class(class) if self.is_namespace_below(class)) || self.is_parsed(ty);
+        (!is_space).then_some(owner)
+    }
+
+    /// The first argument, if this is a call of one of the functions behind `vars`.
+    fn given_to(&self, call: ExprId, function: &str) -> Option<ExprId> {
+        let Expr::Call { callee, args } = self.tree[call] else { return None };
         let is_it = |function: &typhon_syntax::Function| {
             function.name.sym == callee && self.source.file_of(function.name.at) == Source::VALUES
         };
-        if self.tree.symbols.name(callee) != "_own_dict" || !self.tree.functions.iter().any(is_it) {
+        (self.tree.symbols.name(callee) == function && self.tree.functions.iter().any(is_it))
+            .then(|| self.tree.args[args.start as usize].value)
+    }
+
+    /// `vars(args).pop(name)` for what a parser gives.
+    fn take_argument(&mut self, id: ExprId, args: &[Arg]) -> Option<Ty> {
+        let space = self.given_to(args[0].value, "_vars").or_else(|| self.given_to(args[0].value, "_own_dict"))?;
+        let ty = self.out.types[space.index()];
+        let function = match args.len() {
+            2 => "_take_argument",
+            3 => "_take_argument_or",
+            _ => return None,
+        };
+        if !self.is_parsed(ty) {
             return None;
         }
-        let owner = self.tree.args[args.start as usize].value;
-        // A `SimpleNamespace` really has such a dictionary.
-        let is_space = matches!(self.out.types[owner.index()], Ty::Class(class) if self.is_namespace_below(class));
-        (!is_space).then_some(owner)
+        let file = self.source.module("argparse").expect("the class is from there");
+        let all: Vec<ExprId> = [space].into_iter().chain(args[1..].iter().map(|arg| arg.value)).collect();
+        self.becomes_library_call_with(id, function, file, &all)
     }
 
     /// Whether this is where a `@cached_property` keeps its value, or what says if it is there.
@@ -146,8 +167,13 @@ impl Checker<'_, '_> {
 
     /// `object.__dict__.get(name)` and the like
     pub(crate) fn method_of_own(&mut self, id: ExprId, name: Sym, args: &[Arg]) -> Option<Ty> {
-        let owner = self.owner_of(args[0].value)?;
         let text = self.tree.symbols.name(name);
+        if text == "pop"
+            && let Some(ty) = self.take_argument(id, args)
+        {
+            return Some(ty);
+        }
+        let owner = self.owner_of(args[0].value)?;
         let is_plain = |arg: &Arg| arg.name.is_none() && !matches!(self.tree[arg.value], Expr::Spread(_));
         let values: Vec<ExprId> = args[1..].iter().map(|arg| arg.value).collect();
         let function = match (text, values.len()) {

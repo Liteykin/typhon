@@ -169,6 +169,12 @@ fn put_each(cx: &mut Context, mut parts: Parts, places: &[NewPlace], form: Form)
         && places.iter().all(|&place| parts.next(cx).is_some_and(|part| put(cx, part, place, form)))
 }
 
+/// Puts a value into an empty place that can have one of several types. Returns `false` if its own
+/// type isn't one of them.
+pub fn put_as_it_is(cx: &mut Context, from: Place, to: NewPlace) -> bool {
+    put(cx, from, to, Form::Same)
+}
+
 /// Puts a value into an empty place of another type. Returns `false` if it doesn't fit.
 fn put(cx: &mut Context, from: Place, to: NewPlace, form: Form) -> bool {
     let Some(from) = from.sure(cx) else {

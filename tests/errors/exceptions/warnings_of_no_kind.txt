@@ -4,14 +4,6 @@ error[E0201]: expected a `type[Warning] | None`, found a function
  5 | warnings.warn("text", int)
    |                       ^^^ this is a function
 
-error[E0901]: using `int` as a value here is not supported yet
-  --> tests/errors/exceptions/warnings_of_no_kind.py:5:23
-   |
- 5 | warnings.warn("text", int)
-   |                       ^^^
-   |
-help: its place has to say what it takes, for example `Callable[[int], str]`
-
 error[E0201]: expected a `type[Warning] | None`, found a `str`
   --> tests/errors/exceptions/warnings_of_no_kind.py:6:23
    |
@@ -30,4 +22,4 @@ error[E0205]: this call to `warn` is missing `message`
  8 | warnings.warn()
    | ^^^^^^^^^^^^^^^
 
-5 errors in tests/errors/exceptions/warnings_of_no_kind.py
+4 errors in tests/errors/exceptions/warnings_of_no_kind.py

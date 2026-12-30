@@ -5,7 +5,7 @@
 use crate::lists::List;
 use crate::objects::Ref;
 use crate::os::signals::{until_signal, wait_until_signal};
-use crate::os::{self, events, logs, processes};
+use crate::os::{self, direct, events, logs, processes, signals};
 use crate::text::{self, Text};
 use crate::{Context, bytes};
 use alloc::{ffi::CString, format, string::String, vec, vec::Vec};
@@ -160,6 +160,19 @@ pub fn say(cx: &mut Context, what: i64, number: i64) -> Ref {
     text::new(cx, &[&found])
 }
 
+fn texts(text: &str) -> Vec<CString> {
+    text.split('\0').filter_map(|part| CString::new(part).ok()).collect()
+}
+
+/// The variables for another program, which start with `=` if they aren't those of this one.
+fn environment_of(own: Text) -> Vec<CString> {
+    match own.str().strip_prefix('=') {
+        Some("") => vec![],
+        Some(own) => texts(own),
+        None => os::variables().into_iter().filter_map(|variable| CString::new(variable).ok()).collect(),
+    }
+}
+
 /// Starts a program. `paths` says where it may be, and an empty `folder` is the one of this
 /// program. `environment` starts with `=` if there is one. The numbers are the files for its input,
 /// output and errors, whether it only gets those, whether it starts a session, the group of
@@ -167,19 +180,13 @@ pub fn say(cx: &mut Context, what: i64, number: i64) -> Ref {
 ///
 /// Returns the number of the process, -1 if it can't be started, or -2 if there is no such folder.
 pub fn start(_: &mut Context, paths: Text, arguments: Text, folder: Text, environment: Text, numbers: Text) -> i64 {
-    let texts = |text: &str| -> Vec<CString> { text.split('\0').filter_map(|part| CString::new(part).ok()).collect() };
-    let environment = match environment.str().strip_prefix('=') {
-        Some("") => vec![],
-        Some(own) => texts(own),
-        None => os::variables().into_iter().filter_map(|variable| CString::new(variable).ok()).collect(),
-    };
     let mut wanted = [0; 8];
     wanted.iter_mut().zip(numbers.str().split(' ')).for_each(|(to, part)| *to = part.parse().unwrap_or(-1));
     let program = processes::Program {
         paths: texts(paths.str()),
         arguments: texts(arguments.str()),
         folder: CString::new(folder.str()).unwrap_or_default(),
-        environment,
+        environment: environment_of(environment),
         wanted,
     };
     match program.start() {
@@ -189,6 +196,35 @@ pub fn start(_: &mut Context, paths: Text, arguments: Text, folder: Text, enviro
             how.into()
         }
     }
+}
+
+/// Something for `os` that says how it went with a number.
+#[expect(clippy::too_many_arguments)]
+pub fn act(cx: &mut Context, what: i64, text: Text, data: List, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    // The library has refused any other text.
+    let text = CString::new(text.str()).unwrap_or_default();
+    noted(direct::act(what, &text, data.bytes(cx), [a, b, c, d]))
+}
+
+/// The bytes of something that `os` asks for. They are empty after a failure, and sometimes also
+/// without one.
+pub fn ask(cx: &mut Context, what: i64, text: Text, a: i64, b: i64, c: i64) -> Ref {
+    let text = CString::new(text.str()).unwrap_or_default();
+    let found = direct::ask(what, &text, [a, b, c]);
+    clear_failure();
+    let all = found.unwrap_or_else(|| {
+        noted(-1);
+        vec![]
+    });
+    bytes::new(cx, all.len(), |to| to.copy_from_slice(&all))
+}
+
+/// Turns the process into another program, as [`start`] says it. Returns why that failed.
+pub fn replace(_: &mut Context, paths: Text, arguments: Text, environment: Text) -> i64 {
+    // The new program ignores them too, as in Python.
+    signals::ignore_broken_pipes(true);
+    let environment = environment_of(environment);
+    direct::become_program(&texts(paths.str()), &texts(arguments.str()), &environment).into()
 }
 
 /// Ends the program without doing anything else.

@@ -112,7 +112,7 @@ pub const CODES: &[Code] = &[
     Code {
         code: "E0305",
         title: "there is no module with this name",
-        why: "An import looks for a file next to the program that is run, or for a folder with that name, and then in the folders of `PYTHONPATH`, just like Python. `typhon why` lists the modules of Python that Typhon has. Packages that `pip` or `uv` install aren't among them, because most of those aren't fully typed.",
+        why: "An import looks for a file next to the program that is run, or for a folder with that name, and then in the folders of `PYTHONPATH`, just like Python. It also follows `sys.path.insert(0, folder)` and `sys.path.append(folder)` above the import, if the folder comes from texts, `__file__`, `os.path` and `pathlib.Path`. `typhon why` lists the modules of Python that Typhon has. Packages that `pip` or `uv` install aren't among them, because most of those aren't fully typed.",
         wrong: "import helpers\n\nprint(helpers.area(2))\n",
         right: "import math\n\nprint(math.sqrt(2.0))\n",
     },

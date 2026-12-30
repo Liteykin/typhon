@@ -97,18 +97,24 @@ def _deprecated_here(text: str, place: str) -> None:
 def _deprecated(text: str, place: str, category: type[Warning] = DeprecationWarning) -> None:
     _show(category(text), None, place, 0, "", "")
 
+# A module that nobody gave. With `None` in its place Python shows nothing at all.
+_NO_MODULE = "\0"
+
 def warn_explicit(
-    message: str, category: type[Warning], filename: str, lineno: int, module: str | None = None,
+    message: str, category: type[Warning], filename: str, lineno: int, module: str | None = _NO_MODULE,
     registry: Literal[None] = None, module_globals: Literal[None] = None, source: object = None,
 ) -> None:
     warn_explicit(category(message), category, filename, lineno, module, source=source)
 
 def warn_explicit(
-    message: Warning, category: type[Warning] | None, filename: str, lineno: int, module: str | None = None,
+    message: Warning, category: type[Warning] | None, filename: str, lineno: int, module: str | None = _NO_MODULE,
     registry: Literal[None] = None, module_globals: Literal[None] = None, source: object = None,
 ) -> None:
+    if module is None:
+        return
+    name = None if module == _NO_MODULE else module
     decide = _by_rules if _decide is None else _decide
-    action = decide(message, filename, lineno, module)
+    action = decide(message, filename, lineno, name)
     if action == "error":
         raise message
     if action == "once":
@@ -118,30 +124,49 @@ def warn_explicit(
         _once.add(whole)
     if action != "ignore":
         receive = _hand_on if _receive is None else _receive
-        receive(message, filename, lineno, module, source)
+        receive(message, filename, lineno, name, source)
 
 # What `warn_explicit` showed for a rule that says `once`.
 _once: set[tuple[str, str, type[Warning], int]] = set()
 
 class _Rule:
     def __init__(
-        self, action: str, category: type[Warning], lineno: int = 0, message: re.Pattern[str] | None = None,
-        module: re.Pattern[str] | None = None,
+        self, action: str, category: type[Warning], lineno: int = 0, message: str = "", module: str = "",
     ) -> None:
         self.action = action
         self.category = category
         self.lineno = lineno
-        self.message = message
-        self.module = module
+        self._message = message.lower()
+        self._module = module
 
     def fits(self, warning: Warning, file: str, line: int, module: str | None) -> bool:
         if not isinstance(warning, self.category) or self.lineno not in (0, line):
             return False
-        if self.message is not None and self.message.match(str(warning)) is None:
-            return False
-        if self.module is None:
+        return self._fits_text(str(warning)) and self._fits_module(file, module)
+
+    def _fits_text(self, text: str) -> bool:
+        return text.lower().startswith(self._message)
+
+    def _fits_module(self, file: str, module: str | None) -> bool:
+        if not self._module or module is not None:
+            return not self._module or module == self._module
+        name = file.removesuffix(".py").removesuffix("/__init__") or "<unknown>"
+        return name == self._module or name.replace("/", ".").endswith("." + self._module)
+
+class _PatternRule(_Rule):
+    def __init__(self, action: str, category: type[Warning], lineno: int, message: str, module: str) -> None:
+        super().__init__(action, category, lineno)
+        self._text = re.compile(message, re.IGNORECASE)
+        self._name = re.compile(module)
+        self._has_name = module != ""
+
+    def _fits_text(self, text: str) -> bool:
+        return self._text.match(text) is not None
+
+    def _fits_module(self, file: str, module: str | None) -> bool:
+        if not self._has_name:
             return True
-        return _is_file_of(self.module, file) if module is None else self.module.match(module) is not None
+        return _is_file_of(self._name, file) if module is None else self._name.match(module) is not None
 
 def _is_file_of(pattern: re.Pattern[str], file: str) -> bool:
     if not file:
@@ -161,7 +186,7 @@ def _is_file_of(pattern: re.Pattern[str], file: str) -> bool:
 
 # The first one that fits counts.
 _rules: list[_Rule] = [
-    _Rule("default", DeprecationWarning, 0, None, re.compile("__main__\\Z")),
+    _Rule("default", DeprecationWarning, module="__main__"),
     _Rule("ignore", DeprecationWarning),
     _Rule("ignore", PendingDeprecationWarning),
     _Rule("ignore", ImportWarning),
@@ -192,7 +217,7 @@ def simplefilter(
     RefuseValue(lineno >= 0, "lineno must be an int >= 0")
     _add_rule(_Rule(action, category, lineno), append)
 
-_ACTIONS = ("error", "ignore", "always", "all", "default", "module", "once")
+_ACTIONS = ("always", "all", "ignore", "module", "once", "error", "default")
 
 def filterwarnings(
     action: str, message: str = "", category: type[Warning] = Warning, module: str = "", lineno: int = 0,
@@ -201,8 +226,42 @@ def filterwarnings(
     if action not in _ACTIONS:
         raise ValueError(f"invalid action: {action!r}")
     RefuseValue(lineno >= 0, "lineno must be an int >= 0")
-    text = re.compile(message, re.IGNORECASE) if message else None
-    _add_rule(_Rule(action, category, lineno, text, re.compile(module) if module else None), append)
+    _add_rule(_PatternRule(action, category, lineno, message, module), append)
+
+_KINDS: tuple[type[Warning], ...] = (
+    Warning, UserWarning, DeprecationWarning, PendingDeprecationWarning, SyntaxWarning, RuntimeWarning, FutureWarning,
+    ImportWarning, UnicodeWarning, BytesWarning, ResourceWarning, EncodingWarning,
+)
+
+# Adds the rule of one option such as `error::DeprecationWarning`, or returns what is wrong with it.
+def _set_option(option: str) -> str:
+    parts = [part.strip() for part in option.split(":")]
+    if len(parts) > 5:
+        return f"too many fields (max 5): {option!r}"
+    given, message, kind, module, line = parts + [""] * (5 - len(parts))
+    actions = [name for name in ("default", *_ACTIONS) if name.startswith(given)]
+    if not actions:
+        return f"invalid action: {given!r}"
+    RefuseLater("." not in kind, "a category from a module in `PYTHONWARNINGS` is not supported yet")
+    categories = [category for category in _KINDS if category.__name__ == (kind or "Warning")]
+    if not categories:
+        return f"unknown warning category: {kind!r}"
+    is_pattern = any(len(text) > 1 and text[0] == text[-1] == "/" for text in (message, module))
+    RefuseLater(not is_pattern, "a pattern in `PYTHONWARNINGS` is not supported yet")
+    # This is small, and `int` isn't.
+    number = 0
+    for digit in line.removeprefix("-"):
+        if not "0" <= digit <= "9":
+            return f"invalid lineno {line!r}"
+        number = min(number * 10 + ord(digit) - 48, 1 << 40)
+    if line.startswith("-") and number > 0:
+        return f"invalid lineno {line}"
+    _add_rule(_Rule(actions[0], categories[0], number, message, module), False)
+    return ""
+
+for _option in sys.warnoptions:
+    if _problem := _set_option(_option):
+        _write(f"Invalid -W option ignored: {_problem}\n")
 
 def resetwarnings() -> None:
     _rules_change()
@@ -290,6 +349,9 @@ def _hand_on(warning: Warning, file: str, line: int, module: str | None, source:
         _write(_formatwarning(warning, kind, file, line, None))
     else:
         _write(_text_of(warning, kind.__name__, file, line, getline(file, line), source))
+
+def _current_show() -> Callable[[Warning, type[Warning], str, int, TextIO | None, str | None], None]:
+    return _showwarning
 
 def _set_showwarning(
     show: Callable[[Warning, type[Warning], str, int, TextIO | None, str | None], None]

@@ -638,6 +638,11 @@ impl Builder<'_, '_, '_> {
         {
             return Piece::Own(Own { value, ty, is_repr });
         }
+        if let Ty::Function(number) = ty
+            && known.takers[number as usize].iter().any(|&class| known.text_method(class, is_repr).is_some())
+        {
+            return Piece::Own(Own { value, ty, is_repr });
+        }
         match ty {
             Ty::Str if !is_repr => Piece::Same(value),
             _ if is_repr => Piece::Quoted(value, false),
@@ -648,6 +653,15 @@ impl Builder<'_, '_, '_> {
     /// The text that an object makes of itself.
     pub fn own_text(&mut self, Own { value, ty, is_repr }: Own) -> Val {
         let known = &self.program.checked.known;
+        let of = |c: u16| known.text_method(c, is_repr).unwrap_or(u32::MAX);
+        if let Ty::Function(number) = ty {
+            let shapes = self.takers(number, value);
+            if shapes.is_empty() {
+                return self.literal_text("");
+            }
+            let text = self.by_shape(value, &shapes, &of, |b, function| b.text_by(value, function));
+            return text.unwrap_or_else(|| self.literal_text(""));
+        }
         let class = known.class_number(ty).expect("only objects have methods");
         let sure = self.program.machine(Some(Ty::Class(class)));
         if let Ty::Maybe(_) = ty {
@@ -661,12 +675,16 @@ impl Builder<'_, '_, '_> {
                 |b| b.literal_text("None"),
             );
         }
-        let of = |c: u16| known.text_method(c, is_repr).unwrap_or(u32::MAX);
-        let text = self.by_class(class, value, of, |b, function| match function {
-            u32::MAX => Some(b.text_of(vec![Piece::Value(value)])),
-            _ => b.call_function(function, &[value]),
-        });
+        let text = self.by_class(class, value, of, |b, function| b.text_by(value, function));
         // Without a class that it can be, nothing gets here.
         text.unwrap_or_else(|| self.literal_text(""))
+    }
+
+    /// The text that this method gives, or the usual one without a method.
+    fn text_by(&mut self, value: Val, function: u32) -> Option<Val> {
+        match function {
+            u32::MAX => Some(self.text_of(vec![Piece::Value(value)])),
+            _ => self.call_function(function, &[value]),
+        }
     }
 }

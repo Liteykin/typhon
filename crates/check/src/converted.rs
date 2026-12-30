@@ -1,12 +1,14 @@
 //! `asdict` and `astuple` from `dataclasses`. Python looks at every value while the program runs.
 //! Here, each type gets a function of its own, and this writes what is in it.
 
-use crate::by_name::{How, Named, What};
+use crate::by_name::{How, Named, OBJECT, What};
 use crate::walk::Checker;
 use crate::written::Asked;
 use crate::{Kind, Ty};
 use typhon_base::{Diagnostic, Source, Span};
-use typhon_syntax::{Arg, Builtin, ClassKind, CompareOp, Expr, ExprId, Guard, Item, Like, Name, StmtKind, Sym, Tree};
+use typhon_syntax::{
+    Arg, Builtin, ClassKind, CompareOp, Do, Expr, ExprId, Guard, Item, Like, Name, Say, StmtKind, Sym, Tree,
+};
 
 /// What `Converted(value, ...)` stands for. The numbers are places in its arguments.
 #[derive(Clone, Debug)]
@@ -30,6 +32,8 @@ pub(crate) enum Made {
 /// What the library calls the functions for `vars` and `dir`.
 const ATTRIBUTES: &str = "Attributes";
 const NAMES: &str = "Names";
+/// The same for what is a data class in an `Any`.
+const DATA: &str = "DataFields";
 
 const ITSELF: usize = 1;
 const LIST: usize = 2;
@@ -53,7 +57,7 @@ pub(crate) fn is_converted(tree: &Tree, item: Item) -> bool {
     let first = tree.functions[number as usize].body.0;
     let returned = if let StmtKind::Return(Some(value)) = tree[first].kind { tree[value] } else { return false };
     number < tree.prelude.functions
-        && matches!(returned, Expr::Call { callee, .. } if ["Converted", ATTRIBUTES, NAMES].contains(&tree.symbols.name(callee)))
+        && matches!(returned, Expr::Call { callee, .. } if ["Converted", ATTRIBUTES, NAMES, DATA].contains(&tree.symbols.name(callee)))
 }
 
 impl Made {
@@ -205,6 +209,39 @@ impl Checker<'_, '_> {
         Some(Ty::Unknown)
     }
 
+    /// `asdict(x)` and `astuple(x)` for an `Any`, whose fields are looked up while the program runs.
+    pub(crate) fn convert_any(&mut self, id: ExprId, function: u32, args: &[Arg]) -> Option<Ty> {
+        let name = self.tree.functions[function as usize].name;
+        let [Arg { value, .. }] = args else { return None };
+        if self.source.is_built_in(self.tree.span(id)) || !self.is_in_library(name, "dataclasses") {
+            return None;
+        }
+        let call = match self.tree.name(name) {
+            "asdict" => "_asdict_of_any",
+            "astuple" => "_astuple_of_any",
+            _ => return None,
+        };
+        let is_any = self.out.known.anything(self.out.types[value.index()]) == Some(Sym::ANY);
+        is_any.then(|| self.becomes_library_call(id, call, self.source.file_of(name.at)))?
+    }
+
+    /// Puts the fields of an object into a dictionary, if it is of a data class.
+    pub(crate) fn fill_fields(&self, ty: Ty) -> Vec<Do> {
+        let mut body = vec![];
+        for class in self.classes_by_name(ty) {
+            let Some(fields) = self.fields_of_data(class) else { continue };
+            let put = |(name, _): (Name, Ty)| {
+                let text = Say::Text(self.tree.full_name(name).into_owned());
+                Do::PutItem(Say::Param(1), text, OBJECT.attribute(name.sym))
+            };
+            let mut own: Vec<Do> = fields.into_iter().map(put).collect();
+            own.push(Do::Return(Say::Bool(true)));
+            body.push(Do::If(self.test_for(ty, class), own));
+        }
+        body.push(Do::Return(Say::Bool(false)));
+        body
+    }
+
     fn is_data(&self, ty: Ty) -> bool {
         matches!(ty, Ty::Class(class) if self.fields_of_data(class).is_some())
     }
@@ -317,10 +354,14 @@ impl Checker<'_, '_> {
     pub(crate) fn convert(&mut self, function: u32, args: &[Arg]) -> bool {
         let name = self.tree.functions[function as usize].name;
         let text = self.tree.name(name);
-        if [ATTRIBUTES, NAMES].contains(&text) && self.source.is_built_in(self.tree.name_span(name)) {
+        if [ATTRIBUTES, NAMES, DATA].contains(&text) && self.source.is_built_in(self.tree.name_span(name)) {
             let ty = self.value(args[0].value);
             let takes = vec![ty, self.value(args[1].value)];
-            let what = if text == NAMES { What::Names } else { What::Attributes };
+            let what = match text {
+                NAMES => What::Names,
+                DATA => What::Data,
+                _ => What::Attributes,
+            };
             if !takes.contains(&Ty::Unknown) {
                 let function = self.current.expect("it is in a function");
                 self.write_into(function, Asked { what, how: How::Hooked, name: Named::Exactly(String::new()), takes });

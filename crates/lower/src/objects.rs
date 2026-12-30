@@ -309,7 +309,14 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
     /// another type.
     pub fn equal_to_row(&mut self, tuple: Val, row: Val) -> Option<Val> {
         let parts = self.tuple_parts(self.f.ty(tuple))?;
-        if !self.is_row(self.f.ty(row)) || parts.iter().all(|&part| part == self.item_type(row)) {
+        if !self.is_row(self.f.ty(row)) {
+            return None;
+        }
+        // If the other one can have these items, too, they are compared as one of that type. Items
+        // that can be such tuples themselves would never come to an end here.
+        let item = self.item_type(row);
+        let can_have = |&part: &Type| part == item || self.choices(item).is_some_and(|all| all.contains(&part));
+        if parts.iter().all(can_have) {
             return None;
         }
         let count = parts.len() as u32;
@@ -695,9 +702,8 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let value = self.fit(value, self.program.machine(Some(any)));
         self.cast_value(value, any, wanted, Failure::OtherAny)
     }
-
     /// Whether this is code of the library that does something with an `Any`.
-    fn is_for_any(&self) -> bool {
+    pub fn is_for_any(&self) -> bool {
         let code = self.program.tree.functions.get(self.scope.function as usize);
         code.is_some_and(|code| code.file as usize == typhon_base::Source::ANY)
     }

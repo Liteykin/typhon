@@ -7,6 +7,7 @@ from typing import NamedTuple
 def SysArguments() -> int: ...
 def SysArgument(index: int) -> str: ...
 def SysPlatform() -> str: ...
+def OsVariables() -> str: ...
 def IntDigits(most: int) -> int: ...
 def HandledError() -> BaseException: ...
 def IsHandling() -> bool: ...
@@ -21,6 +22,8 @@ stderr: TextIOWrapper = TextIOWrapper(2, "<stderr>", "w")
 platform: str = SysPlatform()
 maxsize = 9223372036854775807
 maxunicode = 1114111
+# What the program adds to `sys.path`. The compiler has looked there already.
+_folders: list[str] = []
 byteorder = "little"
 version = "3.15.3 (Typhon)"
 hexversion = 0x30F03F0
@@ -29,7 +32,16 @@ abiflags = ""
 platlibdir = "lib"
 pycache_prefix: str | None = None
 dont_write_bytecode = False
-warnoptions: list[str] = []
+
+# Python puts these before those of its own `-W`.
+def _warnoptions() -> list[str]:
+    for entry in OsVariables().split("\0"):
+        name, _, value = entry.partition("=")
+        if name == "PYTHONWARNINGS":
+            return [option for option in value.split(",") if option]
+    return []
+
+warnoptions: list[str] = _warnoptions()
 copyright = (
     "Copyright (c) 2001 Python Software Foundation.\nAll Rights Reserved.\n\n"
     "Copyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\n"

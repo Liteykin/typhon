@@ -156,6 +156,20 @@ routines! {
     /// The text of `pprint` for the only item of a list. The numbers are the indentation, the width
     /// of a line, how many levels to show, and the options. The text names the classes.
     PrettyWrite(Object, Int, Int, Int, Int, Text) -> Text Fails;
+    /// What was written before that failed.
+    JsonRest() -> Text Acts;
+    /// The same in steps, for a program that says what stands for an object. This takes the same
+    /// options, and returns a number for the other routines.
+    JsonStarts(Int, Text, Text, Text, Text) -> Int Acts;
+    /// Writes the first item of a list, and adds the next object that waits to the list. Returns 0
+    /// at the end, 1 if there is such an object, and 2 after a failure.
+    JsonGoesOn(Int, Object) -> Int Acts;
+    /// Moves what was written since the last time to a list of texts.
+    JsonTake(Int, Object) -> Nothing Fails;
+    JsonFails(Int) -> Nothing Fails;
+    JsonEnds(Int) -> Nothing Acts;
+    /// Adds what a text consists of, from an index on, to a list of numbers and one of texts.
+    JsonParts(Text, Int, Int, Object, Object) -> Int Fails;
     /// Reads JSON into an empty list. The second text says which types are allowed.
     JsonRead(Text, Object, Text) -> Int Fails;
     /// A value in the format of `pickle`. The text says which types there are.
@@ -615,6 +629,11 @@ routines! {
     ProcessStart(Text, Text, Text, Text, Text) -> Int Acts;
     /// Ends the program right here.
     ProcessLeave(Int) -> Nothing Acts;
+    /// Turns the process into another program.
+    ProcessReplace(Text, Text, Text) -> Int Acts;
+    /// What `os` hands to the system almost as it is.
+    SystemAct(Int, Text, Object, Int, Int, Int, Int) -> Int Acts;
+    SystemAsk(Int, Text, Int, Int, Int) -> Object Acts;
     SystemLog(Int, Int, Int, Text) -> Int Acts;
 
     // Exceptions. An exception is pending from where it is raised to where it is caught.
@@ -717,6 +736,7 @@ impl Routine {
             ListReplace | NotAsMany | TextToInt | WordOfText | TextToFloat | MathDomain | PrintInt | WordPrint
             | FormatFloat | FormatText => Raises::One("ValueError"),
             JsonWrite => Raises::Several(&["TypeError", "ValueError"]),
+            JsonFails => Raises::Several(&["TypeError", "ValueError", "RecursionError"]),
             ListLast => Raises::Several(&["IndexError", "OverflowError"]),
             NoKey | MapTakeAny => Raises::One("KeyError"),
             NotTrue => Raises::One("AssertionError"),

@@ -66,8 +66,17 @@ impl Order {
 type ByClass = Vec<(u16, Result<Vec<Name>, Unclear>)>;
 
 impl Checker<'_, '_> {
-    /// Finds nothing for values without a dictionary.
+    /// Finds nothing for values without a dictionary. For an `Any`, these are the classes that have
+    /// one.
     fn attributes_of(&self, ty: Ty) -> Option<ByClass> {
+        if self.out.known.anything(ty) == Some(Sym::ANY) {
+            let mut all = self.classes_by_name(ty);
+            all.retain(|&class| self.classes_of(Ty::Class(class)).is_some() && self.has_dictionary(class));
+            return Some(all.into_iter().map(|class| (class, self.attribute_order(class))).collect());
+        }
+        if let (Ty::Class(class), true) = (ty, self.is_parsed(ty)) {
+            return Some(vec![(class, Ok(vec![]))]);
+        }
         let all = self.classes_of(ty)?;
         if !all.iter().all(|&class| self.has_dictionary(class)) {
             return None;
@@ -80,6 +89,13 @@ impl Checker<'_, '_> {
         let mut body = vec![];
         // Whoever calls `vars` hears about it if there are none.
         for (class, names) in self.attributes_of(ty).unwrap_or_default() {
+            let is_space = |&class: &u16| self.is_namespace(class) || self.is_parsed(Ty::Class(class));
+            if let Some(space) = self.bases_of(class).find(is_space) {
+                let file = self.source.file_of(self.tree.classes[space as usize].name.at);
+                let all = self.function_of_file(file, "_attributes_of");
+                body.push(Do::If(self.test_for(ty, class), vec![Do::Return(Say::Call(all, vec![OBJECT]))]));
+                continue;
+            }
             let known = &self.out.known.classes[class as usize];
             let mut own = vec![];
             let is_ordered = names.is_err();
@@ -102,8 +118,23 @@ impl Checker<'_, '_> {
             }));
             body.push(Do::If(self.test_for(ty, class), own));
         }
+        if self.out.known.anything(ty) == Some(Sym::ANY) {
+            for class in self.classes_by_name(ty).into_iter().filter(|&class| self.lacks_dictionary(class)) {
+                let kind = self.tree.symbols.name(self.out.known.classes[class as usize].name.sym);
+                let args = vec![Say::Text(kind.into()), Say::Text("__dict__".into()), Say::Text(String::new())];
+                let fail = Do::Say(Say::Call(self.library_name("_missing"), args));
+                body.push(Do::If(self.test_for(ty, class), vec![fail]));
+            }
+            body.push(Do::Say(Say::Call(self.library_name("_no_attributes"), vec![OBJECT])));
+        }
         body.push(Do::Return(Say::Param(1)));
         body
+    }
+
+    /// Whether this is a class of the program with only `__slots__`.
+    fn lacks_dictionary(&self, class: u16) -> bool {
+        let is_own = !Source::is_library(self.source.file_of(self.tree.classes[class as usize].name.at));
+        is_own && self.classes_of(Ty::Class(class)).is_some() && !self.has_dictionary(class)
     }
 
     /// The attributes that the dictionary of an object can show.
@@ -428,6 +459,10 @@ impl Checker<'_, '_> {
         if self.is_asked_first(id, ty, "__dict__") {
             return Some(Ty::Unknown);
         }
+        if text == "_own_dict" && self.is_parsed(ty) {
+            // Nothing can tell which arguments there are, so this looks into all of them.
+            return self.becomes_library_call(id, "_vars", Source::VALUES);
+        }
         // Whoever only looks for one of them needs no order, and finds out about each object.
         let is_part = text == "_own_dict";
         if ty == Ty::Unknown || is_part && (self.classes_of(ty).is_some() || self.out.known.anything(ty).is_some()) {
@@ -436,7 +471,12 @@ impl Checker<'_, '_> {
         if let Some(all) = self.attributes_of(ty) {
             let unclear = all.into_iter().filter(|(_, names)| names.is_err()).map(|(class, _)| class);
             unclear.collect::<Vec<_>>().into_iter().for_each(|class| self.note_ordered(class));
-            return None;
+            if self.out.known.anything(ty) != Some(Sym::ANY) {
+                return None;
+            }
+            let is_attribute = self.source.snippet(self.tree.span(id)).ends_with("__dict__");
+            let name = if is_attribute { "_dict_of_any" } else { "_vars_of_any" };
+            return self.becomes_library_call(id, name, Source::VALUES);
         }
         let span = self.tree.span(value);
         let has_none = match ty {

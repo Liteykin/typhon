@@ -41,8 +41,29 @@ const SIGNALS: &str = if cfg!(target_os = "macos") {
     include_str!("library/signals/linux.py")
 };
 
+/// The numbers that `os` has for the system, and what it only has there.
+#[cfg(target_os = "macos")]
+const OS: &str = concat!(include_str!("library/os.py"), include_str!("library/os/macos.py"));
+#[cfg(all(not(target_os = "macos"), not(target_arch = "aarch64")))]
+const OS: &str = concat!(
+    include_str!("library/os.py"),
+    include_str!("library/os/linux.py"),
+    "O_DIRECT = 0o40000\nO_DIRECTORY = 0o200000\nO_NOFOLLOW = 0o400000\nO_TMPFILE = 0o20200000\n"
+);
+#[cfg(all(not(target_os = "macos"), target_arch = "aarch64"))]
+const OS: &str = concat!(
+    include_str!("library/os.py"),
+    include_str!("library/os/linux.py"),
+    "O_DIRECT = 0o200000\nO_DIRECTORY = 0o40000\nO_NOFOLLOW = 0o100000\nO_TMPFILE = 0o20040000\n"
+);
+
+#[cfg(target_os = "macos")]
+const POSIX: &str = concat!(include_str!("library/posix.py"), include_str!("library/posix/macos.py"));
+#[cfg(not(target_os = "macos"))]
+const POSIX: &str = concat!(include_str!("library/posix.py"), include_str!("library/posix/linux.py"));
+
 /// What Python brings along and is easiest to say in Python. A program only gets what it uses.
-const LIBRARY: [(&str, &str); 195] = [
+const LIBRARY: [(&str, &str); 196] = [
     ("builtins", include_str!("library/builtins.py")),
     ("io", include_str!("library/io.py")),
     // Nobody can import this one.
@@ -90,6 +111,7 @@ const LIBRARY: [(&str, &str); 195] = [
     ("copy", include_str!("library/copy.py")),
     ("contextlib", include_str!("library/contextlib.py")),
     ("array", include_str!("library/array.py")),
+    ("builtins.archives", include_str!("library/archives.py")),
     ("cmd", include_str!("library/cmd.py")),
     ("codecs", include_str!("library/codecs.py")),
     ("compression", include_str!("library/compression.py")),
@@ -160,14 +182,14 @@ const LIBRARY: [(&str, &str); 195] = [
     ("netrc", include_str!("library/netrc.py")),
     ("ntpath", include_str!("library/ntpath.py")),
     ("numbers", include_str!("library/numbers.py")),
-    ("os", include_str!("library/os.py")),
+    ("os", OS),
     ("os.path", include_str!("library/os/path.py")),
     ("pathlib", include_str!("library/pathlib.py")),
     ("pickle", include_str!("library/pickle.py")),
     ("platform", include_str!("library/platform.py")),
     ("pdb", include_str!("library/pdb.py")),
     ("plistlib", include_str!("library/plistlib.py")),
-    ("posix", include_str!("library/posix.py")),
+    ("posix", POSIX),
     ("pprint", include_str!("library/pprint.py")),
     ("pwd", include_str!("library/pwd.py")),
     ("pyexpat", include_str!("library/pyexpat.py")),
@@ -402,6 +424,10 @@ pub struct Source {
     pieces: Vec<Piece>,
     /// The calls of the functions of `struct`.
     packed: Vec<Packed>,
+    /// Where the code changes `sys.path` with a folder that was known in time, or looks for one.
+    folders: Vec<u32>,
+    /// The folders that the program adds. The files in them keep their paths as they are.
+    added: Vec<String>,
     /// Whether a value that can be `None` may be used without a test.
     presumes: bool,
     /// For each completed file: the parts that are the same as in what the user wrote.
@@ -445,6 +471,8 @@ impl Clone for Source {
             evaluated: self.evaluated.clone(),
             pieces: self.pieces.clone(),
             packed: self.packed.clone(),
+            folders: self.folders.clone(),
+            added: self.added.clone(),
             presumes: self.presumes,
             common: self.common.clone(),
         }
@@ -511,6 +539,8 @@ impl Source {
             evaluated: vec![],
             pieces: vec![],
             packed: vec![],
+            folders: vec![],
+            added: vec![],
             presumes: false,
             common: OnceLock::new(),
         };
@@ -647,6 +677,7 @@ impl Source {
         for packed in &mut packed {
             (packed.call, packed.format) = (moved(packed.call), moved_span(packed.format));
         }
+        self.folders.iter_mut().for_each(|at| *at = moved(*at));
         self.packed = packed;
     }
 
@@ -882,6 +913,19 @@ impl Source {
         self.also.push((module.to_string(), file));
     }
 
+    /// Notes that the parser can take the `sys.path` whose last word is at this place of a file.
+    pub fn know_folder(&mut self, file: usize, at: usize) {
+        self.folders.push((self.files[file].lo + at) as u32);
+    }
+
+    pub fn knows_folder(&self, at: u32) -> bool {
+        self.folders.contains(&at)
+    }
+
+    pub fn add_folder(&mut self, folder: &str) {
+        self.added.push(folder.to_string());
+    }
+
     /// Which file a place is in.
     pub fn file_of(&self, byte: u32) -> usize {
         self.files.partition_point(|file| file.lo <= byte as usize).saturating_sub(1)
@@ -896,6 +940,7 @@ impl Source {
     pub fn full_path(&self, file: usize) -> String {
         let path = &self.files[file].path;
         if file != Source::MAIN
+            && !self.added.iter().any(|folder| path.starts_with(folder))
             && let Ok(path) = std::fs::canonicalize(path)
         {
             return path.to_string_lossy().into_owned();
@@ -932,6 +977,16 @@ impl Source {
                 Some(_) => file == Source::BASED,
                 None => false,
             }
+    }
+
+    /// Whether a class of the library, or the one that stands for it as a base, is one below `dict`
+    /// in Python.
+    pub fn is_dictionary(file: usize, class: &str) -> bool {
+        match class.strip_prefix('_').unwrap_or(class) {
+            "OrderedDict" | "defaultdict" | "Counter" => Source::is_library(file),
+            "dict" => file == Source::VALUES,
+            _ => false,
+        }
     }
 
     /// Whether Python has something in a file of the library, and Typhon doesn't. Such a file

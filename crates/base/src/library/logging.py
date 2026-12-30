@@ -1,4 +1,4 @@
-# Later: Formatter.converter LogRecord.exc_info LogRecord.stack_info Logger.warn LoggerAdapter.warn Logger.findCaller Logger.makeRecord Logger.manager Manager PlaceHolder StrFormatStyle StringTemplateStyle PercentStyle captureWarnings getLogRecordFactory getLoggerClass getHandlerByName getHandlerNames makeLogRecord setLogRecordFactory setLoggerClass warn logThreads logProcesses logMultiprocessing logAsyncioTasks
+# Later: Formatter.converter LogRecord.exc_info LogRecord.stack_info Logger.findCaller Logger.makeRecord Logger.manager Manager PlaceHolder StrFormatStyle StringTemplateStyle PercentStyle logThreads logProcesses logMultiprocessing logAsyncioTasks
 import os
 import sys
 import time
@@ -6,7 +6,8 @@ from builtins.formats import _braces, _dollars, _named_places, _names_after_doll
 from collections.abc import Callable, Iterable, Mapping
 from io import TextIOBase, TextIOWrapper, open
 from traceback import format_exception
-from typing import Literal
+from typing import Any, Literal, TextIO
+from warnings import _current_show, _deprecated_here, _set_showwarning, formatwarning
 
 def RefuseLater(allowed: bool, text: str) -> None: ...
 def TimeText(format: str, seconds: int, is_local: int) -> str: ...
@@ -141,8 +142,103 @@ class LogRecord:
         RefuseLater(name not in ("args", "exc_info", "stack_info"), "this part of a record is not supported yet in a format")
         raise ValueError(f"Formatting field not found in record: {name!r}")
 
+# What makes the records of all loggers.
+_factory: Callable[
+    [str, int, str, int, object, tuple[object, ...] | None, BaseException | None, str | None, str | None], LogRecord
+] = LogRecord
+
+def setLogRecordFactory(factory: Callable[
+    [str, int, str, int, object, tuple[object, ...] | None, BaseException | None, str | None, str | None], LogRecord
+]) -> None:
+    global _factory
+    _factory = factory
+
+def getLogRecordFactory() -> Callable[
+    [str, int, str, int, object, tuple[object, ...] | None, BaseException | None, str | None, str | None], LogRecord
+]:
+    return _factory
+
+# A record with these attributes, which another program may have sent.
+def makeLogRecord(dict: Mapping[str, Any]) -> LogRecord:
+    RefuseLater("name" in dict and "levelno" in dict, "`makeLogRecord` without a `name` and a `levelno` is not supported yet")
+    record = _factory("", 0, "", 0, "", (), None, None, None)
+    record.levelname = "Level None"
+    for name, value in dict.items():
+        _set_part(record, name, value)
+    return record
+
+def _set_text(record: LogRecord, name: str, text: str) -> None:
+    if name == "name":
+        record.name = text
+    elif name == "levelname":
+        record.levelname = text
+    elif name == "pathname":
+        record.pathname = text
+    elif name == "filename":
+        record.filename = text
+    elif name == "module":
+        record.module = text
+    elif name == "threadName":
+        record.threadName = text
+    elif name == "processName":
+        record.processName = text
+    elif name == "message":
+        record.message = text
+    else:
+        record.asctime = text
+
+def _args_of(value: Any) -> tuple[object, ...]:
+    if not isinstance(value, tuple):
+        return (value,) if value else ()
+    args: list[object] = []
+    for one in value:
+        args.append(one)
+    return tuple(args)
+
+def _set_part(record: LogRecord, name: str, value: Any) -> None:
+    if name in _TEXTS and isinstance(value, str):
+        _set_text(record, name, value)
+    elif name in ("exc_text", "funcName", "taskName") and (value is None or isinstance(value, str)):
+        if name == "exc_text":
+            record.exc_text = value
+        elif name == "funcName":
+            record.funcName = value
+        else:
+            record.taskName = value
+    elif name in ("created", "msecs", "relativeCreated") and isinstance(value, float):
+        if name == "created":
+            record.created = value
+        elif name == "msecs":
+            record.msecs = value
+        else:
+            record.relativeCreated = value
+    elif name in ("levelno", "lineno", "process", "thread") and isinstance(value, int) and not isinstance(value, bool):
+        if name == "levelno":
+            record.levelno = value
+        elif name == "lineno":
+            record.lineno = value
+        elif name == "process":
+            record.process = value
+        else:
+            record.thread = value
+    elif name == "msg":
+        record.msg = value
+    elif name == "args":
+        record.args = _args_of(value)
+    elif name == "exc_info":
+        RefuseLater(value is None, "an error in `makeLogRecord` is not supported yet")
+    else:
+        RefuseLater(name not in _OWN, "this value for a part of a record is not supported yet")
+        if record._extra is None:
+            record._extra = {}
+        record._extra[name] = value
+
+_TEXTS = (
+    "name", "levelname", "pathname", "filename", "module", "threadName", "processName", "message", "asctime",
+)
+
 class Formatter:
-    default_time_format = "%Y-%m-%d %H:%M:%S"
+    default_time_format: str = "%Y-%m-%d %H:%M:%S"
     default_msec_format: str | None = "%s,%03d"
 
     def __init__(
@@ -278,7 +374,7 @@ class Filterer:
 class Handler(Filterer):
     def __init__(self, level: int | str = NOTSET) -> None:
         super().__init__()
-        self.name: str | None = None
+        self._name: str | None = None
         self.level: int = _level_of(level)
         self.formatter: Formatter | None = None
         self._is_open = True
@@ -287,10 +383,22 @@ class Handler(Filterer):
     def __repr__(self) -> str:
         return f"<{type(self).__name__} ({getLevelName(self.level)})>"
 
-    def get_name(self) -> str | None:
-        return self.name
+    @property
+    def name(self) -> str | None:
+        return self._name
 
-    def set_name(self, name: str) -> None:
+    @name.setter
+    def name(self, name: str | None) -> None:
+        if self._name in _handlers:
+            del _handlers[self._name]
+        self._name = name
+        if name:
+            _handlers[name] = self
+
+    def get_name(self) -> str | None:
+        return self._name
+
+    def set_name(self, name: str | None) -> None:
         self.name = name
 
     def createLock(self) -> None:
@@ -325,6 +433,8 @@ class Handler(Filterer):
 
     def close(self) -> None:
         self._is_open = False
+        if self._name in _handlers and _handlers[self._name] is self:
+            del _handlers[self._name]
 
     def handleError(self, record: LogRecord) -> None:
         if not raiseExceptions:
@@ -337,6 +447,14 @@ class Handler(Filterer):
         except OSError:
             pass
 
+_handlers: dict[str | None, Handler] = {}
+
+def getHandlerByName(name: str) -> Handler | None:
+    return _handlers.get(name)
+
+def getHandlerNames() -> frozenset[str]:
+    return frozenset([name for name in _handlers if name is not None])
+
 # All that a logger got, for `shutdown`.
 _noted: list[Handler] = []
 
@@ -348,7 +466,7 @@ class NullHandler(Handler):
         pass
 
 class StreamHandler(Handler):
-    terminator = "\n"
+    terminator: str = "\n"
 
     def __init__(self, stream: TextIOBase | None = None) -> None:
         super().__init__()
@@ -530,7 +648,7 @@ class Logger(Filterer):
         if isinstance(exc_info, bool) and not exc_info:
             error = None
         path, line, function, _, _ = (place or "\0000\0\0\0").split("\0")
-        record = LogRecord(self.name, level, path, int(line), msg, args, error, function)
+        record = _factory(self.name, level, path, int(line), msg, args, error, function, None)
         if isinstance(exc_info, bool) and exc_info and error is None:
             record.exc_text = "NoneType: None"
         record._place_is_known = stacklevel == 1 and place != ""
@@ -572,6 +690,13 @@ class Logger(Filterer):
         if self.isEnabledFor(WARNING):
             self._log(WARNING, msg, args, exc_info, stack_info, stacklevel, extra, _place)
 
+    def warn(
+        self, msg: object, *args: object, exc_info: bool | BaseException | None = None, stack_info: bool = False,
+        stacklevel: int = 1, extra: Mapping[str, object] | None = None, _place: str = __place__,
+    ) -> None:
+        _deprecated_here("The 'warn' method is deprecated, use 'warning' instead", _place)
+        self.warning(msg, *args, exc_info=exc_info, stack_info=stack_info, stacklevel=stacklevel, extra=extra, _place=_place)
+
     def error(
         self, msg: object, *args: object, exc_info: bool | BaseException | None = None, stack_info: bool = False,
         stacklevel: int = 1, extra: Mapping[str, object] | None = None, _place: str = __place__,
@@ -611,6 +736,41 @@ class RootLogger(Logger):
         super().__init__("root", level)
 
 root: Logger = RootLogger(WARNING)
+# What `getLogger` calls.
+_make: Callable[[str], Logger] = Logger
+_class: list[type[Logger]] = []
+
+def setLoggerClass(klass: type[Logger]) -> None:
+    global _make
+    _make = lambda name: klass(name)
+    _class[:] = [klass]
+
+def getLoggerClass() -> type[Logger]:
+    return _class[0] if _class else Logger
+
+# How warnings were shown before the root got them.
+_shown_before: Callable[[Warning, type[Warning], str, int, TextIO | None, str | None], None] | None = None
+
+def captureWarnings(capture: bool) -> None:
+    global _shown_before
+    if capture and _shown_before is None:
+        _shown_before = _current_show()
+        _set_showwarning(_log_warning)
+    elif not capture and _shown_before is not None:
+        _set_showwarning(_shown_before)
+        _shown_before = None
+
+def _log_warning(
+    message: Warning, category: type[Warning], filename: str, lineno: int, file: TextIO | None, line: str | None,
+) -> None:
+    if file is not None:
+        if _shown_before is not None:
+            _shown_before(message, category, filename, lineno, file, line)
+        return
+    logger = getLogger("py.warnings")
+    if not logger.handlers:
+        logger.addHandler(NullHandler())
+    logger.warning(formatwarning(message, category, filename, lineno, line), _place="")
 _loggers: dict[str, Logger] = {}
 # Levels up to this one are off for all loggers.
 _off: list[int] = [0]
@@ -620,7 +780,7 @@ def getLogger(name: str | None = None) -> Logger:
         return root
     if name in _loggers:
         return _loggers[name]
-    logger = Logger(name)
+    logger = _make(name)
     parent, above = name, root
     while "." in parent:
         parent = parent[:parent.rfind(".")]
@@ -719,6 +879,13 @@ class LoggerAdapter:
     ) -> None:
         if self.isEnabledFor(WARNING):
             self._log(WARNING, msg, args, exc_info, stack_info, stacklevel, extra, _place)
+
+    def warn(
+        self, msg: object, *args: object, exc_info: bool | BaseException | None = None, stack_info: bool = False,
+        stacklevel: int = 1, extra: Mapping[str, object] | None = None, _place: str = __place__,
+    ) -> None:
+        _deprecated_here("The 'warn' method is deprecated, use 'warning' instead", _place)
+        self.warning(msg, *args, exc_info=exc_info, stack_info=stack_info, stacklevel=stacklevel, extra=extra, _place=_place)
 
     def error(
         self, msg: object, *args: object, exc_info: bool | BaseException | None = None, stack_info: bool = False,
@@ -820,6 +987,13 @@ def warning(
         basicConfig()
     if root.isEnabledFor(WARNING):
         root._log(WARNING, msg, args, exc_info, stack_info, stacklevel, extra, _place)
+
+def warn(
+    msg: object, *args: object, exc_info: bool | BaseException | None = None, stack_info: bool = False,
+    stacklevel: int = 1, extra: Mapping[str, object] | None = None, _place: str = __place__,
+) -> None:
+    _deprecated_here("The 'warn' function is deprecated, use 'warning' instead", _place)
+    warning(msg, *args, exc_info=exc_info, stack_info=stack_info, stacklevel=stacklevel, extra=extra, _place=_place)
 
 def error(
     msg: object, *args: object, exc_info: bool | BaseException | None = None, stack_info: bool = False,

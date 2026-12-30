@@ -152,11 +152,21 @@ impl Checker<'_, '_> {
                 Expr::Call { callee, .. } => self.tree.symbols.name(callee) == "memoryview",
                 Expr::Item { object, .. } => is_view(object),
                 Expr::Method { name, args } => {
-                    ["cast", "toreadonly"].contains(&self.tree.symbols.name(name))
-                        && is_view(self.tree.args[args.range()][0].value)
+                    let object = self.tree.args[args.range()][0].value;
+                    match self.tree.symbols.name(name) {
+                        "cast" | "toreadonly" => is_view(object),
+                        "getbuffer" => self.is_object_of_library(self.out.types[object.index()]),
+                        _ => false,
+                    }
                 }
                 _ => false,
             }
+    }
+
+    /// Whether this is an object of a class of the library, such as a `BytesIO`.
+    fn is_object_of_library(&self, ty: Ty) -> bool {
+        let Ty::Class(class) = ty else { return false };
+        Source::is_library(self.source.file_of(self.out.known.classes[class as usize].name.at))
     }
 
     /// Whether nothing can happen to a `bytearray` while this is computed.

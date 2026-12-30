@@ -349,7 +349,7 @@ impl Checker<'_, '_> {
             wanted.iter().any(|wanted| match *wanted {
                 Ty::Type(class) => plain != below && is_one_of(plain, class),
                 Ty::BuiltIn(Builtin::Dict) if is_pattern => known.above(plain).any(|above| self.is_mapping(above)),
-                Ty::BuiltIn(Builtin::Dict) => self.is_other_dict(plain),
+                Ty::BuiltIn(Builtin::Dict) => known.classes[plain as usize].is_dictionary,
                 _ => false,
             })
         };
@@ -362,18 +362,13 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Whether this is a class of the library that Python has below `dict`. A `frozendict` or a
-    /// section of a `ConfigParser` is only like one.
-    fn is_other_dict(&self, class: u16) -> bool {
-        let names = ["OrderedDict", "defaultdict", "Counter", "_attributes"];
-        self.is_from_library(class) && names.contains(&self.name_of_class(class))
-    }
-
     /// Whether Python has a class below `dict` because of one of the library.
     pub(crate) fn is_below_dict(&self, class: u16) -> bool {
         let known = &self.out.known;
         let plain = known.class_number(self.plain_type(Ty::Class(class))).unwrap_or(class);
-        [class, plain].into_iter().any(|class| known.above(class).any(|above| self.is_other_dict(above)))
+        [class, plain]
+            .into_iter()
+            .any(|class| known.above(class).any(|above| known.classes[above as usize].is_dictionary))
     }
 
     fn name_of_class(&self, class: u16) -> &str {

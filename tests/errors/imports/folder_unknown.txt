@@ -1,0 +1,25 @@
+error[E0901]: `sys.path` is not supported yet
+  --> tests/errors/imports/folder_unknown.py:4:5
+   |
+ 4 | sys.path.insert(0, sys.argv[1])
+   |     ^^^^
+   |
+help: `sys.path.insert(0, folder)` works above the `import` if texts, `__file__`, `os.path` and `Path` make the folder
+
+error[E0901]: `sys.path` is not supported yet
+  --> tests/errors/imports/folder_unknown.py:6:30
+   |
+ 6 | if "/some/folder" not in sys.path:
+   |                              ^^^^
+   |
+help: `sys.path.insert(0, folder)` works above the `import` if texts, `__file__`, `os.path` and `Path` make the folder
+
+error[E0901]: `sys.path` is not supported yet
+  --> tests/errors/imports/folder_unknown.py:8:11
+   |
+ 8 | print(sys.path[0], "." in sys.path)
+   |           ^^^^
+   |
+help: `sys.path.insert(0, folder)` works above the `import` if texts, `__file__`, `os.path` and `Path` make the folder
+
+3 errors in tests/errors/imports/folder_unknown.py

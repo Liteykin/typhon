@@ -8,7 +8,7 @@ use crate::{Kind, SetMethod, Ty, Types, Use};
 use typhon_base::{Diagnostic, Source, Span, listed};
 use typhon_syntax::{
     Act, Arg, BinaryOp, Builtin, CompareOp, Detail, Expr, ExprId, Fact, Given, Gives, Item, Like, List, Name, Param,
-    StmtKind, Sym,
+    StmtKind, Sym, instead,
 };
 
 impl Checker<'_, '_> {
@@ -148,13 +148,14 @@ impl Checker<'_, '_> {
             && let Some(native) = Native::named(self.tree.name(code.name))
         {
             let at = self.asked_at(self.tree.span(id));
-            let is_second = matches!(native, Native::ReadJson | Native::ReadPickle);
+            let is_second = matches!(native, Native::WaitForJson | Native::ReadJson | Native::ReadPickle);
             let ty = self.out.types[args[is_second as usize].value.index()];
             let of = self.out.known.item(ty).filter(|_| native != Native::Copy).unwrap_or(ty);
             self.natives.push((at, of, native, self.current));
             match native {
                 Native::ReadJson => self.learn_from_json(of),
                 Native::WriteJson => self.note_written(id, of),
+                Native::WaitForJson => self.learn_without_json(of),
                 Native::WritePickle => self.learn_pickled(of),
                 Native::Pretty => {
                     self.can_show(id, of, true);
@@ -484,7 +485,12 @@ impl Checker<'_, '_> {
                 None if self.source.is_later(self.source.file_of(here.lo), &format!("{name}({text})")) => {
                     self.value(arg.value);
                     misspelled = true;
-                    self.report(Diagnostic::unsupported(&format!("the parameter `{text}` of `{name}` is"), span));
+                    let problem = Diagnostic::unsupported(&format!("the parameter `{text}` of `{name}` is"), span);
+                    let module = &self.source.files()[self.source.file_of(here.lo)].module;
+                    self.report(match instead(&format!("{module}.{name}({text})")) {
+                        Some(instead) => problem.help(instead),
+                        None => problem,
+                    });
                 }
                 None => {
                     self.value(arg.value);

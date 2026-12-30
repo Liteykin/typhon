@@ -144,6 +144,7 @@ pub enum Native {
     Copy,
     DeepCopy,
     WriteJson,
+    WaitForJson,
     ReadJson,
     WritePickle,
     ReadPickle,
@@ -156,6 +157,7 @@ impl Native {
             "ObjectCopy" => Native::Copy,
             "ObjectDeepCopy" => Native::DeepCopy,
             "JsonWrite" => Native::WriteJson,
+            "JsonGoesOn" => Native::WaitForJson,
             "JsonRead" => Native::ReadJson,
             "PickleWrite" => Native::WritePickle,
             "PickleRead" => Native::ReadPickle,
@@ -402,7 +404,7 @@ impl Checker<'_, '_> {
                     self.learn_from_pickle(ty, function);
                     self.check_pickled(ty, span);
                 }
-                Native::Pretty => {}
+                Native::Pretty | Native::WaitForJson => {}
             }
         }
     }
@@ -486,9 +488,11 @@ impl Checker<'_, '_> {
             for class in known.family(asked.class) {
                 let class = &known.classes[class as usize];
                 class.method(asked.name).inspect(|&method| self.out.calls.call(method));
-                // One that others ask can stand for something that is no object.
+                // One that others ask can stand for something that is no object, and what is equal to
+                // a named tuple is so because of the tuple.
                 let is_partial = asked.special.is_some_and(|special| special.is_partial);
-                class.plain().filter(|_| is_partial).inspect(|&method| self.out.calls.call(method));
+                let has_plain = |_: &u32| is_partial || asked.name != Sym::REPR;
+                class.plain().filter(has_plain).inspect(|&method| self.out.calls.call(method));
             }
         }
         for method in self.out.known.run_at_ends() {
@@ -649,7 +653,11 @@ impl Checker<'_, '_> {
         let tree = self.tree;
         let code = &tree.functions[function as usize];
         if tree.params(code).iter().any(|p| p.name.sym == name) {
-            return false;
+            // These fill a dictionary that `vars` has just made.
+            return self.source.is_built_in(tree.name_span(code.name))
+                && ["Attributes", "_attributes_of", "_with_extras", "DataFields", "_data_in"]
+                    .contains(&tree.name(code.name))
+                && tree.symbols.name(name) == "found";
         }
         let makes = |id: ExprId| match tree[id] {
             Expr::List(_) | Expr::Dict(_) | Expr::Set(_) => true,

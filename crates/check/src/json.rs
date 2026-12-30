@@ -208,6 +208,63 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Whether `json.dumps(value)` can find something that only `JSONEncoder` replaces by what is
+    /// written: a class of the library that is below `dict` in Python.
+    pub(crate) fn needs_encoder(&self, function: u32, args: &[Arg]) -> bool {
+        let name = self.tree.functions[function as usize].name;
+        let is_it = matches!(self.tree.name(name), "dumps" | "dump") && self.is_in_library(name, "json");
+        let Some(value) = args.first().filter(|_| is_it) else { return false };
+        let known = &self.out.known;
+        let (mut open, mut seen) = (vec![self.out.types[value.value.index()]], vec![]);
+        while let Some(ty) = open.pop() {
+            if seen.contains(&ty) {
+                continue;
+            }
+            seen.push(ty);
+            match ty {
+                Ty::Class(class) if known.classes[class as usize].is_dictionary => return true,
+                Ty::Class(class) if known.classes[class as usize].kind == ClassKind::Union => {
+                    open.extend(known.classes[class as usize].of.iter().map(|&class| Ty::Class(class)));
+                }
+                Ty::Class(class) if self.tree.classes[class as usize].like == Like::Tuple => {
+                    open.extend(known.classes[class as usize].fields.iter().filter_map(|field| field.ty));
+                }
+                Ty::Maybe(_) | Ty::Union(_) => open.extend(known.choices(known.sure(ty))),
+                Ty::List(_) => open.extend(known.item(ty)),
+                Ty::Tuple(_) => open.extend(known.parts(ty).into_iter().flatten().chain(known.item(ty).as_ref())),
+                Ty::Dict(_) => open.extend(known.entry(ty).map(|entry| entry.1)),
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Notes that everything without a form in JSON that an `Any` has inside gets into an `Any`
+    /// itself, where the program says what stands for it.
+    pub(crate) fn learn_without_json(&mut self, ty: Ty) {
+        let known = &self.out.known;
+        let (mut open, mut seen, mut unions, mut found) = (known.choices(known.sure(ty)), vec![], vec![], vec![]);
+        while let Some(ty) = open.pop() {
+            match ty {
+                _ if known.anything(ty).is_some() || seen.contains(&ty) => continue,
+                Ty::Maybe(_) | Ty::Union(_) => known.open_union(known.sure(ty), &mut unions, &mut open),
+                Ty::List(_) if !known.has_bytes(ty) => open.extend(known.item(ty)),
+                Ty::Tuple(_) if !known.has_bytes(ty) => {
+                    open.extend(known.parts(ty).into_iter().flatten().chain(known.item(ty).as_ref()));
+                }
+                Ty::Dict(_) => open.extend(known.entry(ty).map(|entry| entry.1)),
+                Ty::Class(_) if self.is_based(ty) => open.push(self.plain_type(ty)),
+                Ty::Class(class) if self.tree.classes[class as usize].like == Like::Tuple => {
+                    open.extend(known.classes[class as usize].fields.iter().filter_map(|field| field.ty));
+                }
+                Ty::Class(_) | Ty::Set(_) | Ty::List(_) | Ty::Tuple(_) => found.push(ty),
+                _ => {}
+            }
+            seen.push(ty);
+        }
+        found.into_iter().for_each(|ty| self.learn_anything(Sym::ANY, ty));
+    }
+
     /// `json.loads(text)`, for a place with this type.
     pub(crate) fn check_read(&mut self, ty: Ty, span: Span) {
         let (mut open, mut unions) = (vec![ty], vec![]);

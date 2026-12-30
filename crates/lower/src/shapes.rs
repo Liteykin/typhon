@@ -325,12 +325,13 @@ impl Objects {
                     Use::Function(function) => {
                         each_call(found, function);
                         let into = match tree.name(tree.functions[function as usize].name) {
-                            "JsonRead" | "PickleRead" | "PatternUnpack" => Some(1),
-                            "PatternRead" => Some(2),
-                            "PatternTake" => Some(5),
-                            _ => None,
+                            "JsonRead" | "JsonGoesOn" | "JsonTake" | "PickleRead" | "PatternUnpack" => &[1][..],
+                            "PatternRead" => &[2],
+                            "PatternTake" => &[5],
+                            "JsonParts" => &[3, 4],
+                            _ => &[],
                         };
-                        if let Some(into) = into {
+                        for &into in into {
                             let into = tree.args[args.range()][into].value;
                             resize(found, name_of(into), checked.ty(into));
                         }

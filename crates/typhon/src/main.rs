@@ -13,6 +13,7 @@ mod build;
 mod cache;
 mod check;
 mod codes;
+mod folders;
 mod modules;
 mod run;
 mod typing;

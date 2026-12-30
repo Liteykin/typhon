@@ -1,10 +1,10 @@
 error[E0901]: `sys.path` is not supported yet
-  --> tests/errors/library/sys_later.py:3:5
+  --> tests/errors/library/sys_later.py:3:11
    |
- 3 | sys.path.insert(0, "lib")
-   |     ^^^^
+ 3 | print(sys.path)
+   |           ^^^^
    |
-help: all imports are found before the program starts, beside the file with the program
+help: `sys.path.insert(0, folder)` works above the `import` if texts, `__file__`, `os.path` and `Path` make the folder
 
 error[E0901]: `sys.executable` is not supported yet
   --> tests/errors/library/sys_later.py:4:11

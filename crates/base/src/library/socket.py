@@ -510,7 +510,9 @@ class socket:
                 raise ValueError(f"invalid mode {mode!r} (only r, w, b allowed)")
         RefuseLater("b" not in mode, "a mode for bytes that is only known while the program runs is not supported yet")
         file = _Stream(self, "r" in mode or "w" not in mode, "w" in mode, True)
-        return _text_over(file, str(self._handle), encoding, errors, newline)
+        text = _text_over(file, str(self._handle), encoding, errors, newline)
+        text._mode = mode
+        return text
 
 SocketType = socket
 

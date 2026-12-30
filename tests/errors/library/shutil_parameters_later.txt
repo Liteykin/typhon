@@ -1,0 +1,9 @@
+error[E0901]: the parameter `onerror` of `rmtree` is not supported yet
+  --> tests/errors/library/shutil_parameters_later.py:9:25
+   |
+ 9 | shutil.rmtree("folder", onerror=show)
+   |                         ^^^^^^^
+   |
+help: Python calls it old, and `onexc=` gets the error itself
+
+1 error in tests/errors/library/shutil_parameters_later.py

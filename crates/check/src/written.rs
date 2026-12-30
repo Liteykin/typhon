@@ -239,7 +239,7 @@ impl Checker<'_, '_> {
         self.function_of_file(self.source.module(module).expect("the library has it"), name)
     }
 
-    fn function_of_file(&self, file: usize, name: &str) -> Sym {
+    pub(crate) fn function_of_file(&self, file: usize, name: &str) -> Sym {
         let is_it = |function: &&typhon_syntax::Function| {
             self.tree.name(function.name) == name && self.source.file_of(function.name.at) == file
         };

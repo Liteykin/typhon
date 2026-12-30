@@ -1,0 +1,102 @@
+# What `os` has only on macOS, or with other numbers than on Linux.
+O_ASYNC = 0x40
+O_DIRECTORY = 0x100000
+O_DSYNC = 0x400000
+O_EVTONLY = 0x8000
+O_EXEC = 0x40000000
+O_EXLOCK = 0x20
+O_FSYNC = 0x80
+O_NDELAY = 0x4
+O_NOFOLLOW = 0x100
+O_NOFOLLOW_ANY = 0x20000000
+O_SEARCH = 0x40100000
+O_SHLOCK = 0x10
+O_SYMLINK = 0x200000
+O_SYNC = 0x80
+SEEK_HOLE = 3
+SEEK_DATA = 4
+WSTOPPED = 8
+WCONTINUED = 16
+WNOWAIT = 32
+NGROUPS_MAX = 16
+TMP_MAX = 308915776
+PRIO_DARWIN_THREAD = 3
+PRIO_DARWIN_PROCESS = 4
+PRIO_DARWIN_BG = 4096
+PRIO_DARWIN_NONUI = 4097
+RTLD_LAZY = 1
+RTLD_NOW = 2
+RTLD_LOCAL = 4
+RTLD_GLOBAL = 8
+RTLD_NOLOAD = 16
+RTLD_NODELETE = 128
+SCHED_OTHER = 1
+SCHED_RR = 2
+SCHED_FIFO = 4
+confstr_names = {
+    "CS_PATH": 1, "CS_XBS5_ILP32_OFF32_CFLAGS": 20, "CS_XBS5_ILP32_OFF32_LDFLAGS": 21,
+    "CS_XBS5_ILP32_OFF32_LIBS": 22, "CS_XBS5_ILP32_OFF32_LINTFLAGS": 23, "CS_XBS5_ILP32_OFFBIG_CFLAGS": 24,
+    "CS_XBS5_ILP32_OFFBIG_LDFLAGS": 25, "CS_XBS5_ILP32_OFFBIG_LIBS": 26, "CS_XBS5_ILP32_OFFBIG_LINTFLAGS": 27,
+    "CS_XBS5_LP64_OFF64_CFLAGS": 28, "CS_XBS5_LP64_OFF64_LDFLAGS": 29, "CS_XBS5_LP64_OFF64_LIBS": 30,
+    "CS_XBS5_LP64_OFF64_LINTFLAGS": 31, "CS_XBS5_LPBIG_OFFBIG_CFLAGS": 32, "CS_XBS5_LPBIG_OFFBIG_LDFLAGS": 33,
+    "CS_XBS5_LPBIG_OFFBIG_LIBS": 34, "CS_XBS5_LPBIG_OFFBIG_LINTFLAGS": 35,
+}
+pathconf_names = {
+    "PC_ASYNC_IO": 17, "PC_CHOWN_RESTRICTED": 7, "PC_FILESIZEBITS": 18, "PC_LINK_MAX": 1, "PC_MAX_CANON": 2,
+    "PC_MAX_INPUT": 3, "PC_NAME_MAX": 4, "PC_NO_TRUNC": 8, "PC_PATH_MAX": 5, "PC_PIPE_BUF": 6, "PC_PRIO_IO": 19,
+    "PC_SYNC_IO": 25, "PC_VDISABLE": 9, "PC_MIN_HOLE_SIZE": 27, "PC_ALLOC_SIZE_MIN": 16,
+    "PC_REC_INCR_XFER_SIZE": 20, "PC_REC_MAX_XFER_SIZE": 21, "PC_REC_MIN_XFER_SIZE": 22, "PC_REC_XFER_ALIGN": 23,
+    "PC_SYMLINK_MAX": 24,
+}
+sysconf_names = {
+    "SC_2_CHAR_TERM": 20, "SC_2_C_BIND": 18, "SC_2_C_DEV": 19, "SC_2_FORT_DEV": 21, "SC_2_FORT_RUN": 22,
+    "SC_2_LOCALEDEF": 23, "SC_2_SW_DEV": 24, "SC_2_UPE": 25, "SC_2_VERSION": 17, "SC_AIO_LISTIO_MAX": 42,
+    "SC_AIO_MAX": 43, "SC_AIO_PRIO_DELTA_MAX": 44, "SC_ARG_MAX": 1, "SC_ASYNCHRONOUS_IO": 28, "SC_ATEXIT_MAX": 107,
+    "SC_BC_BASE_MAX": 9, "SC_BC_DIM_MAX": 10, "SC_BC_SCALE_MAX": 11, "SC_BC_STRING_MAX": 12, "SC_CHILD_MAX": 2,
+    "SC_CLK_TCK": 3, "SC_COLL_WEIGHTS_MAX": 13, "SC_DELAYTIMER_MAX": 45, "SC_EXPR_NEST_MAX": 14, "SC_FSYNC": 38,
+    "SC_GETGR_R_SIZE_MAX": 70, "SC_GETPW_R_SIZE_MAX": 71, "SC_IOV_MAX": 56, "SC_JOB_CONTROL": 6, "SC_LINE_MAX": 15,
+    "SC_LOGIN_NAME_MAX": 73, "SC_MAPPED_FILES": 47, "SC_MEMLOCK": 30, "SC_MEMLOCK_RANGE": 31,
+    "SC_MEMORY_PROTECTION": 32, "SC_MESSAGE_PASSING": 33, "SC_MQ_OPEN_MAX": 46, "SC_MQ_PRIO_MAX": 75,
+    "SC_NGROUPS_MAX": 4, "SC_NPROCESSORS_CONF": 57, "SC_NPROCESSORS_ONLN": 58, "SC_OPEN_MAX": 5, "SC_PAGESIZE": 29,
+    "SC_PAGE_SIZE": 29, "SC_PASS_MAX": 131, "SC_PHYS_PAGES": 200, "SC_PRIORITIZED_IO": 34,
+    "SC_PRIORITY_SCHEDULING": 35, "SC_REALTIME_SIGNALS": 36, "SC_RE_DUP_MAX": 16, "SC_RTSIG_MAX": 48,
+    "SC_SAVED_IDS": 7, "SC_SEMAPHORES": 37, "SC_SEM_NSEMS_MAX": 49, "SC_SEM_VALUE_MAX": 50,
+    "SC_SHARED_MEMORY_OBJECTS": 39, "SC_SIGQUEUE_MAX": 51, "SC_STREAM_MAX": 26, "SC_SYNCHRONIZED_IO": 40,
+    "SC_THREADS": 96, "SC_THREAD_ATTR_STACKADDR": 82, "SC_THREAD_ATTR_STACKSIZE": 83,
+    "SC_THREAD_DESTRUCTOR_ITERATIONS": 85, "SC_THREAD_KEYS_MAX": 86, "SC_THREAD_PRIORITY_SCHEDULING": 89,
+    "SC_THREAD_PRIO_INHERIT": 87, "SC_THREAD_PRIO_PROTECT": 88, "SC_THREAD_PROCESS_SHARED": 90,
+    "SC_THREAD_SAFE_FUNCTIONS": 91, "SC_THREAD_STACK_MIN": 93, "SC_THREAD_THREADS_MAX": 94, "SC_TIMERS": 41,
+    "SC_TIMER_MAX": 52, "SC_TTY_NAME_MAX": 101, "SC_TZNAME_MAX": 27, "SC_VERSION": 8, "SC_XBS5_ILP32_OFF32": 122,
+    "SC_XBS5_ILP32_OFFBIG": 123, "SC_XBS5_LP64_OFF64": 124, "SC_XBS5_LPBIG_OFFBIG": 125, "SC_XOPEN_CRYPT": 108,
+    "SC_XOPEN_ENH_I18N": 109, "SC_XOPEN_LEGACY": 110, "SC_XOPEN_REALTIME": 111, "SC_XOPEN_REALTIME_THREADS": 112,
+    "SC_XOPEN_SHM": 113, "SC_XOPEN_UNIX": 115, "SC_XOPEN_VERSION": 116, "SC_XOPEN_XCU_VERSION": 121,
+}
+
+def major(device: int, /) -> int:
+    return device >> 24 & 255
+
+def minor(device: int, /) -> int:
+    return device & 0xFFFFFF
+
+def makedev(major: int, minor: int, /) -> int:
+    device = (major << 24 | minor) & 0xFFFFFFFF
+    # The system has it as a number with a sign.
+    return device if device < 1 << 31 else device + (1 << 64) - (1 << 32)
+
+def chflags(path: StrPath, flags: int, follow_symlinks: bool = True) -> None:
+    _act_on("chflags", path, 27 if follow_symlinks else 28, flags)
+
+def lchflags(path: StrPath, flags: int) -> None:
+    _act_on("lchflags", path, 28, flags)
+
+def lchmod(path: StrPath, mode: int) -> None:
+    _act_on("lchmod", path, 29, mode)
+
+def process_cpu_count() -> int | None:
+    return cpu_count()
+
+# The ten numbers of a `statvfs_result`.
+def _about_disk(data: bytes) -> list[int]:
+    sizes = [int.from_bytes(data[at:at + 8], "little") for at in (0, 8, 48, 56)]
+    counts = [int.from_bytes(data[at:at + 4], "little") for at in range(16, 40, 4)]
+    return [*sizes[:2], *counts, *sizes[2:]]

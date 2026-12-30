@@ -396,6 +396,16 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// The class that the library asks for if it means all that are below `dict` in Python, and no
+    /// value of this type is of one of those.
+    pub(crate) fn lacks_dictionaries(&self, ty: Option<Ty>, classes: ExprId) -> Option<u16> {
+        let known = &self.out.known;
+        let Ty::Type(class) = *self.named_classes(classes).first()? else { return None };
+        let all = known.with_built_in(Ty::Type(class));
+        let is_it = known.is_for_dictionaries(Ty::Type(class)) && known.split(ty?, &all, true).is_empty();
+        is_it.then_some(class)
+    }
+
     /// Notes what a value is after `isinstance`, or what it can't be if that said no.
     fn assume_class(&mut self, value: ExprId, classes: ExprId, holds: bool) {
         // In `len(x) if isinstance(x, dict) else 0`, the test comes after what depends on it.
@@ -415,6 +425,9 @@ impl Checker<'_, '_> {
             return;
         }
         let path = self.path(value);
+        if holds && let Some(class) = self.lacks_dictionaries(now, classes) {
+            return self.know(value, Some(Ty::Class(class)));
+        }
         let ty = match (now, &wanted[..]) {
             (Some(now), _) if now != Ty::Unknown && !wanted.is_empty() => {
                 let before = self.out.known.alternatives(now);

@@ -11,6 +11,7 @@ use core::ffi::{CStr, c_char, c_int, c_ulong, c_void};
 use core::marker::PhantomData;
 use core::ptr::NonNull;
 
+pub mod direct;
 pub mod events;
 pub mod languages;
 pub mod logs;

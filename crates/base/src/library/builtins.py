@@ -273,6 +273,8 @@ class KeyError(LookupError): pass
 class MemoryError(Exception): pass
 class NameError(Exception): pass
 class UnboundLocalError(NameError): pass
+def RefuseLater(allowed: bool, text: str) -> None: ...
+
 class OSError(Exception):
     # The system says "[Errno 2] No such file or directory: 'path'". Of what a program raises
     # itself, none of this is known.
@@ -292,6 +294,8 @@ class OSError(Exception):
         if size == 0 or len(self._text) < size + 7:
             return None
         # After the number and the text comes a path as `repr` shows it, and maybe another one.
+        is_text = self._text[size + 7] in "'\""
+        RefuseLater(is_text, "the `filename` of an error is only supported yet if it is a `str`")
         return _quoted_at(self._text, size + 7)[0]
 
 # The text that `repr` shows at a place, and where that ends.

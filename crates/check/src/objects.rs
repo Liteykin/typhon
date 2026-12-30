@@ -371,6 +371,14 @@ impl<'t> Checker<'t, '_> {
             return self.callable(id, left);
         }
         let of = self.out.types[object.index()];
+        if let Some(field) = self.tree.typed_field
+            && self.tree.symbols.name(name) == "type"
+            && self.is_field_of_data(of)
+            && !self.source.is_built_in(self.tree.span(id))
+        {
+            self.report_type_of_field(id, field);
+            return Ty::Str;
+        }
         if let Some(ty) = self.shared(id, object, name) {
             return ty;
         }
@@ -409,6 +417,21 @@ impl<'t> Checker<'t, '_> {
         }
         let declared = self.out.known.classes[class].fields[index].ty.unwrap_or(Ty::Unknown);
         self.narrowed(id, declared)
+    }
+
+    /// Whether this is what `fields` says about one field of a data class.
+    fn is_field_of_data(&self, ty: Ty) -> bool {
+        let Ty::Class(class) = ty else { return false };
+        let name = self.out.known.classes[class as usize].name;
+        self.tree.name(name).trim_end() == "Field"
+            && self.source.files()[self.source.file_of(name.at)].module == "dataclasses"
+    }
+
+    #[cold]
+    fn report_type_of_field(&mut self, id: ExprId, field: Name) {
+        let problem = Diagnostic::unsupported("the `type` of a field that is no text is", self.tree.span(id));
+        let problem = problem.also(self.tree.name_span(field), "this field has a type that is no text");
+        self.report(problem.help("`from __future__ import annotations` makes a text of each type"));
     }
 
     /// The type of `object.name`, if that is a property or belongs to the class.
@@ -660,6 +683,10 @@ impl<'t> Checker<'t, '_> {
 
     /// Reports setting an attribute of a frozen class, or a property.
     fn can_change(&mut self, id: ExprId, object: ExprId, name: Sym) {
+        let is_delete = matches!(self.tree[self.at].kind, StmtKind::Delete(_));
+        if !is_delete && self.sets_argument(id) {
+            return;
+        }
         let Some(class) = self.out.known.class(self.out.types[object.index()]) else { return };
         let (text, span) = (self.tree.symbols.name(name), self.tree.span(id));
         let is_hidden = self.is_hidden_code();
@@ -670,6 +697,10 @@ impl<'t> Checker<'t, '_> {
         };
         let what = if is_delete { "delete" } else { "set" };
         let problem = match class.member(name) {
+            _ if is_delete && self.is_parsed(self.out.types[object.index()]) => {
+                let what = "deleting an attribute of what a parser gives is";
+                Diagnostic::unsupported(what, span).help("`vars(args).pop(\"name\")` works")
+            }
             Some(Member::Field(index))
                 if let Some(frozen) = self.frozen_for(class, name)
                     && !is_hidden
@@ -766,6 +797,7 @@ impl<'t> Checker<'t, '_> {
 
     pub(crate) fn put_plain(&mut self, place: ExprId, value: ExprId) {
         let found = self.value(value);
+        self.learn_argument(place, found);
         self.check_zone(place);
         if self.any_store(place, Some(value), value) || self.clues.is_some() && self.put_untyped(place, value) {
             return;
@@ -908,9 +940,18 @@ impl<'t> Checker<'t, '_> {
         true
     }
 
+    fn only_shows_attributes(&mut self, span: Span) {
+        let what = "changing the attributes of an object through their dictionary is";
+        let problem = Diagnostic::unsupported(what, span);
+        self.report(problem.help("`setattr` works with a name that is written there"));
+    }
+
     pub(crate) fn no_items(&mut self, object: ExprId, ty: Ty, name: Sym) {
         if self.goes_into_enum(self.tree.span(object), ty).is_some() {
             return;
+        }
+        if self.is_attributes(ty) {
+            return self.only_shows_attributes(self.tree.span(object));
         }
         let title = format!("{} has no `{}`", self.a(ty), self.tree.symbols.name(name));
         self.report(Diagnostic::new("E0203", title, self.tree.span(object), ""));
@@ -988,6 +1029,11 @@ impl<'t> Checker<'t, '_> {
         self.walk(place.index());
         if !self.sets_by_hook(place) {
             self.change_plain(place, op, value);
+            // Reading it may have shown which class an `Any` has.
+            if self.sets_by_hook(place) && self.changes_space(place) {
+                return self.change_by_hook(place);
+            }
+            self.needs_one_place(place, op);
             return self.note_set(place, false);
         }
         if self.is_field(place) || self.changes_descriptor(place) || self.changes_space(place) {
@@ -999,6 +1045,22 @@ impl<'t> Checker<'t, '_> {
         let what = format!("`{}=` for an attribute that the class doesn't mention is", op.symbol());
         let problem = Diagnostic::unsupported(&what, self.tree.span(place));
         self.report(problem.help(format!("write `{text} = {text} {} ...` instead", op.symbol())));
+    }
+
+    /// Reports `place op= value` for objects of several classes that keep the attribute in
+    /// different ways.
+    fn needs_one_place(&mut self, place: ExprId, op: BinaryOp) {
+        let Expr::Attribute { object, name } = self.tree[place] else { return };
+        let Ty::Class(class) = self.out.types[object.index()] else { return };
+        let is_there = self.out.known.classes[class as usize].member(name).is_some();
+        let is_asked =
+            [&self.out.gets, &self.out.sets, &self.out.notes].into_iter().any(|all| all.contains_key(&place));
+        if !is_there && !is_asked && self.out.types[place.index()] != Ty::Unknown {
+            let what = format!("`{}=` for an attribute of several classes is", op.symbol());
+            let problem = Diagnostic::unsupported(&what, self.tree.span(place));
+            let object = self.source.snippet(self.tree.span(object));
+            self.report(problem.help(format!("find out what `{object}` is first, for example with `isinstance`")));
+        }
     }
 
     fn change_plain(&mut self, place: ExprId, op: BinaryOp, value: ExprId) {
@@ -1692,6 +1754,13 @@ impl<'t> Checker<'t, '_> {
         self.first_use(object, text, &args[1..]);
         let ty = self.settle(object);
         if let Ty::Class(class) = ty
+            && self.tree.only_data.contains(&id)
+            && self.has_own_replace(class)
+        {
+            self.wants_data(object, ty);
+            return Ty::Unknown;
+        }
+        if let Ty::Class(class) = ty
             && self.out.known.classes[class as usize].replaces(name)
         {
             return self.replaced(id, class, args);
@@ -1709,8 +1778,7 @@ impl<'t> Checker<'t, '_> {
         }
         let ty = match ty {
             _ if name == Sym::REPLACED && ty != Ty::Unknown => {
-                let title = format!("`replace` needs an object of a data class, not {}", self.a(ty));
-                self.report(Diagnostic::new("E0203", title, self.tree.span(object), ""));
+                self.wants_data(object, ty);
                 return Ty::Unknown;
             }
             Ty::Class(_)
@@ -1721,9 +1789,7 @@ impl<'t> Checker<'t, '_> {
             }
             Ty::Class(class) if self.out.known.classes[class as usize].member(name).is_none() => {
                 if self.is_attributes(ty) && DictMethod::named(text).is_some_and(DictMethod::changes) {
-                    let what = "changing the attributes of an object through their dictionary is";
-                    let problem = Diagnostic::unsupported(what, self.member_span(object, name));
-                    self.report(problem.help("`setattr` works with a name that is written there"));
+                    self.only_shows_attributes(self.member_span(object, name));
                     return Ty::Unknown;
                 }
                 self.plain(object)

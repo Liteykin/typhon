@@ -463,8 +463,9 @@ impl<'t> Checker<'t, '_> {
         for number in 0..self.lessons.callables.len() {
             let id = self.lessons.callables[number].id;
             let is_known = self.lessons.lambdas.contains_key(&(CALLABLE + number as u16));
-            if !is_known && matches!(self.out.types[id.index()], Ty::Lambda(_)) {
-                let span = self.tree.span(id);
+            let span = self.tree.span(id);
+            let is_told = self.problems.iter().any(|problem| problem.main.span == span);
+            if !is_known && !is_told && matches!(self.out.types[id.index()], Ty::Lambda(_)) {
                 let what = format!("using `{}` as a value here is", self.source.snippet(span));
                 let problem = Diagnostic::unsupported(&what, span);
                 self.report(problem.help("its place has to say what it takes, for example `Callable[[int], str]`"));

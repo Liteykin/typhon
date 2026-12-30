@@ -193,6 +193,10 @@ impl Builder<'_, '_, '_> {
         let (program, facts) = (self.program, RefCell::new(vec![]));
         let of = |class: u16| number_of(&facts, program.about_kind(class, what));
         let shapes = self.functions_in(ty, value);
+        if shapes.is_empty() {
+            // No such function will ever exist.
+            return self.zero(wanted);
+        }
         let found = self.by_shape(value, &shapes, &of, |b, number| {
             let fact = facts.borrow()[number as usize].clone();
             Some(b.fact(fact, wanted))

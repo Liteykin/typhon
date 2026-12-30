@@ -242,7 +242,14 @@ exports! {
     Drop = objects::drop_object(object: Ref);
 
     JsonWrite = json::write(list: Ref, how: i64, indent: Text, comma: Text, colon: Text, classes: Text) -> Ref;
+    JsonRest = json::rest() -> Ref;
+    JsonStarts = json::starts(how: i64, indent: Text, comma: Text, colon: Text, classes: Text) -> i64;
+    JsonGoesOn = json::goes_on(number: i64, values: Ref) -> i64;
+    JsonTake = json::take(number: i64, into: List);
+    JsonFails = json::fails(number: i64);
+    JsonEnds = json::ends(number: i64);
     JsonRead = json::read(text: Text, list: Ref, wanted: Text) -> i64;
+    JsonParts = json::parts(text: Text, start: i64, is_strict: i64, kinds: List, texts: List) -> i64;
 
     PickleWrite = pickling::write(list: List, protocol: i64, types: Text) -> Ref;
     PickleRead = unpickling::read(data: List, into: List, types: Text) -> Ref;
@@ -398,6 +405,9 @@ exports! {
     SystemText = calls::say(what: i64, number: i64) -> Ref;
     ProcessStart = calls::start(paths: Text, arguments: Text, folder: Text, environment: Text, numbers: Text) -> i64;
     ProcessLeave = calls::leave(code: i64);
+    ProcessReplace = calls::replace(paths: Text, arguments: Text, environment: Text) -> i64;
+    SystemAct = calls::act(what: i64, text: Text, data: List, a: i64, b: i64, c: i64, d: i64) -> i64;
+    SystemAsk = calls::ask(what: i64, text: Text, a: i64, b: i64, c: i64) -> Ref;
     SystemLog = calls::log(what: i64, first: i64, second: i64, text: Text) -> i64;
     SystemSelect = events::choose(files: Text, microseconds: i64) -> Ref;
     SystemQueue = events::use_queue(what: i64, queue: i64, first: i64, second: i64, third: i64) -> Ref;

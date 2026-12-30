@@ -153,6 +153,9 @@ impl Types {
     /// What `isinstance` asks for with a class. For a protocol, that includes all types with the same names.
     pub fn with_built_in(&self, wanted: Ty) -> Vec<Ty> {
         let mut all = vec![wanted];
+        if self.is_for_dictionaries(wanted) {
+            all.extend(self.dictionaries());
+        }
         if let Ty::Type(class) = wanted {
             all.extend(self.classes[class as usize].built_in.iter().map(|&builtin| Ty::BuiltIn(builtin)));
         }
@@ -213,6 +216,8 @@ impl Types {
     pub(crate) fn is_narrower(&self, new: Ty, old: Ty) -> bool {
         match (new, old) {
             (Ty::Class(new), Ty::Class(old)) => self.says_more(new, old),
+            // The library asked for something that this can't be, so nobody gets there.
+            (Ty::Class(new), Ty::Union(_)) if self.classes[new as usize].is_for_dictionaries => true,
             (_, Ty::Union(_)) => new != old && self.fits(new, old),
             _ => false,
         }
@@ -238,7 +243,7 @@ impl Types {
                 }
                 (Ty::Class(is), Ty::Type(wanted)) => self.is_below(is, wanted),
                 (_, Ty::BuiltIn(builtin)) => self.is_built_in(ty, builtin),
-                _ => false,
+                _ => ty == wanted,
             };
             if wanted.iter().any(passes) {
                 left.extend(holds.then_some(ty));

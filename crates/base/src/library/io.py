@@ -4,6 +4,7 @@ from typing import Callable, Iterable, Literal, Protocol, Self, StrPath
 from builtins import BlockingIOError
 def FileOpen[F: (TextIOWrapper, _BufferedFile)](owner: F, path: str, mode: str) -> int: ...
 def RefuseLater(allowed: bool, text: str) -> None: ...
+def BytesViews(data: bytearray, change: int) -> int: ...
 def FileOpenWith(owner: TextIOWrapper, path: str, mode: str, buffering: int, encoding: str | None, errors: str | None, newline: str | None) -> int: ...
 def FileRead(file: TextIOWrapper, size: int) -> str: ...
 def FileLine(file: TextIOWrapper, size: int) -> str: ...
@@ -140,12 +141,19 @@ class TextIOWrapper(TextIOBase):
     def __init__(self, number: int, name: str, mode: str) -> None:
         self._number = number
         self._path = name
-        self.mode = mode
+        self._mode = mode
         self.encoding = "utf-8"
         self.errors = "strict"
 
     def __repr__(self) -> str:
-        return f"<_io.TextIOWrapper name={_shown(self._path)} mode={self.mode!r} encoding={self.encoding!r}>"
+        return f"<_io.TextIOWrapper name={_shown(self._path)} mode={self._mode!r} encoding={self.encoding!r}>"
+
+    # Only `open` gives a file one. A wrapper that a program makes has none.
+    @property
+    def mode(self) -> str:
+        if not self._mode:
+            raise AttributeError("'_io.TextIOWrapper' object has no attribute 'mode'")
+        return self._mode
 
     @property
     def name(self) -> str:
@@ -234,11 +242,11 @@ class TextIOWrapper(TextIOBase):
 
     def readable(self) -> bool:
         FileNumber(self)
-        return self.mode.startswith("r") or "+" in self.mode
+        return self._mode.startswith("r") or "+" in self._mode
 
     def writable(self) -> bool:
         FileNumber(self)
-        return self.mode[0] in "wax" or "+" in self.mode
+        return self._mode[0] in "wax" or "+" in self._mode
 
     def seekable(self) -> bool:
         return self._number > 2
@@ -545,6 +553,8 @@ class BytesIO(BufferedIOBase):
     def __init__(self, initial_bytes: bytes = b"") -> None:
         self._data = bytearray(initial_bytes)
         self._at = 0
+        # Whether there ever was a view of the bytes, and nothing may change their number.
+        self._is_viewed = False
 
     def __enter__(self) -> "BytesIO":
         self._check()
@@ -556,7 +566,13 @@ class BytesIO(BufferedIOBase):
 
     def getbuffer(self) -> memoryview:
         self._check()
+        self._is_viewed = True
         return memoryview(self._data)
+
+    # Python has an error for this. Only what ends a view for sure can say when there is none left.
+    def _check_views(self) -> None:
+        RefuseLater(BytesViews(self._data, 0) == 0, "changing a `BytesIO` while a view of `getbuffer()` can still be "
+            "there, which `with` or `.release()` ends, is not supported yet")
 
     def read1(self, size: int = -1, /) -> bytes:
         return self.read(size)
@@ -589,6 +605,8 @@ class BytesIO(BufferedIOBase):
 
     def write(self, buffer: bytes | bytearray) -> int:
         self._check()
+        if self._is_viewed:
+            self._check_views()
         count = len(buffer)
         if count == 0:
             return 0
@@ -621,6 +639,8 @@ class BytesIO(BufferedIOBase):
 
     def truncate(self, size: int | None = None, /) -> int:
         self._check()
+        if self._is_viewed:
+            self._check_views()
         end = self._at if size is None else size
         if end < 0:
             raise ValueError(f"negative size value {end}")
@@ -628,6 +648,8 @@ class BytesIO(BufferedIOBase):
         return end
 
     def close(self) -> None:
+        if self._is_viewed:
+            self._check_views()
         self._number = -1
 
     def readable(self) -> bool:

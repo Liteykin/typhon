@@ -42,6 +42,8 @@ impl Checker<'_, '_> {
             {
                 ty
             }
+            // Its place says which types it is for.
+            Expr::Name(sym) if self.is_generic_function(sym) => self.callable(id, Left::Nothing),
             Expr::Name(sym) => match self.read(Name { sym, at: self.tree.expr_spans[index].lo }) {
                 ty @ (Ty::Class(_) | Ty::Maybe(_) | Ty::Union(_)) => {
                     let ty = self.object(id, ty);
@@ -1044,6 +1046,10 @@ impl Checker<'_, '_> {
             }
             // A value that is there already keeps its type, and is converted later.
             _ if self.out.known.fits(found, wanted) => return None,
+            (Expr::Name(name), _) if self.can_be_converted(name, found, sure) => {
+                self.callable(id, Left::Nothing);
+                return self.adopt(id, wanted);
+            }
             _ if self.out.known.has_lambda(found) || self.out.known.has_lambda(wanted) => {
                 return (!self.learn_from_place(found, wanted)).then_some((id, wanted));
             }

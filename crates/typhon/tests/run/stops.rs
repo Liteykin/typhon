@@ -71,6 +71,10 @@ fn stops_where_python_would_go_further() {
              memoryview(data)[0] += grow(data)\n",
             "`memoryview` of it",
         ),
+        (
+            "import io\ndata = io.BytesIO(b\"ab\")\nview = data.getbuffer()\nprint(view[0])\ndata.write(b\"c\")\n",
+            "`getbuffer()` can",
+        ),
         ("print(1)\nprint(memoryview(bytes(8)).cast(\"dfP\"[:1])[0])\n", "anything but whole numbers"),
         ("for x in [-8.0]:\n    print(1)\n    print(x**0.5)\n", "complex"),
         ("import sys\n\nn = -len(sys.argv)\nprint(1)\nprint(2**n)\n", "negative power"),

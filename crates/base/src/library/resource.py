@@ -78,7 +78,9 @@ def setrlimit(resource: int, limits: tuple[int, int], /) -> None:
 def getrusage(who: int, /) -> struct_rusage:
     if who not in (RUSAGE_SELF, RUSAGE_CHILDREN) and (_IS_MAC or who != 1):
         raise ValueError("invalid who parameter")
-    data = _record(2, who)
+    return _rusage(_record(2, who))
+
+def _rusage(data: bytes) -> struct_rusage:
     # The microseconds have only four bytes on some systems.
     times = [int.from_bytes(data[at:at + 8], "little") + int.from_bytes(data[at + 8:at + 12], "little") * 1e-6 for at in (0, 16)]
     a, b, c, d, e, f, g, h, i, j, k, l, m, n = _numbers(data[32:], 14)

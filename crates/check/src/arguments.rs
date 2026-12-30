@@ -5,9 +5,11 @@
 //! parser a result comes from. One that this parser doesn't have fails while running, as in
 //! Python, and one that no parser has is found here.
 
+use crate::by_name::{Named, What};
 use crate::generics::Instances;
 use crate::walk::Checker;
 use crate::{Kind, Ty};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use typhon_base::Diagnostic;
 use typhon_syntax::{Arg, Expr, ExprId, Item, Sym, Tree};
@@ -26,26 +28,32 @@ pub(crate) struct Arguments {
     /// The properties for those that the program reads, with the ones that make them.
     made: HashMap<Sym, (u32, u32)>,
     wanted: Vec<Sym>,
+    /// The places of more names among the texts, some of which no parser may have.
+    wanted_texts: Vec<u32>,
+    /// Those that the program sets, with the functions that do it.
+    set: HashMap<Sym, Option<u32>>,
 }
 
 impl Arguments {
+    /// Whether this method is the property for such an attribute.
+    pub fn is_made(&self, name: Sym, function: u32) -> bool {
+        self.made.get(&name).is_some_and(|made| made.0 == function)
+    }
+
     /// Makes a property for each attribute that the program reads.
     pub fn apply(&mut self, tree: &mut Tree, instances: &mut Instances) {
         if !self.is_settled {
             return;
         }
         self.wanted.extend(self.made.keys());
+        for &text in &self.wanted_texts {
+            if let Cow::Borrowed(name) = tree.texts[text as usize] {
+                self.wanted.push(tree.symbols.known(name));
+            }
+        }
         for sym in std::mem::take(&mut self.wanted) {
             let Some(&(ty, is_sure)) = self.known.get(tree.symbols.name(sym)) else { continue };
-            let is_it = |&item: &Item| match item {
-                Item::Function(function) => {
-                    let name = tree.functions[function as usize].name;
-                    tree.name(name) == if is_sure { "_sure" } else { "_kept" } && function < tree.prelude.functions
-                }
-                Item::Class(_) => false,
-            };
-            let place = tree.generics.iter().position(|generic| is_it(&generic.item));
-            let generic = place.expect("the library has both") as u32;
+            let generic = generic_method(tree, if is_sure { "_sure" } else { "_kept" });
             let made = match self.made.get(&sym) {
                 Some(&(made, of)) if of == generic => made,
                 before => {
@@ -57,16 +65,30 @@ impl Arguments {
             };
             self.made.insert(sym, (made, generic));
             instances.give(generic, Item::Function(made), vec![ty]);
+            if let Some(set) = self.set.get_mut(&sym) {
+                let generic = generic_method(tree, "_put");
+                let made = *set.get_or_insert_with(|| tree.setter_for(generic, sym));
+                instances.give(generic, Item::Function(made), vec![ty]);
+            }
         }
     }
+}
+
+/// The number of one of the methods in the library that the attributes are made of.
+fn generic_method(tree: &Tree, name: &str) -> u32 {
+    let is_it = |item: &Item| match *item {
+        Item::Function(function) => {
+            function < tree.prelude.functions && tree.name(tree.functions[function as usize].name) == name
+        }
+        Item::Class(_) => false,
+    };
+    tree.generics.iter().position(|generic| is_it(&generic.item)).expect("the library has them all") as u32
 }
 
 impl Checker<'_, '_> {
     /// Whether an attribute that isn't there will be, because a parser has it.
     pub(crate) fn is_argument(&mut self, name: Sym, ty: Ty) -> bool {
-        let Ty::Class(class) = ty else { return false };
-        let class = self.out.known.classes[class as usize].name;
-        if self.tree.name(class) != "Namespace" || !self.is_in_library(class, "argparse") {
+        if !self.is_parsed(ty) {
             return false;
         }
         let arguments = &mut self.lessons.arguments;
@@ -76,6 +98,69 @@ impl Checker<'_, '_> {
         }
         self.lessons.is_new |= is_it;
         is_it
+    }
+
+    /// Whether this is what a parser gives.
+    pub(crate) fn is_parsed(&self, ty: Ty) -> bool {
+        let Ty::Class(class) = ty else { return false };
+        let class = self.out.known.classes[class as usize].name;
+        self.tree.name(class) == "Namespace" && self.is_in_library(class, "argparse")
+    }
+
+    /// Whether code sets an attribute of what a parser gives. The next look has a method for that.
+    pub(crate) fn sets_argument(&mut self, place: ExprId) -> bool {
+        let Expr::Attribute { object, name } = self.tree[place] else { return false };
+        if !self.is_parsed(self.out.types[object.index()]) || self.source.is_built_in(self.tree.span(place)) {
+            return false;
+        }
+        let arguments = &mut self.lessons.arguments;
+        arguments.wanted.push(name);
+        self.lessons.is_new |= arguments.set.insert(name, arguments.set.get(&name).copied().flatten()).is_none();
+        true
+    }
+
+    /// `getattr(args, name)` and the like. With a name that is written there it reads the same
+    /// property as `args.name`.
+    pub(crate) fn argument_by_name(&mut self, id: ExprId, what: What, name: &Named, values: &[ExprId]) -> Option<Ty> {
+        let is_known = matches!(name, Named::Exactly(_));
+        if let (What::Get | What::GetOr, true) = (what, is_known) {
+            // The next look has a property for it, if a parser has it.
+            let text = self.name_in_text(values[1]);
+            let texts = &mut self.lessons.arguments.wanted_texts;
+            if let Some(text) = text.filter(|text| !texts.contains(text)) {
+                texts.push(text);
+                self.lessons.is_new = true;
+            }
+            return None;
+        }
+        let file = self.source.module("argparse").expect("the class is from there");
+        let function = match what {
+            What::Set if is_known => "_with",
+            What::Get => "_argument",
+            What::GetOr => "_argument_or",
+            What::Has => "_has_argument",
+            What::Delete => "_drop_argument",
+            What::Set => {
+                let what = "setting an attribute of what a parser gives by a name that isn't written there is";
+                self.report(Diagnostic::unsupported(what, self.tree.span(id)));
+                return Some(Ty::Unknown);
+            }
+            _ => return None,
+        };
+        values.iter().for_each(|&value| _ = self.value(value));
+        self.becomes_library_call_with(id, function, file, values)
+    }
+
+    /// The attribute can then also be what it is set to.
+    pub(crate) fn learn_argument(&mut self, place: ExprId, found: Ty) {
+        if found != Ty::Unknown
+            && self.sets_argument(place)
+            && let Expr::Attribute { name, .. } = self.tree[place]
+        {
+            let found = self.out.known.widened(found);
+            let name = self.tree.symbols.name(name).to_string();
+            self.lessons.arguments.found.entry(name).or_default().push(found);
+        }
     }
 
     /// Compares what this look found with what the one before did.
@@ -111,7 +196,8 @@ impl Checker<'_, '_> {
     ) -> Option<[Ty; 2]> {
         let name = self.tree.functions[function as usize].name;
         let text = self.tree.name(name);
-        if !matches!(text, "add_argument" | "add_subparsers" | "set_defaults") || !self.is_in_library(name, "argparse")
+        if !matches!(text, "add_argument" | "add_subparsers" | "set_defaults" | "_with")
+            || !self.is_in_library(name, "argparse")
         {
             return None;
         }
@@ -150,6 +236,11 @@ impl Checker<'_, '_> {
             let names = args.iter().filter_map(|arg| Some((tree.name(arg.name?).to_string(), arg.value)));
             let all = names.map(|(name, value)| (name, vec![types[value.index()]])).collect::<Vec<_>>();
             return Some(all.into_iter().map(|(name, types)| (name, self.widened_types(types))).collect());
+        }
+        if method == "_with" {
+            let [_, name, value] = args else { return None };
+            let types = vec![types[value.value.index()]];
+            return Some(vec![(text(name.value)?.to_string(), self.widened_types(types))]);
         }
         let names: Option<Vec<&str>> =
             args.iter().filter(|arg| arg.name.is_none()).map(|arg| text(arg.value)).collect();

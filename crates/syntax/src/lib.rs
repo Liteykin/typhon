@@ -37,7 +37,7 @@ pub use generic::{Generic, Item, StandsFor, TypeParam};
 pub use left_out::LeftOut;
 pub use lives::Lives;
 pub use packed::{PackedFormats, packed};
-pub use parser::{methods_of_bytes, methods_of_class, parse, parse_partly};
+pub use parser::{instead, methods_of_bytes, methods_of_class, parse, parse_partly};
 pub use split::{Act, Written};
 pub use symbols::{Builtin, LATER, Side, Sym, Symbols};
 pub use timed::{STATEMENT, TimedTexts, timed};

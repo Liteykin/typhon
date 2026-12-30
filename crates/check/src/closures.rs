@@ -404,6 +404,32 @@ impl<'t> Checker<'t, '_> {
         }
     }
 
+    pub(crate) fn is_generic_function(&self, name: Sym) -> bool {
+        let Use::Function(function) = self.locals.resolve(&self.out.scope, name) else { return false };
+        self.tree.functions[function as usize].generic.is_some()
+    }
+
+    /// Whether a function of the program can take and return what its place wants once an `Any` is
+    /// converted. Then `lambda x: name(x)` goes there, which does that.
+    pub(crate) fn can_be_converted(&self, name: Sym, found: Ty, wanted: Ty) -> bool {
+        let known = &self.out.known;
+        let (Use::Function(_), Ty::Class(class), Ty::Function(wanted)) =
+            (self.locals.resolve(&self.out.scope, name), found, wanted)
+        else {
+            return false;
+        };
+        let Some(callee) = known.callee(class) else { return false };
+        let signed = &known.functions[wanted as usize];
+        let can_go = |from: Ty, to: Ty| {
+            known.anything(from) == Some(Sym::ANY) || known.anything(to).is_some() || known.fits(from, to)
+        };
+        let param = |index: usize| callee.params.get(index).copied().or(callee.rest);
+        signed.like.is_none()
+            && signed.params.len() >= callee.least
+            && signed.params.iter().enumerate().all(|(i, &ty)| param(i).is_some_and(|param| can_go(ty, param)))
+            && can_go(callee.returns, signed.returns)
+    }
+
     /// `def` inside of other code, or a `lambda`, where it is defined.
     pub(crate) fn closure(&mut self, id: ExprId, function: u32, defaults: List) -> Ty {
         let tree = self.tree;

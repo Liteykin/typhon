@@ -42,6 +42,34 @@ impl<'a> Parser<'a> {
         Ok(self.call_with(callee_of, &[all], callee.lo))
     }
 
+    /// The function that puts an attribute into the `Namespace` of `argparse`, if this is one.
+    pub(super) fn puts_arguments(&mut self, callee: Sym) -> Option<Sym> {
+        if self.in_library || self.tree.symbols.name(callee) != "Namespace" {
+            return None;
+        }
+        let file = self.source.module("argparse")?;
+        (self.of_library(file, "Namespace") == callee).then(|| self.of_library(file, "_with"))
+    }
+
+    /// `Namespace(a=1, b=2)` puts one value after the other into an empty one, because each of them
+    /// has a type of its own.
+    pub(super) fn filled_space(&mut self, callee: Token, put: Sym) -> Result<ExprId> {
+        let args = self.arguments(None, None)?;
+        let all = self.tree.args[args.range()].to_vec();
+        let has_names = |arg: &Arg| arg.name.is_some() && !matches!(self.tree[arg.value], Expr::Spread(_));
+        if !all.iter().all(has_names) {
+            return Ok(self.add(Expr::Call { callee: callee.sym, args }, callee.lo));
+        }
+        let mut space = self.call_with(callee.sym, &[], callee.lo);
+        for arg in all {
+            let name = arg.name.expect("each has one");
+            self.tree.texts.push(self.tree.name(name).into());
+            let text = self.add(Expr::Str(self.tree.texts.len() as u32 - 1), name.at);
+            space = self.call_with(put, &[space, text, arg.value], callee.lo);
+        }
+        Ok(space)
+    }
+
     /// `vars(x)`
     pub(super) fn vars(&mut self, callee: Token) -> Result<ExprId> {
         let args = self.arguments(None, None)?;

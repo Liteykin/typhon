@@ -10,6 +10,7 @@ use crate::walk::Checker;
 use crate::written::Asked;
 use crate::{Ty, Types, Use};
 use std::collections::{HashMap, HashSet};
+use typhon_base::Source;
 use typhon_syntax::{Do, Expr, ExprId, Name, Say, Stmt, StmtKind, Sym, Tree};
 
 /// The hidden attribute of a class, and the `None` that it starts with.
@@ -112,7 +113,9 @@ impl Checker<'_, '_> {
         }
         let is_noted = |&class: &u16| {
             let known = &self.out.known.classes[class as usize];
-            let is_seen = |member| matches!(member, Member::Field(at) if !known.is_hidden(at as usize));
+            let is_own = |at: usize| !Source::is_library(self.source.file_of(known.fields[at].name.at));
+            let is_seen =
+                |member| matches!(member, Member::Field(at) if !known.is_hidden(at as usize) && is_own(at as usize));
             self.is_ordered(class) && known.member(name).is_some_and(is_seen)
         };
         let Some(class) = self.classes_by_name(ty).into_iter().find(is_noted) else { return };

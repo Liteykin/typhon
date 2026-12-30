@@ -5,6 +5,7 @@ import time
 from builtins.system import _call, _exit_code, _failure, _pipe, _poll, _read_part, _write_part
 from errno import EAGAIN
 from io import TextIOWrapper, _BufferedFile, open
+from os.path import _environment
 from typing import Any, Callable, Iterable, Literal, Mapping, Protocol, Sequence
 
 def LastFailure() -> int: ...
@@ -361,7 +362,7 @@ class Popen[T]:
         paths = [program]
         if not os.path.dirname(program):
             paths = [os.path.join(folder, program) for folder in os.get_exec_path(None if env is None else dict(env))]
-        environment = ""
+        environment = _environment()
         if env is not None:
             for name in env:
                 if "=" in name or not name:
