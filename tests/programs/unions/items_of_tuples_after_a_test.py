@@ -1,6 +1,6 @@
 """What a test of an item says about it, if there are tuples of several forms."""
 
-type Pair = tuple[int, str] | tuple[str, str] | tuple[None, int]
+type Pair = tuple[int, str] | tuple[str, str] | tuple[int | None, int]
 type Row = tuple[int | str, ...] | tuple[float, str]
 
 
@@ -22,13 +22,14 @@ def first(pair: Pair) -> str:
     if isinstance(pair[0], str):
         return pair[0].upper()
     if pair[0] is None:
-        nothing: int | None = pair[0]
-        return f"nothing, but {nothing} and {pair[0]}"
+        return f"nothing, but {pair[0]} and {pair[1]}"
     return f"{pair[0] + 1} and {pair[-1]}"
 
 
 def last(pair: Pair) -> str:
-    return pair[1].upper() if isinstance(pair[1], str) else str(pair[1] * 2)
+    if isinstance(pair[1], str):
+        return pair[1].upper()
+    return str(pair[1] * 2)
 
 
 def start(row: Row) -> str:
