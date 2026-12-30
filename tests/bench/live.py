@@ -5,10 +5,9 @@ instructions of a program are nearly the same in every run, and on every process
 ratio: the program of Typhon and the one in Rust take turns, so that both have the same luck.
 """
 
-import json
 import statistics
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from bench.measure import CASES, OUT, ROOT, RUST, SMALLEST, TYPHON, Case, Numbers, computer, memory, once, version
@@ -18,7 +17,6 @@ from support import commits
 from support.commits import Entry
 
 HOME = "https://github.com/Liteykin/typhon"
-PAGE = Path(__file__).with_suffix(".html")
 ABOUT = """The same programs with Typhon and in Rust, measured after changes of Typhon. Rust is 1, and less is better:
 at 0.5, Typhon needs half as much. Compiling counts instructions too."""
 MEASURES = {
@@ -34,8 +32,8 @@ RUNS, MEMORY_RUNS = 7, 5
 # differed by up to 1.1 % in instructions, 0.1 % in those for compiling, 1.8 % in memory, and 13 % in cycles, even on
 # the same processor.
 LEAST = {"ran": 0.01, "cycles": 0.15, "memory": 0.02, "size": 0.01, "building": 0.01}
-# So many commits stay in the history.
-KEPT = 100
+# So many commits stay in the history, and so many of them are in its table.
+KEPT, SHOWN = 100, 20
 
 type Value = list[float]  # Typhon's number, Rust's, and how far apart the runs are, as a part of the number
 type Values = dict[str, dict[str, Value]]  # for each program and each measure
@@ -168,14 +166,18 @@ def changed(entries: list[Entry], most: int) -> str:
     return text
 
 
+def link(entry: Entry) -> str:
+    return f"[`{entry['commit']}`]({HOME}/commit/{entry['commit']})"
+
+
 def compared_with(entries: list[Entry]) -> str:
     """Which commits are compared, and what else is different."""
     now = entries[-1]
-    text = f"[`{now['commit']}`]({HOME}/commit/{now['commit']}), {now['date']}"
+    text = f"{link(now)}, {now['date']}"
     if len(entries) == 1:
         return f"{text}, the first one measured.\n"
     before = entries[-2]
-    text += f", compared with [`{before['commit']}`]({HOME}/commit/{before['commit']})"
+    text += f", compared with {link(before)}"
     text += f", {now['later']} changes earlier. All of them did this together.\n" if now["later"] > 1 else ".\n"
     if around(before) != around(now):
         text += f"\nTyphon isn't all that changed. The time before, it was {around(before)}.\n"
@@ -207,25 +209,35 @@ def everything(now: Entry, cases: list[Case]) -> str:
             text += row([f"`{case.name}` [py]({source}.py) [rs]({source}.rs)", *ratios])
     for folder in dict.fromkeys(case.folder for case in cases):
         names = (case.name for case in cases if case.folder == folder)
-        inside = [now["programs"][name] for name in names if name in now["programs"]]
-        means = (times(mean(values[name][0] / values[name][1] for values in inside)) for name in MEASURES)
+        means = map(times, means_of(now, [name for name in names if name in now["programs"]]))
         text += row([f"**{part}**" for part in (f"Mean of the {FOLDERS[folder][0].lower()}", *means)])
     return text
 
 
-def page(entries: list[Entry], cases: list[Case]) -> str:
-    """The page with the history of every program that there is now."""
-    programs = {case.name: {"kind": case.folder, "about": case.about} for case in cases}
-    data = {"home": HOME, "about": ABOUT, "measures": MEASURES, "programs": programs}
-    data |= {"steady": sorted(commits.steady(entries)), "entries": entries}
-    # Without any `<`, no text in the data can end it too early.
-    return PAGE.read_text().replace("DATA", json.dumps(data, separators=(",", ":")).replace("<", "\\u003c"))
+def means_of(entry: Entry, names: Iterable[str]) -> list[float]:
+    """How many times as much as Rust these programs need, for each measure."""
+    programs = [entry["programs"][name] for name in names]
+    return [mean(values[measure][0] / values[measure][1] for values in programs) for measure in MEASURES]
+
+
+def history(entries: list[Entry]) -> str:
+    """The means of the newest commits in a table. Many small steps in the same direction only show there."""
+    newest = entries[-SHOWN:]
+    names = commits.steady(newest)
+    if not names:
+        return "No program is the same in all of these commits.\n"
+    text = row(["Commit", "Date", "Processor", *MEASURES.values()]) + row(["---"] * 3 + ["--:"] * len(MEASURES))
+    for entry in reversed(newest):
+        means = (f"{value:.3f}" for value in means_of(entry, names))
+        text += row([link(entry), entry["date"], processor(entry), *means])
+    about = f"The means of the programs that are the same in all of these commits, which are {len(names)}."
+    return f"{about} Cycles only compare on the same processor.\n\n{text}"
 
 
 def write(folder: Path, now: Entry, cases: list[Case]) -> str:
     """Adds a commit to the history in this folder, and writes all that shows it. Returns a summary."""
-    history = folder / "speed.json"
-    entries = commits.earlier(commits.read(history), now["commit"])
+    known = folder / "speed.json"
+    entries = commits.earlier(commits.read(known), now["commit"])
     now |= {"later": 0, "edited": [], "changed": {}}
     if entries:
         before = entries[-1]
@@ -240,13 +252,11 @@ def write(folder: Path, now: Entry, cases: list[Case]) -> str:
         now["changed"] = moves(before["programs"], same, skipped="cycles" if other_processor else "")
     entries = [*entries, now][-KEPT:]
     folder.mkdir(parents=True, exist_ok=True)
-    commits.save(history, entries)
-    (folder / "site").mkdir(exist_ok=True)
-    (folder / "site" / "index.html").write_text(page(entries, cases))
+    commits.save(known, entries)
     head, every = compared_with(entries), everything(now, cases)
     (folder / "speed.md").write_text(
         f"# How fast Typhon is\n\n{ABOUT}\n\n{head}\n{changed(entries, 1000)}\n## All programs\n\n{every}\n"
-        f"Measured on {now['computer']} with {now['tools']}.\n"
+        f"Measured on {now['computer']} with {now['tools']}.\n\n## History\n\n{history(entries)}"
     )
     # A comment for the pull request, if Typhon did something and not another compiler or system.
     if now["changed"] and around(entries[-2]) == around(now):

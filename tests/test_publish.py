@@ -86,11 +86,6 @@ class Step(unittest.TestCase):
 class Checking(Step):
     name = "Check the results"
 
-    def setUp(self) -> None:
-        super().setUp()
-        (self.place / "main" / "tests" / "bench").mkdir(parents=True)
-        shutil.copy(live.PAGE, self.place / "main" / "tests" / "bench")
-
     def check(self, *entries: live.Entry, change: Callable[[Path], None] = lambda _: None) -> tuple[bool, str]:
         """Whether these results are good enough, and the comment that goes on from here."""
         results, comment = self.results("metrics", *entries), self.temp / "comment.md"
@@ -147,11 +142,6 @@ class Checking(Step):
             "another file": written("more.txt", "more"),
             "a missing file": lambda results: (results / "speed.md").unlink(),
             "a link in the file system": lambda results: (results / "more").symlink_to("/etc"),
-            "a script in the page": written("site/index.html", "<script src=//evil.example/x.js></script>"),
-            "another page": replaced("site/index.html", "Find a program", "Pay here"),
-            "a script in the data": replaced("site/index.html", '"about":"', '"about":"</script><script>'),
-            "other numbers in the page": replaced("site/index.html", '"ran":[900.0', '"ran":[90.0'),
-            "links to somewhere else in the page": replaced("site/index.html", live.HOME, "https://evil.example"),
             "text as a number": replaced("speed.json", '"ran":[900.0', '"ran":["a"'),
             "text as a commit": replaced("speed.json", "abcdef01", "abcdefgh"),
             "a strange name": replaced("speed.json", '"orders"', '"or/ders"'),
@@ -259,7 +249,7 @@ class Telling(Step):
             (self.temp / "comment.md").write_text(text)
         log = self.place / "log"
         log.write_text("")
-        known = {"GITHUB_REPOSITORY": "a/b", "PAGE": "https://a.example/b/", "LOG": str(log), "REFUSED": refused}
+        known = {"GITHUB_REPOSITORY": "a/b", "LOG": str(log), "REFUSED": refused}
         done = self.run_in(self.temp, **known)
         self.assertEqual(done.returncode, refused != "nothing", done.stderr)
         return [line for line in log.read_text().splitlines() if "--silent" in line]
@@ -267,7 +257,7 @@ class Telling(Step):
     def test_a_change_makes_one_comment(self) -> None:
         self.assertEqual(self.asked(text="Faster."), ["api --silent repos/a/b/issues/7/comments --field body=@body.md"])
         body = (self.temp / "body.md").read_text()
-        self.assertEqual(body, f"{MARK}\nFaster.\n\n[The history of every program](https://a.example/b/)\n")
+        self.assertEqual(body, f"{MARK}\nFaster.\n\n[Every program]({live.HOME}/blob/metrics/speed.md)\n")
 
     def test_the_same_commit_again_changes_the_comment(self) -> None:
         comments = [("somebody", MARK), ("github-actions[bot]", "Hello"), ("github-actions[bot]", MARK)]

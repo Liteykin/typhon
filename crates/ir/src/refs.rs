@@ -98,7 +98,7 @@ impl<'f> Loans<'f> {
         for op in &f.ops {
             // The result is a loan of the same object, and only the result keeps the object alive.
             if let Op::Select(_, a, b) = *op {
-                (new[a.0 as usize], new[b.0 as usize]) = (false, false);
+                [a, b].into_iter().for_each(|v| new[f.owner(v).0 as usize] = false);
             }
         }
         Loans { f, live, shapes, of: of.collect(), new, needed, throws }

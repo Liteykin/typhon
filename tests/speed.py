@@ -18,7 +18,7 @@ these files or folders.
 `--write PAGE.md` writes a page about everything, for which the computer should have nothing else
 to do.
 `--live FOLDER` also works where others use the computer, as after each change of `main` on GitHub. It
-adds the commit to the history in this folder, and writes pages with it that say what has changed.
+adds the commit to the history in this folder, and writes `speed.md` there, which says what has changed.
 """
 
 import argparse
