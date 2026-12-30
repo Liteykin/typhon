@@ -102,7 +102,7 @@ unsafe extern "C" {
     safe fn _get_daylight(hours: &mut c_int) -> c_int;
     safe fn _localtime64_s(time: &mut Time, seconds: &i64) -> c_int;
     safe fn _mktime64(time: &mut Time) -> i64;
-    fn wcsftime(to: *mut u16, size: usize, format: *const u16, time: &Time) -> usize;
+    fn wcsftime(to: *mut u16, size: usize, format: Start, time: &Time) -> usize;
 }
 
 /// The names of the local time zone in winter and in summer, the seconds it is behind UTC in winter,
@@ -254,7 +254,7 @@ impl Date {
     /// room.
     pub fn write(&self, to: &mut [u8], format: &CStr) -> usize {
         let mut wide = vec![0u16; to.len()];
-        // SAFETY: the pointer and the size describe `wide`, and the format ends with a zero.
+        // SAFETY: the pointer and the size describe `wide`.
         let size = unsafe { wcsftime(wide.as_mut_ptr(), wide.len(), Path::from(format).start(), &self.time) };
         let text = String::from_utf16_lossy(&wide[..size]);
         let Some(room) = to.get_mut(..text.len()) else { return 0 };

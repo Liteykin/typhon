@@ -448,37 +448,27 @@ impl Details {
     }
 }
 
-/// An open folder. The iterator returns the system's number for the kind of each entry, and its
-/// name.
-pub struct Folder(NonNull<Handle>);
-
-impl Folder {
-    pub fn open(path: &CStr) -> Option<Folder> {
-        opendir(path.into()).map(Folder)
-    }
-}
-
-impl Iterator for Folder {
-    type Item = (u8, Vec<u8>);
-
-    fn next(&mut self) -> Option<(u8, Vec<u8>)> {
-        // SAFETY: the folder is open. The name of an entry ends with a zero, and the byte before it
-        // is its kind. Both are copied before the next call.
-        unsafe {
-            let entry = readdir(self.0);
+/// What is in a folder: a number for the kind of each entry, and its name. `None` after a failure.
+pub fn entries(path: &CStr) -> Option<Vec<(u8, Vec<u8>)>> {
+    let folder = opendir(path.into())?;
+    let mut all = vec![];
+    // SAFETY: the folder is open until the end. The name of an entry ends with a zero, and the byte
+    // before it is its kind. Both are copied before the next call.
+    unsafe {
+        loop {
+            // Only that tells the end from a failure.
+            fail_with(0);
+            let entry = readdir(folder);
             if entry.is_null() {
-                return None;
+                break;
             }
             let name = entry.add(ENTRY_NAME);
-            Some((*name.sub(1), CStr::from_ptr(name.cast()).to_bytes().to_vec()))
+            all.push((*name.sub(1), CStr::from_ptr(name.cast()).to_bytes().to_vec()));
         }
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        // SAFETY: the folder is open, and only `self` refers to it.
-        unsafe { closedir(self.0) };
+        let failure = last_error();
+        closedir(folder);
+        fail_with(failure);
+        (failure == 0).then_some(all)
     }
 }
 

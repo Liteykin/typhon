@@ -2,7 +2,7 @@
 
 use crate::files::Problem;
 use crate::objects::Ref;
-use crate::os::{self, Date, Details, Folder};
+use crate::os::{self, Date, Details};
 use crate::text::{self, Text};
 use crate::texts::quoted;
 use crate::{Context, calls};
@@ -242,12 +242,12 @@ fn copy_to(cx: &mut Context, source: c_int, name: &CStr, from: Text, to: Text) {
 pub fn names(cx: &mut Context, path: Text, kinds: i64) -> Ref {
     let function = if kinds == 0 { "listdir" } else { "scandir" };
     let Some(name) = path_of(cx, path, function, "path") else { return text::empty() };
-    let Some(folder) = Folder::open(&name) else {
+    let Some(entries) = os::entries(&name) else {
         fail_at::<()>(cx, path);
         return text::empty();
     };
     let mut all = vec![];
-    for (kind, name) in folder {
+    for (kind, name) in entries {
         if !matches!(&name[..], b"." | b"..") {
             let kind = match kind {
                 4 => b'd',

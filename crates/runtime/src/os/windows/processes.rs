@@ -31,9 +31,7 @@ struct Started {
 
 #[link(name = "kernel32", kind = "raw-dylib")]
 unsafe extern "system" {
-    safe fn GetCurrentProcess() -> Handle;
     safe fn GetStdHandle(which: u32) -> Handle;
-    safe fn GetFileType(file: Handle) -> u32;
     safe fn GetProcessId(process: Handle) -> u32;
     safe fn GetExitCodeProcess(process: Handle, code: &mut u32) -> c_int;
     safe fn TerminateProcess(process: Handle, code: u32) -> c_int;
@@ -60,14 +58,14 @@ unsafe extern "system" {
     ) -> c_int;
     fn DeleteProcThreadAttributeList(list: *mut u64);
     fn CreateProcessW(
-        program: *const u16,
+        program: Option<Start>,
         command: *mut u16,
         process_security: *const c_void,
         thread_security: *const c_void,
         inherits: c_int,
         flags: u32,
-        environment: *const u16,
-        folder: *const u16,
+        environment: Option<Start>,
+        folder: Option<Start>,
         startup: &Startup,
         started: &mut Started,
     ) -> c_int;
@@ -184,23 +182,22 @@ pub fn start(program: &str, command: &str, folder: Option<&str>, environment: Op
         let Some(list) = &mut listed else { return -1 };
         startup.attributes = list.0.as_mut_ptr();
     }
-    let start_of = |path: &Option<Path>| path.as_ref().map_or(null(), Path::start);
     let program = (!program.is_empty()).then(|| Path::from(program));
     let (mut command, folder) = (Path::from(command), folder.map(Path::from));
     let environment = environment.map(|all| Path(all.encode_utf16().chain([0, 0]).collect()));
     let mut started = Started::default();
-    // SAFETY: the texts end with a zero, the environment with two, and the system changes nothing but
+    // SAFETY: `command` ends with a zero, the environment with two, and the system changes nothing but
     // `command` and `started`.
     let is_started = unsafe {
         CreateProcessW(
-            start_of(&program),
+            program.as_ref().map(Path::start),
             command.0.as_mut_ptr(),
             null(),
             null(),
             (only_those == 0 || listed.is_some()).into(),
             made as u32 | HAS_WIDE_ENVIRONMENT | HAS_ATTRIBUTES,
-            start_of(&environment),
-            start_of(&folder),
+            environment.as_ref().map(Path::start),
+            folder.as_ref().map(Path::start),
             &startup,
             &mut started,
         )

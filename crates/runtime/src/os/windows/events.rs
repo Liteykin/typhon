@@ -24,7 +24,7 @@ unsafe extern "system" {
 
 #[link(name = "ntdll", kind = "raw-dylib")]
 unsafe extern "system" {
-    safe fn NtQueryInformationFile(file: Handle, status: &mut [usize; 2], to: &mut Facts, size: u32, what: u32) -> i32;
+    fn NtQueryInformationFile(file: Handle, status: &mut [usize; 2], to: &mut Facts, size: u32, what: u32) -> i32;
 }
 
 /// Whether there is something to read, or nothing will come any more. What isn't a pipe is always
@@ -46,7 +46,8 @@ fn can_write(pipe: Handle) -> bool {
     unsafe { SetNamedPipeHandleState(pipe, &NEVER_WAITS, null(), null()) };
     let mut facts = Facts::default();
     let size = size_of::<Facts>() as u32;
-    let failure = NtQueryInformationFile(pipe, &mut [0; 2], &mut facts, size, ABOUT_THIS_PIPE);
+    // SAFETY: the size is that of `facts`.
+    let failure = unsafe { NtQueryInformationFile(pipe, &mut [0; 2], &mut facts, size, ABOUT_THIS_PIPE) };
     failure < 0 || facts[7] >= PART || facts[8] != CONNECTED
 }
 

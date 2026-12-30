@@ -1,5 +1,6 @@
 # Days of the calendar, and moments inside of texts, for `time` and `datetime`.
 import sys
+from io import _error
 from typing import Iterable, NamedTuple
 
 def RefuseLater(allowed: bool, text: str) -> None: ...
@@ -59,6 +60,19 @@ def _number_in_week(year: int, week: int, day: int) -> int:
     if not 1 <= day <= 7:
         raise ValueError(f"Invalid weekday: {day} (range is [1, 7])")
     return first + week * 7 + day - 8
+
+# Windows only knows the dates from 1601 on, and up to a day in 3001. For this place, that day ends earlier.
+def _check_moment(seconds: int, is_local: bool) -> None:
+    if sys.platform == "win32":
+        if seconds < -11644473600:
+            raise OverflowError("timestamp out of range for Windows FILETIME")
+        if seconds > (32536799999 if is_local else 32536850399):
+            raise _error(22, "Invalid argument")
+
+# How many seconds the clocks of this place are ahead of UTC at a moment.
+def _ahead_of_utc(seconds: int) -> int:
+    _check_moment(seconds, True)
+    return TimeOffset(seconds)
 
 class _Fields(NamedTuple):
     tm_year: int

@@ -5,7 +5,7 @@
 # Nanoseconds of the day, since some point in the past, or used by the program or its thread.
 import sys
 from builtins.moments import _DAYS, _FORMATS, _HALVES, _MONTHS, _SHORT_DAYS, _SHORT_MONTHS
-from builtins.moments import _check_day, _check_format, _day_with, _found_in, _is_longer, _number_of, _zones, struct_time
+from builtins.moments import _check_day, _check_format, _check_moment, _day_with, _found_in, _is_longer, _number_of, _zones, struct_time
 from builtins.system import SystemCall, _call, _failure, _wake
 from math import floor
 from builtins.environ import environ as _environ
@@ -135,9 +135,6 @@ def _clock_info(clock: str, number: int, only_forward: bool) -> _ClockInfo:
 
 _WRONG_TUPLE = "illegal time tuple argument"
 
-# The last one for which Windows knows the local time, in the year 3001.
-_LAST_MOMENT = 32536850399
-
 # A moment as whole seconds.
 def _seconds(moment: float | None, is_local: bool) -> int:
     if moment is None:
@@ -145,8 +142,7 @@ def _seconds(moment: float | None, is_local: bool) -> int:
     RefuseValue(moment == moment, "Invalid value NaN (not a number)")
     RefuseLarge(abs(moment) < 9223372036854775808.0, "timestamp out of range for platform time_t")
     seconds = int(moment // 1)
-    if _IS_WINDOWS and is_local and seconds > _LAST_MOMENT:
-        raise _failure(22)
+    _check_moment(seconds, is_local)
     RefuseLater(-62135596800 <= seconds < 253402300800, "a timestamp outside of the years 1 to 9999 is not supported yet")
     return seconds
 

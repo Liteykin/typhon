@@ -30,7 +30,6 @@ unsafe extern "system" {
     safe fn SetHandleInformation(handle: Handle, which: u32, flags: u32) -> c_int;
     safe fn GetHandleInformation(handle: Handle, flags: &mut u32) -> c_int;
     safe fn GenerateConsoleCtrlEvent(event: u32, group: u32) -> c_int;
-    safe fn GetCurrentProcess() -> Handle;
     safe fn OpenProcess(access: u32, is_inherited: c_int, id: u32) -> Handle;
     safe fn IsWow64Process2(process: Handle, own: &mut u16, machine: &mut u16) -> c_int;
     safe fn SetErrorMode(mode: u32) -> u32;
@@ -53,8 +52,8 @@ unsafe extern "system" {
     ) -> u32;
     fn RegGetValueW(
         root: usize,
-        key: *const u16,
-        name: *const u16,
+        key: Start,
+        name: Start,
         kinds: u32,
         kind: *mut u32,
         to: *mut u16,
@@ -64,9 +63,9 @@ unsafe extern "system" {
 
 #[link(name = "version", kind = "raw-dylib")]
 unsafe extern "system" {
-    fn GetFileVersionInfoSizeW(file: *const u16, ignored: *mut u32) -> u32;
-    fn GetFileVersionInfoW(file: *const u16, ignored: u32, size: u32, to: *mut c_void) -> c_int;
-    fn VerQueryValueW(facts: *const c_void, what: *const u16, to: &mut *const u32, size: &mut u32) -> c_int;
+    fn GetFileVersionInfoSizeW(file: Start, ignored: *mut u32) -> u32;
+    fn GetFileVersionInfoW(file: Start, ignored: u32, size: u32, to: *mut c_void) -> c_int;
+    fn VerQueryValueW(facts: *const c_void, what: Start, to: &mut *const u32, size: &mut u32) -> c_int;
 }
 
 /// What the system says about a process: its result, an address, a set of processors, a priority,
@@ -94,7 +93,7 @@ struct Version {
 #[link(name = "ntdll", kind = "raw-dylib")]
 unsafe extern "system" {
     safe fn RtlGetVersion(version: &mut Version) -> i32;
-    safe fn NtQueryInformationProcess(process: Handle, what: u32, to: &mut Facts, size: u32, needed: *mut u32) -> i32;
+    fn NtQueryInformationProcess(process: Handle, what: u32, to: &mut Facts, size: u32, needed: *mut u32) -> i32;
 }
 
 /// Other programs get a file with this flag.
@@ -153,13 +152,14 @@ fn kill(process: c_int, signal: c_int) -> c_int {
 fn wait_for(process: i64, options: c_int) -> i64 {
     let mut status = 0;
     let found = by_library(_cwait(&mut status, process as isize, options) as i64);
-    if found < 0 { found } else { found << 32 | i64::from((status as u32) << 8) }
+    if found < 0 { found } else { found << 32 | i64::from(status as u32) }
 }
 
 /// The number of the process that started this one.
 fn parent() -> i64 {
     let mut facts = Facts::default();
-    NtQueryInformationProcess(GetCurrentProcess(), 0, &mut facts, size_of::<Facts>() as u32, null_mut());
+    // SAFETY: the size is that of `facts`.
+    unsafe { NtQueryInformationProcess(GetCurrentProcess(), 0, &mut facts, size_of::<Facts>() as u32, null_mut()) };
     facts[5] as i64
 }
 
@@ -201,8 +201,8 @@ fn version() -> String {
 fn version_of(library: &str) -> [u32; 3] {
     let (name, root) = (Path::from(library), Path::from("\\"));
     let (mut found, mut size) = (null(), 0);
-    // SAFETY: both names end with a zero, `facts` has as much room as the system asks for and lives
-    // until its numbers are read, and what is found there starts with 13 numbers.
+    // SAFETY: `facts` has as much room as the system asks for and lives until its numbers are read,
+    // and what is found there starts with 13 numbers.
     unsafe {
         let mut facts = vec![0u8; GetFileVersionInfoSizeW(name.start(), null_mut()) as usize];
         let start = facts.as_mut_ptr().cast();
@@ -271,7 +271,7 @@ fn registered(part: usize, key: &str, name: &str) -> String {
     let mut text = [0; 512];
     let mut size = size_of_val(&text) as u32;
     let (key, name) = (Path::from(key), Path::from(name));
-    // SAFETY: both names end with a zero, and the pointer and the size describe the buffer.
+    // SAFETY: the pointer and the size describe the buffer.
     let failure =
         unsafe { RegGetValueW(part, key.start(), name.start(), TEXTS, null_mut(), text.as_mut_ptr(), &mut size) };
     if failure == 0 { until_zero(&text) } else { String::new() }

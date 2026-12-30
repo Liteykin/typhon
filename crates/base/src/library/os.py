@@ -431,7 +431,8 @@ def kill(pid: int, signal: int, /) -> None:
 
 def waitpid(pid: int, options: int, /) -> tuple[int, int]:
     found = _call(6, pid, options)
-    return found // 4294967296, found % 4294967296
+    # On Windows, that is the exit code itself.
+    return found // 4294967296, found % 4294967296 * (256 if name == "nt" else 1)
 
 def strerror(code: int, /) -> str:
     return SystemText(0, code)

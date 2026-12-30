@@ -9,8 +9,9 @@ use super::{Access, signals, write_all};
 use alloc::{format, string::String, vec, vec::Vec};
 use core::cell::Cell;
 use core::ffi::{CStr, c_char, c_int, c_void};
+use core::marker::PhantomData;
 use core::mem::MaybeUninit;
-use core::ptr::{null, null_mut};
+use core::ptr::{NonNull, null, null_mut};
 use core::sync::atomic::{AtomicI32, AtomicU32, Ordering::Relaxed};
 
 pub mod console;
@@ -101,9 +102,14 @@ impl From<&str> for Path {
     }
 }
 
+/// Where a [`Path`] starts. A function that reads it up to the zero can be called with any of these.
+#[derive(Clone, Copy)]
+#[repr(transparent)]
+struct Start<'a>(NonNull<u16>, PhantomData<&'a Path>);
+
 impl Path {
-    fn start(&self) -> *const u16 {
-        self.0.as_ptr()
+    fn start(&self) -> Start<'_> {
+        Start(NonNull::from(&self.0[0]), PhantomData)
     }
 }
 
@@ -138,7 +144,7 @@ unsafe extern "system" {
     safe fn GetCurrentProcess() -> Handle;
     safe fn GetCurrentProcessId() -> u32;
     safe fn GetActiveProcessorCount(group: u16) -> u32;
-    fn GetEnvironmentVariableW(name: *const u16, to: *mut u16, size: u32) -> u32;
+    fn GetEnvironmentVariableW(name: Start, to: *mut u16, size: u32) -> u32;
     safe fn GetEnvironmentStringsW() -> *mut u16;
     fn FreeEnvironmentStringsW(all: *mut u16) -> c_int;
 }
