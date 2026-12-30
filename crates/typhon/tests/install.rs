@@ -57,8 +57,7 @@ impl Place {
     /// Puts this Typhon where the script installs it. Returns its path.
     fn keep_this(&self) -> PathBuf {
         self.keep_old();
-        // Linux doesn't start a program while a process has it open for writing, and that includes
-        // the processes that other tests start at this moment. So another program writes it.
+        // Another program writes it, for the reason in `write_program`.
         let mut copy = Command::new("cp");
         copy.arg(env!("CARGO_BIN_EXE_typhon")).arg(self.typhon());
         assert!(copy.status().expect("it starts").success());
@@ -165,9 +164,12 @@ impl Drop for Place {
     }
 }
 
+/// Linux doesn't start a program while a process has it open for writing, and that includes the processes that other
+/// tests start at this moment. So another program writes it.
 fn write_program(file: &Path, text: &str) {
-    fs::write(file, text).expect("it can be written");
-    fs::set_permissions(file, fs::Permissions::from_mode(0o755)).expect("it is ours");
+    let mut shell = Command::new("sh");
+    shell.args(["-c", r#"printf %s "$1" >"$0" && chmod 755 "$0""#]).arg(file).arg(text);
+    assert!(shell.status().expect("it starts").success());
 }
 
 /// Serves a folder until the tests end.
