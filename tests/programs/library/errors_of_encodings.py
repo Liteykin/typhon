@@ -24,3 +24,13 @@ try:
     raise UnicodeTranslateError("a\u20acb", 1, 2, "no word for it")
 except UnicodeTranslateError as error:
     print(error.object, error)
+
+
+def given(data: bytes, name: str) -> object:
+    try:
+        return data.decode(name)
+    except UnicodeDecodeError as error:
+        return error.args, error.args is error.args, str(error)
+
+
+print(given(b"ab\xff", "utf-8"), given(b"ab\xe2\x82", "ascii"), given(b"a\xe2\x82", "utf-8"))

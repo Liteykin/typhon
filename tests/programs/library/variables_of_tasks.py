@@ -1,6 +1,7 @@
 """Context variables: their values, going back, contexts, and tasks with their own values."""
 
 import asyncio
+import contextvars
 import sys
 from contextvars import Context, ContextVar, Token, copy_context
 
@@ -106,3 +107,20 @@ async def main() -> None:
 
 asyncio.run(main())
 print(depth.get(), name.get())
+
+
+def token_of_another() -> None:
+    one = contextvars.ContextVar[int]("one")
+    two = contextvars.ContextVar[int]("two")
+    token = one.set(1)
+    try:
+        two.reset(token)
+    except ValueError as error:
+        print(
+            str(error).startswith("<Token var=<ContextVar name='one'"),
+            str(error).endswith("was created by a different ContextVar"),
+        )
+    one.reset(token)
+
+
+token_of_another()

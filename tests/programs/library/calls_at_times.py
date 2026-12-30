@@ -1,3 +1,5 @@
+"""`sched` with a clock of its own, so that nothing really waits."""
+
 import sched
 import time
 
@@ -25,6 +27,10 @@ def pair(a: int, b: str) -> int:
     return a
 
 
+def triple(a: int, b: str, c: float) -> None:
+    print(now, a, b, c)
+
+
 def again() -> None:
     print(now, "again")
     if now < 106:
@@ -38,6 +44,8 @@ events.enter(1, 2, say, ("one, later",))
 events.enter(1, 1, say, ("one, first",))
 events.enter(1, 1, pair, (7, "x"))
 events.enterabs(102.0, 1, again)
+events.enter(1.5, 1, triple, (8, "y", 2.5))
+events.enterabs(101.75, 1, triple, (9, "z", 0.5))
 gone = events.enter(2, 1, say, ("never",))
 print(len(events.queue), [event.time for event in events.queue], gone.time, gone.priority, gone.sequence)
 events.cancel(gone)

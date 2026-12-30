@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory() as made:
     with open(folder + "/f", "w") as file:
         file.write("text")
     links = {"l": "d", "dead": "nowhere", "deeper": "nowhere/below", "loop": "loop", "slash": "d/", "up": "../x"}
+    links["whole"] = folder + "/d"
     for name, target in links.items():
         os.symlink(target, f"{folder}/{name}")
     for first in ["d", "f", *links, "x", "..", ".", ""]:

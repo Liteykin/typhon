@@ -1,3 +1,5 @@
+"""`ipaddress`: addresses, networks and interfaces, what they contain, and wrong ones."""
+
 import ipaddress
 import sys
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network, IPv6Address, IPv6Interface, IPv6Network, ip_address, ip_interface, ip_network
@@ -83,3 +85,15 @@ for call in range(9):
                 print(IPv6Address(b"123"))
     except (ValueError, IndexError, TypeError) as error:
         print(type(error).__name__, error)
+
+
+def same_networks() -> None:
+    four, six = ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("::/8")
+    print(
+        four == ipaddress.ip_network("10.0.0.0/8"), four != ipaddress.ip_network("10.0.0.0/9"),
+        four == ipaddress.IPv4Interface("10.0.0.0/8").network,
+    )
+    print(ipaddress.IPv4Network("0.0.0.0/8") == ipaddress.IPv6Network("::/8"), {four: 1, six: 2}[six])
+
+
+same_networks()

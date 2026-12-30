@@ -1,5 +1,6 @@
 """Everything in `difflib`, for random changes of a text."""
 
+import difflib
 import random
 from difflib import (
     IS_CHARACTER_JUNK, IS_LINE_JUNK, Differ, SequenceMatcher, context_diff, get_close_matches, ndiff, restore,
@@ -51,6 +52,11 @@ def main() -> None:
                 print(shown)
         delta = list(ndiff(a, b))
         assert list(restore(delta, 1)) == a and list(restore(delta, 2)) == b
+    for wrong in (lambda: get_close_matches("a", ["a"], n=0), lambda: get_close_matches("a", ["a"], cutoff=1.5), lambda: list(restore(["- a"], 3))):
+        try:
+            print(wrong())
+        except ValueError as error:
+            print(error)
     print(total)
     letters = "".join(seed.choices("ab cdefgh", k=300))
     other = "".join(seed.choices("ab cdefgh", k=280))
@@ -60,3 +66,17 @@ def main() -> None:
 
 
 main()
+
+
+def almost_the_same() -> None:
+    matcher = difflib.SequenceMatcher(None, "abxcd", "abcd")
+    print(matcher.get_opcodes() == matcher.get_opcodes(), matcher.get_opcodes() is matcher.get_opcodes())
+    before = ["one\n", "  the same line here\n", "two\n", "three and more\n"]
+    after = ["ones\n", "x\n", "  the same line here\n", "three and mores\n"]
+    print("".join(difflib.ndiff(before, after)))
+    print(
+        "".join(difflib.ndiff(["aaaa bbbb cccc\n", "same\n"], ["zzz\n", "aaaa bbbb cccd\n", "aaaa bbbb cccc\n", "yyy\n"])),
+    )
+
+
+almost_the_same()

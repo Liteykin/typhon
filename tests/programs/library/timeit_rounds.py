@@ -79,6 +79,8 @@ def times(size: int) -> None:
     )
     print(measure("pass", timer=tick, number=3), measure("square(2)", "square(1)", tick, 5, globals()))
     print(repeat("pass", "pass", tick, 4, 1), repeat(timer=tick, number=1, repeat=2), measure("", tick, tick, 1))
+    print(measure(setup=tick, timer=tick, number=2), repeat(tick, timer=tick, repeat=2, number=1), repeat(setup=tick, timer=tick, repeat=3, number=2))
+    print(repeat("pass", tick, tick, 2, 3), repeat(tick, "pass", tick, 2, 3))
 
 
 setup = """

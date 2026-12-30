@@ -1,6 +1,10 @@
-# Messages made of parts: texts, files, pictures, sounds and other messages.
+"""Messages made of parts: texts, files, pictures, sounds and other messages."""
+
 import email
 import email.encoders
+import email.iterators
+import email.policy
+import io
 from collections.abc import Callable
 from email.charset import Charset
 from email.message import Message
@@ -89,3 +93,35 @@ texts()
 letter()
 kinds()
 codings()
+
+
+class Letter(Message):
+    pass
+
+
+def kinds_and_classes() -> None:
+    print(
+        MIMEAudio(b"FORM\0\0\0\0AIFF").get_content_type(), MIMEAudio(b"FORM\0\0\0\0AIFC").get_content_type(),
+        MIMEAudio(b".snd\0\0").get_content_type(),
+    )
+    print(
+        MIMEImage(b"RIFF\0\0\0\0WEBPVP8 ").get_content_type(), MIMEImage(b"P5\n1").get_content_type(),
+        MIMEImage(b"P3 ").get_content_type(),
+    )
+    for make in (lambda: MIMEImage(b"P9\n1"), lambda: MIMEAudio(b"FORM\0\0\0\0NOPE")):
+        try:
+            print(make().get_content_type())
+        except TypeError as error:
+            print(error)
+    text = "Subject: a\n\nbody\n"
+    print(
+        type(email.message_from_bytes(text.encode(), Letter)).__name__,
+        type(email.message_from_file(io.StringIO(text), Letter)).__name__,
+    )
+    print(
+        type(email.message_from_binary_file(io.BytesIO(text.encode()), Letter, policy=email.policy.compat32)).__name__,
+    )
+    print([part.get_content_type() for part in email.iterators.walk(email.message_from_string(text))])
+
+
+kinds_and_classes()

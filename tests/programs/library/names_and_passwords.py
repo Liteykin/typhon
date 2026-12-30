@@ -15,3 +15,16 @@ for t in ("machine a login b password c\n", "machine a\nlogin b\naccount d passw
     show(t)
 try: netrc.netrc("/none")
 except Exception as e: print(type(e).__name__, e)
+
+# Nobody else may read the file in the folder of the user, unless it only names somebody anonymous.
+with tempfile.TemporaryDirectory() as home:
+    os.environ["HOME"] = home
+    try: netrc.netrc()
+    except FileNotFoundError as error: print(type(error).__name__)
+    path = os.path.join(home, ".netrc")
+    for text in ("machine a login b password c\n", "machine a login anonymous password c\n", "default password x\n", "machine a login b bad"):
+        with open(path, "w") as file: file.write(text)
+        for mode in (0o644, 0o640, 0o600):
+            os.chmod(path, mode)
+            try: print(oct(mode), netrc.netrc().hosts, netrc.netrc(path).hosts == netrc.netrc().hosts)
+            except netrc.NetrcParseError as error: print(oct(mode), error.msg, str(error).replace(path, "F"), error.lineno)

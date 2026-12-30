@@ -4,6 +4,7 @@ import io
 import mimetypes
 import os
 import sys
+import warnings
 
 NAMES = (
     "index.html a.tar.gz a.TAR.GZ a.tgz a.svgz photo.JPG x.mid noend .html a.html/ a.html?x http://h/a.css?q=1#f.png "
@@ -35,3 +36,20 @@ print(mimetypes.read_mime_types("nothing.types"))
 mimetypes.init(["own.types"])
 print(mimetypes.guess_type("x.one"), mimetypes.MimeTypes(("own.types",)).guess_type("x.uno"))
 os.remove("own.types")
+
+# Without a kind or an ending there is nothing to add, and an ending without its dot is an old habit.
+own.add_type("", ".empty")
+own.add_type("x/none", "")
+print(own.guess_type("a.empty"), own.guess_extension("x/none"), own.guess_all_extensions("x/none"))
+with warnings.catch_warnings(record=True) as told:
+    warnings.simplefilter("always")
+    own.add_type("x/dotless", "dotless")
+print([(one.category.__name__, str(one.message)) for one in told], own.guess_extension("x/dotless"), own.guess_type("a.dotless"))
+
+
+def own_kinds() -> None:
+    own = mimetypes.MimeTypes()
+    print(own.guess_type("a.tar.gz"), own.guess_type("a.html"), mimetypes.inited)
+
+
+own_kinds()

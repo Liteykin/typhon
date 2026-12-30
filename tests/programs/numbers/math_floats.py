@@ -112,3 +112,15 @@ print(math.dist((0, 0), (3, 4)), math.dist((1.5, 0.0), (0.0, 2.0)), math.dist([1
 print(math.sqrt(16), math.sin(True), math.pow(2, 10), math.copysign(3, -0.0), math.atan2(1, -1))
 print(math.pi, math.e, math.tau, math.inf, math.nan, math.copysign(1.0, math.nan))
 print(list(map(math.sqrt, [4.0, 9.0])), sorted([4.0, 9.0, 2.25], key=math.cos), max([1.0, 2.0], key=math.sin))
+
+
+def logarithms() -> None:
+    print(math.log(8, 2), math.log(100.0, 10), math.log(10 ** 400, 10), math.log(3, 3.0))
+    for x, base in ((8.0, 1.0), (0.0, 2.0), (2.0, -1.0)):
+        try:
+            print(math.log(x, base))
+        except (ValueError, ZeroDivisionError) as error:
+            print(type(error).__name__, error)
+
+
+logarithms()

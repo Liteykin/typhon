@@ -1,6 +1,6 @@
 """What `keys()`, `items()` and `values()` give, for an own `Mapping` and kept from a dictionary."""
 
-from collections.abc import ItemsView, Iterator, KeysView, Mapping, MappingView, Set, ValuesView
+from collections.abc import ItemsView, Iterator, KeysView, Mapping, MappingView, MutableSet, Set, ValuesView
 
 
 class Low(Mapping[str, int]):
@@ -63,3 +63,70 @@ tell(s.items())
 tell(m.values())
 tell({"a"})
 tell(1)
+
+
+class Small(Set[int]):
+    def __init__(self, items: list[int]) -> None:
+        self.items = items
+
+    def __contains__(self, item: object) -> bool:
+        return item in self.items
+
+    def __iter__(self) -> Iterator[int]:
+        return iter(self.items)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+
+class Changing(MutableSet[int]):
+    def __init__(self, items: list[int]) -> None:
+        self.items = items
+
+    def __contains__(self, item: object) -> bool:
+        return item in self.items
+
+    def __iter__(self) -> Iterator[int]:
+        return iter(self.items)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+    def add(self, value: int) -> None:
+        if value not in self.items:
+            self.items.append(value)
+
+    def discard(self, value: int) -> None:
+        if value in self.items:
+            self.items.remove(value)
+
+
+class Table(Mapping[str, int]):
+    def __getitem__(self, key: str) -> int:
+        return {"a": 1, "b": 2}[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter("ab")
+
+    def __len__(self) -> int:
+        return 2
+
+    def __repr__(self) -> str:
+        return "Table()"
+
+
+def smaller_and_larger() -> None:
+    print(
+        Small([1, 2]) <= Small([2, 3, 4]), Small([1, 2]) < Small([1, 2, 3]), Small([1, 2]) >= Small([2]),
+        Small([1, 2]) >= Small([3]),
+    )
+    some = Changing([1, 2, 3])
+    some ^= Changing([3, 4])
+    print(some.items)
+    some ^= Changing([1, 5])
+    print(sorted(some.items))
+    keys = Table().keys()
+    print("a" in keys, "c" in keys, isinstance(keys, KeysView), len(keys))
+
+
+smaller_and_larger()
