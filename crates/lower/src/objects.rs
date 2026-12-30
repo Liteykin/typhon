@@ -464,7 +464,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
     pub fn matches(&mut self, a: Val, b: Val, inside: bool) -> Match {
         let types = (self.f.ty(a), self.f.ty(b));
         if self.is_union(a) || self.is_union(b) {
-            let equal = self.equal_unions(CompareOp::Eq, a, b);
+            let equal = self.equal_unions(CompareOp::Eq, a, b, inside);
             let floats = if inside { (self.float_in(a), self.float_in(b)) } else { (None, None) };
             let unclear = floats.0.zip(floats.1).map(|(a, b)| self.are_nan(a, b));
             return Match { equal, unclear };

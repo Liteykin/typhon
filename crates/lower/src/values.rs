@@ -1153,7 +1153,7 @@ impl Builder<'_, '_, '_> {
         if let Some(positive) = positive
             && (self.is_union(left) || self.is_union(right))
         {
-            let equal = self.equal_unions(positive, left, right);
+            let equal = self.equal_unions(positive, left, right, false);
             return if op == positive { equal } else { self.not(equal) };
         }
         let is_value = |v| matches!(self.f.ty(v), Type::Value(_));

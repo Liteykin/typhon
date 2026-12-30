@@ -731,35 +731,53 @@ impl<'b> Builder<'b, '_, '_> {
         Some(self.either(is_there, |b| b.choice(value, place), |b| b.zero(Type::Float)))
     }
 
-    /// Whether code that takes a value apart would find the same type inside of it again, and so
-    /// have no end. The runtime has to go through such a value. Of what is behind an address, code
-    /// only takes unions apart.
-    pub fn has_no_end(&self, ty: Type) -> bool {
+    /// Everything that code meets which takes a value apart, if it would find the same type inside of
+    /// it again and so have no end. `follows` tells what it takes apart of what is behind an address.
+    fn circle(&self, ty: Type, follows: impl Fn(&Layout) -> bool) -> Option<Vec<Shape>> {
         let layouts = self.program.layouts();
         let taken_apart = |ty: Type| match ty {
             Type::Value(shape) => Some(shape),
-            Type::Ref(shape) if matches!(layouts.get(shape.0 as usize), Some(Layout::Union(..))) => Some(shape),
+            Type::Ref(shape) if layouts.get(shape.0 as usize).is_some_and(&follows) => Some(shape),
             _ => None,
         };
-        let is_circle = |shape: &Shape| self.program.shapes.circles.has(shape.0.into());
-        let Some(start) = taken_apart(ty).filter(is_circle) else { return false };
-        let (mut seen, mut next) = (vec![start], 0);
+        let leads_back = |shape: &Shape| self.program.shapes.circles.has(shape.0.into());
+        let start = taken_apart(ty).filter(leads_back)?;
+        let (mut seen, mut next, mut is_circle) = (vec![start], 0, false);
         while let Some(&shape) = seen.get(next) {
             for inside in layouts[shape.0 as usize].contents().into_iter().filter_map(taken_apart) {
-                if inside == start {
-                    return true;
-                }
+                is_circle |= inside == start;
                 if !seen.contains(&inside) {
                     seen.push(inside);
                 }
             }
             next += 1;
         }
-        false
+        is_circle.then_some(seen)
     }
 
-    /// Whether two values are equal, or the same object, if one of them is of a union.
-    pub fn equal_unions(&mut self, op: CompareOp, left: Val, right: Val) -> Val {
+    /// Whether code that hashes each part of a value has no end, so that the runtime has to do it.
+    pub fn has_no_end(&self, ty: Type) -> bool {
+        self.circle(ty, |layout| matches!(layout, Layout::Union(..))).is_some()
+    }
+
+    /// The same for code that compares two values. The runtime compares two tuples behind addresses,
+    /// but for one of any length and one whose length the types know, code looks at each item.
+    fn compare_without_end(&self, types: [Type; 2]) -> bool {
+        if types.iter().all(|&ty| self.has_no_end(ty)) {
+            return true;
+        }
+        let is_row = |layout: &Layout| matches!(layout, Layout::Row(item) if *item != Type::Byte);
+        let follows = |layout: &Layout| layout.is_tuple() || matches!(layout, Layout::Union(..)) || is_row(layout);
+        let [Some(a), Some(b)] = types.map(|ty| self.circle(ty, follows)) else { return false };
+        let has = |circle: &[Shape], is_it: fn(&Layout) -> bool| {
+            circle.iter().any(|shape| is_it(&self.program.layouts()[shape.0 as usize]))
+        };
+        has(&a, is_row) && has(&b, Layout::is_tuple) || has(&b, is_row) && has(&a, Layout::is_tuple)
+    }
+
+    /// Whether two values are equal, or the same object, if one of them is of a union. `inside` says
+    /// whether they are parts of something else, where the same object is always equal to itself.
+    pub fn equal_unions(&mut self, op: CompareOp, left: Val, right: Val, inside: bool) -> Val {
         for (value, other) in [(left, right), (right, left)] {
             if self.f.op(value) == Op::Null {
                 return self.is_none(other, true);
@@ -767,7 +785,9 @@ impl<'b> Builder<'b, '_, '_> {
         }
         let is_first = self.is_union(left);
         let (value, other) = if is_first { (left, right) } else { (right, left) };
-        if [left, right].iter().all(|&v| self.has_no_end(self.f.ty(v))) {
+        // The runtime takes two values at one address as equal, which a NaN isn't. Code for one step
+        // always has an end, as what follows is inside.
+        if inside && self.compare_without_end([left, right].map(|v| self.f.ty(v))) {
             let (left, right) = (self.boxed(left), self.boxed(right));
             return self.equal(left, right, op == CompareOp::Eq);
         }
