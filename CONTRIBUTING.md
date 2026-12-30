@@ -1,0 +1,58 @@
+# Contributing
+
+Thank you for helping. A change is small, does one thing, and has a test. How the tests work is in
+[docs/testing.md](docs/testing.md).
+
+## From an idea to `main`
+
+There is one long-lived branch, `main`, and it always works.
+
+1. Start a short branch from the newest `main`. It should live for a day or two, not for weeks.
+2. Open a pull request early. Large work goes in as several small ones. What isn't finished stays an error with a
+   message (E0901), so that it can be on `main` and nobody gets a wrong answer.
+3. If `main` has moved on, rebase the branch instead of merging `main` into it.
+4. When everything is green, the pull request becomes one commit on `main`, and its branch goes away.
+
+Before you push:
+
+```sh
+cargo fmt --all
+cargo clippy --workspace --all-targets
+cargo test
+```
+
+## The title
+
+The title and the text of the pull request become the message of the commit. The title follows
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```text
+feat(check): find indexes that are always too large
+fix(runtime): give back the memory of a text that grows
+perf(lower)!: keep small tuples in registers
+```
+
+| Type | For |
+|---|---|
+| `feat` | Something that programs or people can do now |
+| `fix` | A wrong answer, a crash, a wrong message |
+| `perf` | Fewer cycles, less memory, a smaller program, faster compiling |
+| `refactor`, `test`, `docs`, `build`, `ci`, `chore` | Everything that users of Typhon don't notice |
+| `revert` | Takes a change back |
+
+The part in brackets is optional. It is a crate, such as `syntax`, `check` or `runtime`, or a topic, such as `library`.
+A `!` marks a change after which existing programs need a change too.
+
+## Who worked on it
+
+The text ends with a line for everyone who worked on the change, yourself included:
+
+```text
+Co-authored-by: Your Name <you@users.noreply.github.com>
+```
+
+AI is welcome, under three conditions:
+
+- **Use the newest model** that its maker offers.
+- **Name it**, with a line of its own: `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>`.
+- **Answer for it.** You have read and tested everything, and can explain it.
