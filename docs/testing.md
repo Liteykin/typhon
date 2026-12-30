@@ -23,11 +23,36 @@ cargo run -- run tests/programs/lists/sorting.py  # one test, to compare with `p
 BLESS=1 cargo test -p typhon --test run errors    # accepts new texts: read `git diff` before a commit
 ```
 
-`JOBS` is the number of programs that run at the same time, `TYPHON_PYTHON` the CPython to compare with. With `PART=2/3`,
-only every third test program runs, from the second one on: that is how the computers of the pipeline share the work.
+These variables change what a run of the suite does:
+
+| Variable | |
+|---|---|
+| `JOBS` | How many programs run at the same time |
+| `TYPHON_PYTHON` | The CPython to compare with |
+| `ONLY="tests/typing tests/programs/lists"` | Only the test programs in these folders |
+| `PART=2/3` | The second of three parts, for computers that share the work |
 
 Some builds of CPython have only the slow `decimal`, which words its errors in other ways. GitHub's for Linux are among
 them. With such a build, `library/decimals.py` isn't compared.
+
+## On GitHub
+
+The pipeline in `.github/workflows/ci.yml` runs everything on every commit of `main`. For a pull request,
+`tests/support/affected.py` works out what the change can affect:
+
+| Change | What runs |
+|---|---|
+| Documentation only | Nothing else |
+| Test programs only | The unit tests, and the suite with the folders that changed |
+| Crates | Their unit tests and those of all crates that depend on them, and the whole suite |
+| Anything else, or a file that is gone | Everything |
+
+Most time of the suite goes into `clang`. There, `tests/support/clang.rs` stands in for it and keeps the machine code of
+each program. As long as Typhon makes the same text of a program, `clang` doesn't have to compile it again: not when you
+push once more, and not on `main` after the merge. Every program is still linked, and runs.
+
+Linux runs all test programs on x86-64, with the oldest `clang` and with the newest one, and on ARM64. macOS 26 runs a
+third of them and macOS 27 the others, because GitHub has few of these computers.
 
 ## Adding a test
 

@@ -23,6 +23,9 @@ cargo clippy --workspace --all-targets
 cargo test
 ```
 
+`ci` runs these on all systems that Typhon supports, as far as your change can affect them.
+[docs/testing.md](docs/testing.md#on-github) says how it decides that.
+
 ## The title
 
 The title and the text of the pull request become the message of the commit. The title follows
@@ -56,8 +59,8 @@ The text of the pull request ends with a line for you:
 Co-authored-by: Your Name <you@users.noreply.github.com>
 ```
 
-Everyone else who worked on it, AI models too, has such a line at the end of the commits instead. GitHub adds those lines
-when it merges, so that everyone is named once.
+Nobody else belongs there. Everyone else who worked on it, AI models too, has such a line at the end of the commits
+instead. GitHub adds those lines when it merges, so that everyone is named once. The check `message` looks at this.
 
 AI is welcome, under three conditions:
 
