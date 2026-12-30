@@ -68,12 +68,14 @@ impl Checker<'_, '_> {
     /// as each of its parts can be there.
     fn learn_parts(&mut self, name: Sym, whole: Ty, all: &[Ty]) {
         let known = &self.out.known;
-        if !all.iter().any(|&ty| known.kind(ty) == Some(Kind::Tuple) && known.item(ty) == Some(whole)) {
+        let row = |ty: Ty| known.item(ty).filter(|_| known.kind(ty) == Some(Kind::Tuple));
+        if !all.iter().any(|&ty| row(ty) == Some(whole)) {
             return;
         }
-        let parts = all.iter().flat_map(|&ty| known.parts(ty).unwrap_or_default());
+        let rows = all.iter().filter_map(|&ty| row(ty)).filter(|&item| item != whole);
+        let parts = all.iter().flat_map(|&ty| known.parts(ty).unwrap_or_default()).copied().chain(rows);
         let parts: Vec<Ty> =
-            parts.filter(|&&ty| known.shows_class(ty).is_none()).flat_map(|&ty| known.alternatives(ty)).collect();
+            parts.filter(|&ty| known.shows_class(ty).is_none()).flat_map(|ty| known.alternatives(ty)).collect();
         parts.into_iter().for_each(|ty| self.learn_anything(name, ty));
     }
 

@@ -265,7 +265,9 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let (from, to) = (self.tuple_parts(have), self.tuple_parts(wanted));
         let is_row = self.is_row(wanted);
         if !is_row && (from.is_none() || to.is_none()) || from.is_none() && !self.is_row(have) {
-            return value;
+            // The types of objects only differ in code that never runs.
+            let is_other = have.is_ref() && wanted.is_ref() && !wanted.takes(have) && !self.f.is_mixed(wanted);
+            return if is_other { self.emit(Op::Unary(Unary::Known, value), wanted) } else { value };
         }
         // A tuple of the same length, with parts that can be `None` where they couldn't before,
         // or one of any length.

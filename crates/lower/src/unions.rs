@@ -136,14 +136,40 @@ impl<'b> Builder<'b, '_, '_> {
         }
     }
 
+    /// Whether a value could be one of another type because the checker knows more about it than its
+    /// own type says, such as that it isn't `None`.
+    fn could_be(&self, ty: Type, other: Type) -> bool {
+        let is_row = self.is_row(other) && self.tuple_parts(ty).is_some();
+        if ty.is_ref() && other.is_ref() || is_row || self.can_become(ty, other) {
+            return true;
+        }
+        if let Some(from) = self.choices(ty) {
+            return from.iter().any(|&ty| self.could_be(ty, other));
+        }
+        if let Some(to) = self.choices(other) {
+            return to.iter().any(|&other| self.could_be(ty, other));
+        }
+        if let (Some(from), Some(to)) = (self.tuple_parts(ty), self.tuple_parts(other)) {
+            return self.are_close(from, to);
+        }
+        match (self.is_maybe(ty), self.is_maybe(other)) {
+            (None, None) => matches!((ty, other), (Type::Int | Type::Bool, Type::Float)),
+            (from, to) => self.could_be(from.unwrap_or(ty), to.unwrap_or(other)),
+        }
+    }
+
+    fn are_close(&self, from: &[Type], to: &[Type]) -> bool {
+        from.len() == to.len() && from.iter().zip(to).all(|(&ty, &other)| self.could_be(ty, other))
+    }
+
     /// Where a type has its place in a union, or one that a value of it can be converted to.
     fn choice_for(&self, ty: Type, types: &[Type]) -> Option<usize> {
         let same = types.iter().position(|&other| other == ty);
         same.or_else(|| types.iter().position(|&other| self.can_become(ty, other))).or_else(|| {
-            let count = self.tuple_parts(ty).map(<[Type]>::len);
+            let from = self.tuple_parts(ty);
             let is_close = |&other: &Type| {
-                self.is_row(other) && (count.is_some() || self.is_row(ty))
-                    || count.is_some() && count == self.tuple_parts(other).map(<[Type]>::len)
+                self.is_row(other) && (from.is_some() || self.is_row(ty))
+                    || from.zip(self.tuple_parts(other)).is_some_and(|(from, to)| self.are_close(from, to))
             };
             // An object with a `__call__` goes where functions go.
             let is_object = match ty {
@@ -153,6 +179,18 @@ impl<'b> Builder<'b, '_, '_> {
             let function = self.program.functions().filter(|_| is_object).map(Type::Ref);
             types.iter().position(is_close).or_else(|| types.iter().position(|&other| Some(other) == function))
         })
+    }
+
+    /// What a part of a value is where a test of that part has told its type. Other values of the
+    /// union can have a part there that isn't of this type, and then this code doesn't run.
+    pub fn fit_if_possible(&mut self, value: Val, wanted: Type) -> Val {
+        let have = self.f.ty(value);
+        let sure = self.is_maybe(have).unwrap_or(have);
+        let is_possible = match (self.choices(sure), self.choices(wanted)) {
+            (None, Some(to)) => self.choice_for(sure, to).is_some(),
+            _ => self.could_be(sure, wanted),
+        };
+        if is_possible { self.fit(value, wanted) } else { self.zero(wanted) }
     }
 
     /// The same value in the form of another type, if one of both is a union.
@@ -266,15 +304,20 @@ impl<'b> Builder<'b, '_, '_> {
     /// The value itself, once it is known which type it has. That can still be `None`.
     fn leave_union(&mut self, value: Val, from: &[Type], wanted: Type) -> Val {
         let sure = self.is_maybe(wanted).unwrap_or(wanted);
-        let place = from.iter().position(|&ty| ty == sure);
-        let places = || (0..from.len()).filter(|&place| self.choice_for(from[place], &[sure]).is_some());
-        if place.is_none() && places().count() > 1 {
-            // `tuple[str, int] | tuple[str, float]` becomes a `tuple[str, int | float]`.
-            let (places, found) = (places().collect::<Vec<_>>(), self.tag(value));
+        let has_same = from.contains(&sure);
+        let places = (0..from.len()).filter(|&place| match has_same {
+            true => self.can_become(from[place], sure),
+            false => self.choice_for(from[place], &[sure]).is_some(),
+        });
+        let places: Vec<usize> = places.collect();
+        // Only code that never runs wants something else.
+        let Some(&place) = places.first() else { return self.zero(wanted) };
+        if places.len() > 1 {
+            // `tuple[str, int] | tuple[str, float]` becomes a `tuple[str, int | float]`, and what is a
+            // tuple in an `object` can be a `tuple[object, ...]` or have a form of its own.
+            let found = self.tag(value);
             return self.leave_any(value, found, &places, wanted);
         }
-        // Only code that never runs wants something else.
-        let Some(place) = place.or_else(|| places().next()) else { return self.zero(wanted) };
         let part = |b: &mut Self| {
             let part = b.choice(value, place);
             if sure == wanted {

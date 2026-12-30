@@ -1532,6 +1532,7 @@ impl Checker<'_, '_> {
             false if is_equality => (self.plain_or_none(left), self.plain_or_none(right)),
             _ => (l, r),
         };
+        let (l, r) = self.settle_sides([(left, l), (right, r)], &Sym::comparison_methods(op));
         self.compare_objects(op, (left, l), (right, r));
     }
 

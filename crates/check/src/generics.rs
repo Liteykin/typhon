@@ -431,7 +431,11 @@ impl<'t> Checker<'t, '_> {
                 Item::Function(function) => (function, tree.prelude.functions),
                 Item::Class(class) => (class, tree.prelude.classes),
             };
-            if place < own || self.lessons.instances.types(generic.item).is_some() {
+            // The branches for several types come from here, and may only have been needed as long as
+            // some types weren't known.
+            let is_split = matches!(generic.item, Item::Function(function)
+                if tree.functions[function as usize].remarks.is_split);
+            if place < own || is_split || self.lessons.instances.types(generic.item).is_some() {
                 continue;
             }
             self.given.clear();

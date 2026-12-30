@@ -1276,7 +1276,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         if self.is_union(list) {
             return self.each_choice(list, &mut |b, list| {
                 let item = b.item_at(list, (index, id), wanted);
-                b.fit(item, wanted)
+                b.fit_if_possible(item, wanted)
             });
         }
         if self.is_map(list) {
