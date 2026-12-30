@@ -13,15 +13,12 @@ concurrency:
 jobs:
   message:
     permissions:
-      contents: read
       pull-requests: read
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     env:
       TITLE: ${{ github.event.pull_request.title }}
       TEXT: ${{ github.event.pull_request.body }}
-      GH_TOKEN: ${{ github.token }}
-      COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
     steps:
       - name: The title is a conventional commit
         run: |
@@ -32,6 +29,9 @@ jobs:
           fi
       # GitHub adds the co-authors of the commits below the text when it merges, and counts them there.
       - name: Everyone who worked on it is named once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
         run: |
           people() {
             grep -iE '^co-authored-by: [^<>]+ <[^<> ]+@[^<> ]+>[[:space:]]*$' | grep -oE '<.+>' | tr '[:upper:]' '[:lower:]' | sort -u
@@ -45,7 +45,8 @@ jobs:
             echo '::error::Name only yourself in the text. Everyone else, AI too, belongs in the commits, see CONTRIBUTING.md'
             exit 1
           fi
-          if [ -z "$text" ] || printf '%s\n' "$text" | grep -qx '<you@users.noreply.github.com>'; then
+          # An address that starts with `noreply@` belongs to an AI model, and the other one stands in the template.
+          if [ -z "$text" ] || printf '%s\n' "$text" | grep -qE '^<(noreply@|you@users\.noreply\.github\.com>)'; then
             echo '::error::End the text with "Co-authored-by: Your Name <address>", and name yourself there, see CONTRIBUTING.md'
             exit 1
           fi

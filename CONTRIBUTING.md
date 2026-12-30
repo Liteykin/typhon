@@ -62,9 +62,11 @@ Co-authored-by: Your Name <you@users.noreply.github.com>
 Nobody else belongs there. Everyone else who worked on it, AI models too, has such a line at the end of the commits
 instead. GitHub adds those lines when it merges, so that everyone is named once. The check `message` looks at this.
 
-AI is welcome. Please use one of the newest models, name it in the commits, and answer for the result: you have read and
-tested everything, and can explain it. Good ones at the moment are Claude Opus 5.6, Claude Fable 5.2, Gemini 4 Carbon,
-Gemini 4 Neon and GPT-6.3 Astra.
+AI is welcome, under three conditions:
+
+- **Use the newest model** that its maker offers.
+- **Name it** in the commits: `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>`.
+- **Answer for it.** You have read and tested everything, and can explain it.
 
 ## A new version
 
