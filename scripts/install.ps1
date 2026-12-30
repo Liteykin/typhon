@@ -4,7 +4,7 @@
 #
 # It puts one file, `typhon.exe`, into `~\.local\bin`, and changes nothing else. Two variables in
 # the environment change that: `$env:TYPHON_VERSION` selects a version, and
-# `$env:TYPHON_INSTALL_DIR` a folder. Windows is there from the first version after 0.1.1 on.
+# `$env:TYPHON_INSTALL_DIR` a folder. The first version for Windows is 0.2.0.
 # `install.sh` is the same for other systems.
 #
 # `typhon update` has this file inside of it and runs it too. It sets `TYPHON_INSTALLED` to its own
