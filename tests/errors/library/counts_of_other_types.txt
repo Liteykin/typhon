@@ -1,0 +1,55 @@
+error[E0901]: counts with other types than the `Counter` has are not supported yet
+   --> tests/errors/library/counts_of_other_types.py:18:1
+    |
+ 18 | total.update(flags)
+    | ^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: counts with other types than the `Counter` has are not supported yet
+   --> tests/errors/library/counts_of_other_types.py:19:1
+    |
+ 19 | total.update(rates)
+    | ^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: counts with other types than the `Counter` has are not supported yet
+   --> tests/errors/library/counts_of_other_types.py:20:1
+    |
+ 20 | total.update(numbers)
+    | ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: counts with other types than the `Counter` has are not supported yet
+   --> tests/errors/library/counts_of_other_types.py:21:1
+    |
+ 21 | total.subtract(row)
+    | ^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: counts with other types than the `Counter` has are not supported yet
+   --> tests/errors/library/counts_of_other_types.py:22:1
+    |
+ 22 | total.subtract(anything)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: counts with other types than the `Counter` has are not supported yet
+   --> tests/errors/library/counts_of_other_types.py:23:14
+    |
+ 23 | print(total, Counter(rates))
+    |              ^^^^^^^^^^^^^^
+
+error[E0901]: counts with other types than the `Counter` has are not supported yet
+   --> tests/errors/library/counts_of_other_types.py:25:9
+    |
+ 25 | stock = Stock(rates)
+    |         ^^^^^^^^^^^^
+
+error[E0901]: counts with other types than the `Counter` has are not supported yet
+   --> tests/errors/library/counts_of_other_types.py:26:1
+    |
+ 26 | stock.update(row)
+    | ^^^^^^^^^^^^^^^^^
+
+error[E0901]: counts with other types than the `Counter` has are not supported yet
+   --> tests/errors/library/counts_of_other_types.py:27:1
+    |
+ 27 | stock.subtract(rates)
+    | ^^^^^^^^^^^^^^^^^^^^^
+
+9 errors in tests/errors/library/counts_of_other_types.py

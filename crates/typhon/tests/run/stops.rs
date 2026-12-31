@@ -155,6 +155,11 @@ fn stops_where_python_would_go_further() {
             "an `Any` is used as something that it isn't",
         ),
         (
+            "from collections import Counter\nfrom typing import Any\n\ntotal: Counter[str] = Counter()\n\
+             more: list[Any] = [[\"a\"], {\"a\": 3}]\nprint(1)\nfor counts in more:\n    total.update(counts)\n",
+            "an `Any` is used as something that it isn't",
+        ),
+        (
             "from typing import Any\n\nclass A: ...\n\ndef f(x: int) -> None: ...\n\n\
              def show(kind: Any) -> None:\n    try:\n        print(kind.__name__)\n    \
              except AttributeError as error:\n        print(error)\n\nshow(A)\nshow(f)\n",

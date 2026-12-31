@@ -1,4 +1,4 @@
-from typing import Any, Callable, Iterable, Iterator, Self, final
+from typing import Any, Callable, Iterable, Iterator, Protocol, Self, final
 from heapq import nlargest
 from sys import maxsize
 from builtins.wrapped import UserString  # if named
@@ -294,6 +294,17 @@ class deque[T]:
             return len(self) >= len(other)
         return self[index] >= other[index]
 
+# What has a dictionary inside of it. A `Counter` takes the counts in there. As something to go
+# over, it would only give its keys.
+class _Mapped[K, V](Protocol):
+    def _kept(self) -> dict[K, V]: ...
+
+class _Inside(Protocol):
+    def _kept(self) -> object: ...
+
+def _refuse_counts() -> None:
+    RefuseLater(False, "counts with other types than the `Counter` has are not supported yet")
+
 # Classes around a dictionary. `_dict` is what `dict(...)` makes of one.
 @final
 class Counter[T]:
@@ -308,6 +319,15 @@ class Counter[T]:
         for item, count in counts.items():
             self._map[item] = self._map.get(item, 0) + count
 
+    def update(self, counts: _Mapped[T, int], /) -> None:
+        self.update(counts._kept())
+
+    def update(self, counts: _Inside, /) -> None:
+        _refuse_counts()
+
+    def update[K, V](self, counts: dict[K, V], /) -> None:
+        _refuse_counts()
+
     def update(self, iterable: Iterable[T] = (), /) -> None:
         for item in iterable:
             self._map[item] = self._map.get(item, 0) + 1
@@ -318,6 +338,15 @@ class Counter[T]:
     def subtract(self, counts: dict[T, int], /) -> None:
         for item, count in counts.items():
             self._map[item] = self._map.get(item, 0) - count
+
+    def subtract(self, counts: _Mapped[T, int], /) -> None:
+        self.subtract(counts._kept())
+
+    def subtract(self, counts: _Inside, /) -> None:
+        _refuse_counts()
+
+    def subtract[K, V](self, counts: dict[K, V], /) -> None:
+        _refuse_counts()
 
     def subtract(self, iterable: Iterable[T] = (), /) -> None:
         for item in iterable:
@@ -507,6 +536,11 @@ def Counter[T](counts: Counter[T], /) -> Counter[T]:
 def Counter[T](counts: dict[T, int], /) -> Counter[T]:
     new: Counter[T] = Counter()
     new._map = counts.copy()
+    return new
+
+def Counter[T, V](counts: _Mapped[T, V], /) -> Counter[T]:
+    new: Counter[T] = Counter()
+    new.update(counts)
     return new
 
 def Counter(**counts: int) -> Counter[str]:
@@ -744,6 +778,9 @@ class OrderedDict[K, V]:
 
     def _dict(self) -> dict[K, V]:
         return {self._keys[place]: self._values[place] for place in self._each(self._state)}
+
+    def _kept(self) -> dict[K, V]:
+        return self._dict()
 
     def copy(self) -> OrderedDict[K, V]:
         new: OrderedDict[K, V] = OrderedDict()
@@ -1023,6 +1060,9 @@ class _OrderedDict[K, V]:
     def _dict(self) -> dict[K, V]:
         return self.__items__._dict()
 
+    def _kept(self) -> dict[K, V]:
+        return self.__items__._dict()
+
     def __len__(self) -> int:
         return len(self.__items__)
 
@@ -1169,6 +1209,14 @@ class _Counter[T]:
         self.__items__: Counter[T] = Counter()
         self.update(counts)
 
+    def __init__(self, counts: _Mapped[T, int], /) -> None:
+        self.__items__: Counter[T] = Counter()
+        self.update(counts)
+
+    def __init__(self, counts: _Inside, /) -> None:
+        self.__items__: Counter[T] = Counter()
+        _refuse_counts()
+
     def __init__(self, iterable: Iterable[T], /) -> None:
         self.__items__: Counter[T] = Counter()
         self.update(iterable)
@@ -1245,6 +1293,15 @@ class _Counter[T]:
         for item, count in counts.items():
             self[item] = count + self.__items__.get(item, 0)
 
+    def update(self, counts: _Mapped[T, int], /) -> None:
+        self.update(counts._kept())
+
+    def update(self, counts: _Inside, /) -> None:
+        _refuse_counts()
+
+    def update[K, V](self, counts: dict[K, V], /) -> None:
+        _refuse_counts()
+
     def update(self, iterable: Iterable[T], /) -> None:
         for item in iterable:
             self[item] = self.__items__.get(item, 0) + 1
@@ -1255,6 +1312,15 @@ class _Counter[T]:
     def subtract(self, counts: dict[T, int], /) -> None:
         for item, count in counts.items():
             self[item] = self.__items__.get(item, 0) - count
+
+    def subtract(self, counts: _Mapped[T, int], /) -> None:
+        self.subtract(counts._kept())
+
+    def subtract(self, counts: _Inside, /) -> None:
+        _refuse_counts()
+
+    def subtract[K, V](self, counts: dict[K, V], /) -> None:
+        _refuse_counts()
 
     def subtract(self, iterable: Iterable[T], /) -> None:
         for item in iterable:
@@ -1362,6 +1428,9 @@ class UserDict[K, V]:
 
     def __iter__(self) -> Iterator[K]:
         yield from self.data
+
+    def _kept(self) -> dict[K, V]:
+        return {key: self[key] for key in self}
 
     def _kept_iter(self) -> Iterator[K]:
         return iter(self.data)
