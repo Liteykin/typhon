@@ -1,4 +1,4 @@
-"""`isinstance` tells objects apart whose `__call__` takes the same, next to one function that takes something else."""
+"""`isinstance` tells objects apart whose `__call__` takes the same, next to functions."""
 
 from collections.abc import Callable
 from typing import Any
@@ -23,6 +23,10 @@ def plain(x: str) -> str:
     return x
 
 
+def direct() -> int:
+    return 1
+
+
 def about(value: object) -> str:
     if isinstance(value, Below):
         return "Below"
@@ -39,3 +43,4 @@ show(Own())
 show(Below())
 show(Other())
 show(plain)
+print(about(direct))
