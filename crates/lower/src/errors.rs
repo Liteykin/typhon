@@ -1157,7 +1157,8 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             b.tries.extend(around.take());
             let item = b.dispatch(class, Sym::NEXT, object, &[]);
             around = b.tries.pop();
-            if let (Some(item), true) = (item, b.reachable) {
+            if b.reachable {
+                let item = item.unwrap_or_else(|| b.nothing());
                 body(b, item);
             }
         });
@@ -1204,9 +1205,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         }
         let around = self.until_stop(Sym::STOP_ITERATION, slots);
         self.tries.push(around);
-        let item = self.dispatch(class, Sym::NEXT, object, &[]).expect("the checker wants a value here");
+        let item = self.dispatch(class, Sym::NEXT, object, &[]);
         let around = self.tries.pop().expect("pushed above");
         self.go_on_anyway();
+        let item = self.or_none(item);
         let go_on = self.new_block();
         self.end(End::Jump(self.target(go_on)));
         let mark = self.mark();

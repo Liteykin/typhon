@@ -244,6 +244,9 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         if self.is_text(list) {
             return self.letter(list, place);
         }
+        if self.program.forms.is_nothing(self.f.ty(list), 0) {
+            return self.nothing();
+        }
         let items = self.part(Part::Items, list);
         self.emit(Op::At(items, place, self.slot_of(list)), self.item_type(list))
     }

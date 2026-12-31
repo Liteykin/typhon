@@ -26,7 +26,6 @@ const PARTS: [(Part, &str, &str); 3] =
     [(Part::Items, "items", "ptr"), (Part::Length, "length", "i64"), (Part::Room, "room", "i64")];
 
 /// What an operation means for a list.
-#[derive(PartialEq)]
 enum Use {
     /// It doesn't use the list, or only reads it.
     None,
@@ -34,6 +33,8 @@ enum Use {
     Changes,
     /// Other code can access the list from here on.
     Shares,
+    /// The list is gone. Another one can have its memory from here on.
+    Ends,
 }
 
 fn use_of(f: &Function, op: Op, list: Val) -> Use {
@@ -41,7 +42,8 @@ fn use_of(f: &Function, op: Op, list: Val) -> Use {
     f.uses(op, |used| is_used |= used == list);
     match op {
         _ if !is_used => Use::None,
-        Op::Part(..) | Op::SetLength(..) | Op::Runtime(Routine::Drop, _) => Use::None,
+        Op::Part(..) | Op::SetLength(..) => Use::None,
+        Op::Runtime(Routine::Drop, _) => Use::Ends,
         Op::Runtime(Routine::ListGrow | Routine::ListClear, _) => Use::Changes,
         _ => Use::Shares,
     }
@@ -80,21 +82,21 @@ pub fn private_lists(f: &Function, live: &[bool], tested: &[bool], layouts: &[La
 
 fn private_at_start(f: &Function, live: &[bool], list: Val) -> Vec<bool> {
     let home = f.home(list);
-    let shares = |block: Block| {
+    let gives_up = |block: Block| {
         let mut ops = f.body(block).filter(|v| live[v.0 as usize]);
         let end = f.block(block).end;
-        ops.any(|v| use_of(f, f.op(v), list) == Use::Shares)
+        ops.any(|v| matches!(use_of(f, f.op(v), list), Use::Shares | Use::Ends))
             || end.targets().any(|to| f.list(to.args).contains(&list))
             || matches!(end, End::Return(Some(v)) if v == list)
     };
-    let shares: Vec<bool> = f.all_blocks().map(shares).collect();
+    let gives_up: Vec<bool> = f.all_blocks().map(gives_up).collect();
     let mut at_start = vec![true; f.blocks.len()];
     loop {
         let mut changed = false;
         for block in f.all_blocks() {
             // Where the list is made, it is a new one each time.
             let before = block == home || at_start[block.0 as usize];
-            if before && !shares[block.0 as usize] {
+            if before && !gives_up[block.0 as usize] {
                 continue;
             }
             for to in f.block(block).end.targets() {
@@ -134,11 +136,16 @@ impl Translator<'_, '_> {
         self.only_ours.contains(&list) && self.private.iter().any(|p| p.list == list && p.is_lazy)
     }
 
-    /// Writes back the lengths that an operation could read.
+    /// Writes back the lengths that an operation could read. A list that it shares or ends is given up
+    /// before it: other code can change the length, and nothing may write the old one after that.
     pub fn write_lengths_for(&mut self, v: Val) {
         for list in self.only_ours.clone() {
-            if use_of(self.f, self.f.op(v), list) != Use::None {
+            let used = use_of(self.f, self.f.op(v), list);
+            if matches!(used, Use::Changes | Use::Shares) {
                 self.write_length(list);
+            }
+            if matches!(used, Use::Shares | Use::Ends) {
+                self.only_ours.retain(|&l| l != list);
             }
         }
     }
@@ -195,10 +202,8 @@ impl Translator<'_, '_> {
             self.line(format_args!("store i64 {length}, ptr {variable}"));
         }
         for list in self.only_ours.clone() {
-            match use_of(f, f.op(v), list) {
-                Use::None => {}
-                Use::Changes => self.read_parts(list),
-                Use::Shares => self.only_ours.retain(|&l| l != list),
+            if matches!(use_of(f, f.op(v), list), Use::Changes) {
+                self.read_parts(list);
             }
         }
     }

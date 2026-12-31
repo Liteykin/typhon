@@ -82,7 +82,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     pub fn type_of_variable(&self, name: Name) -> Option<Ty> {
         let checked = self.program.checked;
         let variable = match self.locals.resolve(&checked.scope, name.sym) {
-            Use::Local(number) => &checked.functions[self.scope.function as usize][number as usize],
+            Use::Local(number) => &self.own_variables()[number as usize],
             Use::Global(number) => &checked.module[number as usize],
             _ => unreachable!("only variables can be set"),
         };
@@ -92,9 +92,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     pub fn write_variable(&mut self, name: Name, value: Val) {
         // `items = list(items)`: from here on it is a variable like any other.
         self.scope.sources.retain(|source| source.0 != name.sym);
-        // Only `None` is ever in a variable of this type, so it doesn't matter what is there.
-        let is_nothing = self.type_of_variable(name) == Some(Ty::None);
-        let value = if is_nothing { self.int(0) } else { self.fit(value, self.variable_type(name)) };
+        let value = self.fit(value, self.variable_type(name));
         let value = self.with_name_set(name, value);
         self.keep_in_variable(name, value);
         self.empty_others(name);

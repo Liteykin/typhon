@@ -27,6 +27,22 @@ fn a_small_program_is_a_small_file() {
     assert!(size < 100_000, "{size} bytes");
 }
 
+/// A program goes to others, who needn't know the folders and the name of the one who built it.
+#[test]
+fn a_program_says_nothing_about_where_it_was_built() {
+    let [one, two] = ["somebody", "somebody-else"].map(|name| {
+        let folder = Temporary::new(name);
+        std::fs::create_dir_all(&folder.0).expect("the folder can be made");
+        let built = folder.0.join("hello").with_extension(EXE_EXTENSION);
+        build(Path::new("tests/speed/small/hello.py"), &built);
+        std::fs::read(built).expect("it was built")
+    });
+    let has_name = |all: &[u8]| all.windows(8).any(|part| part == b"somebody");
+    assert!(!has_name(&one) && !has_name(&two));
+    // The linker for Windows writes down when it ran.
+    assert!(cfg!(windows) || one == two);
+}
+
 /// Windows only starts programs with an ending.
 #[test]
 fn a_program_gets_the_ending_that_the_system_wants() {

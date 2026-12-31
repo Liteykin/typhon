@@ -54,8 +54,8 @@ impl Checker<'_, '_> {
         let item = self.out.known.item(self.out.types[value.index()]).unwrap_or(Ty::Unknown);
         let swallows = self.lessons.swallows.contains(&function);
         self.out.managers.insert(target.sym, Managed { function, item, swallows });
-        // Nobody reads it if there is nothing in it.
-        self.set(target, if item == Ty::None { Ty::Bool } else { item }, None);
+        let kept = self.out.known.kept_as(item);
+        self.set(target, kept, None);
         true
     }
 

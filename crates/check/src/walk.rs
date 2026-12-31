@@ -824,13 +824,11 @@ impl<'t, 'a> Checker<'t, 'a> {
         self.expr(id)
     }
 
-    /// The type of what a list or a tuple has in it. What is always `None` can only come from a type
-    /// parameter, and gets a type that has a value for it.
+    /// The type of what a list or a tuple has in it. Only a type parameter can stand for what is always
+    /// `None`.
     fn type_of_item(&mut self, id: ExprId) -> Ty {
-        match self.annotation(id, false) {
-            Ty::None => self.out.known.maybe(Ty::Str),
-            ty => ty,
-        }
+        let ty = self.annotation(id, false);
+        self.out.known.kept_as(ty)
     }
 
     pub fn annotation(&mut self, id: ExprId, returns: bool) -> Ty {
@@ -1027,9 +1025,8 @@ impl<'t, 'a> Checker<'t, 'a> {
                     Expr::Tuple(parts) => &tree.items[parts.range()],
                     _ => &[index],
                 };
-                let nothing = self.out.known.maybe(Ty::Str);
                 let parts = self.types_in(parts, false).into_iter();
-                let parts = parts.map(|ty| if ty == Ty::None { nothing } else { ty }).collect();
+                let parts = parts.map(|ty| self.out.known.kept_as(ty)).collect();
                 return self.out.known.tuple_of(parts);
             }
             Expr::Item { index, .. } if crate::guards::guarded(tree, id).is_some() => {

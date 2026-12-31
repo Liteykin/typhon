@@ -192,6 +192,9 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         if let Op::Group(parts) = self.f.op(value) {
             return self.f.list(parts)[index as usize];
         }
+        if self.program.forms.is_nothing(self.f.ty(value), index) {
+            return self.nothing();
+        }
         let shape = match self.f.ty(value) {
             Type::Value(shape) => shape,
             // Only a tuple with many parts is an object.
@@ -226,7 +229,12 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         if have == wanted {
             return value;
         }
-        if self.f.op(value) == Op::Null {
+        // What is always `None` looks like a text, also where no text can be.
+        let takes_text = match self.choices(wanted) {
+            Some(types) => self.choice_for(Type::Text, types).is_some(),
+            None => wanted.is_ref(),
+        };
+        if self.f.op(value) == Op::Null || have == Type::Text && !takes_text {
             return self.zero(wanted);
         }
         if let Some(value) = self.fit_union(value, wanted) {
