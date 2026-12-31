@@ -65,7 +65,11 @@ impl Checker<'_, '_> {
         let is_open = match ty {
             Ty::Union(_) => known.anything(ty).is_none(),
             Ty::Class(class) if known.is_union(ty) => match act {
-                Act::Method(name, _) => known.classes[class as usize].member(*name).is_none(),
+                // What `items` and the like give depends on the class, also where all of them have it.
+                Act::Method(name, _) => {
+                    let has_twin = |&ty: &Ty| self.twin(ty, *name).is_some();
+                    known.classes[class as usize].member(*name).is_none() || known.alternatives(ty).iter().any(has_twin)
+                }
                 Act::Call(Builtin::Dict) => self.entry_by_keys(ty).is_none(),
                 Act::Call(Builtin::Begin) => true,
                 _ => method_for(act).is_some_and(|name| known.special(ty, name).is_none()),

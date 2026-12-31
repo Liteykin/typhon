@@ -1030,8 +1030,9 @@ impl Checker<'_, '_> {
                 Ty::Dict(_) | Ty::Empty(Kind::Dict) => self.settle(value),
                 Ty::Empty(_) => Ty::Empty(Kind::Dict),
                 Ty::Class(class) if let Some(function) = self.own_dict(class) => {
-                    self.note_call(id, function);
-                    self.out.versions.insert(id, self.tree.functions[function as usize].name.sym);
+                    let name = self.tree.functions[function as usize].name.sym;
+                    self.note_calls(id, class, name, function);
+                    self.out.versions.insert(id, name);
                     self.out.signatures[function as usize].returns.unwrap_or(Ty::Unknown)
                 }
                 Ty::Class(_) | Ty::Union(_) if let Ty::Dict(_) = self.plain_for(value, &[Sym::ITER]) => {
@@ -1095,19 +1096,26 @@ impl Checker<'_, '_> {
             }
             Builtin::Reversed => {
                 if matches!(ty, Ty::Each(_)) && !self.is_range(value) {
-                    let title = "`reversed` needs something that has an end, such as a list";
-                    self.report(Diagnostic::new("E0201", title, self.tree.span(value), ""));
+                    match self.dictionary_viewed(value) {
+                        None => {
+                            let title = "`reversed` needs something that has an end, such as a list";
+                            self.report(Diagnostic::new("E0201", title, self.tree.span(value), ""));
+                        }
+                        // An object around a dictionary has views that are objects as well.
+                        Some(Ty::Class(_)) if self.clues.is_none() => _ = self.value(value),
+                        Some(_) => {}
+                    }
                 }
                 let item = match self.plain_for(value, &[Sym::REVERSED]) {
                     Ty::Class(class) if let Some(item) = self.iterate(value, class, Sym::REVERSED) => item,
                     ty @ Ty::Class(_) if let Some(item) = self.iterate_by_place(value, ty, true) => item,
+                    _ if let Some(item) = self.split_items(value, Act::Back) => item,
                     Ty::Class(_) if !self.is_named_tuple(ty) => {
                         let title = format!("`reversed` can't go over {}", self.a(ty));
                         let problem = Diagnostic::new("E0203", title, self.tree.span(value), "");
                         self.report(problem.help("its class needs the method `__reversed__`"));
                         Ty::Unknown
                     }
-                    _ if let Some(item) = self.split_items(value, Act::Back) => item,
                     _ => self.items(value),
                 };
                 self.source(id, item)

@@ -938,9 +938,17 @@ def _each_value[K, V](items: dict[K, V], size: int, /) -> Iterator[V]:
     _check_size(items, size)
     yield from items.values()
 
+def _each_value_back[K, V](items: dict[K, V], size: int, /) -> Iterator[V]:
+    _check_size(items, size)
+    yield from reversed(items.values())
+
 def _each_entry[K, V](items: dict[K, V], size: int, /) -> Iterator[tuple[K, V]]:
     _check_size(items, size)
     yield from items.items()
+
+def _each_entry_back[K, V](items: dict[K, V], size: int, /) -> Iterator[tuple[K, V]]:
+    _check_size(items, size)
+    yield from reversed(items.items())
 
 # What `iter(x)`, `x.keys()` and the like are where a program keeps them, for an `x` around a
 # dictionary, which its `_kept` returns.
@@ -1313,6 +1321,9 @@ class _dict_keys[K, V]:
     def __reversed__(self) -> Iterator[K]:
         yield from reversed(self._items)
 
+    def _kept_reversed(self) -> Iterator[K]:
+        return reversed(self._items)
+
     def __repr__(self) -> str:
         return f"dict_keys({list(self._items)})"
 
@@ -1379,8 +1390,10 @@ class _dict_values[K, V]:
         return _each_value(self._items, len(self._items))
 
     def __reversed__(self) -> Iterator[V]:
-        for key in reversed(self._items):
-            yield self._items[key]
+        yield from reversed(self._items.values())
+
+    def _kept_reversed(self) -> Iterator[V]:
+        return _each_value_back(self._items, len(self._items))
 
     def __repr__(self) -> str:
         return f"dict_values({list(self._items.values())})"
@@ -1403,8 +1416,10 @@ class _dict_items[K, V]:
         return _each_entry(self._items, len(self._items))
 
     def __reversed__(self) -> Iterator[tuple[K, V]]:
-        for key in reversed(self._items):
-            yield key, self._items[key]
+        yield from reversed(self._items.items())
+
+    def _kept_reversed(self) -> Iterator[tuple[K, V]]:
+        return _each_entry_back(self._items, len(self._items))
 
     def __repr__(self) -> str:
         return f"dict_items({list(self._items.items())})"
