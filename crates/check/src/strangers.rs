@@ -35,7 +35,7 @@ impl Checker<'_, '_> {
     pub(crate) fn meets_stranger(&self, method: u32) -> Stranger {
         let code = &self.tree.functions[method as usize];
         let found = Stranger { is_refused: true, is_like_none: true };
-        let [itself, other] = self.tree.params(code) else { return found };
+        let [itself, other, ..] = self.tree.params(code) else { return found };
         let mut reader = Reader { checker: self, method, itself: itself.name.sym, other: other.name.sym, found };
         // Python takes the `None` at the end of a function for an answer of its own.
         reader.found.is_refused &= !reader.block(code.body.0, code.body.1);

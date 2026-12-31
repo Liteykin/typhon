@@ -115,6 +115,14 @@ class Sure(Own):
         return self.n
 
 
+class Strict(Own):
+    def __eq__(self, other: object, strict: bool = False) -> bool:
+        return not isinstance(other, Own) or not strict and self.n == other.n
+
+    def __hash__(self) -> int:
+        return self.n
+
+
 type Some = Own | int | str | None
 
 
@@ -134,7 +142,7 @@ def inside(a: Some, b: Some) -> None:
         print("AssertionError:", error)
 
 
-kinds = [Own, Always, Never, Others, ByType, Matched, Typed, Below, Counted, Loud, Sure]
+kinds = [Own, Always, Never, Others, ByType, Matched, Typed, Below, Counted, Loud, Sure, Strict]
 for kind in kinds:
     print(kind.__name__)
     one = kind(n)

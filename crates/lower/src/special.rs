@@ -244,7 +244,7 @@ impl Builder<'_, '_, '_> {
         let Question { name, sides, next } = question;
         let mut classes = self.program.checked.known.classes.iter();
         let own = if classes.any(|c| c.method(Sym::NE) == Some(function)) { Sym::NE } else { Sym::EQ };
-        let found = self.call_function(function, &[sides[next].0, other]).expect("the checker wants a value here");
+        let found = self.answer_of(function, sides[next], other);
         if !self.program.checked.declines.contains_key(&function) {
             return self.answer_to(name, own, found);
         }
@@ -289,6 +289,12 @@ impl Builder<'_, '_, '_> {
         }
     }
 
+    /// What an `__eq__` or `__ne__` returns, which can have more parameters with a default.
+    fn answer_of(&mut self, function: u32, (object, class): (Val, u16), other: Val) -> Val {
+        let values = self.complete(function, class, object, &[Some(other)]);
+        self.call_function(function, &values).expect("the checker wants a value here")
+    }
+
     /// Calls an `__eq__`. `unknown` is for `NotImplemented`.
     pub fn ask_for_equality(
         &mut self,
@@ -297,7 +303,8 @@ impl Builder<'_, '_, '_> {
         other: Val,
         unknown: impl FnOnce(&mut Self) -> Val,
     ) -> Val {
-        let found = self.call_function(function, &[object, other]).expect("the checker wants a value here");
+        let class = self.program.tree.functions[function as usize].class.expect("it is a method") as u16;
+        let found = self.answer_of(function, (object, class), other);
         if !self.program.checked.declines.contains_key(&function) {
             return found;
         }
