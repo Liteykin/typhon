@@ -76,16 +76,20 @@ compiled! {
     }
 }
 
-/// Runs a program whose context is prepared, and ends it.
+/// Runs a program whose context is prepared.
 ///
 /// # Safety
 /// `entry` must be the program's start, and this must be the only call.
-unsafe fn run(entry: usize) -> ! {
-    let memory = Mapping::reserved(MEMORY);
+unsafe fn run(entry: usize) {
+    // Windows counts memory as soon as something may be done with it, so only the stack gets that far.
+    let is_counted = cfg!(windows);
+    let memory = if is_counted { Mapping::reserved(MEMORY) } else { Mapping::new(MEMORY) };
     let start = memory.range().start;
     let top = top(start);
     let end = top - STACK - BELOW;
-    memory.allow(end - start..top - start, Access::Change);
+    if is_counted {
+        memory.allow(end - start..top - start, Access::Change);
+    }
     memory.keep();
     let context = &raw mut CONTEXT;
     // SAFETY: nothing else uses the context yet. The program can use the stack and also the memory
@@ -97,7 +101,10 @@ unsafe fn run(entry: usize) -> ! {
         }
         (*context).finish();
     }
-    leave(0)
+    if cfg!(windows) {
+        // Nothing of C runs around the program there, so it ends itself.
+        leave(0);
+    }
 }
 
 compiled! {
@@ -383,6 +390,7 @@ mod rust {
     #[global_allocator]
     static SYSTEM: System = System(UnsafeCell::new([core::ptr::null_mut(); SIZES]));
 
+    #[inline]
     fn give_up() -> ! {
         complain("Typhon has a bug: its runtime failed. The program itself isn't to blame.\n");
         leave(70)

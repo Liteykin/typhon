@@ -599,6 +599,10 @@ pub(crate) fn set_last_line(cx: &mut Context, line: Text) {
 
 /// Writes output that starts with raw bytes, up to `settled`. Returns whether that worked.
 fn write_output(output: &[u8], settled: usize) -> bool {
+    if cfg!(unix) {
+        // Text is written like bytes here, so both go out at once.
+        return os::write_all(1, output);
+    }
     let (raw, text) = output.split_at(if settled == UNKNOWN { 0 } else { settled });
     os::write_all(1, raw) && os::write_text(1, text)
 }
