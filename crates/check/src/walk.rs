@@ -487,6 +487,8 @@ impl<'t, 'a> Checker<'t, 'a> {
         for index in 0..self.tree.functions.len() {
             self.function(index as u32);
         }
+        // A `lambda` that is looked at again doesn't see the names of the last function.
+        self.locals.clear();
         self.leave_types();
         if self.clues.is_none() {
             self.link_asked();

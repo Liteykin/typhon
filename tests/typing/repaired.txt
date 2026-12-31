@@ -51,6 +51,7 @@ functions/helpers: 0 repaired, 4 left
   line 41: nothing says what type `nested` has (nobody calls the function, so only you can tell)
   line 45: nothing says what type `a` has (nobody calls the function, so only you can tell)
   line 45: nothing says what type `b` has (nobody calls the function, so only you can tell)
+functions/lambdas_looked_at_again: 0 repaired, 0 left
 functions/mapped: 0 repaired, 0 left
 functions/named_arguments: 0 repaired, 0 left
 functions/uncalled: 0 repaired, 1 left
