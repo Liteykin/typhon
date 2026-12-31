@@ -383,7 +383,7 @@ struct Parser<'a> {
     has_tables: bool,
     /// Each `InitVar` of a data class.
     passed_on: Vec<fields::Passed>,
-    aliases: Vec<aliases::Alias>,
+    aliases: aliases::Aliases,
     /// The names of attributes that only the library can mention.
     library_names: HashMap<Sym, Sym>,
     aliases_as_values: Vec<aliases::AsValue>,
@@ -594,7 +594,7 @@ impl<'a> Parser<'a> {
             has_options: false,
             has_tables: false,
             passed_on: vec![],
-            aliases: vec![],
+            aliases: aliases::Aliases::default(),
             aliases_as_values: vec![],
             outside: vec![],
             library_names: Default::default(),
@@ -2625,7 +2625,7 @@ impl<'a> Parser<'a> {
                     return self.after(value, start.lo);
                 }
                 let found = self.of_module(start)?;
-                if (!self.aliases.is_empty() || self.in_type && !found.sym.has_meaning())
+                if (self.aliases.has_some() || self.in_type && !found.sym.has_meaning())
                     && let Some(value) =
                         self.behind_alias(Name { sym: found.sym, at: start.lo }, found.hi != start.hi)?
                 {
