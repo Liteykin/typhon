@@ -4,7 +4,7 @@ const root = document.documentElement;
 const dark = matchMedia("(prefers-color-scheme: dark)");
 
 try {
-  if (localStorage.theme) root.dataset.theme = localStorage.theme;
+  if (localStorage.typhonTheme) root.dataset.theme = localStorage.typhonTheme;
 } catch {
   // A browser that keeps nothing follows the system.
 }
@@ -21,7 +21,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const theme = isDark() ? "light" : "dark";
     root.dataset.theme = theme;
     try {
-      localStorage.theme = theme;
+      localStorage.typhonTheme = theme;
     } catch {
       // It lasts until the page is left.
     }

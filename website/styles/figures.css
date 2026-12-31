@@ -42,11 +42,14 @@ figcaption strong { display: block; font-weight: 500; font-size: clamp(38px, 6.3
 table { border-collapse: collapse; }
 th { font-weight: 400; text-align: left; }
 .cost { margin-top: 56px; display: block; font-size: 13px; }
-.cost tbody, .cost tr { display: block; }
-.cost tr { min-height: 1.9em; position: relative; }
+.cost tbody { display: block; }
+.cost tr { min-height: 1.9em; display: grid; grid-template-columns: var(--numbers) 1fr; }
 .cost td, .cost th { padding: 0; display: block; }
-.cost th { display: none; }
-.cost code { white-space: pre-wrap; font-size: clamp(10px, 2.9vw, 14px); }
+.cost th { font-family: var(--code); color: var(--soft); }
+.cost th, .cost th + td { align-self: baseline; }
+.cost td:last-child { grid-column: 1 / -1; }
+.cost code { white-space: pre-wrap; }
+.cost code, .cost th { font-size: clamp(10px, 2.9vw, 14px); }
 .cost b {
   display: flex;
   align-items: center;
@@ -56,7 +59,7 @@ th { font-weight: 400; text-align: left; }
 }
 .cost b::before { content: ""; height: 8px; width: calc(var(--bytes) * var(--byte)); background: var(--ink); border-radius: 0 4px 4px 0; }
 .cost span { display: block; color: var(--soft); }
-.cost { --byte: .55px; }
+.cost { --byte: .55px; --numbers: 2.4em; }
 
 .proof { margin-top: 48px; display: grid; gap: 4px 0; }
 .proof dt { color: var(--soft); }
@@ -198,8 +201,9 @@ th { font-weight: 400; text-align: left; }
   .message.change { margin-left: .3ch; }
 
   .cost { --byte: calc((50vw - var(--edge) - 60px) / 352); font-size: clamp(12px, .95vw, 15px); }
-  .cost tr { display: grid; grid-template-columns: calc(var(--axis) - var(--edge)) 1fr; }
-  .cost code { font-size: 1em; }
+  .cost tr { grid-template-columns: var(--numbers) calc(var(--axis) - var(--edge) - var(--numbers)) 1fr; }
+  .cost code, .cost th { font-size: 1em; }
+  .cost td:last-child { grid-column: auto; }
   .cost b { margin: 0; }
   .cost span { padding-left: var(--gap); }
 

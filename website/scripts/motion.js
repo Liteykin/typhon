@@ -27,6 +27,12 @@ export function watch(element, changed, margin = "0px") {
   new IntersectionObserver((entries) => changed(entries.at(-1).isIntersecting), { rootMargin: margin }).observe(element);
 }
 
+/** Calls `changed` when the page goes from one set of colors to the other. */
+export function onColors(changed) {
+  new MutationObserver(changed).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", changed);
+}
+
 /** Goes from `value` a part of the way to `goal`, equally fast at any number of frames. */
 export function near(value, goal, speed, passed) {
   return goal + (value - goal) * Math.exp(-speed * passed);

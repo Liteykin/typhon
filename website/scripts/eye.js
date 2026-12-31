@@ -1,7 +1,7 @@
 // The eye. All pictures of it come from `eye.svg`, which `eye.py` has printed.
 
 import { Coil } from "./coil.js";
-import { eased, move, near, still, watch } from "./motion.js";
+import { eased, move, near, onColors, still, watch } from "./motion.js";
 
 const TURNS = 64;
 const STEPS = 160;
@@ -29,6 +29,11 @@ export async function open(figure) {
   line ??= fetch(figure.querySelector("img").src).then((answer) => answer.text()).then(widths);
   const found = await line, canvas = document.createElement("canvas");
   const eye = new Eye(canvas, found);
+  const { alt } = figure.querySelector("img");
+  if (alt) {
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", alt);
+  }
   figure.append(canvas);
   figure.classList.add("alive");
   // If the browser takes the graphics away, the picture comes back.
@@ -52,8 +57,7 @@ class Eye extends Coil {
       if (seen) this.wake();
     });
     addEventListener("resize", () => this.wake(0));
-    // The page fades from one set of colors to the other.
-    document.documentElement.addEventListener("transitionrun", () => this.wake());
+    onColors(() => this.wake());
     if (!still.matches) {
       addEventListener("pointermove", (event) => this.look(event.clientX, event.clientY), { passive: true });
       addEventListener("scroll", () => this.wake(), { passive: true });

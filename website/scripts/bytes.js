@@ -1,7 +1,7 @@
 // A whole program, byte for byte. The file comes compressed, exactly as `typhon build` has made it.
 
 import { Coil } from "./coil.js";
-import { eased, move, still, watch } from "./motion.js";
+import { eased, move, onColors, still, watch } from "./motion.js";
 
 const TURNS = 44;
 // The parts of the file in their order. The page says where each of them begins.
@@ -35,8 +35,8 @@ export async function show(figure) {
   };
   const again = () => move(draw);
   addEventListener("resize", again);
-  // The page fades from one set of colors to the other.
-  document.documentElement.addEventListener("transitionrun", () => {
+  onColors(() => {
+    // The page fades to its new colors.
     const end = performance.now() + 800;
     move(() => draw() || (seen && performance.now() < end));
   });

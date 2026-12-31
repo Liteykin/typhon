@@ -129,7 +129,7 @@
     <div class="words">
       <h2>Ask what a line costs.</h2>
       <p><code>typhon why</code> says how much machine code a line became, what is checked while it runs, and what is
-        slow. The bars are bytes, and the notes are its words.</p>
+        slow. This is <code>report.py</code>. The bars are bytes, and the notes are its words.</p>
     </div>
     <table class="cost">
       <caption class="hidden">What each line of report.py costs</caption>
@@ -145,8 +145,8 @@
           <tr><th scope="row">8</th><td><code></code></td><td></td></tr>
           <tr><th scope="row">9</th><td><code></code></td><td></td></tr>
           <tr><th scope="row">10</th><td><code>def load(path: str) -&gt; list[Storm]:</code></td><td></td></tr>
-          <tr><th scope="row">11</th><td><code>    storms: list[Storm] = []</code></td><td style="--bytes: 56"><b>56</b></td></tr>
-          <tr><th scope="row">12</th><td><code>    with open(path) as file:</code></td><td style="--bytes: 336"><b>336</b></td></tr>
+          <tr><th scope="row">11</th><td><code>    storms: list[Storm] = []</code></td><td style="--bytes: 56"><b>56</b><span>slow: makes a list</span></td></tr>
+          <tr><th scope="row">12</th><td><code>    with open(path) as file:</code></td><td style="--bytes: 336"><b>336</b><span>slow: calls `open`</span></td></tr>
           <tr><th scope="row">13</th><td><code>        for line in file:</code></td><td style="--bytes: 132"><b>132</b></td></tr>
           <tr><th scope="row">14</th><td><code>            name, *winds = line.split(",")</code></td><td style="--bytes: 304"><b>304</b><span>checked: could fail: not enough values to unpack</span><span>slow: copies these items into a new list</span><span>slow: makes a list and a text for each part</span></td></tr>
           <tr><th scope="row">15</th><td><code>            storms.append(Storm(name, [int(wind) for wind in winds]))</code></td><td style="--bytes: 232"><b>232</b><span>slow: makes a list</span></td></tr>
@@ -163,7 +163,7 @@
           <tr><th scope="row">26</th><td><code>    return name</code></td><td></td></tr>
           <tr><th scope="row">27</th><td><code></code></td><td></td></tr>
           <tr><th scope="row">28</th><td><code></code></td><td></td></tr>
-          <tr><th scope="row">29</th><td><code>print(strongest(load("storms.csv")))</code></td><td style="--bytes: 56"><b>56</b></td></tr>
+          <tr><th scope="row">29</th><td><code>print(strongest(load("storms.csv")))</code></td><td style="--bytes: 56"><b>56</b><span>slow: calls `load`</span></td></tr>
       </tbody>
     </table>
     <dl class="proof">
@@ -254,8 +254,8 @@
   <section id="state">
     <div class="words">
       <h2>Where it stands.</h2>
-      <p>Not all of Python and its library is there yet. What is missing is an error before the program runs, E0901,
-        with the place and a way out. A few programs still give another answer than on CPython: <a
+      <p>Not all of Python and its library is there yet. What is missing is usually an error before the program
+        runs. In some places the compiler still crashes, and a few programs give another answer than on CPython: <a
         href="https://github.com/Liteykin/typhon/releases/tag/v0.2.0">the notes of 0.2.0</a> say what to look out for.</p>
     </div>
     <div class="sides">
@@ -272,12 +272,12 @@
         <ul>
           <li>Packages from PyPI</li>
           <li>Many modules, such as <code>threading</code>, <code>multiprocessing</code>, <code>ssl</code> and <code>sqlite3</code></li>
-          <li>Network connections on Windows</li>
+          <li>HTTP, such as <code>urllib.request</code> and <code>http.client</code>, and all network connections on Windows</li>
           <li>Macs with Intel processors, and Alpine Linux</li>
         </ul>
       </div>
     </div>
-    <p class="note"><a href="https://github.com/Liteykin/typhon/blob/main/docs/language.md">What is missing, and what
+    <p class="note"><a href="https://github.com/Liteykin/typhon/blob/main/docs/language.md">What is refused, and what
       differs</a>. <a href="https://github.com/Liteykin/typhon/blob/main/docs/roadmap.md">What comes next</a>.</p>
   </section>
 
@@ -288,7 +288,7 @@
     <h3 id="windows">Windows, in PowerShell</h3>
     <div class="command"><code>irm https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.ps1 | iex</code><button class="copy" type="button" aria-describedby="windows" hidden>Copy</button></div>
     <p>This puts one file into <code>~/.local/bin</code>. It needs neither Python nor Rust. Only <code>typhon build</code>
-      needs something else, a <code>clang</code> on your computer.
+      needs something else: <code>clang</code> 18 or newer, or 17 or newer from Apple.
       <a href="https://github.com/Liteykin/typhon/blob/main/docs/install.md">More about installing</a></p>
     <dl class="commands">
       <div><dt><code>typhon run app.py</code></dt><dd>Compiles in memory and runs</dd></div>

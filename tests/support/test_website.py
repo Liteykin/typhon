@@ -19,6 +19,7 @@ class Page(HTMLParser):
         self.names: set[str] = set()
         self.links: list[str] = []  # what a reader can follow
         self.parts: list[str] = []  # what the browser loads by itself
+        self.base = ""
         self.feed(path.read_text())
 
     def handle_starttag(self, tag: str, attributes: list[tuple[str, str | None]]) -> None:
@@ -29,7 +30,9 @@ class Page(HTMLParser):
             self.links.append(has["href"])
         elif tag == "meta" and has.get("content", "").startswith("https:"):
             self.links.append(has["content"])
-        elif tag != "base":
+        elif tag == "base":
+            self.base = has["href"]
+        else:
             self.parts += [has[name] for name in ("href", "src") if name in has]
 
 
@@ -51,6 +54,9 @@ class Website(unittest.TestCase):
                     self.assertTrue((SITE / target).is_file())
                     if place:
                         self.assertIn(place, PAGES[target].names)
+
+    def test_page_for_wrong_addresses_works_at_any_depth(self) -> None:
+        self.assertEqual(PAGES["404.html"].base, urlsplit(ADDRESS).path)
 
     def test_commands_name_files_that_exist(self) -> None:
         for path in re.findall(re.escape(RAW) + r"([\w./-]+)", (SITE / "index.html").read_text()):

@@ -76,7 +76,7 @@ def costs(page: str) -> str:
     for number, code in enumerate((SITE / "examples/report.py").read_text().splitlines(), 1):
         cost = "<td></td>"
         for line in json.loads(typhon("why", "--json", f"report.py:{number}"))["lines"]:
-            notes = [f"{reason['kind']}: {reason['because']}" for reason in line["reasons"] if line["loops"]]
+            notes = [f"{reason['kind']}: {reason['because']}" for reason in line["reasons"]]
             if line["loops"] == 2 and not notes:
                 notes = ["nothing here is checked or slow"]
             spans = "".join(f"<span>{html.escape(note)}</span>" for note in notes)
@@ -217,6 +217,8 @@ def main() -> int:
     if not first == second == (SITE / "eye.svg").read_bytes():
         found.append("eye.py doesn't print eye.svg")
     new = library(speeds(program(costs(page), built)))
+    new = put(new, r"prints the same ([\d,]+) bytes", f"{len(first):,}")
+    new = put(new, r"it has\s+(\d+) lines", len((SITE / "eye.py").read_text().splitlines()))
     if write:
         new = timed(new, [compiled, interpreted])
         PAGE.write_text(new)
