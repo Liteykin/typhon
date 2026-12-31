@@ -1346,12 +1346,13 @@ impl<'g> Pass<'g> {
                 each(Fact { value, op, left: self.get(a), right: self.get(b), floats, failure, works });
             }
             // The operands of other conditions are of no interest, only whether the condition
-            // holds. Conditions of the program that raise an exception are reported elsewhere.
+            // holds. Conditions of the program that raise an exception are reported elsewhere, but
+            // who looks for what always fails has to know where they can hold.
             op => {
                 let (all, works) = (Range::ALL, unless(known.hi == 0, known.lo == 1));
                 let op = works.map_or(op, Op::Bool);
                 let is_unset = matches!(failure, Failure::NotSet | Failure::NotSetHere | Failure::NoAttribute);
-                if works.is_some() || is_unset || failure.exception().is_none() {
+                if self.endless || works.is_some() || is_unset || failure.exception().is_none() {
                     each(Fact { value, op, left: all, right: all, floats: false, failure, works });
                 }
             }

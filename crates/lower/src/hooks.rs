@@ -3,6 +3,7 @@
 
 use crate::build::Builder;
 use crate::forms::Compared;
+use crate::shapes::shape_of;
 use crate::special::Own;
 use crate::text::Piece;
 use crate::{Constant, Program};
@@ -82,6 +83,30 @@ impl Program<'_, '_> {
         Some(function)
     }
 
+    /// The classes of items that a search for a number, a text or a tuple from a union can find, as they
+    /// stand for one.
+    fn found_by_value(&self) -> Vec<u16> {
+        const NUMBERS: u8 = kind::BOOL | kind::INT | kind::FLOAT;
+        let layouts = self.layouts();
+        let kinds = |layout: &Layout| match layout {
+            Layout::Union(_, types) => types.iter().fold(0, |kinds, &ty| kinds | self.kind_of(ty)),
+            _ => 0,
+        };
+        let sought = layouts.iter().fold(0, |all, layout| all | kinds(layout)) & !kind::OBJECT;
+        let sought = if sought & NUMBERS != 0 { sought | NUMBERS } else { sought };
+        let item = |layout: &Layout| {
+            let (Layout::Dict(item, _) | Layout::Set(item) | Layout::List(item) | Layout::Row(item)) = *layout else {
+                return None;
+            };
+            let inside = shape_of(item).map(|shape| &layouts[shape as usize]);
+            self.class_behind(if let Some(Layout::Maybe(sure)) = inside { *sure } else { item })
+        };
+        let items: Vec<u16> = layouts.iter().filter_map(item).collect();
+        let is_item = |class: u16| items.iter().any(|&item| self.checked.known.is_below(class, item));
+        let is_sought = |class: u16| self.kind_of(Type::Ref(self.shape_of_class(class))) & sought != 0;
+        (0..self.tree.classes.len() as u16).filter(|&class| is_item(class) && is_sought(class)).collect()
+    }
+
     /// The classes whose objects can be equal to something that isn't an object, or that tell it
     /// from `None`, if the runtime can find both in the same place.
     fn stand_ins(&self) -> Vec<(u16, Hook)> {
@@ -123,8 +148,12 @@ impl Program<'_, '_> {
                 let root = checked.known.root(class);
                 hashed.iter().any(|&other| checked.known.root(other) == root)
             };
+            let found = self.found_by_value();
             let is_needed = |class: u16| unions.iter().any(|&union| is_inside(union, class)) || is_hashed(class);
-            all.retain(|&(class, _)| is_needed(class) || is_written(class));
+            all.retain(|&(class, hook)| {
+                let stands = matches!(hook, Hook::Number | Hook::Real | Hook::Plain);
+                is_needed(class) || is_written(class) || stands && found.contains(&class)
+            });
             return all;
         }
         all.retain(|&(class, _)| is_written(class));
@@ -205,12 +234,18 @@ impl Program<'_, '_> {
         hooked.special.filter(|_| is_own).map(|special| (special, sides.map(Ty::Class)))
     }
 
-    /// Whether the runtime can ask an `__eq__` about something in a value so that somebody could notice
-    /// that, or in which order it happens.
+    /// Whether an `__eq__` can be asked about something in a value so that somebody could notice that,
+    /// or in which order it happens.
     pub(crate) fn can_notice_asking(&self, ty: Type) -> bool {
-        let is_one = |hooked: &&Hooked| hooked.hook == Hook::Equal && self.can_reach(hooked, ty);
-        let mut methods = self.hooks.iter().filter(is_one).flat_map(|hooked| self.methods_of(hooked));
-        methods.any(|method| self.is_written(method) && !self.only_compares_parts(method))
+        let Some(shape) = shape_of(ty) else { return false };
+        let (known, inside) = (&self.checked.known, &self.shapes.reach[shape as usize]);
+        // Several classes are there together, below one that stands for all of them.
+        let is_there = |class: u16| [class, known.root(class)].map(|class| self.shape_of_class(class).0.into());
+        let method = |class: u16| known.classes[class as usize].method(Sym::EQ);
+        (0..self.tree.classes.len() as u16).any(|class| {
+            method(class).is_some_and(|method| self.is_written(method) && !self.only_compares_parts(method))
+                && is_there(class).iter().any(|&shape| inside.has(shape))
+        })
     }
 
     /// Whether an `__eq__` only compares attributes, and says no to everything that isn't of its class.

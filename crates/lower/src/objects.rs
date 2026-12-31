@@ -274,6 +274,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             }
             // The functions of the library take any number for a float.
             (.., Type::Float) if matches!(have, Type::Int | Type::Bool) => return self.float(value),
+            (.., Type::Int) if have == Type::Bool => return self.widen(value),
             _ => {}
         }
         if let Some(value) = self.as_function(value, wanted) {
@@ -428,7 +429,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             }
         }
         let both = self.both(tests[0], tests[1]);
-        let any = self.emit(Op::Binary(Binary::Or, tests[0], tests[1]), Type::Bool);
+        let any = self.any(tests[0], tests[1]);
         self.either(both, inside, |build| build.not(any))
     }
 
@@ -504,16 +505,24 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         };
         let Some(count) = self.same_count(shape, types[1]) else { return self.add(Op::Bool(false), Type::Bool) };
         let parts: Vec<(Val, Val)> = (0..count).map(|index| (self.field(a, index), self.field(b, index))).collect();
-        let needs_routine = |&(a, _): &(Val, Val)| self.needs_routine(self.f.ty(a)) && !self.is_union(a);
-        let (objects, others): (Vec<_>, Vec<_>) = parts.into_iter().partition(needs_routine);
+        // An `__eq__` can notice that it isn't asked because of a later part, or is in spite of an
+        // earlier one.
+        if types.iter().any(|&ty| self.program.can_notice_asking(ty)) {
+            return self.equal_in_turn(&parts, None);
+        }
+        let (objects, others): (Vec<_>, Vec<_>) = parts.into_iter().partition(|&(a, b)| self.is_object_pair(a, b));
         let others = others.into_iter().map(|(a, b)| self.matches(a, b, true)).collect();
         let Match { equal, unclear } = self.all_match(others);
-        let could_be = unclear.map_or(equal, |unclear| self.emit(Op::Binary(Binary::Or, equal, unclear), Type::Bool));
-        self.either(could_be, |b| b.equal_objects(&objects, unclear), no)
+        let could_be = unclear.map_or(equal, |unclear| self.any(equal, unclear));
+        self.either(could_be, |b| b.equal_in_turn(&objects, unclear), no)
     }
 
-    /// Whether pairs of objects are equal, one after the other.
-    fn equal_objects(&mut self, pairs: &[(Val, Val)], unclear: Option<Val>) -> Val {
+    fn is_object_pair(&self, a: Val, b: Val) -> bool {
+        self.needs_routine(self.f.ty(a)) && !self.is_union(a) && !self.is_union(b)
+    }
+
+    /// Whether pairs of values are equal, one after the other.
+    fn equal_in_turn(&mut self, pairs: &[(Val, Val)], unclear: Option<Val>) -> Val {
         let Some((&(a, b), rest)) = pairs.split_first() else {
             if let Some(unclear) = unclear {
                 let clear = self.not(unclear);
@@ -521,16 +530,21 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             }
             return self.constant(Constant::Bool(true));
         };
-        let equal = self.compare(CompareOp::Eq, a, b);
-        if rest.is_empty() && unclear.is_none() {
-            return equal;
+        let part = match self.is_object_pair(a, b) {
+            true => Match { equal: self.compare(CompareOp::Eq, a, b), unclear: None },
+            false => self.matches(a, b, true),
+        };
+        if rest.is_empty() && unclear.is_none() && part.unclear.is_none() {
+            return part.equal;
         }
-        self.either(equal, |b| b.equal_objects(rest, unclear), |b| b.constant(Constant::Bool(false)))
+        let could_be = part.unclear.map_or(part.equal, |here| self.any(part.equal, here));
+        let unclear = part.unclear.map_or(unclear, |here| Some(unclear.map_or(here, |other| self.any(other, here))));
+        self.either(could_be, |b| b.equal_in_turn(rest, unclear), |b| b.constant(Constant::Bool(false)))
     }
 
     /// Whether something in a list or the like is this value.
     pub fn is_same_item(&mut self, a: Val, b: Val) -> Val {
-        if self.needs_routine(self.f.ty(a)) && !self.is_union(a) && !self.is_union(b) {
+        if self.is_object_pair(a, b) {
             return self.compare(CompareOp::Eq, a, b);
         }
         let Match { equal, unclear } = self.matches(a, b, true);
@@ -566,9 +580,9 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                 let both = self.both(there.0, there.1);
                 let parts = self.matches(x, y, inside);
                 let equal = self.both(both, parts.equal);
-                let any = self.emit(Op::Binary(Binary::Or, there.0, there.1), Type::Bool);
+                let any = self.any(there.0, there.1);
                 let none = self.not(any);
-                let equal = self.emit(Op::Binary(Binary::Or, none, equal), Type::Bool);
+                let equal = self.any(none, equal);
                 Match { equal, unclear: parts.unclear.map(|unclear| self.both(both, unclear)) }
             }
             (_, (Some(_), None)) => self.matches(b, a, inside),
@@ -646,8 +660,8 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let (mut same, mut any) = (None, None);
         for part in parts {
             let could_be = part.unclear.map_or(part.equal, |unclear| {
-                any = Some(any.map_or(unclear, |any| self.emit(Op::Binary(Binary::Or, any, unclear), Type::Bool)));
-                self.emit(Op::Binary(Binary::Or, part.equal, unclear), Type::Bool)
+                any = Some(any.map_or(unclear, |any| self.any(any, unclear)));
+                self.any(part.equal, unclear)
             });
             same = Some(same.map_or(could_be, |same| self.both(same, could_be)));
         }
@@ -700,7 +714,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             let part = self.matches(a, b, true);
             if let Some(here) = part.unclear {
                 let here = self.both(reached, here);
-                unclear = Some(unclear.map_or(here, |any| self.emit(Op::Binary(Binary::Or, any, here), Type::Bool)));
+                unclear = Some(unclear.map_or(here, |any| self.any(any, here)));
             }
             reached = self.both(reached, part.equal);
             equal.push(part.equal);
@@ -728,6 +742,10 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             answer = self.emit(Op::Select(equal, answer, here), Type::Bool);
         }
         answer
+    }
+
+    fn any(&mut self, a: Val, b: Val) -> Val {
+        self.emit(Op::Binary(Binary::Or, a, b), Type::Bool)
     }
 
     fn both(&mut self, a: Val, b: Val) -> Val {

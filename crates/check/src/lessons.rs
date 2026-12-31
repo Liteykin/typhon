@@ -102,6 +102,10 @@ pub(crate) struct Lessons {
     pub gives_objects: HashSet<u32>,
     /// What an `__eq__` without a test of its own was asked about, by where its name is.
     pub compared: HashMap<u32, Vec<Ty>>,
+    /// What the `__eq__` of the classes below one get while the program compares values, by where the
+    /// name of that is, and the classes with code that can't work with it.
+    pub met: HashMap<u32, Vec<Ty>>,
+    pub unmet: HashSet<u32>,
     /// The generic classes of which objects with different types are compared with each other.
     pub crossed: HashSet<u32>,
     /// The functions of `asdict` and `astuple` that this look found the meaning of.

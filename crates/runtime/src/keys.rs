@@ -225,11 +225,7 @@ fn are_same_below(cx: &mut Context, a: Place, b: Place, deepest: usize) -> Optio
         // Python has its own ideas about NaN.
         (View::Float(a), View::Float(b)) => (!a.is_nan() && !b.is_nan()).then_some(a == b),
         (View::Object(a), View::Object(b)) if a.is_none() || b.is_none() => {
-            if a == b {
-                Some(true)
-            } else {
-                equals_none(cx, Place::object(if a.is_none() { &b } else { &a }))
-            }
+            object_equals_none(cx, if a.is_none() { b } else { a })
         }
         (View::Object(a), View::Object(b)) if a.is_text() && b.is_text() => {
             Some(a == b || text::are_same(Text::of(a), Text::of(b)))
@@ -296,16 +292,29 @@ fn same_parts(cx: &mut Context, a: View, b: View, deepest: usize) -> Option<bool
     }
 }
 
-/// Whether a value is equal to `None`, or nothing if a method of the program has to say that. An
-/// object can have a value of a union in it, which is `None` as well.
+/// Whether a value is equal to `None`, or nothing if a method of the program has to say that.
+#[cold]
 fn equals_none(cx: &mut Context, value: Place) -> Option<bool> {
-    let Some(sure) = value.sure(cx) else { return Some(true) };
-    let shape = match sure.view() {
+    let Some(value) = value.sure(cx) else { return Some(true) };
+    let shape = match value.view() {
         View::Object(object) if !object.is_text() => object.shape_number(),
         View::Fields(fields) => fields.shape_number(),
         _ => return Some(false),
     };
     (!matches!(way(cx, shape), Way::Long)).then_some(false)
+}
+
+/// The same for an object, which can have a union in it.
+#[inline(always)]
+fn object_equals_none(cx: &mut Context, object: Ref) -> Option<bool> {
+    if object.is_none() || object.is_text() {
+        return Some(object.is_none());
+    }
+    match way(cx, object.shape_number()) {
+        Way::Long => None,
+        Way::Maybe(_) | Way::Either(_) => equals_none(cx, Place::object(&object)),
+        _ => Some(false),
+    }
 }
 
 /// The same for two dictionaries, as long as their keys came in the same order.

@@ -191,15 +191,15 @@ fn stops_where_python_would_go_further() {
             "an `__eq__` gets something",
         ),
         (
-            "import sys\nfrom enum import IntEnum\n\nclass Level(IntEnum):\n    LOW = 1\n\nclass A:\n    \
-             def __eq__(self, other: object) -> bool:\n        return type(other) is int\n\n\
-             def f(a: A | Level, b: A | Level) -> bool:\n    return a == b\n\nprint(1)\nprint(f(A(), Level(len(sys.argv))))\n",
+            "import sys\n\nclass A:\n    def __eq__(self, other: object) -> bool:\n        \
+             return hasattr(other, \"upper\")\n\ndef f(a: A, b: A | int) -> bool:\n    return [a] == [b]\n\n\
+             print(1)\nprint(f(A(), len(sys.argv)))\n",
             "an `__eq__` gets something",
         ),
         (
-            "import sys\nfrom enum import Enum\n\nclass Color(Enum):\n    RED = 1\n\nclass A:\n    \
-             def __eq__(self, other: object) -> bool:\n        same = other\n        return isinstance(same, A)\n\n\
-             def f(a: A | Color, b: A | Color) -> bool:\n    return a == b\n\nprint(1)\nprint(f(A(), Color(len(sys.argv))))\n",
+            "import sys\n\nclass A:\n    def __eq__(self, other: object) -> bool:\n        \
+             return hasattr(other, \"upper\")\n\ndef f(a: A, b: A | str) -> bool:\n    return a in [b]\n\n\
+             print(1)\nprint(f(A(), \"a\" * len(sys.argv)))\n",
             "an `__eq__` gets something",
         ),
         (

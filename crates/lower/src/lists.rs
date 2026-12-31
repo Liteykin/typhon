@@ -1582,10 +1582,9 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             return if is { found } else { self.emit(Op::Unary(Unary::Not, found), Type::Bool) };
         }
         let wanted = if self.is_map(list) { self.key_type(list) } else { self.item_type(list) };
-        let is_asked = match self.is_map(list) {
-            true => self.asks_for_hash(self.f.ty(item)),
-            false => self.has_say_about(item, wanted),
-        };
+        let types = self.choices(self.f.ty(item)).unwrap_or_default();
+        let is_asked = types.iter().any(|&ty| self.only_known_later(ty, wanted))
+            || self.is_map(list) && self.asks_for_hash(self.f.ty(item));
         if self.is_union(item) && self.choices(wanted).is_none() && !is_asked {
             let found = self.union_in(item, wanted, &mut |b, item| b.contains(item, list, true));
             return if is { found } else { self.not(found) };
@@ -1608,10 +1607,13 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         self.answer(found, is)
     }
 
-    /// Whether an item of a union can be an object that nothing but an `__eq__` can compare with others.
-    fn has_say_about(&self, item: Val, other: Type) -> bool {
-        let types = self.choices(self.f.ty(item)).unwrap_or_default();
-        types.iter().any(|&ty| self.program.related_strangers([ty, other]).is_some())
+    /// Whether something can be equal to something of another type because of the class that one of
+    /// them has while the program runs.
+    pub(crate) fn only_known_later(&self, ty: Type, other: Type) -> bool {
+        let program = self.program;
+        ty != other
+            && (program.has_equals(ty) || program.has_equals(other) || program.related_strangers([ty, other]).is_some())
+            && self.can_match(ty, other)
     }
 
     /// Whether both have bytes.

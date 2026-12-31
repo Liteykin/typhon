@@ -98,3 +98,12 @@ def groups(counts: Counter[str] | None, items: deque[int] | None, order: Ordered
 
 groups(Counter("aab"), deque([n]), OrderedDict(a=n))
 groups(None, None, None)
+
+# A complex number without a second part is equal to a real one.
+decimals: list[complex | Decimal] = [complex(n, 0), complex(n, 1), complex(0.5, 0), Decimal("0.5")]
+for number in decimals:
+    print(Decimal(n) == number, number == Decimal("0.5"), number != Decimal(n), decimals.index(number), end=" ")
+fractions: list[complex | Fraction] = [complex(n, 0), complex(n, 1), complex(0.5, 0), Fraction(1, 2)]
+for part in fractions:
+    print(Fraction(n) == part, part == Fraction(1, 2), part != Fraction(n), fractions.index(part), end=" ")
+print(Decimal(1) == complex(n, 0), Fraction(n) == complex(n, 0), complex(n, 0) == Decimal(1), Fraction(1) == 1j)

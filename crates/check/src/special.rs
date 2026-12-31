@@ -328,20 +328,32 @@ impl Checker<'_, '_> {
         self.out.strangers.insert(method, stranger);
         if !stranger.is_refused || is_open {
             self.out.unsure.insert(method);
+        }
+        if self.is_open_to_all(method) {
             found.extend(self.lessons.compared.get(&code.name.at).into_iter().flatten());
         }
         found
     }
 
+    /// Whether an `__eq__` can say something about anything, or has no test for a class at all. Those
+    /// of the library only take what they are written for.
+    fn is_open_to_all(&self, method: u32) -> bool {
+        let has_no_test = self.out.strangers.get(&method).is_some_and(|stranger| !stranger.has_test);
+        let is_library = Source::is_library(self.tree.functions[method as usize].file as usize);
+        self.out.unsure.contains(&method) || has_no_test && !is_library
+    }
+
     /// Whether an `__eq__` takes an `object` and leaves it to somebody else to test that. Then it
     /// can be asked about whatever there is.
     fn takes_any_other(&self, function: u32) -> bool {
-        let tree = self.tree;
-        let code = &tree.functions[function as usize];
-        let ty = tree.params(code).get(1).and_then(|param| param.ty);
-        self.clues.is_none()
-            && self.out.unsure.contains(&function)
-            && ty.is_some_and(|ty| matches!(tree[ty], Expr::Name(Sym::OBJECT)))
+        let code = &self.tree.functions[function as usize];
+        self.clues.is_none() && self.is_open_to_all(function) && self.compares_objects(code)
+    }
+
+    /// Whether a comparison has an `object` for the other side.
+    pub(crate) fn compares_objects(&self, code: &Function) -> bool {
+        let ty = self.tree.params(code).get(1).and_then(|param| param.ty);
+        ty.is_some_and(|ty| matches!(self.tree[ty], Expr::Name(Sym::OBJECT)))
     }
 
     fn learn_compared(&mut self, function: u32, ty: Ty) {
@@ -681,6 +693,7 @@ impl Checker<'_, '_> {
                 let has_other_way = op == CompareOp::Ne && [l, r].iter().any(|&ty| has(ty, Sym::NE));
                 let in_turn = |ty: Ty| is_partial || !has_other_way && has(ty, Sym::EQ);
                 if [l, r].iter().any(|&ty| matches!(known.sure(ty), Ty::Union(_)) && in_turn(ty)) {
+                    self.meet(l, r);
                     [l, r].into_iter().for_each(|ty| self.ask(right, ty, Sym::EQ));
                     for (own, other) in [(l, r), (r, l)] {
                         for part in self.out.known.alternatives(own) {

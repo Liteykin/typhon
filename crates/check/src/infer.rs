@@ -1553,6 +1553,10 @@ impl Checker<'_, '_> {
             false => (l, r),
         };
         if let CompareOp::Eq | CompareOp::Ne | CompareOp::In | CompareOp::NotIn = op {
+            match is_equality {
+                true => self.meet(l, r),
+                false => self.meet_inside(l, r),
+            }
             self.ask(right, l, Sym::EQ);
             self.ask(right, r, Sym::EQ);
         }

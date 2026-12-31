@@ -211,10 +211,14 @@ impl Builder<'_, '_, '_> {
                     let is_own = b.is_instance(other.0, other.1, &[own as u16]);
                     let ask = |b: &mut Self| b.ask_one(question, function, other.0);
                     b.either(is_own, ask, |b| {
-                        if !b.program.has_plain(other.1) {
+                        let is_like_it = |class: &u16| known.classes[*class as usize].plain().is_some();
+                        let all: Vec<u16> = known.family(other.1).filter(is_like_it).collect();
+                        if all.is_empty() {
                             return b.without_answer(question);
                         }
-                        let equal = b.equal_plain(object, other.0);
+                        let stands = b.is_instance(other.0, other.1, &all);
+                        let compare = |b: &mut Self| b.equal_plain(object, other.0);
+                        let equal = b.either(stands, compare, |b| b.constant(Constant::Bool(false)));
                         let yes = |b: &mut Self| b.constant(Constant::Bool(name == Sym::EQ));
                         b.either(equal, yes, |b| b.without_answer(question))
                     })

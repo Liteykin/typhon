@@ -402,13 +402,16 @@ enum Said {
 
 fn said_by_methods(cx: &mut Context, objects: &[Option<Asked>; 2], has_plain: [bool; 2], is_alone: bool) -> Said {
     let equal = [0, 1].map(|index: usize| Some(cx.hook(objects[index].as_ref()?.shape(), Hook::Equal)?.address));
+    let mut said = Said::Nothing;
     if let [Some(first), Some(second)] = objects {
         // The method of the one that stands for nothing can have a test for the class of the other one.
         if is_alone && first.root == second.root && equal[has_plain[0] as usize].is_some() {
             return Said::Later;
         }
-        for (object, other) in [(first, second), (second, first)] {
+        for (index, object, other) in [(0, first, second), (1, second, first)] {
             match ask_foreign(cx, object, other) {
+                // Nobody asks it again about what the other one stands for.
+                Ok(foreign::OPEN) if !has_plain[index] => said = Said::Is(false),
                 Ok(foreign::OPEN | foreign::UNKNOWN) => {}
                 Ok(answer) => return Said::Is(answer == foreign::YES),
                 Err(failure) => return Said::Fails(failure),
@@ -416,7 +419,6 @@ fn said_by_methods(cx: &mut Context, objects: &[Option<Asked>; 2], has_plain: [b
         }
     }
     // An `__eq__` that takes more than what its object stands for would have to say it.
-    let mut said = Said::Nothing;
     for (object, _) in objects.iter().zip(has_plain).filter(|one| one.1) {
         match object.as_ref().and_then(|object| kinds_of(cx, object)) {
             None => {}

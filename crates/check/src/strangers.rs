@@ -6,7 +6,7 @@ use crate::{Ty, Use};
 use std::ops::Range;
 use typhon_abi::kind;
 use typhon_base::Source;
-use typhon_syntax::{Arg, Builtin, CompareOp, Expr, ExprId, StmtId, StmtKind, Sym, UnaryOp};
+use typhon_syntax::{Arg, Builtin, ClassKind, CompareOp, Detail, Expr, ExprId, Fact, StmtId, StmtKind, Sym, UnaryOp};
 
 /// What is certain about an `__eq__` that gets a stranger.
 #[derive(Clone, Copy, Debug)]
@@ -20,10 +20,43 @@ pub struct Stranger {
     pub open: u8,
     /// Whether `type(other)` tells an object that stands for a number or a text from that.
     pub is_exact: bool,
+    /// Whether it can say `NotImplemented`.
+    pub is_declined: bool,
+    /// Whether it has a test for a class.
+    pub has_test: bool,
 }
 
 impl Stranger {
-    const REFUSED: Stranger = Stranger { is_refused: true, is_like_none: true, open: 0, is_exact: false };
+    /// Whether it says `False` or `NotImplemented` for `None`, and nobody can notice that it was asked.
+    pub fn refuses_none(&self) -> bool {
+        self.is_refused && self.is_like_none
+    }
+
+    /// The kinds that the method can't answer for if it gets nothing or only `None` in place of them,
+    /// with [`kind::ASKED`] for the second one.
+    pub fn kinds_refused(&self, takes_none: bool) -> u8 {
+        match (self.is_refused, self.is_like_none && takes_none) {
+            (true, _) => self.open,
+            (false, true) => self.open | kind::ASKED,
+            (false, false) => kind::ALL,
+        }
+    }
+
+    const REFUSED: Stranger = Stranger {
+        is_refused: true,
+        is_like_none: true,
+        open: 0,
+        is_exact: false,
+        is_declined: false,
+        has_test: false,
+    };
+}
+
+/// The value of an expression.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Given {
+    Bool(bool),
+    NotImplemented,
 }
 
 /// Follows the code of an `__eq__` on the way that a stranger takes.
@@ -35,8 +68,6 @@ struct Reader<'c, 't, 's> {
     found: Stranger,
     /// Whether an `assert` has failed in the `try` around this place, if there is one.
     fails: Option<bool>,
-    /// Whether there is a test for a class.
-    has_test: bool,
 }
 
 impl Checker<'_, '_> {
@@ -47,13 +78,13 @@ impl Checker<'_, '_> {
         let [itself, other, ..] = self.tree.params(code) else { return found };
         let takes_any = other.ty.is_none_or(|ty| matches!(self.tree[ty], Expr::Name(Sym::OBJECT | Sym::ANY)));
         let (itself, other) = (itself.name.sym, other.name.sym);
-        let mut reader = Reader { checker: self, method, itself, other, found, fails: None, has_test: false };
+        let mut reader = Reader { checker: self, method, itself, other, found, fails: None };
         // Python takes the `None` at the end of a function for an answer of its own.
         reader.found.is_refused &= !reader.block(code.body.0, code.body.1);
         // The methods of the library say no to everything that they have no test for. A type that isn't
         // `object` is one.
-        let has_test = reader.has_test || !takes_any;
-        reader.found.is_refused |= has_test && Source::is_library(self.source.file_of(code.name.at));
+        reader.found.has_test |= !takes_any;
+        reader.found.is_refused |= reader.found.has_test && Source::is_library(self.source.file_of(code.name.at));
         reader.found
     }
 
@@ -130,8 +161,9 @@ impl Reader<'_, '_, '_> {
                     }
                 },
                 StmtKind::Return(Some(value)) => {
-                    let answer = self.test(value);
-                    self.found.is_refused &= answer == Some(false);
+                    let answer = self.given(value);
+                    self.found.is_refused &= matches!(answer, Some(Given::Bool(false) | Given::NotImplemented));
+                    self.found.is_declined |= answer == Some(Given::NotImplemented);
                     false
                 }
                 StmtKind::Assert { test, message } => {
@@ -180,28 +212,41 @@ impl Reader<'_, '_, '_> {
         }
     }
 
-    /// What an expression says about a stranger, if that is certain and nothing else happens.
+    /// Whether an expression holds for a stranger, if that is certain and nothing else happens.
     fn test(&mut self, id: ExprId) -> Option<bool> {
+        match self.given(id)? {
+            Given::Bool(holds) => Some(holds),
+            // Python raises a `TypeError` for that.
+            Given::NotImplemented => {
+                self.found.is_refused = false;
+                None
+            }
+        }
+    }
+
+    /// What an expression gives for a stranger, if that is certain and nothing else happens.
+    fn given(&mut self, id: ExprId) -> Option<Given> {
         let tree = self.checker.tree;
         match tree[id] {
-            Expr::Bool(value) => return Some(value),
-            Expr::Name(Sym::NOT_IMPLEMENTED) => return Some(false),
-            Expr::Unary(UnaryOp::Not, value) => return self.test(value).map(|holds| !holds),
+            Expr::Bool(value) => return Some(Given::Bool(value)),
+            Expr::Name(Sym::NOT_IMPLEMENTED) => return Some(Given::NotImplemented),
+            Expr::Unary(UnaryOp::Not, value) => return self.test(value).map(|holds| Given::Bool(!holds)),
             Expr::And(all) | Expr::Or(all) => {
-                let last = matches!(tree[id], Expr::Or(_));
+                let end = matches!(tree[id], Expr::Or(_));
+                let (&last, others) = tree.items[all.range()].split_last().expect("it has two sides");
                 let mut is_certain = true;
-                for &item in &tree.items[all.range()] {
+                for &item in others {
                     match self.test(item) {
                         // It doesn't matter what those before it say.
-                        Some(holds) if holds == last => return Some(last),
+                        Some(holds) if holds == end => return Some(Given::Bool(end)),
                         Some(_) => {}
                         None => is_certain = false,
                     }
                 }
-                return is_certain.then_some(!last);
+                return self.given(last).filter(|&given| is_certain || given == Given::Bool(end));
             }
             Expr::IfElse { test, then, other } => match self.test(test) {
-                Some(holds) => return self.test(if holds { then } else { other }),
+                Some(holds) => return self.given(if holds { then } else { other }),
                 None => {
                     self.test(then);
                     self.test(other);
@@ -211,12 +256,15 @@ impl Reader<'_, '_, '_> {
             Expr::Method { name: Sym::EQ, args } => {
                 if let Some(base) = self.checker.base_asked(self.method, &tree.args[args.range()]) {
                     // Python's own one only knows its own class.
-                    let found = base.map_or(Stranger::REFUSED, |base| self.checker.meets_stranger(base));
+                    let own = Stranger { is_declined: true, ..Stranger::REFUSED };
+                    let found = base.map_or(own, |base| self.checker.meets_stranger(base));
                     self.found.is_like_none &= found.is_like_none;
                     self.found.is_refused &= found.is_refused;
                     self.found.open |= found.open;
                     self.found.is_exact |= found.is_exact;
-                    return found.is_refused.then_some(false);
+                    self.found.has_test |= base.is_none() || found.has_test;
+                    let given = if found.is_declined { Given::NotImplemented } else { Given::Bool(false) };
+                    return found.is_refused.then_some(given);
                 }
             }
             _ if let Some((classes, is_not)) = self.checker.classes_tested(id, self.other)
@@ -224,14 +272,17 @@ impl Reader<'_, '_, '_> {
             {
                 self.found.open |= open;
                 self.found.is_exact |= open != 0 && matches!(tree[id], Expr::Compare(..));
-                self.has_test = true;
-                return Some(is_not);
+                self.found.has_test = true;
+                return Some(Given::Bool(is_not));
             }
             Expr::Compare(op, left, right) => {
                 let is_not = match op {
                     CompareOp::Is | CompareOp::Eq => false,
                     CompareOp::IsNot | CompareOp::Ne => true,
-                    _ => return self.something_else(id),
+                    _ => {
+                        self.something_else(id);
+                        return None;
+                    }
                 };
                 let is_identity = matches!(op, CompareOp::Is | CompareOp::IsNot);
                 for (one, value) in [(left, right), (right, left)] {
@@ -239,28 +290,60 @@ impl Reader<'_, '_, '_> {
                     let is_none = is_other && matches!(tree[value], Expr::NoneValue);
                     self.found.is_like_none &= !is_none;
                     let is_itself = is_other && is_identity && self.is(value, self.itself);
-                    if is_none || is_itself {
-                        return Some(is_not);
+                    let is_name = !is_identity && self.is_type_name(one, self.other) && self.is_own_name(value);
+                    self.found.has_test |= is_name;
+                    if is_none || is_itself || is_name {
+                        return Some(Given::Bool(is_not));
                     }
                 }
             }
             _ => {}
         }
-        self.something_else(id)
+        self.something_else(id);
+        None
     }
 
-    fn something_else(&mut self, id: ExprId) -> Option<bool> {
+    fn something_else(&mut self, id: ExprId) {
         let tree = self.checker.tree;
         self.found.is_refused &= matches!(tree[id], Expr::Name(_));
         // Nobody looks at what a function inside of this one does with it.
         self.found.is_like_none &=
             !(self.is(id, self.other) || matches!(tree[id], Expr::Closure { .. } | Expr::Skip(_)));
         self.parts(tree.first_of(id)..id.index());
-        None
     }
 
     fn is(&self, id: ExprId, name: Sym) -> bool {
         matches!(self.checker.tree[id], Expr::Name(found) if found == name)
+    }
+
+    /// `type(name).__name__`
+    fn is_type_name(&self, id: ExprId, name: Sym) -> bool {
+        let tree = self.checker.tree;
+        let Expr::Call { callee, args } = tree[id] else { return false };
+        let args = &tree.args[args.range()];
+        callee == Sym::of(Builtin::Named) && Detail::asked(tree, args) == Detail::Name && self.is(args[0].value, name)
+    }
+
+    /// Whether only the class of this method and those below it can have this name.
+    fn is_own_name(&self, id: ExprId) -> bool {
+        let (tree, known) = (self.checker.tree, &self.checker.out.known);
+        let Some(class) = tree.functions[self.method as usize].class else { return false };
+        let family: Vec<u16> = known.family(class as u16).collect();
+        let name_of = |class: u16| tree.about_class(&tree.classes[class as usize], Detail::Name);
+        let names: Vec<Fact> = match tree[id] {
+            Expr::Str(text) => vec![Fact::Text(tree.texts[text as usize].to_string())],
+            _ if self.is_type_name(id, self.itself) => family.iter().map(|&class| name_of(class)).collect(),
+            _ => return false,
+        };
+        // The types of Python itself have no capital letters, apart from this one.
+        let is_built_in = |name: &Fact| match name {
+            Fact::Text(name) => name == "NoneType" || !name.contains(char::is_uppercase),
+            _ => true,
+        };
+        // A union has the name of its first class.
+        let is_other = |class: &u16| !family.contains(class) && known.classes[*class as usize].kind != ClassKind::Union;
+        let mut others = (0..tree.classes.len() as u16).filter(is_other);
+        !names.iter().any(is_built_in) && others.all(|other| !names.contains(&name_of(other)))
     }
 
     /// An `assert` doesn't hold.

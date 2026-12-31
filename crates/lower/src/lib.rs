@@ -53,7 +53,7 @@ use kept::Step;
 use shapes::Objects;
 use std::sync::{Arc, Mutex};
 use typhon_base::Set;
-use typhon_check::{Checked, Locals, Ty, Types, Use};
+use typhon_check::{Checked, Locals, Stranger, Ty, Types, Use};
 use typhon_ir::layout::exception;
 use typhon_ir::{
     Ends, Function, GENERATOR, HOOK, Hook, LAMBDA, Layout, Shape, Shapes, Signature, Type, first_parts, own_objects,
@@ -556,17 +556,20 @@ impl<'c, 'a> Program<'c, 'a> {
 
     /// Whether an `__eq__` of the program can say that an object of this type is equal to `None`.
     fn can_say_none(&self, ty: Type) -> bool {
-        let Type::Ref(shape) = ty else { return self.has_own_equals(ty) };
         let checked = self.checked;
         let takes_none = |method: u32| {
             let versions = checked.equalities.get(&method).into_iter().flatten();
             let takes = |&version: &u32| checked.signatures[version as usize].params.get(1);
             [&method].into_iter().chain(versions).any(|version| matches!(takes(version), Some(Ty::Maybe(_))))
         };
-        let method = |c: u16| checked.known.classes[c as usize].method(Sym::EQ);
-        let class = self.class_with(shape).filter(|_| self.answers_whether_equal(ty));
-        self.has_own_equals(ty)
-            || class.is_some_and(|class| checked.known.family(class).filter_map(method).any(takes_none))
+        let is_answered = self.answers_whether_equal(ty);
+        let can_say = |class: u16| {
+            let method = checked.known.classes[class as usize].method(Sym::EQ);
+            method
+                .filter(|method| !checked.strangers.get(method).is_some_and(Stranger::refuses_none))
+                .is_some_and(|method| self.asks_about_others(class) || is_answered && takes_none(method))
+        };
+        self.class_behind(ty).is_some_and(|class| checked.known.family(class).any(can_say))
     }
 
     /// The shape of the objects of a class.

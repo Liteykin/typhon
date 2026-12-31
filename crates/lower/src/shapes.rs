@@ -655,7 +655,7 @@ fn named_cells(tree: &Tree, checked: &Checked) -> Vec<(u32, u16)> {
     found
 }
 
-fn shape_of(ty: Type) -> Option<u16> {
+pub(crate) fn shape_of(ty: Type) -> Option<u16> {
     if let Type::Ref(shape) | Type::Value(shape) = ty { Some(shape.0) } else { None }
 }
 

@@ -153,8 +153,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         match self.choices(other) {
             Some(others) => types.iter().any(|ty| !others.contains(ty)),
             None if self.is_maybe(other).is_none() && is_simple(other) => {
-                let is_plain = |ty: Type| !self.program.plain_types(ty).is_empty();
-                types.iter().any(|&ty| ty != other && (is_plain(ty) || is_plain(other)) && self.can_match(ty, other))
+                types.iter().any(|&ty| self.only_known_later(ty, other))
             }
             None => types.iter().any(|&ty| ty != other),
         }

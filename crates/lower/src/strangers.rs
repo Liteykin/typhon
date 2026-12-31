@@ -52,11 +52,7 @@ impl Program<'_, '_> {
         let Some(stranger) = checked.strangers.get(&method).filter(|_| !has_plain) else {
             return if checked.unsure.contains(&method) { kind::ALL } else { 0 };
         };
-        match (stranger.is_refused, stranger.is_like_none && self.takes_none(method)) {
-            (true, _) => stranger.open,
-            (false, true) => stranger.open | kind::ASKED,
-            (false, false) => kind::ALL,
-        }
+        stranger.kinds_refused(self.takes_none(method))
     }
 
     pub(crate) fn takes_none(&self, method: u32) -> bool {
@@ -104,8 +100,10 @@ impl Program<'_, '_> {
     /// Whether a no of an `__eq__` leaves the question to the other side: it can return
     /// `NotImplemented`, or it is one of the library, where Python's do that.
     pub(crate) fn leaves_strangers(&self, method: u32) -> bool {
-        let file = self.tree.functions[method as usize].file as usize;
-        self.checked.declines.contains_key(&method) || typhon_base::Source::is_library(file)
+        let (checked, file) = (self.checked, self.tree.functions[method as usize].file as usize);
+        checked.declines.contains_key(&method)
+            || checked.strangers.get(&method).is_some_and(|stranger| stranger.is_declined)
+            || typhon_base::Source::is_library(file)
     }
 
     /// Whether a comparison can ask a method that leaves the other object to that one's own class.
@@ -154,14 +152,9 @@ impl Program<'_, '_> {
             let is_other = |version: (u32, u16)| known.root(version.1) == known.root(other);
             known.family(own).any(|class| self.foreign_versions(class).into_iter().any(is_other))
         };
-        let has_say = types.iter().any(|&ty| self.has_own_equals(ty)) && !self.has_plain(a) && !self.has_plain(b);
+        let has_say =
+            types.iter().any(|&ty| self.has_own_equals(ty)) && !types.iter().any(|&ty| self.is_always_plain(ty));
         (has_say || knows(a, b) || knows(b, a)).then_some([a, b])
-    }
-
-    /// Whether an object of a class can stand for a number, a text or something else.
-    pub(crate) fn has_plain(&self, class: u16) -> bool {
-        let known = &self.checked.known;
-        known.family(class).any(|class| known.classes[class as usize].plain().is_some())
     }
 
     /// Whether all objects of a type stand for a number, a text or something else.

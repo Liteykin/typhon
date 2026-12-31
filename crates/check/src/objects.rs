@@ -2057,6 +2057,7 @@ impl<'t> Checker<'t, '_> {
             let title = format!("{} is never in {}", self.a(wanted), self.a(tuple));
             self.report(Diagnostic::new("E0203", title, self.tree.span(value), ""));
         }
+        self.meet_inside(wanted, tuple);
         self.ask(value, wanted, Sym::EQ);
         self.ask(value, tuple, Sym::EQ);
         Ty::Int
@@ -2116,11 +2117,13 @@ impl<'t> Checker<'t, '_> {
                 return Ty::Unknown;
             }
             ListMethod::Remove => {
+                self.meet(self.out.types[args[0].0.index()], item);
                 self.key(args[0].0, item);
                 self.ask(args[0].0, item, Sym::EQ);
             }
             ListMethod::Index | ListMethod::Count => {
                 args[1..].iter().for_each(|place| _ = self.fit_whole(place.0));
+                self.meet(self.out.types[args[0].0.index()], item);
                 self.key(args[0].0, item);
                 self.ask(args[0].0, item, Sym::EQ);
                 return Ty::Int;
