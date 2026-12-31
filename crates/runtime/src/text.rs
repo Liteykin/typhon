@@ -101,6 +101,12 @@ pub const RUN: [usize; 4] =
 impl Run {
     pub const NONE: Run = Run { text: 0, first: 0, letters: 0, shift: 0, count: 0, width: 0 };
 
+    /// So many characters with this number of bytes, from one on whose index and offset are known.
+    fn new(text: Text, (first, start): (usize, usize), count: usize, width: usize) -> Run {
+        let letters = if width == 1 { count } else { 0 };
+        Run { text: text.address(), first, letters, shift: START + start - first, count, width }
+    }
+
     /// The offset of a character in bytes, if it is one of these.
     #[inline(always)]
     fn byte_of(&self, text: Text, place: usize) -> Option<usize> {
@@ -115,6 +121,9 @@ impl Run {
 
 /// So many characters are looked at together.
 const NEIGHBOURS: usize = 256;
+
+/// A character that is fewer than this many away from the last one is near.
+const NEAR: usize = 64;
 
 /// How many bytes the character has that starts with this one.
 fn width_of(first: u8) -> usize {
@@ -274,7 +283,9 @@ impl Text {
         if self.is_ascii() { Some(place) } else { cx.run.byte_of(self, place) }
     }
 
-    /// Finds a character, and remembers those around it. Most programs go on with the next one.
+    /// Finds a character, and remembers it. If the last one was near, it also looks at those around
+    /// it, because most programs go on with the next one. Two texts in turn, or both ends of a long
+    /// one, would only forget what the other has found.
     #[inline(never)]
     fn look_up(self, cx: &mut Context, place: usize) -> usize {
         // Many searches go up to the end, and the next one starts where this one did.
@@ -283,16 +294,23 @@ impl Text {
         }
         let (bytes, run) = (self.str().as_bytes(), &mut cx.run);
         let mut near = if place <= self.length() / 2 { (0, 0) } else { (self.length(), self.size()) };
+        let mut is_near = false;
         if run.text == self.address() {
             let after = run.first + run.count;
             let known = if place >= after { (after, run.byte(run.count)) } else { (run.first, run.byte(0)) };
-            if known.0.abs_diff(place) < near.0.abs_diff(place) {
+            let distance = known.0.abs_diff(place);
+            if distance < near.0.abs_diff(place) {
                 near = known;
             }
+            is_near = distance < NEAR;
         }
         let byte = if near.0 == place { near.1 } else { self.next_to(near.1, near.0, place) };
         let rest = &bytes[byte..];
         let width = width_of(rest[0]);
+        if !is_near {
+            *run = Run::new(self, (place, byte), 1, width);
+            return byte;
+        }
         let before = if place < near.0 { alike_before(&bytes[..byte], width) } else { 0 };
         let has_more = width > 1 && rest.get(width).is_some_and(|next| !next.is_ascii());
         let (first, start, count, width) = if before > 0 {
@@ -305,8 +323,7 @@ impl Text {
         } else {
             (place, byte, letters_after(rest), 1)
         };
-        let letters = if width == 1 { count } else { 0 };
-        *run = Run { text: self.address(), first, letters, shift: START + start - first, count, width };
+        *run = Run::new(self, (first, start), count, width);
         byte
     }
 
@@ -968,6 +985,24 @@ mod tests {
             is_new
         };
         places.filter(|&place| look(place)).count()
+    }
+
+    #[test]
+    fn neighbours_wait_until_the_last_one_was_near() {
+        let mut cx = Context::new();
+        let texts = [(); 2].map(|()| Text::of(new(&mut cx, &["漢字仮名"; 100])));
+        let mut remembered = |which: usize, place: usize| {
+            code(&mut cx, texts[which], place);
+            cx.run.count
+        };
+        // Two texts in turn, and then both ends of a long one, forget what the other has found.
+        for place in 0..9 {
+            assert_eq!([0, 1].map(|which| remembered(which, place)), [1, 1]);
+        }
+        for place in 0..9 {
+            assert_eq!([place, 399 - place].map(|place| remembered(0, place)), [1, 1]);
+        }
+        assert!(remembered(0, 389) > 50 && remembered(0, 200) == 1);
     }
 
     #[test]
