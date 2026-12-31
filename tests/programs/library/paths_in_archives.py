@@ -75,6 +75,12 @@ def fail(number: int) -> None:
 for number in range(10):
     fail(number)
 
+
+def shown(what: object) -> str:
+    # A `repr` doubles the backslashes of Windows.
+    return str(what).replace(repr(folder)[1:-1], "").replace(folder, "")
+
+
 with tempfile.TemporaryDirectory() as folder:
     file = os.path.join(folder, "new.zip")
     with ZipFile(file, "w") as archive:
@@ -84,10 +90,10 @@ with tempfile.TemporaryDirectory() as folder:
         print(archive.namelist(), (new / "x").exists(), (new / "x").is_dir())
         with new.joinpath("x/z.bin").open("wb") as data:
             print(data.write(b"\0\xff"))
-        print([path.name for path in (new / "x").iterdir()], repr(archive).replace(folder, ""))
+        print([path.name for path in (new / "x").iterdir()], shown(repr(archive)))
     again = Path(file, "x/y.txt")
-    print(again.read_text("utf-8"), str(again).replace(folder, ""), repr(again).replace(folder, ""))
-    print(str(again.filename).replace(folder, ""), str(Path(file).parent) == folder, Path(file).name, Path(file).stem)
-    print(repr(again.root).replace(folder, ""), str(again.parent).replace(folder, ""))
+    print(again.read_text("utf-8"), shown(again), shown(repr(again)))
+    print(shown(again.filename), str(Path(file).parent) == folder, Path(file).name, Path(file).stem)
+    print(shown(repr(again.root)), shown(again.parent))
     again.root.close()
     print(again.root)

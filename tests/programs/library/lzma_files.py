@@ -65,7 +65,7 @@ for wrong in range(7):
             case _:
                 lzma.LZMAFile(path + "no")
     except (ValueError, OSError) as error:
-        print(type(error).__name__, str(error).replace(path, "PATH"))
+        print(type(error).__name__, str(error).replace(repr(path)[1:-1], "PATH"))
 for broken in (lzma.compress(data)[:-3], lzma.compress(data)[:40], b"no lzma at all, but some bytes", b""):
     try:
         print(len(lzma.LZMAFile(io.BytesIO(broken)).read()))
