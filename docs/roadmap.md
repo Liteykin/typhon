@@ -1,6 +1,6 @@
 # Roadmap
 
-Typhon is at version 0.1. Both modes work, and so does most of the language. The [design](spec.md) says how.
+Typhon is at version 0.2. Both modes work, and so does most of the language. The [design](spec.md) says how.
 
 ## Next: more of Python
 

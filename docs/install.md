@@ -170,3 +170,5 @@ whether an archive was really built from this project.
 ```sh
 gh attestation verify typhon-*.tar.gz --repo Liteykin/typhon
 ```
+
+PowerShell doesn't fill in the `*`: write the whole name of the file there.
