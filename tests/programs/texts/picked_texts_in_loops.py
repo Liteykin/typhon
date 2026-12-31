@@ -61,6 +61,30 @@ def tried(n: int, other: str) -> str:
     return first + " " + text
 
 
+def of_two_types(n: int, other: str | list[int]) -> None:
+    line = str(n)
+    first = line if n > 0 else other
+    line += "-"
+    print(first, line)
+
+
+def of_two_types_in_a_loop(n: int, other: str | list[int]) -> None:
+    line = str(n)
+    kept = other
+    for i in range(3):
+        kept = line if i == 1 else kept
+        line += str(i)
+    print(kept, line)
+
+
+def of_any_type(n: int, other: object) -> None:
+    line = str(n)
+    first = line if n > 0 else other
+    for _ in range(2):
+        line += "."
+    print(first, line)
+
+
 n = len(sys.argv) + 2
 for number in (0, n, n + 4):
     before(number, "o")
@@ -69,3 +93,7 @@ for number in (0, n, n + 4):
     print(tried(number, "o"))
 nested(n, "o")
 swapped(n, "ab", "cd")
+for number in (0, n):
+    of_two_types(number, [number])
+    of_two_types_in_a_loop(number, [number])
+    of_any_type(number, None)

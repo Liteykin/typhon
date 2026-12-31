@@ -337,7 +337,7 @@ struct Needed {
     /// The loans among them by their shape, until one is found to be unsafe. Those that aren't in
     /// `all` any more don't count.
     loans: QuickMap<u32, Vec<Val>>,
-    /// The loans of texts that a condition picked or a jump passed on.
+    /// The loans that can be texts and that a condition picked or a jump passed on.
     picked: Vec<Val>,
 }
 
@@ -351,7 +351,7 @@ impl Needed {
     fn add(&mut self, loans: &Loans, v: Val) {
         if self.all.insert(v) && loans.of[v.0 as usize] == Hold::Loan {
             self.loans.entry(loans.shape(v)).or_default().push(v);
-            if let (Type::Text, Op::Select(..) | Op::Param) = (loans.f.ty(v), loans.f.op(v)) {
+            if loans.f.can_be_code(v) && matches!(loans.f.op(v), Op::Select(..) | Op::Param) {
                 self.picked.push(v);
             }
         }
