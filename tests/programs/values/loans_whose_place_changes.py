@@ -132,6 +132,38 @@ def root() -> None:
 
 
 @dataclass
+class Turn:
+    name: str
+    uses: int = 0
+
+
+@dataclass
+class Wheel:
+    turn: Turn
+    uses: int = 0
+
+
+def turning(name: str) -> Wheel:
+    try:
+        return Wheel(Turn(made(name)))
+    except ValueError:
+        return Wheel(Turn("no"))
+
+
+def handed_on() -> None:
+    """The loop takes its owner over, and lets go of it in the first round."""
+    wheel = turning("wheel")
+    turn = wheel.turn
+    turn.uses += 1
+    for count in range(ONE + 1):
+        wheel.uses += count
+        print(wheel.uses, wheel.turn.uses)
+        wheel = turning("next")
+        wheel.turn.uses += 5
+    print(turn.name, turn.uses, wheel.turn.name)
+
+
+@dataclass
 class Shown:
     name: str
     uses: int = 0
@@ -371,6 +403,36 @@ def order(items: list[Sorted]) -> None:
 
 
 @dataclass
+class Seen:
+    name: str
+    uses: int = 0
+
+
+@dataclass
+class Watcher:
+    seen: Seen
+
+
+class Compared:
+    def __init__(self, watcher: Watcher) -> None:
+        self.watcher = watcher
+
+    def __eq__(self, other: object) -> bool:
+        self.watcher.seen = Seen(made("next"))
+        return True
+
+
+def compare(watcher: Watcher, items: list[Compared], item: Compared) -> None:
+    """The runtime asks the program whether two are equal."""
+    seen = watcher.seen
+    seen.uses += 1
+    print(item in items)
+    new = Seen(made("new"))
+    new.uses += 5
+    print(seen.name, seen.uses, new.name, new.uses, watcher.seen.name)
+
+
+@dataclass
 class Step:
     name: str
     uses: int = 0
@@ -512,6 +574,7 @@ for _ in range(2):
     reduce({Member(made("member"))})
     chain(Tree(Branch(Leaf(made("leaf")))))
     root()
+    handed_on()
     variable()
     shared()
     of_class()
@@ -522,6 +585,8 @@ for _ in range(2):
     loop(Chain(Link(made("one"), Link(made("two"), Link(made("three"))))))
     pick(Pair(Picked(made("left")), Picked(made("old"))))
     order([Sorted(made("d")), Sorted(made("c")), Sorted(made("b"))])
+    watcher = Watcher(Seen(made("seen")))
+    compare(watcher, [Compared(watcher)], Compared(watcher))
     plan = Plan([Step(made("first")), Step(made("second"))])
     go_on(plan, plan.each())
     act(Caller(Called(made("called"))))

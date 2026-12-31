@@ -3,6 +3,7 @@
 Every way has a class of its own, because what one of them lets go says nothing about the others. They have no base in
 common, which would make them one kind. Functions with a `try` stay functions, so their callers only know what they can do.
 The dictionary or set is needed until the end, because nothing in it lives longer than that.
+Three new objects then use the memory of those that are gone, and stay until the old one was read.
 """
 
 import sys
@@ -190,22 +191,30 @@ def keys() -> None:
     popped = {Popped(made("a")): 1}
     for one in popped:
         one.uses += 1
-        print(pop(popped, one), Popped(made("b")).name, one.name, one.uses, len(popped))
+        count = pop(popped, one)
+        b = [Popped(made("b")) for _ in range(3)]
+        print(count, one.name, one.uses, len(popped), b[0].name)
         break
     taken = {Taken(made("c")): 1}
     for two in taken:
         two.uses += 1
-        print(take(taken), Taken(made("d")).name, two.name, two.uses, len(taken))
+        count = take(taken)
+        d = [Taken(made("d")) for _ in range(3)]
+        print(count, two.name, two.uses, len(taken), d[0].name)
         break
     cleared = {Cleared(made("e")): Cleared(made("f"))}
     for key, value in cleared.items():
         key.uses += 1
-        print(clear(cleared), Cleared(made("g")).name, key.name, key.uses, value.name, len(cleared))
+        count = clear(cleared)
+        g = [Cleared(made("g")) for _ in range(3)]
+        print(count, key.name, key.uses, value.name, len(cleared), g[0].name)
         break
     deleted = {Deleted(made("h")): 1}
     for three in deleted:
         three.uses += 1
-        print(delete(deleted, three), Deleted(made("i")).name, three.name, three.uses, len(deleted))
+        count = delete(deleted, three)
+        i = [Deleted(made("i")) for _ in range(3)]
+        print(count, three.name, three.uses, len(deleted), i[0].name)
         break
 
 
@@ -213,42 +222,58 @@ def values() -> None:
     updated = {"a": Updated(made("j"))}
     one = updated["a"]
     one.uses += 1
-    print(update(updated), Updated(made("k")).name, one.name, one.uses, updated["a"].name)
+    count = update(updated)
+    k = [Updated(made("k")) for _ in range(3)]
+    print(count, one.name, one.uses, updated["a"].name, k[0].name)
     merged = {"a": Merged(made("l"))}
     two = merged["a"]
     two.uses += 1
-    print(merge(merged), Merged(made("m")).name, two.name, two.uses, merged["a"].name)
+    count = merge(merged)
+    m = [Merged(made("m")) for _ in range(3)]
+    print(count, two.name, two.uses, merged["a"].name, m[0].name)
     replaced = {"a": Replaced(made("n"))}
     three = replaced["a"]
     three.uses += 1
-    print(replace(replaced), Replaced(made("o")).name, three.name, three.uses, replaced["a"].name)
+    count = replace(replaced)
+    o = [Replaced(made("o")) for _ in range(3)]
+    print(count, three.name, three.uses, replaced["a"].name, o[0].name)
 
 
 def members() -> None:
     shared = {Common(made("p"))}
     for one in shared:
         one.uses += 1
-        print(common(shared), Common(made("q")).name, one.name, one.uses, len(shared))
+        count = common(shared)
+        q = [Common(made("q")) for _ in range(3)]
+        print(count, one.name, one.uses, len(shared), q[0].name)
         break
     lessened = {Less(made("r"))}
     for two in lessened:
         two.uses += 1
-        print(less(lessened, lessened.copy()), Less(made("s")).name, two.name, two.uses, len(lessened))
+        count = less(lessened, lessened.copy())
+        s = [Less(made("s")) for _ in range(3)]
+        print(count, two.name, two.uses, len(lessened), s[0].name)
         break
     changed = {Either(made("t"))}
     for three in changed:
         three.uses += 1
-        print(either(changed, changed | {Either(made("u"))}), Either(made("v")).name, three.name, three.uses, len(changed))
+        count = either(changed, changed | {Either(made("u"))})
+        v = [Either(made("v")) for _ in range(3)]
+        print(count, three.name, three.uses, len(changed), v[0].name)
         break
     removed = {Removed(made("w"))}
     for four in removed:
         four.uses += 1
-        print(remove(removed), Removed(made("x")).name, four.name, four.uses, len(removed))
+        count = remove(removed)
+        x = [Removed(made("x")) for _ in range(3)]
+        print(count, four.name, four.uses, len(removed), x[0].name)
         break
     kept = {Kept(made("y"))}
     for five in kept:
         five.uses += 1
-        print(add(kept), Kept(made("z")).name, five.name, five.uses, len(kept))
+        count = add(kept)
+        z = [Kept(made("z")) for _ in range(3)]
+        print(count, five.name, five.uses, len(kept), z[0].name)
         break
 
 
