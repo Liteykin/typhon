@@ -3,7 +3,7 @@
 **Ty**ped Pyt**hon**, compiled to native code.
 
 Typhon code is Python code with types, and nothing else: no new language, no new syntax. This compiler turns it into one
-small and fast program.
+small and fast program. [The website](https://liteykin.github.io/typhon/) shows what it does.
 
 ```python
 from dataclasses import dataclass

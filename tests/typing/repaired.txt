@@ -40,6 +40,7 @@ dicts_and_sets/open_in_classes: 0 repaired, 0 left
 dicts_and_sets/open_in_lists: 0 repaired, 0 left
 dicts_and_sets/open_objects: 0 repaired, 1 left
   line 77: nothing says what `K` of `defaultdict` is here (for example, `defaultdict[int, list[int]](...)`)
+dicts_and_sets/views_backwards: 0 repaired, 0 left
 exceptions/exits: 0 repaired, 0 left
 exceptions/tracebacks: 0 repaired, 0 left
 exceptions/uncaught_after_types: 0 repaired, 0 left

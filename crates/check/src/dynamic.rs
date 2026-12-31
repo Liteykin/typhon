@@ -90,6 +90,8 @@ impl Rewrite {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Need {
     Items,
+    /// Items that `reversed` can go over.
+    Back,
     Parts,
     Length,
     /// An attribute with this name, and whether it is called.
@@ -611,6 +613,7 @@ impl Checker<'_, '_> {
         let list = self.out.known.list_of(whole);
         let (own, name) = match need {
             Need::Items => (Some(list), "_no_items"),
+            Need::Back => (Some(list), "_no_way_back"),
             Need::Parts => (Some(list), "_no_parts"),
             Need::Length => (Some(list), "_no_length"),
             Need::Key => (Some(Ty::Str), "_not_a_key"),
@@ -653,7 +656,7 @@ impl Checker<'_, '_> {
         {
             name = "_unsure_wrapped";
         }
-        if need == Need::Items && self.is_inside(id) {
+        if matches!(need, Need::Items | Need::Back) && self.is_inside(id) {
             // `only_plain` says no to these where the program asks for it.
             fitting.retain(|ty| !matches!(ty, Ty::Class(_)));
         }
@@ -740,6 +743,7 @@ impl Checker<'_, '_> {
         let has = |name: Sym| known.special(ty, name).is_some();
         match need {
             Need::Items | Need::Parts => ty == Ty::Str || known.kind(ty).is_some() || has(Sym::ITER),
+            Need::Back => self.can_go_back(ty),
             Need::Length => ty == Ty::Str || known.is_container(ty) || has(Sym::LEN),
             Need::Bound => matches!(ty, Ty::Int | Ty::Bool),
             Need::Raised | Need::Cause => matches!(ty, Ty::Class(class) if known.is_exception(class)),

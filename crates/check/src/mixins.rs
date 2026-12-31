@@ -257,6 +257,7 @@ impl Checker<'_, '_> {
     pub(crate) fn check_several(&mut self) {
         for index in 0..self.tree.classes.len() {
             self.check_data(index);
+            self.check_after_built_in(index as u16);
             let known = &self.out.known.classes[index];
             let has_own = known.init.is_some_and(|init| self.tree.functions[init as usize].class == Some(index as u32));
             let Some(base) = known.base.filter(|_| known.copy_of.is_none() && !has_own && known.data.is_none()) else {
@@ -292,6 +293,31 @@ impl Checker<'_, '_> {
         let Some(data) = line.find(|&c| known.classes[c as usize].data.is_some()) else { return false };
         let of = known.classes[data as usize].copy_of;
         of.is_some_and(|of| known.classes[of as usize].shown != known.classes[data as usize].shown)
+    }
+
+    /// Python looks for a method in a built-in type before it looks into the bases after that. Here,
+    /// only the class of the library that stands for the type is asked, which doesn't have them all.
+    fn check_after_built_in(&mut self, class: u16) {
+        let known = &self.out.known;
+        let of = &known.classes[class as usize];
+        let Some(built_in) = known.built_in_base(class).filter(|_| of.copy_of.is_none()) else { return };
+        let base = |class: u16| known.classes[class as usize].base;
+        let after: Vec<u16> = std::iter::successors(base(built_in), |&class| base(class)).collect();
+        let owner = |method: u32| self.tree.functions[method as usize].class.map(|class| class as u16);
+        let plain = self.plain_type(Ty::Class(class));
+        let is_hidden = |&&(name, method): &&(Sym, u32)| {
+            owner(method).is_some_and(|owner| after.contains(&owner))
+                && self.has_as_plain(Ty::Class(class), name)
+                && self.has_before_object(plain, name)
+        };
+        let Some(&(name, method)) = of.methods.iter().find(is_hidden) else { return };
+        let plain = known.name(plain);
+        let owner = owner(method).map_or(class, |owner| known.classes[owner as usize].copy_of.unwrap_or(owner));
+        let owner = known.name(Ty::Class(owner));
+        let what = format!("a base with its own `{}` after a `{plain}` is", self.tree.symbols.name(name));
+        let problem = Diagnostic::unsupported(&what, self.tree.name_span(of.name));
+        let problem = problem.also(self.tree.name_span(self.code_of(method).name), "Python never calls this one there");
+        self.report(problem.help(format!("write `{owner}` first if it should be called")));
     }
 
     fn check_data(&mut self, index: usize) {

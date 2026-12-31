@@ -37,29 +37,6 @@ pub const QUOTED: i64 = 0;
 pub const QUOTED_ASCII: i64 = 1;
 pub const ESCAPED: i64 = 2;
 
-/// What `TextCase` does with the letters of a text.
-pub const TITLE: i64 = 0;
-pub const CAPITALIZE: i64 = 1;
-pub const SWAP: i64 = 2;
-/// For comparisons that ignore the case.
-pub const FOLD: i64 = 3;
-
-/// The tests that `TextIs` knows, by the name of the method.
-pub const TESTS: [&str; 12] = [
-    "isalnum",
-    "isalpha",
-    "isascii",
-    "isdecimal",
-    "isdigit",
-    "isidentifier",
-    "islower",
-    "isnumeric",
-    "isprintable",
-    "isspace",
-    "istitle",
-    "isupper",
-];
-
 #[test]
 fn formats_survive_packing() {
     let format = Format { fill: '😀', align: b'^', sign: b'+', alternate: true, group: b'_', kind: b'x' };

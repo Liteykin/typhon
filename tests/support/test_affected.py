@@ -76,6 +76,9 @@ class Others(unittest.TestCase):
     def test_documentation_needs_nothing(self) -> None:
         self.assertEqual(changed("README.md", "docs/spec.md")["skip"], '["lint", "test"]')
 
+    def test_the_website_needs_nothing(self) -> None:
+        self.assertEqual(changed("website/index.html", "website/scripts/eye.js")["skip"], '["lint", "test"]')
+
     def test_the_unknown_needs_everything(self) -> None:
         for path in [
             "Cargo.toml", "Cargo.lock", "rustfmt.toml", "new.toml", ".cargo/config.toml", ".github/workflows/ci.yml",

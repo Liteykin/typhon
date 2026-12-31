@@ -409,7 +409,7 @@ pub fn guide(commands: &str) -> String {
         - Parameters that take any `Iterable[T]`, `Sequence[T]`, `Mapping[K, V]` or `Protocol`\n\
         - `if`, `while`, `for`, `match`, `:=`, `with`, comprehensions, slices, `a, *rest = values`\n\
         - f-strings, `%` and `.format` with written formats, and the usual methods of all types\n\
-        - Classes with one base (and any number of `Protocol`s), `super`, `@property` with setters\n\
+        - Classes with several bases, also built-in ones and `Protocol`s, `super`, `@property` with setters\n\
         \x20 and deleters, `cached_property`, `@classmethod`, `@staticmethod`, `@abstractmethod`,\n\
         \x20 `@dataclass`, enums, `__slots__`, and the special methods for operators, comparing, hashing,\n\
         \x20 printing, items, loops, calls, `with`, attributes such as `__getattr__`, and descriptors\n\
@@ -418,15 +418,13 @@ pub fn guide(commands: &str) -> String {
         - Generators with `send`, `throw`, `close` and a result; `yield from`, `@contextmanager`\n\
         - `async def`, `await`, `async for` and `async with`; `asyncio` with its tasks, groups, time\n\
         \x20 limits, locks and queues\n\
-        - Generator expressions, `zip`, `map` and the like right where a `for` or a call such as `sum`\n\
-        \x20 goes over them\n\
+        - Generator expressions, `zip`, `map` and the like, for a loop or a call, or to keep them\n\
         - `import` of your own files and folders; files with text or bytes\n\
         - These modules, without some rarely used parts:\n",
     );
     out += &listed_modules();
-    out += "- Not yet: a second base class with code, threads, networks and processes in `asyncio`,\n\
-        \x20 metaclasses, and all other modules. Each of them is an error (E0901) before the\n\
-        \x20 program starts\n\
+    out += "- Not yet: threads, networks and processes in `asyncio`, metaclasses, and all other modules.\n\
+        \x20 Each of them is an error (E0901) before the program starts\n\
         \n\
         ## Rules on top of Python's\n\n\
         - Every parameter and every result has a type. `run` and `build` work out those that nobody\n\

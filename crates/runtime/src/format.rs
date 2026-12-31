@@ -7,9 +7,10 @@ use crate::Context;
 use crate::clib;
 use crate::digits;
 use crate::floats::write_float;
+use crate::limbs;
 use crate::text::Text;
+use crate::unicode::{PRINTABLE, steps::passing};
 use crate::word::{self, Word};
-use crate::{limbs, text};
 use alloc::{format, vec, vec::Vec};
 use typhon_abi::Failure;
 use typhon_abi::format::{ESCAPED, Format, QUOTED_ASCII};
@@ -498,21 +499,24 @@ pub fn write_quoted(cx: &mut Context, value: &str, only_ascii: bool) {
     // Characters that need no escape are written together.
     let (bytes, mut from) = (value.as_bytes(), 0);
     let mut at = 0;
+    let is_plain = |byte: u8| matches!(byte, b' '..=b'~') && byte != quote && byte != b'\\';
     while at < bytes.len() {
         let byte = bytes[at];
-        if matches!(byte, b' '..=b'~') && byte != quote && byte != b'\\' {
+        if is_plain(byte) {
             at += 1;
             continue;
         }
-        let letter = value[at..].chars().next().unwrap_or_default();
-        let size = letter.len_utf8();
-        if size > 1 && !only_ascii && text::is_printable(letter) {
-            at += size;
-            continue;
+        if !byte.is_ascii() && !only_ascii {
+            let printable = passing(&bytes[at..], is_plain, |code| PRINTABLE.has(code));
+            if printable > 0 {
+                at += printable;
+                continue;
+            }
         }
+        let letter = value[at..].chars().next().unwrap_or_default();
         cx.print_bytes(&bytes[from..at]);
         escape(cx, letter);
-        at += size;
+        at += letter.len_utf8();
         from = at;
     }
     cx.print_bytes(&bytes[from..]);

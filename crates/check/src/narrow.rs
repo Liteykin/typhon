@@ -479,12 +479,17 @@ impl Checker<'_, '_> {
         }
         let now = self.type_now(value);
         let path = self.path(value);
-        if !holds && now.is_some_and(|ty| self.out.known.anything(ty).is_some()) {
-            // It can still be anything else.
-            if let Some(path) = path {
+        if !holds && let Some(now) = now {
+            let is_anything = self.out.known.anything(now).is_some();
+            if let Some(path) = path
+                && (is_anything || matches!(self.out.known.sure(now), Ty::Class(_)))
+            {
+                // It can still be anything else, or have another class below its own.
                 self.flow.facts.extend(wanted.iter().map(|&ty| Fact { path, what: What::IsNot(ty) }));
             }
-            return;
+            if is_anything {
+                return;
+            }
         }
         if holds && let Some(class) = self.lacks_dictionaries(now, classes) {
             return self.know(value, Some(Ty::Class(class)));
@@ -802,7 +807,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn is_known(&mut self, id: ExprId, what: What) -> bool {
+    pub(crate) fn is_known(&mut self, id: ExprId, what: What) -> bool {
         self.path(id).is_some_and(|path| self.flow.facts.contains(&Fact { path, what }))
     }
 
@@ -814,6 +819,13 @@ impl Checker<'_, '_> {
             self.flow.facts.push(Fact { path, what });
             self.has_fleeting |= what.is_fleeting();
         }
+    }
+
+    /// Whether this is a variable that only this function sets, or the code of the module.
+    pub(crate) fn is_own_variable(&self, id: ExprId) -> bool {
+        let Expr::Name(name) = self.tree[id] else { return false };
+        let is_own = self.own_number(name).is_some_and(|own| !self.variables[own as usize].outer);
+        is_own && (self.current.is_some() || !self.is_global_somewhere(name))
     }
 
     /// Forgets what only holds until something runs that could change it.

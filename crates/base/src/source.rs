@@ -662,7 +662,7 @@ impl Source {
     /// The modules that come with the compiler, in the order of the alphabet.
     pub fn library_modules() -> Vec<&'static str> {
         // The parser knows what is in these.
-        let others = ["abc", "collections.abc", "enum", "operator", "typing"];
+        let others = ["abc", "enum", "operator", "typing"];
         let is_open = |module: &&str| module.split('.').next() != Some("builtins");
         let own = LIBRARY.iter().chain(SAME).map(|file| file.0);
         let mut all: Vec<&str> = own.filter(is_open).chain(others).collect();

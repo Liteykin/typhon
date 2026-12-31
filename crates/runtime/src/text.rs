@@ -10,7 +10,8 @@ use crate::clib::find_bytes;
 use crate::lists::{List, no_memory, slice_of};
 use crate::objects::{Header, Ref, drop};
 use crate::room::Room;
-use crate::unicode;
+use crate::unicode::Change;
+use crate::unicode::steps::{ascii_in, change};
 use alloc::{string::String, vec::Vec};
 use core::cmp::Ordering;
 use core::mem::MaybeUninit;
@@ -320,7 +321,7 @@ impl<'p> From<Text> for Piece<'p> {
 }
 
 /// A text that nothing else refers to, so it can still get characters.
-struct Draft {
+pub struct Draft {
     text: Text,
     sizes: Sizes,
 }
@@ -390,6 +391,64 @@ impl Draft {
         copy(piece.bytes, &mut self.free()[..size]);
         // SAFETY: this is what was just copied.
         unsafe { self.note(size, piece.length) };
+    }
+
+    /// Adds a piece, and makes room for it if there is too little.
+    #[inline(always)]
+    fn add(&mut self, cx: &mut Context, piece: Piece) -> Option<()> {
+        if self.free().len() < piece.bytes.len() {
+            self.grow(cx, piece.bytes.len())?;
+        }
+        self.push(piece);
+        Some(())
+    }
+
+    /// Adds letters that are changed. `ascii` changes a byte, and `other` gets the code of a letter, and
+    /// where it starts.
+    #[inline(always)]
+    pub fn add_changed(
+        &mut self,
+        cx: &mut Context,
+        all: &[u8],
+        mut ascii: impl FnMut(u8) -> u8,
+        mut other: impl FnMut(u32, usize) -> Change,
+    ) -> Option<()> {
+        // Many letters are added at once, so that only then somebody has to look for room. After those
+        // that fit into the first 112 bytes, there is place for one that becomes three.
+        const MOST: usize = 112;
+        let (mut letters, mut size, mut length) = ([0; MOST + 16], 0, 0);
+        let mut at = 0;
+        while let Some(&first) = all.get(at) {
+            if size > MOST - 16 {
+                self.add(cx, Piece { bytes: &letters[..size], length })?;
+                (size, length) = (0, 0);
+            }
+            let (rest, place) = (&all[at..], &mut letters[size..MOST]);
+            if first.is_ascii() {
+                let bytes = ascii_in(rest, place.len());
+                place.iter_mut().zip(bytes).for_each(|(to, &byte)| *to = ascii(byte));
+                (at, size, length) = (at + bytes.len(), size + bytes.len(), length + bytes.len());
+                continue;
+            }
+            let done = change(
+                rest,
+                place,
+                #[inline(always)]
+                |code, before| other(code, at + before),
+            );
+            (at, size, length) = (at + done.size, size + done.size, length + done.count);
+            let Some((had, last)) = done.last else { continue };
+            at += had;
+            let several = match last {
+                Change::One(code) => [code, 0, 0],
+                Change::Several(codes) => codes.map(u32::from),
+            };
+            for letter in several.into_iter().take_while(|&code| code != 0).filter_map(char::from_u32) {
+                size += letter.encode_utf8(&mut letters[size..]).len();
+                length += 1;
+            }
+        }
+        self.add(cx, Piece { bytes: &letters[..size], length })
     }
 
     #[inline(always)]
@@ -577,6 +636,19 @@ fn short(cx: &mut Context, word: u64, size: usize) -> Ref {
 pub fn mapped(cx: &mut Context, text: Text, change: impl Fn(u8) -> u8) -> Ref {
     let from = text.str().as_bytes();
     of_ascii(cx, from.len(), from.iter().map(|&byte| change(byte)))
+}
+
+/// A new text that is about as long as another one. `add` returns `None` if there is no memory.
+#[inline(always)]
+pub fn changed(cx: &mut Context, text: Text, add: impl FnOnce(&mut Context, &mut Draft) -> Option<()>) -> Ref {
+    let Some(mut new) = Draft::new(cx, text.size()) else { return Ref::NONE };
+    let is_whole = add(cx, &mut new).is_some();
+    let new = new.finish();
+    if is_whole {
+        return new;
+    }
+    drop(cx, new);
+    Ref::NONE
 }
 
 /// A new text of at most `most` ASCII characters.
@@ -778,9 +850,4 @@ pub fn end(cx: &mut Context) -> Ref {
     let Some(mut new) = Draft::new(cx, size) else { return Ref::NONE };
     new.push(Piece::written(cx.captured(size)));
     new.finish()
-}
-
-/// Whether Python writes a character as it is, and not as an escape sequence.
-pub fn is_printable(letter: char) -> bool {
-    if letter.is_ascii() { matches!(letter, ' '..='~') } else { unicode::has(unicode::PRINTABLE, letter) }
 }

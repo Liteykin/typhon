@@ -48,6 +48,7 @@ mod lacks;
 mod later;
 mod left_out;
 mod lessons;
+mod limits;
 mod listed;
 mod literals;
 mod managers;
@@ -105,6 +106,7 @@ pub use generators::{Iteration, Start};
 pub use guards::Guard;
 pub use held::HeldClass;
 pub use inside::Asked;
+pub use limits::Depth;
 pub use managers::Managed;
 pub use maps::{DictMethod, SetMethod};
 pub use near::{AllNear, Near};
@@ -177,6 +179,8 @@ pub struct Checked {
     pub made: Set,
     /// Whether something handles a `RecursionError`, so that the program has to count its calls.
     pub counts_calls: bool,
+    /// How deep the program is where it sets the limit for that.
+    pub depth: Depth,
     /// The `__new__` methods that always give back a new object of the class that they get.
     pub gives_new: HashSet<u32>,
     /// Calls that can find an object of a class whose `__init__` doesn't take the arguments.

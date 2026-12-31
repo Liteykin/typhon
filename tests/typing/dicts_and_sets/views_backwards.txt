@@ -1,0 +1,19 @@
+--- a/tests/typing/dicts_and_sets/views_backwards.py
++++ b/tests/typing/dicts_and_sets/views_backwards.py
+@@ -3,13 +3,13 @@
+ from collections import OrderedDict
+ 
+ 
+-def shown(numbers):
++def shown(numbers: dict[str, int]) -> list[int]:
+     for key, number in reversed(numbers.items()):
+         print(key, number)
+     return list(reversed(numbers.values()))
+ 
+ 
+-def last(ordered):
++def last(ordered: OrderedDict[str, float]) -> tuple[tuple[str, float], list[str]]:
+     return next(reversed(ordered.items())), list(reversed(ordered.keys()))
+ 
+ 
+
