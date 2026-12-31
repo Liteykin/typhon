@@ -538,6 +538,7 @@ impl Builder<'_, '_, '_> {
             }
             "RecursionLimit" => return Some(self.recursion_limit()),
             "RecursionDepth" => return Some(self.recursion_depth()),
+            "SureLimit" => return Some(self.sure_limit()),
             "SetRecursionLimit" => {
                 self.set_recursion_limit(values[0]);
                 return None;

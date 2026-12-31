@@ -207,17 +207,23 @@ fn stops_where_python_would_go_further() {
         ),
         (
             "import sys\nfrom dataclasses import dataclass\n\n@dataclass\nclass A:\n    x: int\n\n    \
-             def __post_init__(self) -> None:\n        sys.setrecursionlimit(self.x)\n\nA(5000)\nprint(1)\nA(4)\n",
+             def __post_init__(self) -> None:\n        sys.setrecursionlimit(self.x)\n\nA(5000)\nprint(1)\nA(3 + len(sys.argv))\n",
             "a lower recursion limit, where",
         ),
         (
             "import sys\n\ndef put(limit: int) -> int:\n    sys.setrecursionlimit(limit)\n    return limit\n\n\
-             print(1)\n\nclass A:\n    x = put(3)\n",
+             print(1)\n\nclass A:\n    x = put(2 + len(sys.argv))\n",
             "a lower recursion limit, where",
         ),
         (
             "import sys\nfrom functools import reduce\n\ndef put(limit: int, other: int) -> int:\n    \
              sys.setrecursionlimit(limit)\n    return other\n\nprint(1)\nprint(reduce(put, [3, 4]))\n",
+            "a lower recursion limit, where",
+        ),
+        (
+            "import sys\n\ndef put(limit: int) -> int:\n    try:\n        sys.setrecursionlimit(limit)\n    \
+             except RecursionError:\n        return 0\n    return limit\n\n\
+             print(1)\nprint(sum(put(limit) for limit in [5000, 2000]))\n",
             "a lower recursion limit, where",
         ),
     ];
