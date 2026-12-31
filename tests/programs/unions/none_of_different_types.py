@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,22 @@ def anything(n: int) -> object:
     return None if n == 0 else n
 
 
+def whatever(n: int) -> Any:
+    return None if n == 0 else n
+
+
+def data(n: int) -> bytes | None:
+    return None if n == 0 else b"a" * n
+
+
+def partly(n: int) -> tuple[int | None, int] | None:
+    return None if n == 0 else (None, 1) if n == 1 else (1, 2)
+
+
+def pair_or_number(n: int) -> tuple[int, int] | int | None:
+    return None if n == 0 else n if n == 1 else (1, n)
+
+
 def compare() -> None:
     each = [(x, y) for x in range(4) for y in range(4)]
     print("numbers", [number(x) == wide(y) for x, y in each], [wide(x) != number(y) for x, y in each])
@@ -95,6 +112,8 @@ def look() -> None:
     print("rows", [pair(n) in [row(0), row(1)] for n in range(3)], [six(n) in [row(0)] for n in range(2)])
     objects = [anything(2), anything(0)]
     print("objects", [number(n) in objects for n in range(3)], [pair(n) in objects for n in range(2)])
+    each = [(x, y) for x in range(3) for y in range(3)]
+    print("parts", [pair_or_number(x) in [partly(y)] for x, y in each], [pair(x) in [partly(y)] for x, y in each])
 
 
 def keys() -> None:
@@ -108,6 +127,8 @@ def keys() -> None:
     print("points", [points.get(point(n), -1) for n in range(3)])
     print("rows", [pair(n) in {row(0), row(1)} for n in range(3)], [six(n) in {row(0)} for n in range(2)])
     print("objects", [number(n) in {anything(0), anything(1)} for n in range(3)])
+    print("parts", [pair_or_number(n) in {partly(0), partly(2)} for n in range(3)])
+    print("any", [{row(n): 1}.get(whatever(0)) for n in range(2)], [{data(n): 1}.get(whatever(0)) for n in range(2)])
 
 
 def take() -> None:

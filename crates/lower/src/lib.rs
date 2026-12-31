@@ -590,6 +590,21 @@ impl<'c, 'a> Program<'c, 'a> {
         class.is_some_and(|class| self.checked.known.family(class).any(|c| self.asks_about_others(c)))
     }
 
+    /// Whether an `__eq__` of the program can say that an object of this type is equal to `None`.
+    fn can_say_none(&self, ty: Type) -> bool {
+        let Type::Ref(shape) = ty else { return self.has_own_equals(ty) };
+        let checked = self.checked;
+        let takes_none = |method: u32| {
+            let versions = checked.equalities.get(&method).into_iter().flatten();
+            let takes = |&version: &u32| checked.signatures[version as usize].params.get(1);
+            [&method].into_iter().chain(versions).any(|version| matches!(takes(version), Some(Ty::Maybe(_))))
+        };
+        let method = |c: u16| checked.known.classes[c as usize].method(Sym::EQ);
+        let class = self.class_with(shape).filter(|_| self.answers_whether_equal(ty));
+        self.has_own_equals(ty)
+            || class.is_some_and(|class| checked.known.family(class).filter_map(method).any(takes_none))
+    }
+
     /// The shape of the objects of a class.
     fn shape_of_class(&self, class: u16) -> Shape {
         Shape(self.checked.known.shape(Ty::Class(class)).expect("every class has one"))

@@ -668,9 +668,13 @@ impl Checker<'_, '_> {
                 }
                 let mut all = [l, r].into_iter().filter_map(|ty| known.class_number(ty));
                 let has_it = |c: u16| known.classes[c as usize].method(Sym::EQ).is_some();
-                if all.any(|class| !known.family(class).all(has_it))
-                    && let Some(special) = self.partial_equality(l, r, op == CompareOp::Ne)
-                {
+                let is_partial = all.any(|class| !known.family(class).all(has_it));
+                // Only the running program knows what a union has, and compares that in its own way.
+                if is_partial && [l, r].iter().any(|&ty| matches!(known.sure(ty), Ty::Union(_))) {
+                    [l, r].into_iter().for_each(|ty| self.ask(right, ty, Sym::EQ));
+                    return true;
+                }
+                if is_partial && let Some(special) = self.partial_equality(l, r, op == CompareOp::Ne) {
                     self.note_partial(right, special);
                     self.out.specials.insert(Place::Compared(right), special);
                     return true;

@@ -389,10 +389,9 @@ pub fn compared(cx: &mut Context, a: Place, b: Place, by_identity: bool, what: W
         return Answer::Is(Some(Ordering::Equal));
     }
     let other = if x.is_some() { y } else { None };
-    if other.is_none()
-        && let Some(can_be) = can_equal_others(cx, if x.is_some() { a } else { b })
-        && (if x.is_some() { b } else { a }).sure(cx).is_some()
-    {
+    // Without an object, the method would take this for `None`.
+    if other.is_none() && (if x.is_some() { b } else { a }).sure(cx).is_some() {
+        let can_be = can_equal_others(cx, if x.is_some() { a } else { b }) == Some(true);
         return if can_be { Answer::Fails(Failure::OtherEqual) } else { Answer::Is(None) };
     }
     let is_equal = ask(cx, (shape, Hook::Equal), [Some(first), other]).is_some_and(|answer| answer & 1 != 0);

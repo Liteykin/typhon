@@ -901,7 +901,8 @@ impl Builder<'_, '_, '_> {
     }
 
     fn is_member(&self, value: Val) -> bool {
-        let Type::Value(shape) = self.f.ty(value) else { return false };
+        let ty = self.f.ty(value);
+        let Type::Value(shape) = self.is_maybe(ty).unwrap_or(ty) else { return false };
         matches!(self.program.layouts()[shape.0 as usize], Layout::Class { .. })
     }
 
@@ -965,27 +966,11 @@ impl Builder<'_, '_, '_> {
         let is_plain = |v: Val| !self.program.plain_types(self.f.ty(v)).is_empty();
         let is_first = is_plain(a) || !is_plain(b) && self.program.has_equals(self.f.ty(a));
         let (object, other) = if is_first { (a, b) } else { (b, a) };
-        // Only an `__eq__` of the program can say something else about `None` than Python does.
-        let there = |b: &mut Self| {
-            if b.program.has_own_equals(b.f.ty(object)) {
-                return b.equal_to_object(object, other);
-            }
-            let is_there = b.is_none(other, false);
-            b.either(is_there, |b| b.equal_to_object(object, other), |b| b.constant(Constant::Bool(false)))
-        };
-        let nothing = |b: &mut Self| {
-            let is_none = b.is_none(other, true);
-            if !b.program.has_own_equals(b.f.ty(other)) {
-                return is_none;
-            }
-            b.either(is_none, |b| b.constant(Constant::Bool(true)), |b| b.equal_to_object(other, object))
-        };
-        let is_there = self.is_none(object, false);
-        self.either(is_there, there, nothing)
+        self.equal_besides_none(object, other, |build, object, other| build.equal_to_object(object, other))
     }
 
     /// The same for an object that is there, which decides it.
-    fn equal_to_object(&mut self, object: Val, other: Val) -> Val {
+    pub fn equal_to_object(&mut self, object: Val, other: Val) -> Val {
         self.as_plain(object, Some(other), Constant::Bool(false), &mut |build, plain| {
             let can_be = build.can_match(build.f.ty(plain), build.f.ty(other));
             if can_be { build.compare(CompareOp::Eq, plain, other) } else { build.constant(Constant::Bool(false)) }
@@ -1101,9 +1086,14 @@ impl Builder<'_, '_, '_> {
     fn ask_about_other(&mut self, method: u32, object: Val, other: Val) -> Val {
         let ty = self.f.ty(other);
         let program = self.program;
+        let is_none = self.f.op(other) == Op::Null;
         let takes_it = |&&version: &&u32| {
+            if is_none {
+                return matches!(program.checked.signatures[version as usize].params[1], Ty::Maybe(_));
+            }
             let takes = program.whole.signatures[version as usize].params[1];
-            takes == ty || self.choices(takes).is_some_and(|all| all.contains(&ty))
+            let sure = self.is_maybe(takes).unwrap_or(takes);
+            takes == ty || sure == ty || self.choices(sure).is_some_and(|all| all.contains(&ty))
         };
         let others = program.checked.equalities.get(&method).into_iter().flatten();
         if let Some(&version) = [&method].into_iter().chain(others).find(takes_it) {
@@ -1173,20 +1163,21 @@ impl Builder<'_, '_, '_> {
         let is_value = |v| matches!(self.f.ty(v), Type::Value(_));
         let has_value = is_value(left) || is_value(right);
         match op {
+            CompareOp::Is | CompareOp::IsNot if self.f.op(right) == Op::Null && !self.f.ty(left).is_ref() => {
+                return self.is_none(left, op == CompareOp::Is);
+            }
+            CompareOp::Is | CompareOp::IsNot if self.f.op(left) == Op::Null && !self.f.ty(right).is_ref() => {
+                return self.is_none(right, op == CompareOp::Is);
+            }
             // Only the members of an enum can be compared like that without being on the heap.
             CompareOp::Is | CompareOp::IsNot if self.is_member(left) || self.is_member(right) => {
                 return self.equal_values(left, right, op == CompareOp::Is);
             }
             CompareOp::Is | CompareOp::IsNot if has_value => {
-                // The other side is `None`, or the type wouldn't be a plain value.
-                let value = if is_value(left) { left } else { right };
-                return self.is_none(value, op == CompareOp::Is);
+                let same = self.same_part(left, right);
+                return if op == CompareOp::Is { same } else { self.not(same) };
             }
             CompareOp::Eq | CompareOp::Ne if has_value => return self.equal_values(left, right, op == CompareOp::Eq),
-            // In code for several types, a number can be compared with `None` too.
-            CompareOp::Is | CompareOp::IsNot if self.f.op(right) == Op::Null && !self.f.ty(left).is_ref() => {
-                return self.is_none(left, op == CompareOp::Is);
-            }
             CompareOp::Is | CompareOp::IsNot if self.can_be_same_member(left, right) => {
                 let same = self.is_same_member(left, right);
                 return if op == CompareOp::Is { same } else { self.not(same) };

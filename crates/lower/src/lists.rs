@@ -1590,7 +1590,6 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         if ty == item || self.choices(item).is_some_and(|all| all.contains(&sure)) {
             return None;
         }
-        let can_be_none = item.is_ref() || self.is_maybe(item).is_some() || self.choices(item).is_some();
         let (there, nothing) = (self.new_block(), self.new_block());
         let is_there = self.field(value, 0);
         self.end(End::Branch(is_there, self.target(there), self.target(nothing)));
@@ -1598,7 +1597,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         let value = self.fit(value, sure);
         let one = (find(self, value), self.block);
         self.start(nothing);
-        let other = if can_be_none {
+        let other = if self.can_be_none(item) {
             let none = self.zero(item);
             find(self, none)
         } else {
@@ -1640,12 +1639,8 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
 
     /// Whether two values can be equal at all, which depends on their types.
     fn could_match(&self, a: Val, b: Val) -> bool {
-        let is_null = |v: Val| self.f.op(v) == Op::Null;
-        let takes_none = |v: Val| self.f.ty(v).is_ref() || self.is_maybe(self.f.ty(v)).is_some() || self.is_union(v);
-        if is_null(a) || is_null(b) {
-            return takes_none(a) && takes_none(b);
-        }
-        self.can_match(self.f.ty(a), self.f.ty(b))
+        let (a, b) = (self.f.ty(a), self.f.ty(b));
+        self.can_be_none(a) && self.can_be_none(b) || self.can_match(a, b)
     }
 
     /// The same for two types, without `None`.

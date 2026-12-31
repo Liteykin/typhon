@@ -194,6 +194,11 @@ fn stops_where_python_would_go_further() {
             "import sys\n\nprint(1)\nxs: list[object] = [2, 1 + len(sys.argv)]\nif xs[0] is xs[1]:\n    print(3)\n",
             "depends on how they were made",
         ),
+        (
+            "import sys\n\ndef f(n: int) -> int | None:\n    return n or None\n\nprint(1)\n\
+             print(f(len(sys.argv)) is f(len(sys.argv[1:]) + 1))\n",
+            "depends on how they were made",
+        ),
         ("import json\nprint(1)\ntext: str = json.loads('\"\\\\ud800\"')\n", "half of a surrogate pair"),
         (
             "from dataclasses import asdict, dataclass\nfrom typing import Any\n\nclass Names(list[str]):\n    pass\n\n\

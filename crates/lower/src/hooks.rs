@@ -200,6 +200,12 @@ impl Program<'_, '_> {
         hooked.near.iter().any(|shape| inside.has(shape))
     }
 
+    /// Whether the runtime can ask an `__eq__` about the objects of a type.
+    pub(crate) fn answers_whether_equal(&self, ty: Type) -> bool {
+        let Type::Ref(shape) = ty else { return false };
+        self.hooks.iter().any(|hooked| hooked.hook == Hook::Equal && hooked.near.has(shape.0.into()))
+    }
+
     fn near(&self, shapes: &[u16]) -> Set {
         let mut near = Set::default();
         shapes.iter().for_each(|&shape| near.insert(shape.into()));
