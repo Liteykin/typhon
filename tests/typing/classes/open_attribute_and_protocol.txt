@@ -1,0 +1,12 @@
+--- a/tests/typing/classes/open_attribute_and_protocol.py
++++ b/tests/typing/classes/open_attribute_and_protocol.py
+@@ -10,7 +10,7 @@
+ 
+ class Line:
+     def __init__(self) -> None:
+-        self.waiting = deque()
++        self.waiting: deque[str] = deque()
+ 
+     def name(self) -> str:
+         return "line"
+

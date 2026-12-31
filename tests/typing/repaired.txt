@@ -13,6 +13,8 @@ classes/names_and_texts: 0 repaired, 0 left
 classes/nested_classes: 0 repaired, 0 left
 classes/objects_from_new: 0 repaired, 0 left
 classes/old_style: 0 repaired, 0 left
+classes/open_attribute_and_protocol: 0 repaired, 0 left
+classes/open_attributes: 0 repaired, 0 left
 classes/ordered_enum: 0 repaired, 0 left
 classes/own_class: 0 repaired, 0 left
 classes/own_class_in_one_line: 0 repaired, 0 left
