@@ -150,6 +150,9 @@ routines! {
     New(Int) -> Object Acts;
     /// The same with zeros and `None` everywhere.
     NewEmpty(Int) -> Object Acts;
+    /// The first free piece of memory for an object of this shape. It isn't an object yet, and the
+    /// caller has to take it out of the list.
+    Ready(Int) -> Object Acts;
     /// The JSON for the only item of a list. The number has the options, and the texts are the
     /// space for each level, what comes between two items, what comes after a key, and the classes.
     JsonWrite(Object, Int, Text, Text, Text, Text) -> Text Fails;
@@ -766,6 +769,8 @@ routines! {
     Keep(Object) -> Nothing Acts;
     /// Removes an owner. Without any owner, the object is freed, and so is what only it owned.
     Drop(Object) -> Nothing Acts;
+    /// The same for an object whose header already says that the owner is gone.
+    Dropped(Object) -> Nothing Acts;
 }
 
 /// The exceptions that a routine can raise.
@@ -815,6 +820,7 @@ impl Routine {
         matches!(
             self,
             New | NewEmpty
+                | Ready
                 | NewError
                 | ListCopy
                 | ListConcat

@@ -5,6 +5,7 @@
 //! nobody asked for by the time it comes up is left out.
 
 mod numbers;
+mod objects;
 
 use super::repeats::Repeats;
 use super::{Call, Callee, Change, Class, Code, Cond, Constant, Data, Exit, Inst, Machine, Math, NONE};
@@ -14,6 +15,8 @@ use typhon_ir::layout::MOST_TAKEN;
 use typhon_ir::{Binary, Block, End, Exits, Failure, Function, List, Numbers, Op, Order, Part, Range, Ranges};
 use typhon_ir::{Routine, Slot, Type, Unary, Val, WIDE, layout};
 use typhon_runtime::{EXTRA, FAILED, FAULTS_NEED_STACK, GLOBALS, LARGE, TAKEN, WHOLES};
+
+pub use objects::Look;
 
 /// Which version of a function to compile.
 #[derive(Clone, Copy)]
@@ -68,6 +71,7 @@ const PRODUCT_OVERFLOW: Asked =
 pub struct Selector<'t, M> {
     f: &'t Function,
     version: Version<'t>,
+    looks: &'t [Look],
     /// The blocks that rarely run.
     cold: &'t [bool],
     /// Which operations matter. Those that no instruction asks for are left out all the same.
@@ -117,7 +121,7 @@ fn int_cond(order: Order) -> Cond {
 }
 
 impl<'t, M: Machine> Selector<'t, M> {
-    pub fn new(f: &'t Function, version: Version<'t>, live: &'t [bool], cold: &'t [bool]) -> Self {
+    pub fn new(f: &'t Function, version: Version<'t>, looks: &'t [Look], live: &'t [bool], cold: &'t [bool]) -> Self {
         let count = f.ops.len();
         let out = Selected {
             insts: Vec::with_capacity(count + count / 2),
@@ -129,6 +133,7 @@ impl<'t, M: Machine> Selector<'t, M> {
         Selector {
             f,
             version,
+            looks,
             cold,
             tested: f.tested(live),
             live,
@@ -990,6 +995,8 @@ impl<'t, M: Machine> Selector<'t, M> {
                 let work = self.new_int();
                 self.emit(code, work, [args[0], NONE, NONE, NONE], 0);
             }
+            Routine::New if self.make(list, &args, to) => self.leave_if_large(),
+            Routine::Drop if self.lose(list[0], &args) => self.leave_if_large(),
             Routine::Drop => {
                 self.out.needs_stack |= !self.is_cold;
                 let skips_none = !self.is_some(list[0]);

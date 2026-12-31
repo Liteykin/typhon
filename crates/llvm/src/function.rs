@@ -612,9 +612,11 @@ impl<'t, 'p> Translator<'t, 'p> {
 
     /// The function also goes on in its wide version if objects have large numbers after a call.
     fn leave_if_large(&mut self, v: Val) {
-        let large = self.large();
-        let test = self.value(format_args!("icmp ne i64 {large}, 0"));
-        self.leave_if(&test, v);
+        if self.can_leave(v) {
+            let large = self.large();
+            let test = self.value(format_args!("icmp ne i64 {large}, 0"));
+            self.leave_if(&test, v);
+        }
     }
 
     /// The lowest number stands for a larger one that is in the context.
@@ -663,8 +665,7 @@ impl<'t, 'p> Translator<'t, 'p> {
         if which.notes_place() {
             let _ = write!(list, ", ptr {}", self.constants.entries(self.f, v));
         }
-        let returns = self.object_type(which, args).unwrap_or_else(|| name(which.returns()).into());
-        let target = format!("{RUNTIME}{returns} @typhon_{which:?}({list}){how}");
+        let target = format!("{RUNTIME}{} @typhon_{which:?}({list}){how}", name(which.returns()));
         let result = if which.returns() == Type::Nothing { String::new() } else { self.new_name() };
         let gives = if result.is_empty() { String::new() } else { format!("{result} = ") };
         if self.f.asks && which.asks() {
@@ -679,16 +680,6 @@ impl<'t, 'p> Translator<'t, 'p> {
             self.stop_if(&test, v, None);
         }
         result
-    }
-
-    /// The size of a new object as an attribute. Large objects get none, because the system could
-    /// take back their memory, and LLVM may read from such an object anywhere.
-    fn object_type(&self, which: Routine, args: &[String]) -> Option<String> {
-        let shape: usize = if which == Routine::New { args[0].parse().ok()? } else { return None };
-        let (layouts, mut parts) = (self.program.layouts(), vec![]);
-        layouts[shape].fields().into_iter().for_each(|ty| layout::parts(layouts, ty, &mut parts));
-        let size = layout::FIELDS as usize + 8 * parts.len();
-        (size <= 1024).then(|| format!("align 16 dereferenceable({size}) ptr"))
     }
 
     /// Whether the last routine or function has failed.
@@ -1207,11 +1198,32 @@ impl<'t, 'p> Translator<'t, 'p> {
                 let any = self.value(format_args!("icmp slt i64 {low}, {high}"));
                 self.line(format_args!("%v{} = select i1 {any}, i64 {rounds}, i64 0", v.0));
             }
+            Routine::New
+                if let Some(maker) = self.known(list[0]).and_then(|shape| self.constants.maker(shape as u16)) =>
+            {
+                self.line(format_args!("%v{} = call {OWN} ptr {maker}()", v.0));
+                self.leave_if_large(v);
+            }
+            Routine::Drop
+                if let Some(loser) = self.constants.loser(
+                    self.f.ty(list[0]),
+                    self.f.is_placed(list[0]),
+                    self.program.acts_at_ends(),
+                ) =>
+            {
+                // Most functions end with letting go of what they have. To repeat the code there
+                // costs more time to compile than it saves.
+                let is_once = self.f.depth(self.f.home(self.now)) == 0;
+                let how = if is_once { " noinline" } else { "" };
+                self.line(format_args!("call {OWN} void {loser}(ptr {}){how}", args[0]));
+                self.leave_if_large(v);
+            }
+            Routine::Keep if let Some((object, at)) = self.origin_that_ends(list[0]) => {
+                self.move_out(v, object, at, &args[0], self.f.can_be_code(list[0]));
+            }
             Routine::Keep | Routine::Drop => {
                 self.count_owner(v, which, &args[0], self.f.can_be_code(list[0]));
-                if self.can_leave(v) {
-                    self.leave_if_large(v);
-                }
+                self.leave_if_large(v);
             }
             Routine::KeepOpen => {}
             Routine::KeepInt => self.keep("i64", &args[0]),
@@ -1236,11 +1248,41 @@ impl<'t, 'p> Translator<'t, 'p> {
             _ => {
                 let result = self.runtime(v, which, &args);
                 self.same(v, &result);
-                if self.can_leave(v) {
-                    self.leave_if_large(v);
-                }
+                self.leave_if_large(v);
             }
         }
+    }
+
+    /// The object that a value was read from right before this, and its place there, if that object
+    /// loses an owner right after this and could be freed without the runtime.
+    fn origin_that_ends(&mut self, value: Val) -> Option<(Val, u32)> {
+        let (f, next) = (self.f, Val(self.now.0 + 1));
+        let (Op::Get(object, at), Some(Op::Runtime(Routine::Drop, args))) = (f.op(value), f.ops.get(next.0 as usize))
+        else {
+            return None;
+        };
+        let is_next = value.0 + 1 == self.now.0 && f.list(*args)[0] == object && f.home(value) == f.home(next);
+        let is_plain = self.constants.header_of_last(f.ty(object)).is_some() && !self.program.acts_at_ends();
+        (is_next && is_plain).then_some((object, at))
+    }
+
+    /// Adds an owner to a value from an object that loses one next. If that was its last, the
+    /// object doesn't need the value any more, and gives up its own instead.
+    fn move_out(&mut self, v: Val, object: Val, at: u32, value: &str, can_be_code: bool) {
+        let (moves, stays, after) = (self.new_label("moves"), self.new_label("stays"), self.new_label("moved"));
+        let note = self.constants.memory_note(place::HEADER);
+        let last = self.constants.header_of_last(self.f.ty(object)).expect("it was there before");
+        let header = self.value(format_args!("load i64, ptr %v{}, !tbaa !{note}", object.0));
+        let is_last = self.value(format_args!("icmp eq i64 {header}, {last}"));
+        self.line(format_args!("br i1 {is_last}, label %{moves}, label %{stays}"));
+        self.start(moves);
+        let place = self.value(format_args!("getelementptr i8, ptr %v{}, i64 {at}", object.0));
+        self.line(format_args!("store ptr null, ptr {place}"));
+        self.line(format_args!("br label %{after}"));
+        self.start(stays);
+        self.count_owner(v, Routine::Keep, value, can_be_code);
+        self.line(format_args!("br label %{after}"));
+        self.start(after);
     }
 
     /// Assembly without any instructions. As far as LLVM knows, it needs the value and changes
