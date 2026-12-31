@@ -90,7 +90,8 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                         None => self.value(value),
                     };
                     let result = self.go_through(object, class, waits, &[]);
-                    self.or_none(result)
+                    let gives = (waits.result != Ty::None).then(|| self.program.machine(Some(waits.result)));
+                    self.after_wait(result, gives)
                 }
                 None => {
                     self.give_each(value);
@@ -280,6 +281,13 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                 b.by_class(class, step, of, |b, of| b.wait_for_known(step, class, of, gives, &[]))
             },
         );
+        self.after_wait(result, gives)
+    }
+
+    /// What somebody gets who waited. If that never ends, whatever comes after it still needs a
+    /// value of the right type.
+    fn after_wait(&mut self, result: Option<Val>, gives: Option<Type>) -> Val {
+        let result = result.or_else(|| Some(self.zero(gives?)));
         self.or_none(result)
     }
 
