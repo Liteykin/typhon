@@ -88,6 +88,11 @@ fn stops_where_python_would_go_further() {
             "an exception that Python raised with this value",
         ),
         ("import math\nxs = [1.0][1:]\nprint(1)\nprint(math.prod(xs))\n", "is an int here"),
+        (
+            "from typing import Any\n\ndef f(a: Any, b: Any) -> bool:\n    return type(a) is type(b)\n\nkind: Any = int\n\
+             print(f(1, 2))\nprint(f(f, f))\n",
+            "keeping the type of a function",
+        ),
         ("counts = {\"a\": 1}\nprint(1)\nprint(max([\"a\", \"b\"], key=counts.get))\n", "a `get` that finds nothing"),
         (
             "from typing import Literal\n\ndef f(x: Literal[\"a\", \"b\"]) -> int:\n    match x:\n        \

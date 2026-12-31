@@ -208,6 +208,10 @@ impl Builder<'_, '_, '_> {
         if !is && !matches!(op, CompareOp::IsNot | CompareOp::Ne) {
             return None;
         }
+        // The objects for classes are compared like all others.
+        if [left, right].iter().any(|&id| checked.known.is_held(checked.ty(id))) {
+            return None;
+        }
         let of = |id: ExprId| match self.program.tree[id] {
             Expr::Call { callee: Sym::TYPE, args } => Some(self.program.tree.args[args.start as usize].value),
             _ => None,
