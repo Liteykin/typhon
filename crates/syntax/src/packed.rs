@@ -29,8 +29,10 @@ pub struct PackedFormats {
     pub calls: Vec<Packed>,
 }
 
-/// Finds the formats in all files of the program. `None` if there is no call that needs one.
+/// Finds the formats in all files of the program. `None` if there is no call that needs one, or if the
+/// program has a `struct` of its own.
 pub fn packed(source: &Source) -> Option<PackedFormats> {
+    source.module("struct").filter(|&file| Source::is_library(file))?;
     let mut found = PackedFormats::default();
     let mut known: Vec<String> = vec![];
     let files = (0..source.files().len()).filter(|&file| !Source::is_library(file));
