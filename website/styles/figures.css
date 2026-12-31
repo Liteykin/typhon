@@ -1,0 +1,224 @@
+/* What hangs on the line: the eye, the messages, the tables and the bytes. */
+
+/* The eye */
+
+.eye { position: relative; width: var(--disc); aspect-ratio: 1; margin-left: calc(var(--axis) - 2px); }
+.eye img, .eye canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.eye canvas, .bytes canvas { color: var(--ink); outline: 0 solid var(--glow); }
+
+/* Without a script, the file itself is there: the program prints a black line, so it needs light below it. */
+.eye:not(.alive) { border-radius: 50%; background: radial-gradient(closest-side, var(--glow) 39%, #e9ebe1 46%); }
+.eye.alive img { display: none; }
+
+.hero .eye { margin: 48px 0 0 calc(var(--gap) * -1 - 2px); }
+
+.race { --disc: 52vw; margin-top: 48px; display: grid; gap: 28px; }
+.race figure { display: flex; align-items: center; gap: 18px; }
+.race .eye { flex: none; margin-left: calc(var(--gap) * -1 - 2px); }
+figcaption { font-size: .95rem; }
+figcaption strong { display: block; font-weight: 500; font-size: clamp(38px, 6.3vw, 108px); letter-spacing: -.055em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.replay button { border-bottom: 1px solid; font-weight: 500; }
+.replay button:hover { box-shadow: 0 1px; }
+#eye .note { margin-top: 2.4em; }
+
+/* What the compiler says. The bar in front of its lines is the line that runs through the page. */
+
+.case { margin-top: 88px; }
+.message { margin: 28px calc(var(--edge) * -1) 0 calc(var(--gap) * -1 - 3.5ch); line-height: 1.7; white-space: pre; overflow-x: auto; font-size: clamp(10.5px, 2.8vw, 12.5px); }
+.message b { font-weight: 600; margin-left: 5ch; }
+.message i { font-style: normal; color: var(--soft); }
+.message .place { padding-left: 3ch; }
+.message span { opacity: 0; }
+.message u { text-decoration: none; color: #0000; background: linear-gradient(var(--ink) 0 0) 0 .5em / 100% 3px no-repeat; }
+.message u.also { background-size: 100% 1px; }
+/* A change has no numbers in front of its lines, so it begins at the bar. */
+.message.change { margin-left: calc(.3ch - var(--gap)); }
+.message del, .message ins { text-decoration: none; }
+.message del { color: var(--soft); }
+.message mark { color: #10160f; background: var(--glow); }
+
+/* What each line costs */
+
+table { border-collapse: collapse; }
+th { font-weight: 400; text-align: left; }
+.cost { margin-top: 56px; display: block; font-size: 13px; }
+.cost tbody, .cost tr { display: block; }
+.cost tr { min-height: 1.9em; position: relative; }
+.cost td, .cost th { padding: 0; display: block; }
+.cost th { display: none; }
+.cost code { white-space: pre-wrap; font-size: clamp(10px, 2.9vw, 14px); }
+.cost b {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 400;
+  margin-left: calc(var(--gap) * -1);
+}
+.cost b::before { content: ""; height: 8px; width: calc(var(--bytes) * var(--byte)); background: var(--ink); border-radius: 0 4px 4px 0; }
+.cost span { display: block; color: var(--soft); }
+.cost { --byte: .55px; }
+
+.proof { margin-top: 48px; display: grid; gap: 4px 0; }
+.proof dt { color: var(--soft); }
+.proof dd { margin-bottom: 16px; font-size: 1.15rem; }
+
+/* Every byte of a program */
+
+.bytes { --disc: 84vw; position: relative; width: var(--disc); aspect-ratio: 1; margin: 56px 0 0 calc(var(--gap) * -1 - 2px); clip-path: inset(-24px -200vw -200vw -4px); }
+.bytes canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.told { position: absolute; top: calc(100% + 14px); left: 50%; translate: -50%; text-align: center; font-size: .9rem; white-space: nowrap; }
+.told code { display: block; color: var(--soft); }
+/* Without a script: the machine code where it is in the file, by the same areas. */
+.bytes:not(.alive) {
+  --from: calc(sqrt(var(--code) / var(--size)) * 100%);
+  --to: calc(sqrt(var(--end) / var(--size)) * 100%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #0000 calc(var(--from) - .2%), var(--glow) var(--from) var(--to), #0000 calc(var(--to) + .2%) 99.4%, var(--ink) 99.7%);
+}
+/* The areas compare like the sizes of the files. */
+.bytes::before {
+  content: "";
+  position: absolute;
+  left: 1.4px;
+  top: 50%;
+  width: calc(var(--disc) * sqrt(var(--rust) / var(--size)));
+  aspect-ratio: 1;
+  translate: 0 -50%;
+  border: 1.2px solid var(--ink);
+  border-radius: 50%;
+}
+#file { overflow: clip; padding-bottom: 80px; }
+
+/* Twelve programs. A row is as far from the line as its program is from Rust, and each `--step` doubles that. */
+
+.speed { --step: calc((100vw - var(--axis) - var(--gap) - 72px) / 8); --rust: var(--step); margin-top: 56px; display: block; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.speed tbody, .speed tr, .speed caption { display: block; }
+.speed caption { text-align: left; margin-bottom: 56px; position: relative; }
+.speed thead, .speed td:not([class]) { display: none; }
+.speed + .note { margin-top: 32px; }
+/* The line stops for every word that stands on it. */
+.speed th a { padding: 4px 6px 4px 0; background: var(--ground); }
+.speed a { text-decoration: none; }
+.speed a:hover { text-decoration: underline; }
+.speed tr { position: relative; padding-bottom: 34px; }
+.speed tbody { background: linear-gradient(var(--ink) 0 0) var(--rust) 0 / 1.2px 100% no-repeat,
+  repeating-linear-gradient(90deg, var(--hair) 0 1px, #0000 1px var(--step)) var(--rust) 0 / calc(var(--step) * 7 + 1px) 100% no-repeat; }
+
+.speed td[class] {
+  position: absolute;
+  bottom: 14px;
+  left: calc(var(--rust) + min(0, var(--times)) * var(--step));
+  width: calc(max(var(--times), 0 - var(--times)) * var(--step));
+  height: 0;
+  padding: 0;
+}
+/* The marks stand at the end that is not on the line: on the left for a program that is faster than Rust. */
+.speed td[class] { --end: calc(max(0, sign(var(--times))) * 100%); }
+.speed td.typhon { --times: var(--typhon); border-top: 3px solid; z-index: 1; }
+.speed td.cpython { --times: var(--cpython); border-top: 1px solid; }
+.speed td b { position: absolute; font-weight: 400; left: calc(100% + 11px); top: -1px; translate: 0 -50%; line-height: 1; padding: 2px 5px; white-space: nowrap; background: var(--ground); }
+
+/* Typhon is an eye, and CPython a ring. */
+.speed td[class]::after, .key::before { content: ""; width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--ink); background: var(--ground); }
+.speed td[class]::after { position: absolute; left: var(--end); top: -1px; translate: -50% -50%; }
+.speed td.typhon::after { background: radial-gradient(ellipse 2px 5px, #10160f 90%, var(--glow)); }
+.speed td.cpython::after { width: 11px; height: 11px; }
+.key { display: inline-flex; align-items: center; gap: 8px; margin-right: 18px; }
+.key.typhon::before { background: radial-gradient(ellipse 2px 5px, #10160f 90%, var(--glow)); }
+.key.cpython::before { width: 11px; height: 11px; }
+.scale { position: absolute; left: var(--rust); top: calc(100% + 18px); color: var(--soft); font-size: .8rem; }
+.scale i { position: absolute; font-style: normal; white-space: nowrap; translate: -50%; }
+.scale i:first-child { margin-top: -3px; padding: 3px 0; background: var(--ground); color: var(--ink); }
+.scale i:nth-child(2) { left: var(--step); }
+.scale i:nth-child(3) { left: calc(var(--step) * 2); }
+.scale i:nth-child(4) { left: calc(var(--step) * 3); }
+.scale i:nth-child(5) { left: calc(var(--step) * 4); }
+.scale i:nth-child(6) { left: calc(var(--step) * 5); }
+.scale i:nth-child(7) { left: calc(var(--step) * 6); }
+.scale i:nth-child(8) { left: calc(var(--step) * 7); }
+
+@media (max-width: 500px) {
+  .scale i:nth-child(even) { display: none; }
+}
+
+/* A line that waits for its turn starts where it leaves the axis. */
+
+@media screen {
+  .message u, .cost b::before, .speed td[class] { transition: background-size .7s .15s, width .9s cubic-bezier(.2, .7, .1, 1); }
+  .waiting u { background-size: 0 3px; }
+  .waiting u.also { background-size: 0 1px; }
+  .waiting b::before, .speed .waiting td[class] { width: 0; }
+  .speed .waiting td.typhon { left: var(--rust); }
+}
+
+/* State */
+
+.sides { display: grid; gap: 48px; margin-top: 56px; }
+.sides li { padding: 14px 0; border-top: 1px solid var(--hair); }
+.sides ul { margin-top: 14px; }
+#state .note { margin-top: 32px; }
+
+/* The page ends inside of the eye, where the line arrives. */
+
+#install, footer { --soft: #3d4312; color: #10160f; background: var(--glow); }
+#install { margin-top: clamp(112px, 15vw, 224px); padding-block: clamp(120px, 17vw, 260px) 0; clip-path: circle(150vw at 50% 150vw); }
+#install :focus-visible, footer :focus-visible { outline-color: #10160f; }
+.command {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 12px 0 32px;
+  padding: 18px 18px 18px 26px;
+  border-radius: 20px;
+  background: #10160f;
+  color: #e6ee52;
+}
+#install h3 { margin-top: 32px; font-size: 1rem; }
+#install h2 + h3 { margin-top: 48px; }
+.command code { font-size: clamp(12px, 1.5vw, 24px); overflow-wrap: anywhere; }
+.copy { flex: none; padding: .5em 1.1em; border-radius: 99px; background: #e3ea3c; color: #10160f; font-weight: 500; font-size: 1rem; }
+.copy:hover { background: #fff; }
+.commands { margin-top: 72px; display: grid; gap: 20px 40px; }
+.commands div { border-top: 1px solid #10160f; padding-top: 14px; }
+.commands code { white-space: nowrap; }
+
+@media (min-width: 900px) {
+  .hero .eye { position: absolute; margin: 0; left: calc(var(--axis) - 2px); top: calc(var(--start) - var(--disc) / 2); }
+
+  #eye { display: grid; grid-template-columns: calc(var(--axis) - var(--edge)) auto; }
+  #eye .words { position: sticky; top: 14vh; align-self: start; }
+  .race { --disc: min(43svh, 27vw); margin-top: 0; gap: 2svh; }
+  .race .eye { margin-left: -2px; }
+  .race figure { gap: clamp(20px, 2.4vw, 44px); }
+
+  .case { display: grid; grid-template-columns: calc(var(--axis) - var(--edge)) auto; margin-top: 128px; }
+  .message { margin: 0 0 0 -3.5ch; overflow: visible; font-size: clamp(12px, 1.1vw, 24px); }
+  .message.change { margin-left: .3ch; }
+
+  .cost { --byte: calc((50vw - var(--edge) - 60px) / 352); font-size: clamp(12px, .95vw, 15px); }
+  .cost tr { display: grid; grid-template-columns: calc(var(--axis) - var(--edge)) 1fr; }
+  .cost code { font-size: 1em; }
+  .cost b { margin: 0; }
+  .cost span { padding-left: var(--gap); }
+
+  .proof { grid-template-columns: calc(var(--axis) - var(--edge)) auto; }
+  .proof dd { padding-left: var(--gap); }
+
+  #file { min-height: 100svh; display: grid; align-content: center; padding-block: 160px; }
+  .bytes { --disc: 38vw; position: absolute; margin: 0; clip-path: none; left: calc(var(--axis) - 2px); top: calc(50% - var(--disc) / 2); }
+
+  .speed { --step: calc((50vw - var(--edge) - 56px) / 7); --rust: calc(var(--axis) - var(--edge)); }
+  .speed thead { display: block; color: var(--soft); }
+  .speed tr { display: grid; grid-template-columns: 1fr repeat(3, 84px) calc(var(--step) + 32px + var(--rust)); padding: 0; height: 44px; align-items: center; }
+  .speed td:not([class]) { display: block; padding: 0; color: var(--soft); }
+  .speed th { padding: 0; }
+  .speed td[class] { bottom: 50%; }
+  .speed caption { position: static; margin: 0; }
+  .speed { position: relative; }
+  .scale { top: 40px; }
+
+  .sides { grid-template-columns: 1fr 1fr; gap: calc(var(--gap) * 2); }
+  .commands { grid-template-columns: repeat(4, 1fr); }
+}

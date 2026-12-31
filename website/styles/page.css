@@ -1,0 +1,97 @@
+/* Where things stand: on both sides of one line, which runs down through the page. */
+
+main { position: relative; overflow-x: clip; --disc: 122vw; --start: 0; }
+
+/* The line leaves the eye on its left, where it heads down. */
+main::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--axis) - .6px);
+  top: var(--start);
+  bottom: 0;
+  width: 1.2px;
+  background: var(--ink);
+}
+
+section { position: relative; padding: clamp(112px, 15vw, 224px) var(--edge) 0 calc(var(--axis) + var(--gap)); }
+
+h1, h2 { font-weight: 500; letter-spacing: -.045em; line-height: .97; text-wrap: balance; }
+h1 { font-size: clamp(50px, 6.5vw, 112px); }
+h2 { font-size: clamp(38px, 4.3vw, 74px); }
+h3 { font-weight: 500; font-size: 1.3rem; letter-spacing: -.02em; line-height: 1.2; }
+p { max-width: 33em; text-wrap: pretty; }
+h2 + p { margin-top: 1.6em; }
+p + p, h3 + p { margin-top: .7em; }
+ul { padding: 0; list-style: none; }
+.lead { font-size: 1.22rem; line-height: 1.42; margin-top: 1.5em; letter-spacing: -.01em; }
+.note { color: var(--soft); font-size: .9rem; }
+.note a, .note code { color: var(--ink); }
+
+header {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  padding: 20px var(--edge) 20px calc(var(--axis) + var(--gap));
+  display: flex;
+  gap: clamp(10px, 3.6vw, 22px);
+  align-items: center;
+  font-size: 15px;
+}
+header nav { display: flex; gap: clamp(10px, 3.6vw, 20px); }
+header a { text-decoration: none; }
+header nav a:hover { text-decoration: underline; }
+.name { font-weight: 500; font-size: 21px; letter-spacing: -.035em; margin-right: auto; }
+
+/* A pupil: narrow in the light, wide in the dark. */
+.light { width: 28px; height: 28px; margin: -4px; display: grid; place-items: center; }
+.light::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse calc(2px + var(--night) * 1.2px) 7px, var(--ground) 96%, #0000) var(--ink);
+}
+
+.hero { padding-top: 104px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 2em; color: var(--soft); font-size: .95rem; }
+.actions code { color: var(--ink); }
+.button {
+  color: var(--ground);
+  background: var(--ink);
+  font-weight: 500;
+  font-size: 1.05rem;
+  text-decoration: none;
+  padding: .62em 1.35em;
+  border-radius: 99px;
+  transition: background-color .2s, color .2s;
+}
+.button:hover { background: var(--glow); color: #10160f; }
+
+footer {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  justify-content: space-between;
+  padding: 40px var(--edge) 40px calc(var(--axis) + var(--gap));
+  font-size: .9rem;
+}
+footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+footer a { text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+.skip { position: absolute; z-index: 3; left: 12px; top: -60px; padding: 8px 14px; background: var(--ground); }
+.skip:focus { top: 12px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (min-width: 900px) {
+  main { --disc: min(64vw, 118svh); --start: 50svh; }
+
+  section { padding: clamp(160px, 15vw, 260px) var(--edge) 0; }
+  .words { width: calc(var(--axis) - var(--edge) - var(--gap)); }
+
+  header { right: 50vw; padding: 24px var(--gap) 24px var(--edge); }
+  .hero { min-height: max(100svh, 660px); padding-top: 0; display: grid; align-content: center; }
+  .hero .words { padding-top: 24px; }
+  footer { padding: 48px var(--edge); }
+}

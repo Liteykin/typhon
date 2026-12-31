@@ -37,7 +37,7 @@ def affected(changes: list[tuple[str, str]], manifests: dict[str, dict]) -> dict
                 crates.add(names[folder])
             case ["tests", kind, _, *_] if kind in KINDS:
                 folders.add("/".join(parts[: 3 if kind in TOPICS and len(parts) > 3 else 2]))
-            case ["docs", _, *_]:
+            case ["docs" | "website", _, *_]:
                 pass
             case [name] if name.endswith(".md"):
                 pass

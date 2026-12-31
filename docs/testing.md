@@ -45,7 +45,7 @@ The pipeline in `.github/workflows/ci.yml` runs everything on every commit of `m
 
 | Change | What runs |
 |---|---|
-| Documentation only | Nothing else |
+| Documentation and the website only | A test of the website's links |
 | Test programs only | The unit tests, and the suite with the folders that changed |
 | Crates | Their unit tests and those of all crates that depend on them, and the whole suite |
 | Anything else, or a file that is gone | Everything |
