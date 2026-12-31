@@ -146,9 +146,9 @@ impl Builder<'_, '_, '_> {
 
     /// The value of a default. If that is a call, what is after its own `**` is something else.
     pub fn value_of_default(&mut self, default: ExprId) -> Val {
-        let options = self.options.take();
+        let around = (self.options.take(), self.unpacked);
         let value = self.value(default);
-        self.options = options;
+        (self.options, self.unpacked) = around;
         value
     }
 
@@ -712,7 +712,7 @@ impl Builder<'_, '_, '_> {
         self.f.frames.push(Frame { function: self.program.shown(function), called: Some(before), untold: None });
         let place = std::mem::replace(&mut self.place.frame, self.f.frames.len() as u32 - 1);
         // The next class of the object still needs what is after `**`, but no call in here.
-        let options = self.options.take();
+        let after_stars = (self.options.take(), self.unpacked);
         self.enter_params(function, args);
         let around = self.selves.len();
         self.enter_self(function, args);
@@ -727,7 +727,7 @@ impl Builder<'_, '_, '_> {
             self.body(function);
         }
         self.selves.truncate(around);
-        self.options = options;
+        (self.options, self.unpacked) = after_stars;
         let made = if self.reachable { self.made(function) } else { None };
         self.place.frame = place;
         let mut returns = std::mem::replace(&mut self.scope, outer).returns.expect("set above");
