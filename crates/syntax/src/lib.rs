@@ -54,7 +54,7 @@ pub fn words(source: &typhon_base::Source, file: usize) -> Option<Vec<Token>> {
     loop {
         let word = lexer.next(&mut symbols);
         match word.kind {
-            Kind::End => return Some(words),
+            Kind::End => return lexer.problem.is_none().then_some(words),
             Kind::Error => return None,
             _ => words.push(word),
         }

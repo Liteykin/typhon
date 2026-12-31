@@ -70,9 +70,12 @@ impl Program<'_, '_> {
 
 const OBJECT: &str = "object";
 
+/// The classes without code that have a number like those that are built in.
+const OTHERS: [&str; 2] = [OBJECT, "NoneType"];
+
 /// The number of a class that is built in. It is below zero, where no other class is.
 fn number_of(name: &str) -> i64 {
-    let others = [OBJECT, "NoneType"].iter().position(|&other| other == name).map(|at| Builtin::ALL.len() + at);
+    let others = OTHERS.iter().position(|&other| other == name).map(|at| Builtin::ALL.len() + at);
     let place = others.or_else(|| Builtin::ALL.iter().position(|builtin| builtin.name() == name));
     -1 - place.expect("these are all") as i64
 }
@@ -170,9 +173,10 @@ impl Builder<'_, '_, '_> {
             }
             Ty::Class(_) => {
                 let typer = known.held.expect("this is one").typer;
-                let last = parts_of(Builtin::Type.name());
-                let last = [value, self.int(last.number), self.literal_text(last.above)];
-                self.call_function(typer, &last).expect("it returns the object")
+                let kind = parts_of(Builtin::Type.name());
+                let free = -1 - (Builtin::ALL.len() + OTHERS.len()) as i64;
+                let args = [value, self.int(kind.number), self.literal_text(kind.above), self.int(free)];
+                self.call_function(typer, &args).expect("it returns the object")
             }
             Ty::ClassOf(_) | Ty::Type(_) | Ty::BuiltIn(_) => {
                 self.refuse_held("keeping the type of a class is not supported yet")

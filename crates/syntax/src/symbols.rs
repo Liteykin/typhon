@@ -120,6 +120,17 @@ impl Sym {
         Sym(Sym::EQ.0 + op as u32)
     }
 
+    /// The methods that the sides of a comparison can have for it.
+    pub fn comparison_methods(op: CompareOp) -> [Sym; 2] {
+        match op {
+            CompareOp::In | CompareOp::NotIn => [Sym::CONTAINS; 2],
+            CompareOp::Lt | CompareOp::Le | CompareOp::Gt | CompareOp::Ge => {
+                [Sym::comparison(op), Sym::comparison(op.turned())]
+            }
+            _ => [Sym::EQ, Sym::NE],
+        }
+    }
+
     /// The name of the method behind an operator with one side, other than `not`.
     pub const fn unary(op: UnaryOp) -> Sym {
         match op {

@@ -1,0 +1,33 @@
+error[E0901]: a new meaning for `size`, which is `len`, is not supported yet
+  --> tests/errors/imports/new_meaning_of_an_import.py:8:1
+   |
+ 8 | size = 3
+   | ^^^^
+   |
+help: give it another name
+
+error[E0901]: a new meaning for `leave`, which is `sys.exit`, is not supported yet
+   --> tests/errors/imports/new_meaning_of_an_import.py:11:5
+    |
+ 11 | def leave() -> None:
+    |     ^^^^^
+    |
+help: give it another name
+
+error[E0901]: a new meaning for `exit`, which is `sys.exit`, is not supported yet
+   --> tests/errors/imports/new_meaning_of_an_import.py:15:7
+    |
+ 15 | class exit:
+    |       ^^^^
+    |
+help: give it another name
+
+error[E0901]: a new meaning for `stop`, which is `sys.exit`, is not supported yet
+   --> tests/errors/imports/new_meaning_of_an_import.py:20:12
+    |
+ 20 |     global stop
+    |            ^^^^
+    |
+help: give it another name
+
+4 errors in tests/errors/imports/new_meaning_of_an_import.py

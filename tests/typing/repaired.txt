@@ -13,6 +13,8 @@ classes/names_and_texts: 0 repaired, 0 left
 classes/nested_classes: 0 repaired, 0 left
 classes/objects_from_new: 0 repaired, 0 left
 classes/old_style: 0 repaired, 0 left
+classes/open_attribute_and_protocol: 0 repaired, 0 left
+classes/open_attributes: 0 repaired, 0 left
 classes/ordered_enum: 0 repaired, 0 left
 classes/own_class: 0 repaired, 0 left
 classes/own_class_in_one_line: 0 repaired, 0 left
@@ -49,6 +51,7 @@ functions/helpers: 0 repaired, 4 left
   line 41: nothing says what type `nested` has (nobody calls the function, so only you can tell)
   line 45: nothing says what type `a` has (nobody calls the function, so only you can tell)
   line 45: nothing says what type `b` has (nobody calls the function, so only you can tell)
+functions/lambdas_looked_at_again: 0 repaired, 0 left
 functions/mapped: 0 repaired, 0 left
 functions/named_arguments: 0 repaired, 0 left
 functions/uncalled: 0 repaired, 1 left

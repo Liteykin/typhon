@@ -431,7 +431,11 @@ impl<'t> Checker<'t, '_> {
                 Item::Function(function) => (function, tree.prelude.functions),
                 Item::Class(class) => (class, tree.prelude.classes),
             };
-            if place < own || self.lessons.instances.types(generic.item).is_some() {
+            // The branches for several types come from here, and may only have been needed as long as
+            // some types weren't known.
+            let is_split = matches!(generic.item, Item::Function(function)
+                if tree.functions[function as usize].remarks.is_split);
+            if place < own || is_split || self.lessons.instances.types(generic.item).is_some() {
                 continue;
             }
             self.given.clear();
@@ -1188,9 +1192,7 @@ impl<'t> Checker<'t, '_> {
                 let (types, mut doubts) = self.types_of_object(base, args);
                 doubts.lambdas.clear();
                 if let (Some(written), Some(generic)) = (of.base_types, tree.classes[base as usize].generic) {
-                    let types: Vec<Ty> = types.iter().map(|ty| ty.1.unwrap_or(Ty::Unknown)).collect();
-                    let types = self.types_side_by_side(&tree.generics[generic as usize].params, &types);
-                    self.find_in_each(&tree.each_type(written), &types, &mut found);
+                    self.find_through_base(generic, written, &types, &mut found);
                 }
                 return (found, doubts);
             }
@@ -1219,10 +1221,15 @@ impl<'t> Checker<'t, '_> {
     pub(crate) fn close(&mut self, id: ExprId, whole: Ty) {
         let Some(place) = self.open.iter().position(|open| open.id == id) else { return };
         if self.out.known.sure(whole) == Ty::Unknown {
+            let is_early = self.needs_another_look();
+            if !is_early && self.clues.is_none() && self.problems.is_empty() {
+                // `self.waiting = deque()`: nothing is wrong with the place, it just doesn't say more.
+                return;
+            }
             // What is wrong with the place says enough. If its type only isn't there yet, the
             // functions between the brackets have to wait for it too.
             let open = self.open.swap_remove(place);
-            if self.needs_another_look() {
+            if is_early {
                 open.doubts.lambdas.iter().for_each(|&(ty, _)| self.lessons.forget(ty));
             }
             return;
@@ -1398,17 +1405,29 @@ impl<'t> Checker<'t, '_> {
             let mut above = none_of(&tree.generics[generic as usize].params);
             self.find_from_base(base.into(), wanted, &mut above);
             if let Some(written) = types.filter(|_| above.iter().any(|found| found.1.is_some())) {
-                let above: Vec<Ty> = above.iter().map(|ty| ty.1.unwrap_or(Ty::Unknown)).collect();
-                let above = self.types_side_by_side(&tree.generics[generic as usize].params, &above);
-                return self.find_in_each(&tree.each_type(written), &above, found);
+                return self.find_through_base(generic, written, &above, found);
             }
         }
+    }
+
+    /// What is known about the type parameters of a base says something about those of the class
+    /// below it. `written` is what stands in the brackets after the base.
+    pub(crate) fn find_through_base(&mut self, base: u32, written: ExprId, above: &Found, found: &mut Found) {
+        let tree = self.tree;
+        let types: Vec<Ty> = above.iter().map(|found| found.1.unwrap_or(Ty::Unknown)).collect();
+        let types = self.types_side_by_side(&tree.generics[base as usize].params, &types);
+        self.find_in_each(&tree.each_type(written), &types, found);
     }
 
     /// Calls that leave something open to the end.
     pub(crate) fn check_open(&mut self) {
         let tree = self.tree;
-        for Open { id, generic, found, doubts, .. } in std::mem::take(&mut self.open) {
+        let all = std::mem::take(&mut self.open);
+        if self.clues.is_none() && (self.lessons.is_new || self.needs_another_look()) {
+            // The next look can know more about the places of these.
+            return;
+        }
+        for Open { id, generic, found, doubts, .. } in all {
             if doubts.is_vague {
                 continue;
             }

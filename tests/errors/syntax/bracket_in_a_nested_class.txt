@@ -1,0 +1,7 @@
+error[E0101]: this `(` is never closed
+  --> tests/errors/syntax/bracket_in_a_nested_class.py:6:16
+   |
+ 6 |         size = (1
+   |                ^ opened here
+
+1 error in tests/errors/syntax/bracket_in_a_nested_class.py

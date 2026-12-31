@@ -150,6 +150,37 @@ fn stops_where_python_would_go_further() {
             "an `Any` is used as something that it isn't",
         ),
         (
+            "from typing import Any\n\nclass A: ...\n\ndef f(x: int) -> None: ...\n\n\
+             def show(kind: Any) -> None:\n    try:\n        print(kind.__name__)\n    \
+             except AttributeError as error:\n        print(error)\n\nshow(A)\nshow(f)\n",
+            "this attribute of a value that is an `Any`",
+        ),
+        (
+            "from typing import Any\n\nclass A:\n    def __init__(self) -> None:\n        self.__doc__ = \"help\"\n\n\
+             def show(value: Any) -> None:\n    try:\n        print(value.__doc__)\n    \
+             except AttributeError as error:\n        print(error)\n\nshow(A())\nshow(\"text\")\n",
+            "this attribute of a value that is an `Any`",
+        ),
+        (
+            "from collections.abc import Callable\nfrom functools import wraps\nfrom typing import Any\n\n\
+             class A:\n    def __init__(self) -> None:\n        self.__wrapped__ = 1\n\n\
+             def twice(f: Callable[[], int]) -> Callable[[], int]:\n    @wraps(f)\n    def inner() -> int:\n        \
+             return 2 * f()\n    return inner\n\n@twice\ndef one() -> int:\n    return 1\n\n\
+             def show(value: Any) -> None:\n    try:\n        print(value.__wrapped__)\n    \
+             except AttributeError as error:\n        print(error)\n\nshow(A())\nshow(one)\n",
+            "`__wrapped__` of a function",
+        ),
+        (
+            "from decimal import Decimal\nfrom typing import Any\n\ndef show(value: Any) -> None:\n    try:\n        \
+             print(f\"{value:.2f}\")\n    except TypeError as error:\n        print(error)\n\nshow(2.5)\nshow(Decimal(\"1.5\"))\n",
+            "a format for an object in an `Any`",
+        ),
+        (
+            "from fractions import Fraction\nfrom typing import Any\n\ndef show(value: Any) -> None:\n    try:\n        \
+             print(\"%.2f\" % value)\n    except TypeError as error:\n        print(error)\n\nshow(2.5)\nshow(Fraction(3, 2))\n",
+            "a format for this number in an `Any`",
+        ),
+        (
             "class A:\n    def __eq__(self, other: object) -> bool:\n        return True\n\nprint(1)\n\
              xs: list[A | int] = [A()]\nys: list[A | int] = [1]\nprint(xs == ys)\n",
             "an `__eq__` gets something",
@@ -174,6 +205,65 @@ fn stops_where_python_would_go_further() {
             assert_eq!(ours.code, Some(3), "{code}\n{}{}", ours.out, ours.err);
             assert_eq!(ours.out.lines().count(), 1, "{code}");
             assert!(ours.err.lines().last().is_some_and(|l| l.contains(reason)), "{code}\n{}", ours.err);
+        }
+    }
+}
+
+/// Between two steps of a generator, other code can put another tuple where a test has looked.
+#[test]
+fn stops_when_an_item_has_another_type() {
+    let types = [
+        "tuple[int, str] | tuple[str, str]",
+        "tuple[int | str, str] | tuple[float, str]",
+        "tuple[int | str, ...] | tuple[float, str]",
+        "tuple[int | str, str]",
+    ];
+    let attribute = "
+from collections.abc import Iterator
+
+class Holder:
+    def __init__(self, value: TYPE) -> None:
+        self.value = value
+
+def show(holder: Holder) -> Iterator[str]:
+    if isinstance(holder.value[0], str):
+        yield f\"before {holder.value[0]}\"
+        yield f\"after {holder.value[0]}\"
+
+holder = Holder((\"a\", \"b\"))
+steps = show(holder)
+print(next(steps))
+holder.value = (7, \"x\")
+print(next(steps))
+";
+    let variable = "
+from collections.abc import Iterator
+
+def pick(n: int) -> TYPE:
+    return (\"a\", \"b\") if n == 0 else (7, \"x\")
+
+value = pick(0)
+
+def show() -> Iterator[str]:
+    if isinstance(value[0], str):
+        yield value[0]
+        yield value[0].upper()
+
+steps = show()
+print(next(steps))
+value = pick(1)
+print(next(steps))
+";
+    for (i, ty) in types.into_iter().enumerate() {
+        for (kind, code) in [attribute, variable].into_iter().enumerate() {
+            let code = code.replace("TYPE", ty);
+            let name = format!("item{i}{kind}");
+            let (file, built) = (Temporary::new(&format!("{name}.py")), Temporary::new(&name));
+            file.write(&code);
+            for ours in [run_typhon("run", &file.0), build_and_run(&file.0, &built.0)] {
+                assert_eq!((ours.code, ours.out.lines().count()), (Some(3), 1), "{code}\n{}{}", ours.out, ours.err);
+                assert!(ours.err.contains("this has another type"), "{code}\n{}", ours.err);
+            }
         }
     }
 }

@@ -1,0 +1,33 @@
+error[E0204]: nothing says what `T` of `deque` is here
+  --> tests/errors/generics/attributes_that_nothing_fills.py:9:24
+   |
+ 9 |         self.waiting = deque()
+   |                        ^^^^^
+   |
+help: for example, `deque[int](...)`
+
+error[E0204]: nothing says what `T` of `Counter` is here
+   --> tests/errors/generics/attributes_that_nothing_fills.py:10:24
+    |
+ 10 |         self.letters = Counter()
+    |                        ^^^^^^^
+    |
+help: for example, `Counter[int](...)`
+
+error[E0204]: nothing says what `T` of `deque` is here
+   --> tests/errors/generics/attributes_that_nothing_fills.py:16:23
+    |
+ 16 |         self.others = deque()
+    |                       ^^^^^
+    |
+help: for example, `deque[int](...)`
+
+error[E0204]: nothing says what `T` of `deque` is here
+   --> tests/errors/generics/attributes_that_nothing_fills.py:23:21
+    |
+ 23 |         self.rest = deque()
+    |                     ^^^^^
+    |
+help: for example, `deque[int](...)`
+
+4 errors in tests/errors/generics/attributes_that_nothing_fills.py

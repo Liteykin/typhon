@@ -1,0 +1,9 @@
+error[E0901]: `+=` for an attribute of several classes is not supported yet
+   --> tests/errors/anything/changed_attribute_next_to_classes.py:13:5
+    |
+ 13 |     value.total += 1
+    |     ^^^^^^^^^^^
+    |
+help: find out what `value` is first, for example with `isinstance`
+
+1 error in tests/errors/anything/changed_attribute_next_to_classes.py

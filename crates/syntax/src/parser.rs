@@ -1778,7 +1778,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 let name = self.variable("the name of a variable")?;
                 if name.sym.is_shared() {
-                    return self.need_own(name.sym);
+                    return self.need_own(name);
                 }
                 self.close(id, StmtKind::Global(name));
                 if !self.is(Kind::Comma) {
@@ -2085,8 +2085,9 @@ impl<'a> Parser<'a> {
         let lo = self.tok.lo;
         let mut parts = self.names()?;
         only_one_rest(&parts)?;
-        if let [(Target::Name(name), _)] = parts[..]
-            && self.last == self.tree.name_span(name).hi
+        // With a comma after it, the one name takes something apart.
+        if let [(Target::Name(name), span)] = parts[..]
+            && self.last == span.hi
         {
             return Ok((name, vec![]));
         }

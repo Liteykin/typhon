@@ -43,7 +43,7 @@ const COPY: usize = 5;
 
 /// Why a type has no counterpart.
 enum Problem {
-    ContainsItself(u16),
+    ContainsItself(Ty),
     HasOthersBelow(u16),
     /// A class of the library or a `NamedTuple` with a data class in it.
     Inside(Ty),
@@ -193,8 +193,8 @@ impl Checker<'_, '_> {
         let name_of = |class: u16| self.tree.name(self.out.known.classes[class as usize].name);
         let is = |what: String| Diagnostic::unsupported(&format!("`{name}` for {what} is"), span);
         self.report(match problem {
-            Problem::ContainsItself(class) => {
-                let mut problem = is(format!("`{}`, which contains itself,", name_of(class)));
+            Problem::ContainsItself(ty) => {
+                let mut problem = is(format!("`{}`, which contains itself,", self.out.known.name(ty)));
                 problem.notes.push("the type of the result would have no end".into());
                 problem.help("give the class a method that makes what you need of it, such as a text")
             }
@@ -289,6 +289,8 @@ impl Checker<'_, '_> {
                 let value = self.converted(value, is_dict, open)?;
                 self.out.known.dict_of(key, value)
             }
+            Ty::Union(_) if !self.has_data(ty) => ty,
+            Ty::Union(_) if self.out.known.is_recursive(ty) => return Err(Problem::ContainsItself(ty)),
             Ty::Union(_) => self.converted_union(ty, is_dict, open)?,
             Ty::Class(class) if self.out.known.classes[class as usize].kind == ClassKind::Union => {
                 self.converted_union(ty, is_dict, open)?
@@ -300,7 +302,7 @@ impl Checker<'_, '_> {
                     return if is_plain || !self.has_data(ty) { Ok(ty) } else { Err(Problem::Inside(ty)) };
                 };
                 if open.contains(&class) {
-                    return Err(Problem::ContainsItself(class));
+                    return Err(Problem::ContainsItself(ty));
                 }
                 if self.out.known.family(class).nth(1).is_some() {
                     return Err(Problem::HasOthersBelow(class));

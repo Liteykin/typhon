@@ -441,6 +441,7 @@ impl<'t, 'a> Checker<'t, 'a> {
 
     pub fn run(mut self) -> Outcome {
         self.lessons.is_new = false;
+        self.lessons.protocols.is_new = false;
         self.lessons.written.start();
         self.lessons.is_early = false;
         self.find_patterns();
@@ -486,6 +487,8 @@ impl<'t, 'a> Checker<'t, 'a> {
         for index in 0..self.tree.functions.len() {
             self.function(index as u32);
         }
+        // A `lambda` that is looked at again doesn't see the names of the last function.
+        self.locals.clear();
         self.leave_types();
         if self.clues.is_none() {
             self.link_asked();
@@ -495,8 +498,8 @@ impl<'t, 'a> Checker<'t, 'a> {
         self.remember_unclear();
         self.settle_arguments();
         self.check_lambdas();
-        self.check_open();
         self.find_protocols();
+        self.check_open();
         self.check_several();
         self.find_crossed();
         for (class, name) in std::mem::take(&mut self.late_if_made) {
@@ -525,6 +528,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         if self.clues.is_none() {
             self.check_whole(module);
         }
+        self.settle_left_out();
         let Checker { out: checked, problems, lessons, clues, widened, keeps, .. } = self;
         Outcome { checked, problems, lessons, clues, widened, keeps }
     }

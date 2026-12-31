@@ -103,14 +103,31 @@ impl<'b> Builder<'b, '_, '_> {
 
     /// Whether all values of a type can be converted to another one, part by part.
     fn can_become(&self, ty: Type, other: Type) -> bool {
+        self.parts_become(ty, other, &mut self.converting.clone())
+    }
+
+    /// The tuples in an `object` can have more of them inside. Whoever comes to the same two types
+    /// again on the way there would never get to the end, so that isn't a way.
+    fn parts_become(&self, ty: Type, other: Type, asked: &mut Vec<(Type, Type)>) -> bool {
         if ty == other {
             return true;
         }
+        if asked.contains(&(ty, other)) {
+            return false;
+        }
+        asked.push((ty, other));
+        let can = self.each_becomes(ty, other, &mut |ty, other| self.parts_become(ty, other, asked));
+        asked.pop();
+        can
+    }
+
+    /// Asks `becomes` for everything that a value of the first type consists of or can be.
+    fn each_becomes(&self, ty: Type, other: Type, becomes: &mut dyn FnMut(Type, Type) -> bool) -> bool {
         if let Some(sure) = self.is_maybe(other) {
-            return self.can_become(self.is_maybe(ty).unwrap_or(ty), sure);
+            return becomes(self.is_maybe(ty).unwrap_or(ty), sure);
         }
         if let Some(to) = self.choices(other) {
-            let fits = |ty: Type| to.iter().any(|&other| self.can_become(ty, other));
+            let mut fits = |ty: Type| to.contains(&ty) || to.iter().any(|&other| becomes(ty, other));
             return match self.choices(ty) {
                 Some(from) => from.iter().all(|&ty| fits(ty)),
                 None => fits(self.is_maybe(ty).unwrap_or(ty)),
@@ -124,26 +141,54 @@ impl<'b> Builder<'b, '_, '_> {
             _ => None,
         };
         if let Some(item) = row(other) {
-            let same = row(ty).map(|ty| self.can_become(ty, item));
-            let parts = || self.tuple_parts(ty).is_some_and(|parts| parts.iter().all(|&ty| self.can_become(ty, item)));
-            return same.unwrap_or_else(parts);
+            return match row(ty) {
+                Some(ty) => becomes(ty, item),
+                None => self.tuple_parts(ty).is_some_and(|parts| parts.iter().all(|&ty| becomes(ty, item))),
+            };
         }
         match (self.tuple_parts(ty), self.tuple_parts(other)) {
             (Some(from), Some(to)) if from.len() == to.len() => {
-                from.iter().zip(to).all(|(&ty, &other)| self.can_become(ty, other))
+                from.iter().zip(to).all(|(&ty, &other)| becomes(ty, other))
             }
             _ => false,
         }
+    }
+
+    /// Whether a value could be one of another type because the checker knows more about it than its
+    /// own type says, such as that it isn't `None`.
+    fn could_be(&self, ty: Type, other: Type) -> bool {
+        let is_row = self.is_row(other) && self.tuple_parts(ty).is_some();
+        if ty.is_ref() && other.is_ref() || is_row || self.can_become(ty, other) {
+            return true;
+        }
+        if let Some(from) = self.choices(ty) {
+            return from.iter().any(|&ty| self.could_be(ty, other));
+        }
+        if let Some(to) = self.choices(other) {
+            return to.iter().any(|&other| self.could_be(ty, other));
+        }
+        if let (Some(from), Some(to)) = (self.tuple_parts(ty), self.tuple_parts(other)) {
+            return self.are_close(from, to);
+        }
+        match (self.is_maybe(ty), self.is_maybe(other)) {
+            (None, None) => matches!((ty, other), (Type::Int | Type::Bool, Type::Float)),
+            (from, to) => self.could_be(from.unwrap_or(ty), to.unwrap_or(other)),
+        }
+    }
+
+    fn are_close(&self, from: &[Type], to: &[Type]) -> bool {
+        from.len() == to.len() && from.iter().zip(to).all(|(&ty, &other)| self.could_be(ty, other))
     }
 
     /// Where a type has its place in a union, or one that a value of it can be converted to.
     fn choice_for(&self, ty: Type, types: &[Type]) -> Option<usize> {
         let same = types.iter().position(|&other| other == ty);
         same.or_else(|| types.iter().position(|&other| self.can_become(ty, other))).or_else(|| {
-            let count = self.tuple_parts(ty).map(<[Type]>::len);
+            let from = self.tuple_parts(ty);
             let is_close = |&other: &Type| {
-                self.is_row(other) && (count.is_some() || self.is_row(ty))
-                    || count.is_some() && count == self.tuple_parts(other).map(<[Type]>::len)
+                let is_tuple = self.is_row(other) && (from.is_some() || self.is_row(ty))
+                    || from.zip(self.tuple_parts(other)).is_some_and(|(from, to)| self.are_close(from, to));
+                is_tuple && !self.converting.contains(&(ty, other))
             };
             // An object with a `__call__` goes where functions go.
             let is_object = match ty {
@@ -266,15 +311,20 @@ impl<'b> Builder<'b, '_, '_> {
     /// The value itself, once it is known which type it has. That can still be `None`.
     fn leave_union(&mut self, value: Val, from: &[Type], wanted: Type) -> Val {
         let sure = self.is_maybe(wanted).unwrap_or(wanted);
-        let place = from.iter().position(|&ty| ty == sure);
-        let places = || (0..from.len()).filter(|&place| self.choice_for(from[place], &[sure]).is_some());
-        if place.is_none() && places().count() > 1 {
-            // `tuple[str, int] | tuple[str, float]` becomes a `tuple[str, int | float]`.
-            let (places, found) = (places().collect::<Vec<_>>(), self.tag(value));
+        let has_same = from.contains(&sure);
+        let places = (0..from.len()).filter(|&place| match has_same {
+            true => self.can_become(from[place], sure),
+            false => self.choice_for(from[place], &[sure]).is_some(),
+        });
+        let places: Vec<usize> = places.collect();
+        // Only code that never runs wants something else.
+        let Some(&place) = places.first() else { return self.zero(wanted) };
+        if places.len() > 1 {
+            // `tuple[str, int] | tuple[str, float]` becomes a `tuple[str, int | float]`, and what is a
+            // tuple in an `object` can be a `tuple[object, ...]` or have a form of its own.
+            let found = self.tag(value);
             return self.leave_any(value, found, &places, wanted);
         }
-        // Only code that never runs wants something else.
-        let Some(place) = place.or_else(|| places().next()) else { return self.zero(wanted) };
         let part = |b: &mut Self| {
             let part = b.choice(value, place);
             if sure == wanted {
@@ -731,8 +781,53 @@ impl<'b> Builder<'b, '_, '_> {
         Some(self.either(is_there, |b| b.choice(value, place), |b| b.zero(Type::Float)))
     }
 
-    /// Whether two values are equal, or the same object, if one of them is of a union.
-    pub fn equal_unions(&mut self, op: CompareOp, left: Val, right: Val) -> Val {
+    /// Everything that code meets which takes a value apart, if it would find the same type inside of
+    /// it again and so have no end. `follows` tells what it takes apart of what is behind an address.
+    fn circle(&self, ty: Type, follows: impl Fn(&Layout) -> bool) -> Option<Vec<Shape>> {
+        let layouts = self.program.layouts();
+        let taken_apart = |ty: Type| match ty {
+            Type::Value(shape) => Some(shape),
+            Type::Ref(shape) if layouts.get(shape.0 as usize).is_some_and(&follows) => Some(shape),
+            _ => None,
+        };
+        let leads_back = |shape: &Shape| self.program.shapes.circles.has(shape.0.into());
+        let start = taken_apart(ty).filter(leads_back)?;
+        let (mut seen, mut next, mut is_circle) = (vec![start], 0, false);
+        while let Some(&shape) = seen.get(next) {
+            for inside in layouts[shape.0 as usize].contents().into_iter().filter_map(taken_apart) {
+                is_circle |= inside == start;
+                if !seen.contains(&inside) {
+                    seen.push(inside);
+                }
+            }
+            next += 1;
+        }
+        is_circle.then_some(seen)
+    }
+
+    /// Whether code that hashes each part of a value has no end, so that the runtime has to do it.
+    pub fn has_no_end(&self, ty: Type) -> bool {
+        self.circle(ty, |layout| matches!(layout, Layout::Union(..))).is_some()
+    }
+
+    /// The same for code that compares two values. The runtime compares two tuples behind addresses,
+    /// but for one of any length and one whose length the types know, code looks at each item.
+    fn compare_without_end(&self, types: [Type; 2]) -> bool {
+        if types.iter().all(|&ty| self.has_no_end(ty)) {
+            return true;
+        }
+        let is_row = |layout: &Layout| matches!(layout, Layout::Row(item) if *item != Type::Byte);
+        let follows = |layout: &Layout| layout.is_tuple() || matches!(layout, Layout::Union(..)) || is_row(layout);
+        let [Some(a), Some(b)] = types.map(|ty| self.circle(ty, follows)) else { return false };
+        let has = |circle: &[Shape], is_it: fn(&Layout) -> bool| {
+            circle.iter().any(|shape| is_it(&self.program.layouts()[shape.0 as usize]))
+        };
+        has(&a, is_row) && has(&b, Layout::is_tuple) || has(&b, is_row) && has(&a, Layout::is_tuple)
+    }
+
+    /// Whether two values are equal, or the same object, if one of them is of a union. `inside` says
+    /// whether they are parts of something else, where the same object is always equal to itself.
+    pub fn equal_unions(&mut self, op: CompareOp, left: Val, right: Val, inside: bool) -> Val {
         for (value, other) in [(left, right), (right, left)] {
             if self.f.op(value) == Op::Null {
                 return self.is_none(other, true);
@@ -740,6 +835,12 @@ impl<'b> Builder<'b, '_, '_> {
         }
         let is_first = self.is_union(left);
         let (value, other) = if is_first { (left, right) } else { (right, left) };
+        // The runtime takes two values at one address as equal, which a NaN isn't. Code for one step
+        // always has an end, as what follows is inside.
+        if inside && self.compare_without_end([left, right].map(|v| self.f.ty(v))) {
+            let (left, right) = (self.boxed(left), self.boxed(right));
+            return self.equal(left, right, op == CompareOp::Eq);
+        }
         self.holds_for(value, self.f.ty(other), Constant::Bool(false), &mut |b, found| match found {
             Some(part) => {
                 let (left, right) = if is_first { (part, other) } else { (other, part) };

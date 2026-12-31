@@ -265,16 +265,25 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let (from, to) = (self.tuple_parts(have), self.tuple_parts(wanted));
         let is_row = self.is_row(wanted);
         if !is_row && (from.is_none() || to.is_none()) || from.is_none() && !self.is_row(have) {
-            return value;
+            // The types of objects only differ in code that never runs.
+            let is_other = have.is_ref() && wanted.is_ref() && !wanted.takes(have) && !self.f.is_mixed(wanted);
+            return if is_other { self.emit(Op::Unary(Unary::Known, value), wanted) } else { value };
         }
         // A tuple of the same length, with parts that can be `None` where they couldn't before,
         // or one of any length.
         let convert = |b: &mut Self| {
-            let Some(from) = from else { return b.other_row(value, wanted) };
-            let Some(to) = to else { return b.as_row(value, wanted).expect("it is a tuple") };
-            let parts: Vec<Val> = (0..from.len() as u32).map(|index| b.field(value, index)).collect();
-            debug_assert_eq!(from.len(), to.len());
-            b.tuple(wanted, &parts)
+            b.converting.push((have, wanted));
+            let new = match (from, to) {
+                (None, _) => b.other_row(value, wanted),
+                (_, None) => b.as_row(value, wanted).expect("it is a tuple"),
+                (Some(from), Some(to)) => {
+                    let parts: Vec<Val> = (0..from.len() as u32).map(|index| b.field(value, index)).collect();
+                    debug_assert_eq!(from.len(), to.len());
+                    b.tuple(wanted, &parts)
+                }
+            };
+            b.converting.pop();
+            new
         };
         if !have.is_ref() {
             return convert(self);
@@ -329,9 +338,6 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let Some(place) = places.next() else { return self.constant(Constant::Bool(true)) };
         let index = self.int(place.into());
         let (part, item) = (self.field(tuple, place), self.item(row, index));
-        if self.are_unlike(part, item) {
-            return self.constant(Constant::Bool(false));
-        }
         let equal = self.is_same_item(part, item);
         match places.is_empty() {
             true => equal,
@@ -442,10 +448,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             }
             return self.constant(Constant::Bool(true));
         };
-        let equal = match self.are_unlike(a, b) {
-            true => self.constant(Constant::Bool(false)),
-            false => self.compare(CompareOp::Eq, a, b),
-        };
+        let equal = self.compare(CompareOp::Eq, a, b);
         if rest.is_empty() && unclear.is_none() {
             return equal;
         }
@@ -470,7 +473,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
     pub fn matches(&mut self, a: Val, b: Val, inside: bool) -> Match {
         let types = (self.f.ty(a), self.f.ty(b));
         if self.is_union(a) || self.is_union(b) {
-            let equal = self.equal_unions(CompareOp::Eq, a, b);
+            let equal = self.equal_unions(CompareOp::Eq, a, b, inside);
             let floats = if inside { (self.float_in(a), self.float_in(b)) } else { (None, None) };
             let unclear = floats.0.zip(floats.1).map(|(a, b)| self.are_nan(a, b));
             return Match { equal, unclear };
@@ -511,7 +514,6 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                     .collect();
                 self.all_match(parts)
             }
-            _ if self.are_unlike(a, b) => Match { equal: self.constant(Constant::Bool(false)), unclear: None },
             _ => {
                 let equal = self.compare(CompareOp::Eq, a, b);
                 let unclear = (inside && types == (Type::Float, Type::Float)).then(|| self.are_nan(a, b));
@@ -520,17 +522,17 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         }
     }
 
-    /// Whether only one of two parts of a tuple is a number, and the other one is a text or a list.
-    /// The checker only looks at the types of whole values.
-    fn are_unlike(&self, a: Val, b: Val) -> bool {
-        let is_number = |ty: Type| matches!(ty, Type::Int | Type::Float | Type::Bool | Type::Word);
-        let is_plain = |ty: Type| match ty {
-            Type::Text => true,
-            Type::Ref(shape) => self.program.class_with(shape).is_none(),
+    /// Whether one of two values is a number or a tuple, and the other one can never be equal to that.
+    /// The checker only looks at the types of whole values, so the parts of two tuples can be like
+    /// this. Neither a number nor a tuple is ever `None`, which is equal to itself in every type.
+    pub fn are_unlike(&self, a: Val, b: Val) -> bool {
+        let types = [a, b].map(|v| self.f.ty(v));
+        let is_there = |&ty: &Type| match ty {
+            Type::Int | Type::Float | Type::Bool => true,
+            Type::Value(_) => self.tuple_parts(ty).is_some(),
             _ => false,
         };
-        let (a, b) = (self.f.ty(a), self.f.ty(b));
-        is_number(a) && is_plain(b) || is_plain(a) && is_number(b)
+        types.iter().any(is_there) && !self.can_match(types[0], types[1])
     }
 
     /// How many parts both values have. Tuples of different lengths are never equal.
@@ -921,10 +923,10 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         // Something can be below a class without `__eq__` that has one, or that compares its parts.
         let known = &self.program.checked.known;
         let by_value = |class: u16| known.classes[class as usize].is_compared_by_value();
-        let class = self.program.class_of_shape(shape.0);
+        let class = self.program.class_with(shape);
         if let Some(Layout::Class { equality: layout::Equality::Identity, .. }) =
             self.program.layouts().get(shape.0 as usize)
-            && (class as usize >= known.classes.len() || !known.family(class).any(by_value))
+            && !class.is_some_and(|class| known.family(class).any(by_value))
         {
             // Without `__eq__`, an object is only equal to itself.
             return self.emit(Op::Compare(order, left, right), Type::Bool);
