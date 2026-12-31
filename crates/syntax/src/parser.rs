@@ -193,6 +193,10 @@ fn read(source: &Source, is_partly: bool) -> (Tree<'_>, Vec<Diagnostic>) {
         }
     };
     if let Err(problem) = result {
+        // Nothing of the program is there yet, and what there is of the library isn't complete.
+        if parser.in_library {
+            parser = start();
+        }
         parser.note(*problem);
     }
     parser.tree.guards.sort_by_key(|guard| (guard.from.index(), std::cmp::Reverse(guard.to.index())));
