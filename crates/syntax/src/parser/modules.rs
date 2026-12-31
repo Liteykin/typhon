@@ -855,6 +855,8 @@ impl<'a> Parser<'a> {
                 }
                 self.library_file(file)?;
                 self.run_import(file, span)?;
+            } else if self.in_library {
+                return self.other_file(file);
             } else if let Some(lazy) = self.lazy {
                 let problem = Diagnostic::unsupported("`lazy` for a file of your own is", lazy);
                 return Err(Box::new(problem.fix("read it right here", vec![(lazy, String::new())])));
@@ -891,9 +893,19 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    /// Something needs a file of the library, but the program has one with the same name. Python
+    /// takes that one too, and then something is missing in it.
+    fn other_file<T>(&self, file: usize) -> Result<T> {
+        let (start, module) = (self.source.range(file).start as u32, self.source.shown_module(file));
+        let title = format!("a file called like Python's `{module}`, which something else needs, is");
+        let problem = Diagnostic::unsupported(&title, Span::new(start, start));
+        Err(Box::new(problem.help("give the file another name")))
+    }
+
     /// Makes sure that a file of the library is there.
     pub(super) fn library_file(&mut self, file: usize) -> Result<()> {
         match self.in_library {
+            _ if !Source::is_library(file) => self.other_file(file),
             _ if file == Source::PRELUDE => self.need_prelude(),
             // It stays unread, so that the program can still ask for something in there.
             true if self.needed.get(file).is_none_or(Vec::is_empty) => Ok(()),
