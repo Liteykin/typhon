@@ -257,6 +257,7 @@ impl Checker<'_, '_> {
             (union @ Ty::Union(_), _)
                 if found != union
                     && !matches!(found, Ty::Maybe(_) | Ty::None | Ty::Unknown)
+                    && has_one_shape(&known.choices(found))
                     && let Some(found) = known.choice(union, found) =>
             {
                 Some(Some(found))
@@ -1457,6 +1458,12 @@ impl Checker<'_, '_> {
             _ => false,
         }
     }
+}
+
+/// Whether one type can stand for all of these. Classes have a base for that, but after
+/// `isinstance(value, list)`, a `list[int]` is no `list[str]`.
+fn has_one_shape(choices: &[Ty]) -> bool {
+    choices.len() == 1 || choices.iter().all(|ty| matches!(ty, Ty::Class(_)))
 }
 
 fn is_always_there(ty: Ty) -> bool {
