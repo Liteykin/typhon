@@ -869,7 +869,7 @@ fn is_in_name(letter: char) -> bool {
 
 /// Whether the whole name that starts at a slot is this one.
 fn is_name_at(source: &Source, slot: Slot, name: &str) -> bool {
-    let rest = source.padded()[slot as usize..].strip_prefix(name);
+    let rest = source.text_after(slot).strip_prefix(name);
     rest.is_some_and(|rest| !rest.starts_with(is_in_name)) && name.chars().all(is_in_name)
 }
 
@@ -879,7 +879,7 @@ fn name_at(source: &Source, slot: Slot) -> Span {
         return Span::new(0, 0);
     }
     let slot = slot & !MADE_UP;
-    let text = &source.padded()[slot as usize..];
+    let text = source.text_after(slot);
     let size = text.find(|letter| !is_in_name(letter)).unwrap_or(text.len());
     Span::new(slot, slot + size as u32)
 }

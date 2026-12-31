@@ -37,7 +37,7 @@ impl Group {
             [(path, module)] if module.is_empty() => {
                 let is_own = |&file: &usize| !Source::is_library(file) && !source.is_made(file);
                 let files =
-                    (0..source.files().len()).filter(is_own).map(|file| PathBuf::from(&source.files()[file].path));
+                    (0..source.files().len()).filter(is_own).map(|file| PathBuf::from(&*source.files()[file].path));
                 files.filter(|file| file == path || file.starts_with(&self.roots[0])).collect()
             }
             files => files.iter().map(|file| file.0.clone()).collect(),
@@ -508,7 +508,7 @@ impl Project {
     /// Whether this file belongs to the project. Files of the library, of another project, and
     /// those made from code in texts don't.
     fn can_write(&self, source: &Source, file: usize) -> bool {
-        let path = Path::new(&source.files()[file].path);
+        let path = Path::new(&*source.files()[file].path);
         let is_foreign = || self.foreign.iter().any(|folder| path.starts_with(folder));
         (self.is_hidden || !is_foreign()) && !source.is_made(file) && !Source::is_library(file)
     }
@@ -545,7 +545,7 @@ impl Project {
         }
         for (file, (mut text, done)) in texts {
             text.push_str(&source.text_of(file)[done..]);
-            self.texts.insert(PathBuf::from(&source.files()[file].path), text);
+            self.texts.insert(PathBuf::from(&*source.files()[file].path), text);
         }
     }
 

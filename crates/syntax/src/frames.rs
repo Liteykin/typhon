@@ -91,7 +91,7 @@ pub fn shown<'s>(
 /// The words of an expression, and for each how many brackets are around it. There are none if it
 /// isn't only one.
 fn words(source: &Source, span: Span) -> Vec<(Kind, Span, usize)> {
-    let mut lexer = Lexer::new(source, source.file_of(span.lo));
+    let mut lexer = Lexer::inside(source, span.lo);
     // As if there were parentheses around it.
     lexer.enter(span.lo, span.hi);
     let (mut symbols, mut depth, mut words) = (Symbols::new(0), 0, vec![]);

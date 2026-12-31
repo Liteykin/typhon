@@ -170,7 +170,7 @@ impl Parser<'_> {
         self.tree.items.truncate(before.start as usize);
         self.tree.exprs.pop();
         self.tree.expr_spans.pop();
-        let ends_with_comma = self.source.padded().as_bytes()[self.last as usize - 1] == b',';
+        let ends_with_comma = self.source.text_before(self.last).ends_with(',');
         let first = if ends_with_comma { None } else { items.pop() };
         let from = first.map_or(self.tok.lo, |first| self.tree.span(first).lo);
         let bounds = self.bounds(first)?;

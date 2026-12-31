@@ -344,14 +344,13 @@ impl<'a> Parser<'a> {
 
     /// Whether the `is` that is the next token belongs to `is None` or `is not None`.
     fn is_none_next(&self) -> bool {
-        let rest = self.source.padded()[self.tok.hi as usize..].trim_start();
+        let rest = self.source.text_after(self.tok.hi).trim_start();
         rest.strip_prefix("not ").unwrap_or(rest).trim_start().starts_with("None")
     }
 
     /// Whether a name before a `:` is all that an `if` or a `while` tests, or the end of that.
     fn is_whole_test(&self, name: Token) -> bool {
-        let before = &self.source.padded()[..name.lo as usize];
-        let line = before[before.rfind('\n').map_or(0, |at| at + 1)..].trim_start();
+        let line = self.source.snippet(Span::new(self.source.start_of_line(name.lo), name.lo)).trim_start();
         ["if ", "elif ", "while "].iter().any(|word| line.starts_with(word)) && !line.contains('{')
     }
 

@@ -24,9 +24,9 @@ impl<'t> Checker<'t, '_> {
     /// The same, or `None` if the program doesn't say `object.name` there.
     fn written_member(&self, object: ExprId, name: Sym) -> Option<Span> {
         let text = self.tree.symbols.name(name);
-        let from = self.tree.span(object).hi as usize;
-        let end = self.source.range(self.source.file_of(from as u32)).end;
-        let mut rest = &self.source.padded()[from..end];
+        let from = self.tree.span(object).hi;
+        let all = self.source.text_after(from);
+        let mut rest = all;
         let mut dots = 0;
         loop {
             rest = rest.trim_start_matches(|c: char| c.is_ascii_whitespace() || matches!(c, ')' | '\\'));
@@ -36,7 +36,7 @@ impl<'t> Checker<'t, '_> {
                 _ => break,
             }
         }
-        let at = (end - rest.len()) as u32;
+        let at = from + (all.len() - rest.len()) as u32;
         (dots == 1 && rest.starts_with(text)).then(|| Span::new(at, at + text.len() as u32))
     }
 

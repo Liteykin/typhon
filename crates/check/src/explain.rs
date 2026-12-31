@@ -111,15 +111,15 @@ impl Checker<'_, '_> {
     /// A line before the statement that says that a value is there. Only where it can't change what
     /// a program does that works.
     pub(crate) fn assertion(&self, id: ExprId) -> Option<(Span, String)> {
-        let (span, text) = (self.tree.span(id), self.source.padded());
+        let span = self.tree.span(id);
         if self.source.examples() == Some(self.source.file_of(span.lo)) {
             return None;
         }
         let whole = self.tree.stmt_spans.iter().filter(|whole| whole.lo <= span.lo && span.hi <= whole.hi);
         let whole = *whole.min_by_key(|whole| whole.hi - whole.lo)?;
-        let start = text[..whole.lo as usize].rfind('\n').map_or(0, |at| at + 1);
-        let indent = &text[start..whole.lo as usize];
-        let (before, after) = (&text[whole.lo as usize..span.lo as usize], &text[span.hi as usize..whole.hi as usize]);
+        let start = self.source.start_of_line(whole.lo);
+        let part = |lo, hi| self.source.snippet(Span::new(lo, hi));
+        let (indent, before, after) = (part(start, whole.lo), part(whole.lo, span.lo), part(span.hi, whole.hi));
         let words = |text: &'static str| move |word: &str| text.split(' ').any(|other| other == word);
         let is_header = before.split(' ').next().is_some_and(words("if for with"));
         // What is inside of the block is another statement.
@@ -132,7 +132,7 @@ impl Checker<'_, '_> {
             || after.split_once(" = ").is_some_and(|(_, value)| value.contains('('));
         let path = self.source.snippet(span);
         let is_first = indent.trim().is_empty() && !is_maybe;
-        is_first.then(|| (Span::new(start as u32, start as u32), format!("{indent}assert {path} is not None\n")))
+        is_first.then(|| (Span::new(start, start), format!("{indent}assert {path} is not None\n")))
     }
 
     /// An edit that makes a list of a generator.

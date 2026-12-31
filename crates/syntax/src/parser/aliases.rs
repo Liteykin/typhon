@@ -419,8 +419,7 @@ impl<'a> Parser<'a> {
         let Expr::Name(class) = tree[value] else { return };
         let is_it = |known: &Class| known.name.sym == class && Source::is_library(self.source.file_of(known.name.at));
         let lo = tree.stmt_spans[stmt].lo;
-        let start = self.source.range(self.source.file_of(lo)).start;
-        let always_runs = lo as usize == start || self.source.padded()[..lo as usize].ends_with('\n');
+        let always_runs = self.source.start_of_line(lo) == lo;
         if !tree.classes.iter().any(is_it) || !always_runs {
             return;
         }

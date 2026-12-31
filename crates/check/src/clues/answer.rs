@@ -228,9 +228,9 @@ impl Checker<'_, '_> {
 
     /// `self.name`, where only the name is known.
     fn whole_attribute(&self, name: Span) -> Span {
-        let before = &self.source.padded()[..name.lo as usize];
-        let start = before.trim_end_matches(|c: char| c == '.' || c == '_' || c.is_alphanumeric()).len();
-        Span::new(start as u32, name.hi)
+        let before = self.source.text_before(name.lo);
+        let rest = before.trim_end_matches(|c: char| c == '.' || c == '_' || c.is_alphanumeric());
+        Span::new(name.lo - (before.len() - rest.len()) as u32, name.hi)
     }
 
     /// An attribute or a variable only needs a type if the checker doesn't see it at once.
@@ -241,9 +241,8 @@ impl Checker<'_, '_> {
         all: &mut Vec<Found>,
         problems: &mut Vec<Diagnostic>,
     ) {
-        let text = self.source.padded();
-        let after = text[name.hi as usize..].trim_start_matches(' ');
-        let line = text[..name.lo as usize].rsplit(['\n', ';']).next().unwrap_or("").trim();
+        let after = self.source.text_after(name.hi).trim_start_matches(' ');
+        let line = self.source.text_before(name.lo).rsplit(['\n', ';']).next().unwrap_or("").trim();
         let is_alone =
             if what == What::Attribute { line.ends_with('.') && !line.contains([',', '=']) } else { line.is_empty() };
         let is_alone = is_alone && after.starts_with('=') && !after.starts_with("==") && !self.is_chained(name);

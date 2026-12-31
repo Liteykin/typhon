@@ -65,7 +65,7 @@ impl Words {
 impl<'a> Parser<'a> {
     /// Reads a part of the program that isn't what comes next.
     fn piece<T>(&mut self, at: Span, read: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
-        let lexer = self.lexer.inside(at.lo);
+        let lexer = Lexer::inside(self.source, at.lo);
         let lexer = std::mem::replace(&mut self.lexer, lexer);
         let after = (self.tok, self.ahead, std::mem::replace(&mut self.last, at.lo));
         self.refill();
@@ -90,7 +90,7 @@ impl<'a> Parser<'a> {
     /// The words from `at` up to the bracket that closes around them, or up to a comma. Those in
     /// brackets are left out, but not the brackets.
     fn words(&mut self, at: u32, ends: impl Fn(&[Token], Kind) -> bool) -> Words {
-        let mut lexer = self.lexer.inside(at);
+        let mut lexer = Lexer::inside(self.source, at);
         let mut words = Words { all: vec![], hi: at };
         let mut depth = 0;
         loop {
@@ -255,7 +255,7 @@ impl<'a> Parser<'a> {
             found.push((Span::new(words.all[skipped].lo, words.hi), skipped == 1));
             // After the comma, or at the bracket, where nothing is left.
             at = words.hi;
-            let mut lexer = self.lexer.inside(at);
+            let mut lexer = Lexer::inside(self.source, at);
             let next = lexer.next(&mut self.tree.symbols);
             if next.kind != Kind::Comma {
                 return found;

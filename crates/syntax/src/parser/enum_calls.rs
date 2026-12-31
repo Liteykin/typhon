@@ -14,7 +14,7 @@ impl<'a> Parser<'a> {
         let is_enum = |helper| matches!(helper, Some(Helper::Enum(_) | Helper::Flag(_)));
         let is_it = match self.files[self.file].modules.get(&self.ahead.sym) {
             Some(&file) if self.source.files()[file].module == "enum" => {
-                let after = self.source.padded()[self.ahead.hi as usize..].trim_start().strip_prefix('.');
+                let after = self.source.text_after(self.ahead.hi).trim_start().strip_prefix('.');
                 let name = after.and_then(|after| after.split('(').next()).unwrap_or_default();
                 is_enum(helper("enum", name.trim()))
             }

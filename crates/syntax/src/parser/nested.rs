@@ -307,8 +307,9 @@ impl<'a> Parser<'a> {
         let Some(scope) = self.scopes.last() else { return Ok(()) };
         let is_wrong = |&&at: &&u32| all.lo < at && at <= all.hi && !(first.lo < at && at <= first.hi);
         let Some(&at) = scope.used.iter().find(is_wrong) else { return Ok(()) };
-        let start = self.source.padded()[..at as usize].rfind(|c: char| c != '_' && !c.is_alphanumeric());
-        let span = Span::new(start.map_or(0, |start| start as u32 + 1), at);
+        let before = self.source.text_before(at);
+        let name = before.rsplit(|c: char| c != '_' && !c.is_alphanumeric()).next().unwrap_or(before);
+        let span = Span::new(at - name.len() as u32, at);
         let title = format!("`{}` isn't defined in here", self.source.snippet(span));
         let problem = Diagnostic::new("E0303", title, span, "a name of the class around it");
         Err(Box::new(problem.help("a comprehension is like a function, which can't see the names of a class")))

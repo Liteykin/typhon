@@ -201,7 +201,7 @@ impl<'a> Parser<'a> {
     /// Reads a `try` that only imports something, with an `except ImportError` for the case that
     /// it isn't there. What the compiler has is always there, so that part never runs.
     pub(super) fn optional_import(&mut self) -> Result<bool> {
-        let rest = self.source.padded()[self.ahead.hi as usize..].trim_start();
+        let rest = self.source.text_after(self.ahead.hi).trim_start();
         if self.ahead.kind != Kind::Colon || !(rest.starts_with("import ") || rest.starts_with("from ")) {
             return Ok(false);
         }

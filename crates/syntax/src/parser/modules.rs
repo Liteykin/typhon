@@ -275,7 +275,7 @@ impl<'a> Parser<'a> {
     /// that means something else everywhere else.
     #[cold]
     pub(super) fn need_own(&mut self, name: Name) -> Result<()> {
-        let rest = &self.source.padded()[name.at as usize..];
+        let rest = self.source.text_after(name.at);
         let written = rest.split(|c: char| c != '_' && !c.is_alphanumeric()).next().unwrap_or_default();
         let original = self.tree.name(name);
         if written != original {
@@ -328,9 +328,9 @@ impl<'a> Parser<'a> {
         if !self.has_known || self.is(Kind::Dot) {
             return;
         }
-        let name_of = |&file: &usize| self.source.files()[file].module.as_str();
+        let name_of = |&file: &usize| &*self.source.files()[file].module;
         let whole = self.files[self.file].modules.get(&self.ahead.sym).map(name_of);
-        let mut rest = &self.source.padded()[self.ahead.hi as usize..];
+        let mut rest = self.source.text_after(self.ahead.hi);
         // `collections.abc.Mapping`
         let inner = rest.strip_prefix(".abc").filter(|rest| whole == Some("collections") && rest.starts_with('.'));
         let partly = || PARTLY.into_iter().find(|&module| whole == Some(module));
@@ -477,7 +477,7 @@ impl<'a> Parser<'a> {
     /// module that nothing else has.
     pub(super) fn imported_here(&mut self, name: Token) -> Result<Token> {
         let is_text = self.ahead.kind == Kind::Str && self.tree.symbols.name(name.sym) == "__import__";
-        if !is_text || !self.source.padded()[self.ahead.hi as usize..].starts_with(").") {
+        if !is_text || !self.source.text_after(self.ahead.hi).starts_with(").") {
             return Ok(name);
         }
         self.advance();

@@ -135,15 +135,14 @@ impl Parser<'_> {
 
     /// The text of the block that comes next, from the `:` on.
     fn next_block(&self) -> &str {
-        let (text, at) = (self.source.padded(), self.tok.lo as usize);
+        let text = self.source.text_after(self.tok.lo);
         let depth = |line: &str| line.len() - line.trim_start().len();
-        let start = text[..at].rfind('\n').map_or(0, |end| end + 1);
-        let own = depth(&text[start..]);
+        let own = depth(self.source.text_after(self.source.start_of_line(self.tok.lo)));
         let ends = |line: &&str| !line.trim().is_empty() && depth(line) <= own;
-        let mut lines = text[at..].split_inclusive('\n');
+        let mut lines = text.split_inclusive('\n');
         let first = lines.next().map_or(0, str::len);
         let rest: usize = lines.take_while(|line| !ends(line)).map(str::len).sum();
-        &text[at..at + first + rest]
+        &text[..first + rest]
     }
 
     /// Python runs the code of a generator for whoever asks it for the next value.
