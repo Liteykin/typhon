@@ -233,3 +233,28 @@ def changed(d: Dictionary, then: Dictionary) -> None:
 Box(Dictionary(a=1)).show()
 changed(Dictionary(a=1), Views(a=1))
 changed(Dictionary(a=1), Lists(a=1))
+
+
+class Sorted(Numbers):
+    def sort(self, *, key: object = None, reverse: bool = False) -> None:
+        print("own sort", key is None, reverse)
+
+
+def by_size(numbers: Numbers) -> None:
+    if isinstance(numbers, Sorted):
+        numbers.sort()
+    elif not isinstance(numbers, OwnNumbers):
+        numbers.sort(key=lambda number: -number)
+    print(numbers)
+
+
+by_size(Numbers([1, 3, 2]))
+by_size(Sorted([1, 3, 2]))
+last: Numbers = Numbers([1, 3, 2])
+for _ in range(2):
+    if isinstance(last, OwnNumbers | Sorted):
+        last.sort(reverse=True)
+    else:
+        last.sort(key=lambda number: -number)
+    print(last)
+    last = Sorted(list(last))

@@ -1761,7 +1761,15 @@ impl<'t> Checker<'t, '_> {
     fn refuses_key(&mut self, object: ExprId, name: Sym, args: &[Arg]) -> bool {
         let Some(key) = self.key_for_each(args) else { return false };
         let ty = self.out.plain.get(&object).map_or(self.out.types[object.index()], |plain| plain.1);
-        let is_own = self.any_own(ty, name);
+        let known = &self.out.known;
+        let is_own = match ty {
+            // Tests can have said that it is none of the classes with one.
+            Ty::Class(class) if !known.is_union(ty) => {
+                let own = known.classes[class as usize].method(name).is_some_and(|method| !self.is_from_base(method));
+                own || !self.replacing_of(object, class, name).is_empty()
+            }
+            _ => self.any_own(ty, name),
+        };
         if is_own {
             let what = format!("a `key` for the own `sort` of {} is", self.a(ty));
             let problem = Diagnostic::unsupported(&what, self.tree.span(key));

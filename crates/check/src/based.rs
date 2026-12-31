@@ -493,6 +493,18 @@ impl Checker<'_, '_> {
         self.plain_has(plain, name) || type_outside(plain).is_some_and(is_outside)
     }
 
+    /// Whether a built-in type has a method that others have only from `object`, which comes after all
+    /// other bases.
+    pub(crate) fn has_before_object(&self, plain: Ty, name: Sym) -> bool {
+        let is_bytes = matches!(self.out.known.kind(plain), Some(Kind::Bytes | Kind::ByteArray));
+        match self.tree.symbols.name(name) {
+            "__str__" => plain == Ty::Str || is_bytes,
+            "__format__" => plain == Ty::Str || plain.is_number(),
+            "__reversed__" => plain != Ty::Str && !is_bytes && !self.out.known.is_tuple(plain),
+            _ => true,
+        }
+    }
+
     /// Whether the class of an object, or one below it, has its own method instead of one of its
     /// built-in type.
     pub(crate) fn has_other(&self, object: ExprId, name: Sym) -> bool {
@@ -534,6 +546,11 @@ impl Checker<'_, '_> {
     /// itself, or that its built-in type has. Tests can have said that it is none of them.
     pub(crate) fn replacing(&mut self, object: ExprId, name: Sym) -> Vec<Ty> {
         let Ty::Class(class) = self.out.types[object.index()] else { return vec![] };
+        self.replacing_of(object, class, name)
+    }
+
+    /// The same for an object that stands for its built-in value already, and has this class.
+    pub(crate) fn replacing_of(&mut self, object: ExprId, class: u16, name: Sym) -> Vec<Ty> {
         let known = &self.out.known;
         let own = |class: u16| known.classes[class as usize].method(name).filter(|&m| !self.is_from_base(m));
         // A union of some of them counts as a class too, but no object has it.

@@ -821,10 +821,11 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Whether this is a variable that only this function has. Nothing else can change it.
+    /// Whether this is a variable that only this function sets, or the code of the module.
     pub(crate) fn is_own_variable(&self, id: ExprId) -> bool {
         let Expr::Name(name) = self.tree[id] else { return false };
-        self.current.is_some() && self.locals.get(name).is_some_and(|own| !self.variables[own as usize].outer)
+        let is_own = self.own_number(name).is_some_and(|own| !self.variables[own as usize].outer);
+        is_own && (self.current.is_some() || !self.is_global_somewhere(name))
     }
 
     /// Forgets what only holds until something runs that could change it.
