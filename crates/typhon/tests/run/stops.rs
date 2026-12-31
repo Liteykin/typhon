@@ -160,6 +160,11 @@ fn stops_where_python_would_go_further() {
         ),
         ("import json\nprint(1)\ntext: str = json.loads('\"\\\\ud800\"')\n", "half of a surrogate pair"),
         (
+            "from dataclasses import asdict, dataclass\nfrom typing import Any\n\nclass Names(list[str]):\n    pass\n\n\
+             @dataclass\nclass Group:\n    names: Any\n\nprint(1)\nprint(asdict(Group(Names([\"Ada\"]))))\n",
+            "a class below `list` inside a data class",
+        ),
+        (
             "from functools import singledispatch\n\n@singledispatch\ndef f(x) -> str:\n    return \"else\"\n\n\
              @f.register\ndef _(x: int) -> str:\n    return \"int\"\n\nxs: list[object] = [1, True]\nfor x in xs:\n    print(f(x))\n",
             "add a version for its class",

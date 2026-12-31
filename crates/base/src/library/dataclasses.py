@@ -130,6 +130,7 @@ def _any_as_tuple(value: Any, factory: Callable[[list[Any]], Any] | None) -> Any
 def _any_inside(value: Any, change: Callable[[Any], Any]) -> Any:
     kind = type(value).__name__
     if isinstance(value, list):
+        RefuseLater(kind == "list", "a class below `list` inside a data class that is an `Any` is not supported yet")
         return [change(item) for item in value]
     if isinstance(value, tuple):
         RefuseLater(kind == "tuple", "a named tuple inside a data class that is an `Any` is not supported yet")
