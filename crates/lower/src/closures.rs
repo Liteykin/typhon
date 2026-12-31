@@ -286,6 +286,16 @@ impl Builder<'_, '_, '_> {
         }
     }
 
+    /// The shapes of all functions that can be anywhere, and of all objects that are used as one.
+    pub fn all_takers(&self, object: Val) -> Vec<u16> {
+        let takers = self.program.checked.known.takers.iter().flatten();
+        let made = takers.filter(|&&class| self.program.is_made(class));
+        let mut shapes: Vec<u16> = made.map(|&class| self.program.shape_of_class(class).0).collect();
+        shapes.sort_unstable();
+        shapes.dedup();
+        self.possible(object, shapes)
+    }
+
     /// The shapes of the functions that can be in a place with this type.
     pub fn takers(&self, number: u16, object: Val) -> Vec<u16> {
         let takers = self.program.checked.known.takers[number as usize].iter();

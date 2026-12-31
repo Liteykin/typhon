@@ -994,7 +994,7 @@ impl<'b> Builder<'b, '_, '_> {
                 let is_it = self.has_tag(found, places[index]);
                 let here = |b: &mut Self| {
                     let function = b.choice(value, index);
-                    let shapes = b.functions_in(ty, function);
+                    let shapes = b.all_takers(function);
                     b.is_called(function, shapes, wanted)
                 };
                 tests.push(self.either(is_it, here, |b| b.constant(Constant::Bool(false))));
