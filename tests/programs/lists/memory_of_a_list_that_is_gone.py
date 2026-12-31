@@ -12,13 +12,19 @@ def rest(count: int) -> list[int]:
     return found
 
 
-def halves(count: int) -> tuple[list[float], int]:
-    numbers = [number / 2 for number in range(count)]
-    if count % 2:
-        other = [0.25]
+def quarters(count: int) -> list[float]:
+    numbers: list[float] = []
+    while len(numbers) < count:
+        numbers.append(len(numbers) / 4)
+        if len(numbers) == 3:
+            break
     else:
-        other = numbers[1:]
-    return other, len(other)
+        fresh = [0.5]
+        print(fresh)
+        return fresh
+    result = numbers
+    del numbers
+    return result
 
 
 def last(count: int) -> list[int]:
@@ -36,19 +42,17 @@ def last(count: int) -> list[int]:
 
 
 def fails(count: int, by: int) -> list[int]:
-    numbers = [number for number in range(count)]
-    size = len(numbers)
-    if by > 5:
-        print(numbers)
-    fresh = [size]
+    numbers = [number for number in range(count) if number != by]
     try:
-        fresh.append(size // by)
+        fresh = [count // by]
+        print(numbers)
     except ZeroDivisionError:
+        fresh = [len(numbers)]
         fresh.append(-1)
     return fresh
 
 
 print(rest(5), rest(4), rest(9), rest(0))
-print(halves(6), halves(5), halves(1))
+print(quarters(0), quarters(2), quarters(5))
 print(last(4), last(0))
 print(fails(4, 2), fails(5, 0), fails(3, 6))
