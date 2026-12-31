@@ -71,12 +71,17 @@ pub enum Change {
     Several(&'static [u16; 3]),
 }
 
+/// The other form of an ASCII letter, if it changes. The two only differ in this bit.
+#[inline(always)]
+pub fn switched(letter: u8, changes: bool) -> u8 {
+    letter ^ u8::from(changes) << 5
+}
+
 impl Changes {
     #[inline(always)]
     pub fn of_ascii(&self, byte: u8) -> u8 {
         let [large, small] = self.ascii;
-        // Letters only differ from their other form in this bit.
-        byte ^ u8::from(large & byte.is_ascii_uppercase() | small & byte.is_ascii_lowercase()) << 5
+        switched(byte, large & byte.is_ascii_uppercase() | small & byte.is_ascii_lowercase())
     }
 
     /// What the letter with this code becomes, which is at a place in a text.

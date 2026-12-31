@@ -12,7 +12,7 @@ use crate::text::{
 };
 use crate::unicode::{
     ALPHA, CASED, Changes, DECIMAL, DIGIT, IN_NAME, LOWER, Letters, NUMERIC, PRINTABLE, STARTS_NAME, TITLE, TO_FOLD,
-    TO_LOWER, TO_SWAPPED, TO_TITLE, TO_UPPER, UPPER, steps::all,
+    TO_LOWER, TO_SWAPPED, TO_TITLE, TO_UPPER, UPPER, steps::all, switched,
 };
 use crate::word::{self, Word};
 use crate::{exports, limbs, text, unicode};
@@ -424,7 +424,7 @@ pub fn fold(cx: &mut Context, text: Text) -> Ref {
 
 pub fn swap_case(cx: &mut Context, text: Text) -> Ref {
     if text.is_ascii() {
-        return text::mapped(cx, text, |byte| TO_SWAPPED.of_ascii(byte));
+        return text::mapped(cx, text, |byte| switched(byte, byte.is_ascii_alphabetic()));
     }
     change_by(cx, text, &TO_SWAPPED)
 }
@@ -454,17 +454,15 @@ fn change_part(cx: &mut Context, new: &mut Draft, text: Text, part: Range<usize>
 pub fn title(cx: &mut Context, text: Text) -> Ref {
     // The next letter is large if the one before isn't in a word.
     let in_word = Cell::new(false);
-    let ascii = |byte: u8| {
-        let is_letter = byte.is_ascii_alphabetic();
-        let is_small = in_word.replace(is_letter);
-        // Letters only differ from their other form in this bit.
-        if is_letter { byte & !b' ' | u8::from(is_small) << 5 } else { byte }
-    };
     changed(cx, text, |cx, new| {
         new.add_changed(
             cx,
             text.str().as_bytes(),
-            ascii,
+            |byte| {
+                let small = byte.to_ascii_lowercase();
+                let is_letter = small.is_ascii_lowercase();
+                switched(small, is_letter & !in_word.replace(is_letter))
+            },
             #[inline(always)]
             |code, at| {
                 let changes = if in_word.replace(CASED.has(code)) { &TO_LOWER } else { &TO_TITLE };
