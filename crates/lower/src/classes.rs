@@ -994,7 +994,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let options = args.iter().find(|arg| arg.name.is_some_and(|name| name.sym == Sym::OTHERS));
         if let Some(options) = options.filter(|_| base.is_none_or(takes_nothing)) {
             let map = self.list_value(options.value);
-            let (count, none) = (self.part(Part::Length, map), self.int(0));
+            let (count, none) = (self.part(Part::Used, map), self.int(0));
             let holds = self.compare_ints(Order::Eq, count, none);
             let text = "object.__init__() takes exactly one argument (the instance to initialize)";
             let text = self.text(text.into());

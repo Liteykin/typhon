@@ -344,11 +344,11 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
             return self.take(map, key);
         }
         let (some, after) = (self.new_block(), self.new_block());
-        let length = self.part(Part::Length, map);
+        let count = self.part(Part::Used, map);
         let nowhere = self.int(-1);
         let args = self.list(&[nowhere]);
         let zero = self.int(0);
-        let is_some = self.compare_ints(Order::Ne, length, zero);
+        let is_some = self.compare_ints(Order::Ne, count, zero);
         self.end(End::Branch(is_some, self.target(some), Target { block: after, args }));
         self.start(some);
         let place = self.take(map, key);
@@ -800,11 +800,12 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
                 let value = self.value_at(map, place);
                 Some(self.fit(value, ty))
             }
-            // A method of the program has to be asked for the hash only once.
+            // A method of the program has to be asked for the hash only once. The length doesn't say
+            // whether the key is new: it also counts removed entries, which can go away here.
             DictMethod::SetDefault => {
-                let before = self.part(Part::Length, map);
+                let before = self.part(Part::Used, map);
                 let place = self.place_for(map, args[0]);
-                let count = self.part(Part::Length, map);
+                let count = self.part(Part::Used, map);
                 let is_new = self.compare_ints(Order::Ne, count, before);
                 let (missing, after) = (self.new_block(), self.new_block());
                 self.end(End::Branch(is_new, self.target(missing), self.target(after)));
