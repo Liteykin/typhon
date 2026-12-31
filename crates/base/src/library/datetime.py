@@ -414,9 +414,6 @@ class date:
     def __sub__(self, other: timedelta) -> date:
         return self + timedelta(-other.days)
 
-date.min = date(1, 1, 1)
-date.max = date(9999, 12, 31)
-date.resolution = timedelta(1)
 
 def _order_of(other: date, sign: str) -> int:
     if isinstance(other, datetime):
@@ -523,9 +520,6 @@ class time:
     def __ge__(self, other: time) -> bool:
         return self._order_with(other) >= other._order()
 
-time.min = time(0, 0)
-time.max = time(23, 59, 59, 999_999)
-time.resolution = timedelta(0, 0, 1)
 
 def _shown_time(hour: int, minute: int, second: int, microsecond: int, timespec: str) -> str:
     match timespec:
@@ -799,6 +793,13 @@ class datetime(date):
     def __sub__(self, other: timedelta) -> datetime:
         return self + -other
 
+# Making one can fail, and what shows that error can compare all of these classes.
+date.min = date(1, 1, 1)
+date.max = date(9999, 12, 31)
+date.resolution = timedelta(1)
+time.min = time(0, 0)
+time.max = time(23, 59, 59, 999_999)
+time.resolution = timedelta(0, 0, 1)
 datetime.min = datetime(1, 1, 1)
 datetime.max = datetime(9999, 12, 31, 23, 59, 59, 999_999)
 datetime.resolution = timedelta(0, 0, 1)

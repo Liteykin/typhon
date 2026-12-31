@@ -5,9 +5,10 @@
 use crate::Context;
 use crate::clib::find_byte;
 use crate::lists::{self, List};
-use crate::objects::Ref;
+use crate::objects::{self, Ref};
 use crate::text::{self, Text, characters};
 use crate::unicode;
+use crate::values::new_places;
 use alloc::{boxed::Box, format, vec, vec::Vec};
 use typhon_abi::pattern::{self, ALWAYS, Greed, Kind, One, Place, Problem, Step};
 use typhon_abi::reading::is_space;
@@ -492,7 +493,16 @@ pub fn take(cx: &mut Context, text: Text, places: List, first: i64, count: i64, 
         return cx.fail_with(Failure::NotYet, "the pattern has other groups than the types say".into());
     }
     let Some(item) = lists::blank(cx, into) else { return cx.fail(Failure::OutOfMemory) };
-    let parts = if let Type::Value(_) = item.ty() { item.parts(cx) } else { vec![item] };
+    let parts = match item.ty() {
+        Type::Value(_) => item.parts(cx),
+        // A tuple with many texts is an object of its own.
+        Type::Ref(shape) if count > 1 => {
+            let tuple = objects::new_empty(cx, shape.0 as usize);
+            assert!(item.put_object(cx, tuple), "this is a place for such a tuple");
+            new_places(cx, tuple)
+        }
+        _ => vec![item],
+    };
     for ((place, form), to) in chosen.as_chunks::<2>().0.iter().zip(form).zip(parts) {
         let part = match (place[0], other.is_none()) {
             (0.., _) => text::part_of(cx, text, &text.str()[place[0] as usize..place[1] as usize]),
