@@ -1,0 +1,28 @@
+error[E0202]: `halves` is a `list[float]`, so it can't become a `list[int]`
+   --> tests/errors/lists/one_list_for_two_types.py:22:11
+    |
+ 12 | halves: list[float] = []
+    | ------ declared as a `list[float]` here
+...
+ 22 | numbers = halves = [1, 2]
+    |           ^^^^^^ this makes it a `list[int]`
+    |
+help: use a second variable
+
+error[E0901]: a `dict[str, int]` that is a `dict[str, Any]` too is not supported yet
+   --> tests/errors/lists/one_list_for_two_types.py:23:20
+    |
+ 23 | table = anything = {"a": 1}
+    |                    ^^^^^^^^
+    |
+help: give all places the same type, or write the value once for each
+
+error[E0901]: a `list[int]` that is a `list[Any]` too is not supported yet
+   --> tests/errors/lists/one_list_for_two_types.py:24:22
+    |
+ 24 | numbers = box.data = [1, 2]
+    |                      ^^^^^^
+    |
+help: give all places the same type, or write the value once for each
+
+3 errors in tests/errors/lists/one_list_for_two_types.py

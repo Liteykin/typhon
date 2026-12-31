@@ -1301,7 +1301,9 @@ impl<'t, 'a> Checker<'t, 'a> {
                     self.assign(target, value);
                 }
             }
-            StmtKind::AssignSame { target, value } => self.assign(target, value),
+            StmtKind::AssignSame { target, value } => {
+                self.set_as_well(value, |checker| checker.assign(target, value));
+            }
             StmtKind::Declare { target, ty, value } => self.declare(target, ty, value),
             StmtKind::Together { value } => self.together(body, end, value),
             StmtKind::Update { target, op, value } => {
@@ -1342,7 +1344,7 @@ impl<'t, 'a> Checker<'t, 'a> {
                 self.next = self.next.max(place.index() + 1);
                 self.put(place, value);
             }
-            StmtKind::PutSame { place, value } => self.put(place, value),
+            StmtKind::PutSame { place, value } => self.set_as_well(value, |checker| checker.put(place, value)),
             StmtKind::PutTyped { place, ty, value } => self.put_typed(place, ty, value),
             StmtKind::Change { place, op, value } => self.change(place, op, value),
             StmtKind::Delete(place) => {
@@ -2083,6 +2085,21 @@ impl<'t, 'a> Checker<'t, 'a> {
         let (before, after) = (&text[..name.lo as usize], text[name.hi as usize..].trim_start());
         let line = before.rsplit(['\n', ';']).next().unwrap_or(before);
         line.trim().is_empty() && after.starts_with('=') && !after.starts_with("==") && !self.is_chained(name)
+    }
+
+    /// Gives the value to a further place in `a = b = value`. A list that is written out there can
+    /// only have the type that one of them wants.
+    fn set_as_well(&mut self, value: ExprId, set: impl FnOnce(&mut Self)) {
+        let inside = self.tree.first_of(value)..value.index() + 1;
+        let is_new = |id: &ExprId| self.is_display(*id) && self.out.known.is_complete(self.out.types[id.index()]);
+        let new = inside.map(ExprId::new).filter(is_new).map(|id| (id, self.out.types[id.index()]));
+        let new: Vec<_> = new.collect();
+        set(self);
+        if let Some(&(id, first)) = new.iter().find(|&&(id, first)| self.out.types[id.index()] != first) {
+            let (first, next) = (self.a(first), self.a(self.out.types[id.index()]));
+            let problem = Diagnostic::unsupported(&format!("{first} that is {next} too is"), self.tree.span(id));
+            self.report(problem.help("give all places the same type, or write the value once for each"));
+        }
     }
 
     /// Whether this is the first name in `a = b = value`.
