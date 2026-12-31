@@ -1,5 +1,7 @@
 //! Source files and places in them.
 
+use crate::library::{self, FILES, OWN_PATHS, SAME};
+use crate::parts;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -37,15 +39,6 @@ impl Span {
     }
 }
 
-/// What the files of the library call the systems that have something this one doesn't.
-const OTHER_SYSTEMS: &[&str] = if cfg!(target_os = "macos") {
-    &["Linux", "Windows"]
-} else if cfg!(windows) {
-    &["macOS", "Linux", "Unix"]
-} else {
-    &["macOS", "Windows"]
-};
-
 /// What modules of this system don't have, by the files that others have for it.
 const ELSEWHERE: &[(&str, &str)] = if cfg!(target_os = "macos") {
     &[("os", include_str!("library/os/linux.py")), ("os", include_str!("library/os/windows.py"))]
@@ -58,27 +51,6 @@ const ELSEWHERE: &[(&str, &str)] = if cfg!(target_os = "macos") {
 } else {
     &[("os", include_str!("library/os/macos.py")), ("os", include_str!("library/os/windows.py"))]
 };
-
-/// The texts of the library, each followed by [`Source::PADDING`] zero bytes.
-const LIBRARY: &str = include_str!(concat!(env!("OUT_DIR"), "/library.py"));
-
-/// The module of each of its files, and where that starts and ends in this text.
-const FILES: &[(&str, usize, usize)] = &include!(concat!(env!("OUT_DIR"), "/files.rs"));
-
-/// The module for the paths of this system, which programs know as `os.path`.
-const OWN_PATHS: &str = if cfg!(windows) { "ntpath" } else { "posixpath" };
-
-/// Modules of the library that are the same as another one.
-const SAME: &[(&str, &str)] = &[
-    ("compression.bz2", "bz2"),
-    ("compression.gzip", "gzip"),
-    ("compression.lzma", "lzma"),
-    ("compression.zlib", "zlib"),
-    ("os.path", OWN_PATHS),
-    ("xml.parsers.expat", "pyexpat"),
-    ("xml.parsers.expat.errors", "pyexpat.errors"),
-    ("xml.parsers.expat.model", "pyexpat.model"),
-];
 
 /// One file of a program.
 #[derive(Clone, PartialEq)]
@@ -334,7 +306,7 @@ impl Source {
             files: vec![],
             modules: HashMap::new(),
             wanted: vec![],
-            texts: [Cow::default(), Cow::Borrowed(LIBRARY), Cow::default()],
+            texts: [Cow::default(), Cow::Borrowed(library::TEXT), Cow::default()],
             examples: None,
             all_examples: vec![],
             inserted: vec![],
@@ -357,7 +329,7 @@ impl Source {
         };
         source.add(path, "", false, &text.into());
         let start = source.texts[0].len();
-        for &(module, lo, hi) in FILES {
+        for (module, lo, hi) in FILES {
             source.know("<built-in>".into(), module.into(), false, start + lo..start + hi);
         }
         for (name, module) in SAME {
@@ -847,13 +819,16 @@ impl Source {
     /// starts with a list, where `f(x)` is the parameter `x` of `f`.
     pub fn is_later(&self, file: usize, name: &str) -> bool {
         let kinds: &[&str] = if cfg!(windows) { &["Later", "Later on Windows"] } else { &["Later"] };
-        Source::is_library(file) && kinds.iter().any(|kind| self.listed(file, kind).any(|later| later == name))
+        Source::is_library(file)
+            && kinds.iter().any(|kind| parts::listed(self.text_of(file), kind).any(|later| later == name))
     }
 
     /// What a file of the library has that Python only knows on another system. If all of it is
     /// from there, that is the name of the module.
     pub fn of_other_system(&self, file: usize) -> impl Iterator<Item = &str> {
-        OTHER_SYSTEMS.iter().flat_map(move |system| self.listed(file, system))
+        parts::other_systems(std::env::consts::OS)
+            .iter()
+            .flat_map(move |system| parts::listed(self.text_of(file), system))
     }
 
     /// Whether a file that only another system has for this module defines a name.
@@ -866,18 +841,10 @@ impl Source {
         ELSEWHERE.iter().any(|(of, text)| of == module && text.lines().any(defines))
     }
 
-    /// The names after `# kind:` in the first lines of a file.
-    fn listed(&self, file: usize, kind: &'static str) -> impl Iterator<Item = &str> {
-        let lines = self.text_of(file).lines().take_while(|line| line.starts_with("# "));
-        lines
-            .filter_map(move |line| line[2..].strip_prefix(kind)?.strip_prefix(": "))
-            .flat_map(|names| names.split(' '))
-    }
-
     /// All of a file of the library, whatever the program needs of it.
     pub fn library_text(file: usize) -> &'static str {
         let (_, lo, hi) = FILES[file - Source::PRELUDE];
-        &LIBRARY[lo..hi]
+        &library::TEXT[lo..hi]
     }
 
     pub fn text_of(&self, file: usize) -> &str {
@@ -932,8 +899,12 @@ impl Source {
         (start..end, self.slice(start..end + Source::PADDING))
     }
 
+    /// The text between two places. A function that the compiler makes for a call can start there and end
+    /// in the library. Of that, this is only what comes before the other file.
     pub fn snippet(&self, span: Span) -> &str {
-        self.slice(span.lo as usize..span.hi as usize)
+        let (text, start) = self.around(span.lo as usize);
+        let lo = span.lo as usize - start;
+        &text[lo..(span.hi as usize).saturating_sub(start).clamp(lo, text.len())]
     }
 
     /// Everything before a place in its file.
