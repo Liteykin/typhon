@@ -729,11 +729,11 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         self.is_among(object, shapes, classes)
     }
 
-    /// Whether a function is an object of one of these classes, which has a `__call__` then.
-    pub fn is_called(&mut self, function: Val, number: u16, wanted: &[Ty]) -> Val {
+    /// Whether a function with one of these shapes is an object of one of the classes, which has a
+    /// `__call__` then.
+    pub fn is_called(&mut self, function: Val, shapes: Vec<u16>, wanted: &[Ty]) -> Val {
         let classes: Vec<u16> =
             wanted.iter().filter_map(|&ty| if let Ty::Type(class) = ty { Some(class) } else { None }).collect();
-        let shapes = self.takers(number, function);
         if shapes.is_empty() {
             // Nothing ever gets here.
             return self.constant(Constant::Bool(false));
@@ -809,7 +809,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let declared = match checked.known.sure(ty) {
             Ty::Class(declared) if !is_built_in => declared,
             Ty::Function(number) if !is_built_in && !matches!(ty, Ty::Maybe(_)) => {
-                return self.is_called(value, number, wanted);
+                return self.is_called(value, self.takers(number, value), wanted);
             }
             _ => {
                 return match ty {

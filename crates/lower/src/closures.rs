@@ -10,7 +10,7 @@ use crate::{Constant, Program};
 use typhon_check::{Model, Ty, Use, Variable};
 use typhon_ir::layout::FIELDS;
 use typhon_ir::*;
-use typhon_syntax::{Arg, ClassKind, Expr, ExprId, Function as Code, Given, Name, Param, StmtKind, Sym};
+use typhon_syntax::{Arg, ClassKind, Expr, ExprId, Function as Code, Given, MethodKind, Name, Param, StmtKind, Sym};
 
 /// Where a variable lives.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -35,11 +35,22 @@ impl Program<'_, '_> {
         // It only calls what stands in the place of a value.
         let StmtKind::Return(Some(call)) = tree[code.body.0].kind else { return None };
         match tree[call] {
-            Expr::Method { args, .. } => match self.checked.ty(tree.args[args.start as usize].value) {
-                Ty::Class(of) => (!is_library(tree.classes[of as usize].file)).then_some("method"),
-                Ty::Type(_) | Ty::ClassOf(_) | Ty::BuiltIn(_) => None,
-                _ => Some("builtin_function_or_method"),
-            },
+            Expr::Method { name, args } => {
+                let of = self.checked.ty(tree.args[args.start as usize].value);
+                let class = match of {
+                    Ty::Class(class) | Ty::Type(class) | Ty::ClassOf(class) => class,
+                    Ty::BuiltIn(_) => return None,
+                    _ => return Some("builtin_function_or_method"),
+                };
+                let function = self.checked.known.classes[class as usize].method(name)?;
+                let code = &tree.functions[function as usize];
+                let has_object = match code.kind {
+                    MethodKind::Static => false,
+                    MethodKind::Class => true,
+                    MethodKind::Object | MethodKind::Property => matches!(of, Ty::Class(_)),
+                };
+                (!is_library(code.file)).then_some(if has_object { "method" } else { "function" })
+            }
             Expr::Call { callee, .. } => match self.checked.scope.get(callee) {
                 Use::Class(_) => Some("type"),
                 Use::Function(function) => (!is_library(tree.functions[function as usize].file)).then_some("function"),

@@ -980,15 +980,22 @@ impl<'b> Builder<'b, '_, '_> {
         let places = self.choices(self.f.ty(value)).expect("its type says so");
         let found = self.tag(value);
         let mut tests = vec![];
-        for (index, choice) in known.choices(known.sure(ty)).into_iter().enumerate() {
+        let choices = known.choices(known.sure(ty));
+        for (index, &choice) in choices.iter().enumerate() {
             let is_built_in = |wanted: &Ty| matches!(*wanted, Ty::BuiltIn(b) if is_one(choice, b)) || *wanted == choice;
             if wanted.iter().any(is_built_in) {
                 tests.push(self.has_tag(found, places[index]));
-            } else if let Ty::Function(number) = choice {
+            } else if let Ty::Function(_) = choice {
+                // All functions look the same in a union, so one test asks for each of them.
+                let is_same = |at: usize| matches!(choices[at], Ty::Function(_)) && places[at] == places[index];
+                if (0..index).any(is_same) {
+                    continue;
+                }
                 let is_it = self.has_tag(found, places[index]);
                 let here = |b: &mut Self| {
                     let function = b.choice(value, index);
-                    b.is_called(function, number, wanted)
+                    let shapes = b.functions_in(ty, function);
+                    b.is_called(function, shapes, wanted)
                 };
                 tests.push(self.either(is_it, here, |b| b.constant(Constant::Bool(false))));
             } else if let Ty::Class(declared) = choice {
