@@ -2,8 +2,8 @@
 //!
 //! The characters are in UTF-8, after a header, their size in bytes, and their number. If those two
 //! are the same, every character has one byte, and finding one takes a single step. Otherwise the
-//! neighbours of the last one are remembered that have as many bytes, so that going through a text
-//! from either end stays cheap.
+//! last place that was looked up is remembered, so that going through a text from either end stays
+//! cheap.
 
 use crate::Context;
 use crate::clib::find_bytes;
@@ -14,7 +14,7 @@ use crate::unicode::Change;
 use crate::unicode::steps::{ascii_in, change};
 use alloc::{string::String, vec::Vec};
 use core::cmp::Ordering;
-use core::mem::{MaybeUninit, offset_of};
+use core::mem::MaybeUninit;
 use core::slice;
 use typhon_abi::Failure;
 use typhon_abi::layout::{BYTES, FIELDS, SIZE};
@@ -77,121 +77,17 @@ static LETTERS: [Letter; 128] = {
     letters
 };
 
-/// Characters next to each other with the same number of bytes, in a text that isn't only ASCII.
+/// Where a character is in a text that isn't only ASCII.
 #[repr(C)]
-pub struct Run {
-    /// The address of the text.
+pub struct Position {
+    /// The address of the text, or 0.
     text: usize,
-    /// The index of the first one.
-    first: usize,
-    /// How many there are, if they are ASCII. Otherwise 0, so compiled code only has to look here.
-    letters: usize,
-    /// How much farther from the start of the text a character is than its index.
-    shift: usize,
-    count: usize,
-    /// The number of bytes of each one.
-    width: usize,
+    character: usize,
+    byte: usize,
 }
 
-/// The offsets of the parts that compiled code looks at: the text, the index of the first
-/// character, the number of ASCII characters, and how much farther away they are.
-pub const RUN: [usize; 4] =
-    [offset_of!(Run, text), offset_of!(Run, first), offset_of!(Run, letters), offset_of!(Run, shift)];
-
-impl Run {
-    pub const NONE: Run = Run { text: 0, first: 0, letters: 0, shift: 0, count: 0, width: 0 };
-
-    /// So many characters with this number of bytes, from one on whose index and offset are known.
-    fn new(text: Text, (first, start): (usize, usize), count: usize, width: usize) -> Run {
-        let letters = if width == 1 { count } else { 0 };
-        Run { text: text.address(), first, letters, shift: START + start - first, count, width }
-    }
-
-    /// The offset of a character in bytes, if it is one of these.
-    #[inline(always)]
-    fn byte_of(&self, text: Text, place: usize) -> Option<usize> {
-        let index = place.wrapping_sub(self.first);
-        (self.text == text.address() && index < self.count).then(|| self.byte(index))
-    }
-
-    fn byte(&self, index: usize) -> usize {
-        self.shift + self.first - START + index * self.width
-    }
-}
-
-/// So many characters are looked at together.
-const NEIGHBOURS: usize = 256;
-
-/// A character that is fewer than this many away from the last one is near.
-const NEAR: usize = 64;
-
-/// How many bytes the character has that starts with this one.
-fn width_of(first: u8) -> usize {
-    first.leading_ones().max(1) as usize
-}
-
-/// The highest bit of each of these bytes, which ASCII characters don't have.
-fn high_bits(bytes: &[u8; 8]) -> u64 {
-    u64::from_le_bytes(*bytes) & 0x8080_8080_8080_8080
-}
-
-/// The number of ASCII characters that these bytes start with, as far as anyone looks.
-fn letters_after(bytes: &[u8]) -> usize {
-    let mut count = 0;
-    for word in bytes.as_chunks().0.iter().take(NEIGHBOURS / 8) {
-        let high = high_bits(word);
-        if high != 0 {
-            return count + high.trailing_zeros() as usize / 8;
-        }
-        count += 8;
-    }
-    count + bytes[count..].iter().take(7).take_while(|byte| byte.is_ascii()).count()
-}
-
-/// The same for those that the bytes end with.
-fn letters_before(bytes: &[u8]) -> usize {
-    let mut count = 0;
-    for word in bytes.as_rchunks().1.iter().rev().take(NEIGHBOURS / 8) {
-        let high = high_bits(word);
-        if high != 0 {
-            return count + high.leading_zeros() as usize / 8;
-        }
-        count += 8;
-    }
-    count + bytes[..bytes.len() - count].iter().rev().take(7).take_while(|byte| byte.is_ascii()).count()
-}
-
-/// How many characters with this number of bytes, which is more than one, these bytes start with, as
-/// far as anyone looks. The first one is known to be one.
-fn others_after(bytes: &[u8], width: usize) -> usize {
-    // The highest bits say whether a byte starts a character, and how many bytes that has. A word
-    // has room for several characters.
-    let (starts, bits, size) = match width {
-        2 => (0x80C0_80C0_80C0_80C0, 0xC0E0_C0E0_C0E0_C0E0, 8),
-        3 => (0x8080_E080_80E0, 0xC0C0_F0C0_C0F0, 6),
-        _ => (0x8080_80F0_8080_80F0, 0xC0C0_C0F8_C0C0_C0F8, 8),
-    };
-    let mut at = 0;
-    while at < NEIGHBOURS
-        && let Some(word) = bytes[at..].first_chunk()
-    {
-        let other = (u64::from_le_bytes(*word) ^ starts) & bits;
-        if other != 0 {
-            return at / width + other.trailing_zeros() as usize / 8 / width;
-        }
-        at += size;
-    }
-    (at / width).max(1)
-}
-
-/// How many characters with this number of bytes the bytes end with, as far as anyone looks. This
-/// stays out of the way of those who go forwards.
-#[inline(never)]
-fn alike_before(bytes: &[u8], width: usize) -> usize {
-    if width == 1 {
-        return letters_before(bytes);
-    }
-    bytes.rchunks_exact(width).take(NEIGHBOURS / width).take_while(|bytes| width_of(bytes[0]) == width).count()
+impl Position {
+    pub const NONE: Position = Position { text: 0, character: 0, byte: 0 };
 }
 
 /// What the runtime keeps for programs with text.
@@ -275,56 +171,47 @@ impl Text {
     /// The offset of a character in bytes, for an index up to the length.
     #[inline(always)]
     pub fn byte_of(self, cx: &mut Context, place: usize) -> usize {
-        self.known_byte_of(cx, place).unwrap_or_else(|| self.look_up(cx, place))
+        if self.is_ascii() {
+            return place;
+        }
+        match self.near_byte_of(cx, place) {
+            Some(at) => at,
+            None => self.far_byte_of(cx, place),
+        }
     }
 
+    /// The same if this place was the last one, or comes right after it. Most go through a text one
+    /// character after the other, or look at the same one again.
     #[inline(always)]
-    fn known_byte_of(self, cx: &Context, place: usize) -> Option<usize> {
-        if self.is_ascii() { Some(place) } else { cx.run.byte_of(self, place) }
+    fn near_byte_of(self, cx: &mut Context, place: usize) -> Option<usize> {
+        let position = &mut cx.position;
+        let ahead = place.wrapping_sub(position.character);
+        if position.text != self.address() || ahead > 1 {
+            return None;
+        }
+        // The first byte of a character says how many there are, by its highest bits.
+        let first = self.str().as_bytes().get(position.byte).map_or(0, |byte| byte.leading_ones());
+        position.byte += ahead * first.max(1) as usize;
+        position.character = place;
+        Some(position.byte)
     }
 
-    /// Finds a character, and remembers it. If the last one was near, it also looks at those around
-    /// it, because most programs go on with the next one. Two texts in turn, or both ends of a long
-    /// one, would only forget what the other has found.
     #[inline(never)]
-    fn look_up(self, cx: &mut Context, place: usize) -> usize {
+    fn far_byte_of(self, cx: &mut Context, place: usize) -> usize {
         // Many searches go up to the end, and the next one starts where this one did.
         if place == self.length() {
             return self.size();
         }
-        let (bytes, run) = (self.str().as_bytes(), &mut cx.run);
-        let mut near = if place <= self.length() / 2 { (0, 0) } else { (self.length(), self.size()) };
-        let mut is_near = false;
-        if run.text == self.address() {
-            let after = run.first + run.count;
-            let known = if place >= after { (after, run.byte(run.count)) } else { (run.first, run.byte(0)) };
-            let distance = known.0.abs_diff(place);
-            if distance < near.0.abs_diff(place) {
-                near = known;
-            }
-            is_near = distance < NEAR;
+        let position = &mut cx.position;
+        if position.text != self.address() || position.character.abs_diff(place) > place {
+            *position = Position { text: self.address(), character: 0, byte: 0 };
         }
-        let byte = if near.0 == place { near.1 } else { self.next_to(near.1, near.0, place) };
-        let rest = &bytes[byte..];
-        let width = width_of(rest[0]);
-        if !is_near {
-            *run = Run::new(self, (place, byte), 1, width);
-            return byte;
+        if position.character.abs_diff(place) > self.length() - place {
+            (position.character, position.byte) = (self.length(), self.size());
         }
-        let before = if place < near.0 { alike_before(&bytes[..byte], width) } else { 0 };
-        let has_more = width > 1 && rest.get(width).is_some_and(|next| !next.is_ascii());
-        let (first, start, count, width) = if before > 0 {
-            (place - before, byte - before * width, before + 1, width)
-        } else if has_more {
-            (place, byte, others_after(rest, width), width)
-        } else if width > 1 {
-            // The letters after a single other character are worth more than the character.
-            (place + 1, byte + width, letters_after(&rest[width..]), 1)
-        } else {
-            (place, byte, letters_after(rest), 1)
-        };
-        *run = Run::new(self, (first, start), count, width);
-        byte
+        position.byte = self.next_to(position.byte, position.character, place);
+        position.character = place;
+        position.byte
     }
 
     /// Where a character starts, from where another one does.
@@ -341,18 +228,15 @@ impl Text {
             return &self.str()[start..stop];
         }
         // Whoever cuts a piece out goes on at its end, and has mostly just been there.
-        let known = cx.run.byte_of(self, start);
         let end = self.byte_of(cx, stop);
-        let start = known.unwrap_or_else(|| {
-            if stop - start <= start { self.next_to(end, stop, start) } else { self.next_to(0, 0, start) }
-        });
+        let start = if stop - start <= start { self.next_to(end, stop, start) } else { self.next_to(0, 0, start) };
         &self.str()[start..end]
     }
 
     /// Notes that this text is freed or moved.
     pub fn forget(self, cx: &mut Context) {
-        if cx.run.text == self.address() {
-            cx.run = Run::NONE;
+        if cx.position.text == self.address() {
+            cx.position = Position::NONE;
         }
     }
 }
@@ -800,12 +684,9 @@ pub fn code(cx: &mut Context, text: Text, place: usize) -> i64 {
         let at = text.byte_of(cx, place);
         text.str()[at..].chars().next().map_or(0, |c| c as i64)
     }
-    // The lowest bits of the first byte, and six of each further one.
-    let join = |first: u8, rest: &[u8]| rest.iter().fold(first.into(), |all, &byte| all << 6 | i64::from(byte & 63));
-    match text.known_byte_of(cx, place).and_then(|at| text.str().as_bytes().get(at..)) {
-        Some(&[byte @ 0..128, ..]) => byte.into(),
-        Some(&[first @ 0xC0..0xE0, second, ..]) => join(first & 31, &[second]),
-        Some(&[first @ 0xE0..0xF0, second, third, ..]) => join(first & 15, &[second, third]),
+    let near = if text.is_ascii() { Some(place) } else { text.near_byte_of(cx, place) };
+    match near.and_then(|at| text.str().as_bytes().get(at)) {
+        Some(&byte @ 0..128) => byte.into(),
         _ => other(cx, text, place),
     }
 }
@@ -970,51 +851,4 @@ pub fn end(cx: &mut Context) -> Ref {
     let Some(mut new) = Draft::new(cx, size) else { return Ref::NONE };
     new.push(Piece::written(cx.captured(size)));
     new.finish()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// How often the program has to look for a character that isn't one of those it remembers.
-    fn searches(text: Text, places: impl Iterator<Item = usize>) -> usize {
-        let (mut cx, letters) = (Context::new(), text.str().chars().collect::<Vec<char>>());
-        let mut look = |place: usize| {
-            let is_new = cx.run.byte_of(text, place).is_none();
-            assert_eq!(code(&mut cx, text, place), letters[place] as i64, "{place} of {}", text.str());
-            is_new
-        };
-        places.filter(|&place| look(place)).count()
-    }
-
-    #[test]
-    fn neighbours_wait_until_the_last_one_was_near() {
-        let mut cx = Context::new();
-        let texts = [(); 2].map(|()| Text::of(new(&mut cx, &["漢字仮名"; 100])));
-        let mut remembered = |which: usize, place: usize| {
-            code(&mut cx, texts[which], place);
-            cx.run.count
-        };
-        // Two texts in turn, and then both ends of a long one, forget what the other has found.
-        for place in 0..9 {
-            assert_eq!([0, 1].map(|which| remembered(which, place)), [1, 1]);
-        }
-        for place in 0..9 {
-            assert_eq!([place, 399 - place].map(|place| remembered(0, place)), [1, 1]);
-        }
-        assert!(remembered(0, 389) > 50 && remembered(0, 200) == 1);
-    }
-
-    #[test]
-    fn words_are_found_at_once() {
-        let mut cx = Context::new();
-        for (word, most) in [("άλφα και ", 5), ("schön für ", 5), ("漢字仮名 ", 3), ("😀😀 or 😀 ", 5)]
-        {
-            let text = Text::of(new(&mut cx, &[word; 100]));
-            let count = text.length();
-            for searches in [searches(text, 0..count), searches(text, (0..count).rev())] {
-                assert!(searches <= 100 * most, "{searches} searches for {count} characters of {word}");
-            }
-        }
-    }
 }

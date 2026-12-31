@@ -125,7 +125,7 @@ mod word;
 mod zstd;
 
 pub use context::{
-    Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, LAST_RUN, POINT, TAKEN, WANTS_SEARCH, WHOLES,
+    Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, LAST_TEXT, POINT, TAKEN, WANTS_SEARCH, WHOLES,
 };
 pub use context::{free_pieces, routine};
 pub use errors::{Told, parts_of};
@@ -137,5 +137,4 @@ pub use objects::{Link, Objects, Shape};
 pub use os::processes::geteuid;
 pub use os::{FAULTS_NEED_STACK, STACK_RESERVE, complain};
 pub use standalone::STACK_BIT;
-pub use text::RUN;
 pub use traceback::{Raised, Trace, exit_code, show};

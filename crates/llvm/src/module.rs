@@ -192,7 +192,7 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
             // characters.
             _ if routine.only_reads() && routine.params().contains(&Type::Object) => " memory(read) willreturn",
             // Some of these remember where the last character was. That isn't said here, because
-            // compiled code only reads it with volatile loads, which nothing can replace.
+            // compiled code only reads it with a volatile load, which nothing can replace.
             _ if routine.only_reads() => " memory(argmem: read) willreturn",
             _ => "",
         };

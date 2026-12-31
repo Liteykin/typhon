@@ -14,7 +14,7 @@ use crate::module::{Constants, OWN, RUNTIME};
 use std::fmt::Write;
 use typhon_ir::layout::{self, BYTES, FOREVER, Layout, NOTED, OWNERS, ROOM};
 use typhon_ir::{Shape, Type, place};
-use typhon_runtime::{LARGEST_PIECE, LAST_RUN, PIECE, RUN, WANTS_SEARCH, free_pieces};
+use typhon_runtime::{LARGEST_PIECE, LAST_TEXT, PIECE, WANTS_SEARCH, free_pieces};
 
 /// Accesses to memory before this and after it stay apart. An object can start where another one
 /// was, and LLVM takes the attributes of different classes for different places.
@@ -212,13 +212,13 @@ fn end_text() -> String {
     format!(
         "define internal {OWN} void @end_text(ptr %o) noinline #0 {{
   {BARRIER}
-  %known = load volatile ptr, ptr {run}
+  %known = load volatile ptr, ptr {known}
   %is_known = icmp eq ptr %known, %o
   %at = getelementptr i8, ptr %o, i64 {ROOM}
   %room = load i32, ptr %at
   %is_large = icmp ugt i32 %room, {most}
   %asks = or i1 %is_known, %is_large
-  br i1 %asks, label %other, label %small, !prof !0
+  br i1 %asks, label %rare, label %small, !prof !0
 small:
   %size = add nuw nsw i32 %room, {round}
   %index = lshr i32 %size, {shift}
@@ -227,13 +227,13 @@ small:
   store ptr %next, ptr %o
   store ptr %o, ptr %pieces
   ret void
-other:
+rare:
   call {RUNTIME}void @typhon_Drop(ptr @typhon_context, ptr %o)
   ret void
 }}
 
 ",
-        run = context(LAST_RUN + RUN[0]),
+        known = context(LAST_TEXT),
         most = LARGEST_PIECE - BYTES as usize,
         round = BYTES as usize + PIECE - 1,
         shift = PIECE.ilog2(),

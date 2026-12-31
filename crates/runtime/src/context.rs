@@ -12,7 +12,7 @@ use crate::objects::{self, Objects, Ref};
 #[cfg(unix)]
 use crate::os::shared::Shared;
 use crate::slots::Slots;
-use crate::text::{Outer, Run, Text, Texts};
+use crate::text::{Outer, Position, Text, Texts};
 use crate::word::{self, Word};
 use crate::{exports, os, patterns, text};
 use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
@@ -59,8 +59,8 @@ pub struct Context {
     /// Isn't 0 when it is time to search for objects that only own each other.
     pub(crate) wants_search: u64,
     pub(crate) heap: Heap,
-    /// The characters that were looked at last, in a text that isn't only ASCII.
-    pub(crate) run: Run,
+    /// The last place that was looked up in a text that isn't only ASCII.
+    pub(crate) position: Position,
     /// A result that needs more than 64 bits, if there is one. See [`word::answer`].
     pub(crate) result: Word,
     pub(crate) has_result: bool,
@@ -121,8 +121,8 @@ pub const LARGE: usize = offset_of!(Context, large);
 /// The offset of the number that isn't 0 when the next object that can be in a circle has to come
 /// from [`Routine::New`].
 pub const WANTS_SEARCH: usize = offset_of!(Context, wants_search);
-/// The offset of the characters that were looked at last. See [`crate::RUN`].
-pub const LAST_RUN: usize = offset_of!(Context, run);
+/// The offset of the address of the text whose characters were looked at last.
+pub const LAST_TEXT: usize = offset_of!(Context, position);
 /// The offset of the further parts of a result.
 pub const EXTRA: usize = offset_of!(Context, extra);
 /// The offset of the program's module variables, 8 bytes each.
@@ -177,7 +177,7 @@ impl Context {
             large: 0,
             wants_search: 0,
             heap: Heap::new(),
-            run: Run::NONE,
+            position: Position::NONE,
             result: Word::ZERO,
             has_result: false,
             larges: None,

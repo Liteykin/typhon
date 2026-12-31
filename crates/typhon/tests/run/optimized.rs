@@ -69,10 +69,8 @@ print(replaced(Node(Node(None)), Node(None), Node(None)) is None)
 
 #[cfg(unix)]
 #[test]
-fn objects_and_letters_need_no_runtime() {
+fn objects_need_no_runtime() {
     let program = "\
-import sys
-
 class Node:
     def __init__(self, value: int, next: Node | None) -> None:
         self.value = value
@@ -85,10 +83,7 @@ def turned(node: Node | None) -> Node | None:
         node = node.next
     return done
 
-def count(text: str) -> int:
-    return len([index for index in range(len(text)) if text[index] == \"e\"])
-
-print(turned(Node(1, None)) is None, count(sys.argv[0]))
+print(turned(Node(1, None)) is None)
 ";
     let file = Temporary::new("optimized-objects.py");
     file.write(program);
@@ -98,7 +93,4 @@ print(turned(Node(1, None)) is None, count(sys.argv[0]))
     let own: String = own.collect();
     assert!(own.contains(" @new") && !own.contains("@typhon_New("), "{own}");
     assert!(own.contains(" @drop"), "{own}");
-    // The letters next to the last one are read right there.
-    let [near, all] = ["load volatile i8", "@typhon_TextCode("].map(|part| own.matches(part).count());
-    assert!(near == all && all > 0, "{own}");
 }
