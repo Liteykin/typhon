@@ -216,6 +216,11 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                 let holds = b.get_part(object, shape, HOLDS);
                 b.set_part(going.object, b.program.shape_of_class(going.class), HOLDS, holds, false);
             }
+            // One that only gives `None` can stand for one that also gives something else.
+            let item = match going.waits.item {
+                Ty::None => item,
+                wanted => b.fit(item, b.program.machine(Some(wanted))),
+            };
             b.stop(item);
             if b.reachable && is_told {
                 b.pass_on_thrown(going, object, class);

@@ -209,7 +209,7 @@ impl Builder<'_, '_, '_> {
                     let length = self.part(Part::Length, whole);
                     place = self.emit(Op::Binary(Binary::Add, length, place), Type::Int);
                 }
-                self.item(whole, place)
+                self.part_in_list(of, whole, place)
             }
             Expr::OtherParts { of, before, after } => {
                 let (whole, ty) = (self.whole(of, 0), self.program.ty(id));
@@ -234,17 +234,17 @@ impl Builder<'_, '_, '_> {
                 self.as_items(id, self.program.ty(id))
             }
             Expr::Name(sym) => {
-                let value = self.read(Name { sym, at: tree.span(id).lo });
+                let name = Name { sym, at: tree.span(id).lo };
+                let value = self.read(name);
+                if self.has_only_none(name) {
+                    return self.or_none(None);
+                }
                 if checked.nothings.contains(&id) {
                     // The variable could have something for another `@overload`.
                     return match checked.ty(id) {
                         Ty::None => self.or_none(None),
                         ty => self.zero(self.program.machine(Some(ty))),
                     };
-                }
-                if checked.ty(id) == Ty::None && self.f.ty(value) == Type::Int {
-                    // It is in a variable that never has anything else.
-                    return self.or_none(None);
                 }
                 if self.was_tested(id) {
                     self.not_none(value, self.none_again(id), "");
@@ -613,7 +613,16 @@ impl Builder<'_, '_, '_> {
             self.has_parts(of, whole, count, false);
         }
         let place = self.int(index.into());
-        self.item(whole, place)
+        self.part_in_list(of, whole, place)
+    }
+
+    /// An item of the list that a value was taken apart into. If all of them are `None`, there is nothing in it to look at.
+    fn part_in_list(&mut self, of: ExprId, list: Val, place: Val) -> Val {
+        let checked = self.program.checked;
+        match checked.known.item(self.is_apart(of).unwrap_or(checked.ty(of))) {
+            Some(Ty::None) => self.or_none(None),
+            _ => self.item(list, place),
+        }
     }
 
     /// A value that has the type of a larger expression, where it may be a plain `None`.
