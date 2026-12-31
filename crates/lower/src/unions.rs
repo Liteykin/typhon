@@ -150,8 +150,12 @@ impl<'b> Builder<'b, '_, '_> {
                 Type::Ref(shape) => matches!(self.program.layouts()[shape.0 as usize], Layout::Class { .. }),
                 _ => false,
             };
-            let function = self.program.functions().filter(|_| is_object).map(Type::Ref);
-            types.iter().position(is_close).or_else(|| types.iter().position(|&other| Some(other) == function))
+            let function = self.program.functions().map(Type::Ref);
+            types.iter().position(is_close).or_else(|| match Some(ty) == function {
+                // What a test has left of the functions is such an object.
+                true => types.iter().position(|&other| self.program.is_called(other)),
+                false => types.iter().position(|&other| is_object && Some(other) == function),
+            })
         })
     }
 

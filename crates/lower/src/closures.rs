@@ -85,6 +85,13 @@ impl Program<'_, '_> {
         self.checked.known.shape(Ty::Function(0)).filter(|_| !self.checked.known.takers.is_empty()).map(Shape)
     }
 
+    /// Whether objects with this type are used as functions somewhere.
+    pub(crate) fn is_called(&self, ty: Type) -> bool {
+        let known = &self.checked.known;
+        let mut takers = known.takers.iter().flatten().map(|&class| Ty::Class(class));
+        takers.any(|class| !known.is_function(class) && self.machine(Some(class)) == ty)
+    }
+
     /// Whether a shape is the one of a function's objects.
     pub(crate) fn is_function(&self, shape: Shape) -> bool {
         self.class_with(shape)
