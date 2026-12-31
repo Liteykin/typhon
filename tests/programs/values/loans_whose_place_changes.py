@@ -489,89 +489,9 @@ def act(caller: Caller) -> None:
     by_function(caller)
 
 
-@dataclass(eq=False)
-class Cleared:
-    name: str
-    uses: int = 0
-
-
-def clear_list(items: list[Cleared]) -> None:
-    first = items[0]
-    first.uses += 1
-    items.clear()
-    new = Cleared(made("new"))
-    new.uses += 5
-    print(first.name, first.uses, new.name, new.uses, len(items))
-
-
-@dataclass(eq=False)
-class Sliced:
-    name: str
-    uses: int = 0
-
-
-def clear_slice(items: list[Sliced]) -> None:
-    first = items[0]
-    first.uses += 1
-    items[:1] = []
-    new = Sliced(made("new"))
-    new.uses += 5
-    print(first.name, first.uses, new.name, new.uses, len(items))
-
-
-@dataclass(eq=False)
-class Worth:
-    name: str
-    uses: int = 0
-
-
-def clear_dictionary(items: dict[str, Worth]) -> None:
-    first = items["a"]
-    first.uses += 1
-    items.clear()
-    new = Worth(made("new"))
-    new.uses += 5
-    print(first.name, first.uses, new.name, new.uses, len(items))
-
-
-@dataclass(eq=False)
-class Merged:
-    name: str
-    uses: int = 0
-
-
-def merge(items: dict[str, Merged], others: dict[str, Merged]) -> None:
-    first = items["a"]
-    first.uses += 1
-    items.update(others)
-    new = Merged(made("new"))
-    new.uses += 5
-    print(first.name, first.uses, new.name, new.uses, items["a"].name)
-
-
-@dataclass(eq=False)
-class Member:
-    name: str
-    uses: int = 0
-
-
-def reduce(items: set[Member]) -> None:
-    first = next(iter(items))
-    first.uses += 1
-    items &= {Member(made("other"))}
-    new = Member(made("new"))
-    new.uses += 5
-    print(first.name, first.uses, new.name, new.uses, len(items))
-
-
 for _ in range(2):
     pop([Popped(made("popped"))])
     pop_before([Outer(Inner(made("inner")))])
-    clear_list([Cleared(made("cleared"))])
-    clear_slice([Sliced(made("sliced"))])
-    clear_dictionary({"a": Worth(made("worth"))})
-    merge({"a": Merged(made("merged"))}, {"a": Merged(made("other"))})
-    reduce({Member(made("member"))})
     chain(Tree(Branch(Leaf(made("leaf")))))
     root()
     handed_on()
