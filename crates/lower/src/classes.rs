@@ -528,13 +528,12 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         }
     }
 
-    /// The value of a module variable that always has the same one. If others would fit too, code
-    /// that never runs can take it for one of those.
+    /// The value of a module variable that always has the same one. It looks like all that would fit,
+    /// because who reads it expects that.
     pub fn constant_of(&mut self, number: u32) -> Option<Val> {
         let value = self.program.constants[number as usize]?;
         let value = self.constant(value);
-        let declared = self.program.whole.globals[number as usize];
-        Some(if self.choices(declared).is_some() { self.fit(value, declared) } else { value })
+        Some(self.fit(value, self.program.whole.globals[number as usize]))
     }
 
     pub fn read_global(&mut self, number: u32) -> Val {

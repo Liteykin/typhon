@@ -7,22 +7,6 @@ error[E0901]: handling exceptions whose class is only known while running is not
 help: write the names of the classes there, several in parentheses
 
 error[E0901]: handling exceptions whose class is only known while running is not supported yet
-   --> tests/errors/exceptions/classes_only_known_later.py:18:8
-    |
- 18 | except several as error:
-    |        ^^^^^^^
-    |
-help: write the names of the classes there, several in parentheses
-
-error[E0901]: handling exceptions whose class is only known while running is not supported yet
-   --> tests/errors/exceptions/classes_only_known_later.py:22:8
-    |
- 22 | except kinds:
-    |        ^^^^^
-    |
-help: write the names of the classes there, several in parentheses
-
-error[E0901]: handling exceptions whose class is only known while running is not supported yet
    --> tests/errors/exceptions/classes_only_known_later.py:26:8
     |
  26 | except pick():
@@ -36,4 +20,4 @@ error[E0201]: only a class or several in parentheses can follow `except`
  30 | except 5:
     |        ^
 
-5 errors in tests/errors/exceptions/classes_only_known_later.py
+3 errors in tests/errors/exceptions/classes_only_known_later.py

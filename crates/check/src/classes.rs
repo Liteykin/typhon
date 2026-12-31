@@ -1545,17 +1545,19 @@ impl<'t> Checker<'t, '_> {
             return ty;
         }
         let tree = self.tree;
+        // The class is there then, but the arguments can still use what isn't.
+        let is_picked = std::mem::take(&mut self.is_picked);
         let known = &self.out.known.classes[class as usize];
         let (variable, init, name) = (known.variable, known.init, known.name);
-        let post = known.method(Sym::POST_INIT);
+        let (post, new) = (known.method(Sym::POST_INIT), known.method(Sym::NEW));
         self.out.made.insert(class.into());
-        if !self.exists(variable) {
+        if !is_picked && !self.exists(variable) {
             let text = tree.name(name);
             let title = format!("`{text}` is used before it is defined");
             let problem = Diagnostic::new("E0303", title, self.callee_span(id), "");
             self.report(problem.also(tree.name_span(name), "defined here"));
         } else if let Some(function) = init.or(post) {
-            self.note_call(id, function);
+            self.note_start(id, function, is_picked);
             self.numbers_for(function, args, 1);
         }
         if self.out.known.classes[class as usize].protocol != Protocol::No {
@@ -1571,11 +1573,19 @@ impl<'t> Checker<'t, '_> {
             let problem = Diagnostic::new("E0205", title, self.callee_span(id), "");
             self.report(problem.also(tree.name_span(missing), "a class below has to define this"));
         }
-        if let Some(new) = self.out.known.classes[class as usize].method(Sym::NEW) {
+        if let Some(new) = new {
+            self.note_start(id, new, is_picked);
             return self.construct_by_new(id, class, new, args);
         }
         self.fill_new(id, class, args);
         Ty::Class(class)
+    }
+
+    /// Notes the call of what an object starts with.
+    fn note_start(&mut self, id: ExprId, function: u32, is_picked: bool) {
+        self.is_picked = is_picked;
+        self.note_call(id, function);
+        self.is_picked = false;
     }
 
     /// Checks what the `__init__` of a class, or the attributes of a data class, get.

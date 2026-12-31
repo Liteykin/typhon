@@ -222,6 +222,8 @@ pub(crate) struct Checker<'t, 'a> {
     pub(crate) open: Vec<Open>,
     /// Calls in an `__init__` that have to be known before anything else.
     pub awaited: Vec<ExprId>,
+    /// Whether what is called now is a value of the program, and so is certainly there.
+    pub is_picked: bool,
     /// The calls that only happen because a value can be that function. Who calls comes first.
     pub by_value: HashSet<(u32, u32)>,
     /// The methods that calls of an `Any` can run, by the class of the object.
@@ -423,6 +425,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             mixes: vec![],
             open: vec![],
             awaited: vec![],
+            is_picked: false,
             by_value: HashSet::new(),
             unclear: HashMap::new(),
             taken_out: vec![],

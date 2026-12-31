@@ -372,11 +372,7 @@ impl Checker<'_, '_> {
         let tree = self.tree;
         let StmtKind::Except { classes, .. } = tree[handler].kind else { return false };
         let is_exit = |&class: &ExprId| matches!(tree[class], Expr::Name(Sym::BASE_EXCEPTION | Sym::GENERATOR_EXIT));
-        match classes.map(|classes| (classes, tree[classes])) {
-            None => true,
-            Some((_, Expr::Tuple(items))) => tree.items[items.range()].iter().any(is_exit),
-            Some((class, _)) => is_exit(&class),
-        }
+        classes.is_none_or(|classes| tree.handled(classes).iter().any(is_exit))
     }
 
     /// The code of a generator becomes part of the loop over it, so it can't contain itself, and it

@@ -21,6 +21,6 @@ pub use names::{closest, is_standard};
 pub use quick::{QuickMap, QuickSet};
 pub use report::{Diagnostic, Help, Label, listed};
 pub use set::Set;
-pub use source::{Evaluated, Example, File, OWN_PATHS, Packed, PackedProblem, Piece, Source, Span, Text, Timed};
+pub use source::{Evaluated, Example, File, Packed, PackedProblem, Piece, Source, Span, Text, Timed};
 
 pub mod render;

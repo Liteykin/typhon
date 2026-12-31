@@ -160,7 +160,7 @@ impl<'t> Checker<'t, '_> {
     fn check_reached(&mut self, handler: StmtId, above: &mut Vec<(u16, ExprId)>) {
         let (tree, known) = (self.tree, &self.out.known);
         let StmtKind::Except { classes: Some(id), .. } = tree[handler].kind else { return };
-        let ids = if let Expr::Tuple(items) = tree[id] { &tree.items[items.range()] } else { &[id][..] };
+        let ids = tree.handled(id);
         let class_of = |&id: &ExprId| match tree[id] {
             Expr::Name(sym) => match self.out.scope.get(sym) {
                 Use::Class(class) => Some((class, id)),
@@ -208,10 +208,22 @@ impl<'t> Checker<'t, '_> {
     /// those are.
     fn handled(&mut self, id: ExprId, is_named: bool) -> Ty {
         let tree = self.tree;
-        let classes = match tree[id] {
-            Expr::Tuple(items) => &tree.items[items.range()],
-            _ => &[id],
-        };
+        let classes = tree.handled(id);
+        if let Expr::Name(sym) = tree[id]
+            && classes.first() != Some(&id)
+        {
+            self.expr(id);
+            // The name can be a parameter here, and somewhere else a variable.
+            let place = match self.locals.resolve(&self.out.scope, sym) {
+                Use::Global(number) if self.current.is_some() => Some(self.out.module[number as usize].name()),
+                Use::Local(number) | Use::Global(number) => Some(self.variables[number as usize].name()),
+                _ => None,
+            };
+            if place.map(|place| place.at) != tree.only_set(sym).map(|(place, _)| place.at) {
+                self.report(only_while_running(tree.span(id)));
+                return Ty::Unknown;
+            }
+        }
         let all: Vec<Ty> = classes.iter().filter_map(|&class| self.handled_class(class)).collect();
         self.skip_to(id.index() + 1);
         let join = |a: Ty, &b: &Ty| self.out.known.join(a, b).expect("all have the same root");
@@ -510,7 +522,9 @@ impl<'t> Checker<'t, '_> {
         self.shown_later(id, class, args);
         if args.len() > 1 && self.out.known.is_os_error(tree, class) {
             let types: Vec<Ty> = args.iter().map(|arg| self.out.types[arg.value.index()]).collect();
-            if tree.classes[class as usize].name.sym == Sym::OS_ERROR {
+            // The library knows for which numbers there is no other class.
+            let is_outside = !self.source.is_built_in(tree.span(id));
+            if tree.classes[class as usize].name.sym == Sym::OS_ERROR && is_outside {
                 let problem = Diagnostic::unsupported("an error number for `OSError` itself is", tree.span(id));
                 self.report(problem.help("the class for this number works, such as `FileNotFoundError`"));
             } else if !matches!(types[..], [Ty::Int, Ty::Str] | [Ty::Int, Ty::Str, Ty::Str | Ty::Class(_)])

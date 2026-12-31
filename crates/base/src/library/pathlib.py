@@ -1,29 +1,39 @@
-# Later: PurePath PurePosixPath PureWindowsPath PosixPath WindowsPath UnsupportedOperation Path.__init_subclass__ Path.as_uri Path.copy Path.copy_into Path.from_uri Path.group Path.info Path.is_block_device Path.is_char_device Path.is_fifo Path.is_junction Path.is_mount Path.is_socket Path.lchmod Path.move Path.move_into Path.owner Path.parser chmod(follow_symlinks) full_match(case_sensitive) glob(case_sensitive) match(case_sensitive) mkdir(parent_mode) rglob(case_sensitive) walk(on_error)
-# Paths as objects. Each one only has its text, without parts that say nothing.
+# Later: Path.__init_subclass__ Path.parser PurePath.__init_subclass__ PurePath.parser PurePosixPath.__init_subclass__ mkdir(parent_mode) walk(on_error)
+# Paths as objects. Each one only has its text, without parts that say nothing. Those here don't ask
+# the system, and the files in the folder `pathlib` have the others.
+import ntpath
 import os
+import posixpath
 from fnmatch import _fits, _pieces
-from io import BufferedRandom, BufferedReader, BufferedWriter, TextIOWrapper, open
-from os import OsChange, OsNames, _walk
-from os.path import _cleaned, _drive_size, _in_one_case, abspath, expanduser, isabs, isdir, isfile, islink, join
-from os.path import lexists, realpath, samefile, sep, splitroot
-from typing import Iterator, Literal, StrPath, final
+from typing import Iterator, Self, Sequence, StrPath
+from urllib.parse import quote
+from warnings import _deprecated_here
 
-_IS_WINDOWS = sep == "\\"
+def ObjectTwin[T](x: T) -> T: ...
 
-class Path:
-    def __init__(self, _text: str) -> None:
-        self._text = _text
+class UnsupportedOperation(NotImplementedError): pass
 
-    @classmethod
-    def cwd(cls) -> Path:
-        return Path(os.getcwd())
+# What all paths can do without asking the system. Those of Windows are other in a few methods.
+class PurePath:
+    def __init__(self, *args: StrPath) -> None:
+        self._text = posixpath._cleaned(posixpath.join("", *args))
 
-    @classmethod
-    def home(cls) -> Path:
-        home = expanduser("~")
-        if home == "~":
-            raise RuntimeError("Could not determine home directory.")
-        return Path(home)
+    # One of the same class with another text.
+    def _with(self, text: str) -> Self:
+        path = ObjectTwin(self)
+        path._text = text
+        return path
+
+    # What stands between two parts, and what a path of several texts is.
+    def _sep(self) -> str:
+        return "/"
+
+    def _joined(self, paths: Sequence[str]) -> str:
+        return posixpath._cleaned(posixpath.join("", *paths))
+
+    # The text in which letters that don't make a difference are the same.
+    def _folded(self) -> str:
+        return self._text
 
     def __str__(self) -> str:
         return self._text
@@ -32,54 +42,63 @@ class Path:
         return self._text
 
     def __bytes__(self) -> bytes:
-        return self._text.encode()
+        return os.fsencode(self._text)
 
     def __repr__(self) -> str:
-        return f"{_NAME}({self.as_posix()!r})"
+        return f"{type(self).__name__}({self.as_posix()!r})"
 
     def __hash__(self) -> int:
-        return hash(_in_one_case(self._text))
+        return hash(self._folded())
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, Path) and _in_one_case(self._text) == _in_one_case(other._text)
+        return isinstance(other, PurePath) and self._folded() == other._folded() and self._sep() == other._sep()
 
-    def _words(self) -> list[str]:
-        return _in_one_case(self._text).split(sep)
+    def _is_like(self, other: PurePath, sign: str) -> None:
+        if self._sep() != other._sep():
+            own, others = type(self).__name__, type(other).__name__
+            raise TypeError(f"'{sign}' not supported between instances of '{own}' and '{others}'")
 
-    def __lt__(self, other: Path) -> bool:
-        return self._words() < other._words()
+    def __lt__(self, other: PurePath) -> bool:
+        self._is_like(other, "<")
+        return self._folded().split(self._sep()) < other._folded().split(self._sep())
 
-    def __le__(self, other: Path) -> bool:
-        return self._words() <= other._words()
+    def __le__(self, other: PurePath) -> bool:
+        self._is_like(other, "<=")
+        return self._folded().split(self._sep()) <= other._folded().split(self._sep())
 
-    def __gt__(self, other: Path) -> bool:
-        return self._words() > other._words()
+    def __gt__(self, other: PurePath) -> bool:
+        self._is_like(other, ">")
+        return self._folded().split(self._sep()) > other._folded().split(self._sep())
 
-    def __ge__(self, other: Path) -> bool:
-        return self._words() >= other._words()
+    def __ge__(self, other: PurePath) -> bool:
+        self._is_like(other, ">=")
+        return self._folded().split(self._sep()) >= other._folded().split(self._sep())
 
-    def __truediv__(self, key: str | Path) -> Path:
-        return Path(self._text, key)
+    def __truediv__(self, key: str) -> Self:
+        return self._with(self._joined([self._text, key]))
 
-    def __rtruediv__(self, key: str) -> Path:
-        return Path(key, self._text)
+    def __truediv__(self, key: PurePath) -> Self:
+        return self._with(self._joined([self._text, key._text if key._sep() == self._sep() else key.as_posix()]))
 
-    def joinpath(self, *pathsegments: StrPath) -> Path:
-        return Path(self._text, *pathsegments)
+    def __rtruediv__(self, key: str) -> Self:
+        return self._with(self._joined([key, self._text]))
 
-    def with_segments(self, *pathsegments: StrPath) -> Path:
-        return Path(*pathsegments)
+    def joinpath(self, *pathsegments: StrPath) -> Self:
+        return self._with(self._joined([self._text, *pathsegments]))
+
+    def with_segments(self, *pathsegments: StrPath) -> Self:
+        return self._with(self._joined(pathsegments))
 
     def _tail(self) -> list[str]:
-        return [part for part in self._text[_drive_size(self._text):].split(sep) if part and part != "."]
+        return [part for part in self._text.split("/") if part and part != "."]
 
     @property
     def drive(self) -> str:
-        return self._text[:_drive_size(self._text)]
+        return ""
 
     @property
     def root(self) -> str:
-        return splitroot(self._text)[1]
+        return posixpath.splitroot(self._text)[1]
 
     @property
     def anchor(self) -> str:
@@ -91,18 +110,17 @@ class Path:
         return tuple([anchor, *self._tail()] if anchor else self._tail())
 
     @property
-    def parent(self) -> Path:
+    def parent(self) -> Self:
         name = self.name
-        return Path(self._text[:len(self._text) - len(name)]) if name else self
+        return self._with(self._joined([self._text[:len(self._text) - len(name)]])) if name else self
 
     @property
-    def parents(self) -> _Parents:
+    def parents(self) -> _Parents[Self]:
         return _Parents(self)
 
     @property
     def name(self) -> str:
-        start = max(self._text.rfind(sep) + 1, _drive_size(self._text))
-        return "" if self._text == "." else self._text[start:]
+        return "" if self._text == "." else self._text[self._text.rfind("/") + 1:]
 
     @property
     def stem(self) -> str:
@@ -119,19 +137,26 @@ class Path:
     def suffixes(self) -> list[str]:
         return ["." + part for part in self.name.lstrip(".").split(".")[1:]]
 
-    def with_name(self, name: str) -> Path:
-        if not name or sep in name or "/" in name or name == ".":
+    def _is_name(self, name: str) -> bool:
+        return name != "" and name != "." and "/" not in name
+
+    def with_name(self, name: str) -> Self:
+        if not self._is_name(name):
             raise ValueError(f"Invalid name {name!r}")
         if not self.name:
             raise ValueError(f"{self!r} has an empty name")
-        return Path((self._text[:len(self._text) - len(self.name)] or "./") + name)
+        return self._with(self._beside(name))
 
-    def with_stem(self, stem: str) -> Path:
+    # The text of something with this name in the same folder.
+    def _beside(self, name: str) -> str:
+        return self._text[:len(self._text) - len(self.name)] + name
+
+    def with_stem(self, stem: str) -> Self:
         if self.suffix and not stem:
             raise ValueError(f"{self!r} has a non-empty suffix")
         return self.with_name(stem + self.suffix)
 
-    def with_suffix(self, suffix: str) -> Path:
+    def with_suffix(self, suffix: str) -> Self:
         if not self.stem:
             raise ValueError(f"{self!r} has an empty name")
         if suffix and not suffix.startswith("."):
@@ -139,21 +164,33 @@ class Path:
         return self.with_name(self.stem + suffix)
 
     def is_absolute(self) -> bool:
-        return isabs(self._text)
+        return self._text.startswith("/")
 
     def as_posix(self) -> str:
-        return self._text.replace(sep, "/")
+        return self._text
 
-    def _is_in(self, other: Path) -> bool:
-        words = [_in_one_case(part) for part in other.parts]
-        is_in = [_in_one_case(part) for part in self.parts[:len(words)]] == words
-        return is_in and (len(words) > 0 or not self.anchor)
+    def as_uri(self, _place: str = __place__) -> str:
+        _deprecated_here("pathlib.PurePath.as_uri() is deprecated and scheduled for removal in Python 3.19. "
+                         "Use pathlib.Path.as_uri().", _place)
+        if not self.is_absolute():
+            raise ValueError("relative path can't be expressed as a file URI")
+        drive = self.drive
+        if len(drive) == 2 and drive[1] == ":":
+            return "file:///" + drive + quote(os.fsencode(self.as_posix()[2:]))
+        return ("file:" if drive else "file://") + quote(os.fsencode(self.as_posix()))
+
+    def _is_in(self, other: PurePath) -> bool:
+        tail = other._tail_folded()
+        return self.anchor.lower() == other.anchor.lower() and self._tail_folded()[:len(tail)] == tail
+
+    def _tail_folded(self) -> list[str]:
+        return self._with(self._folded())._tail()
 
     def is_relative_to(self, other: StrPath) -> bool:
-        return self._is_in(Path(other))
+        return self._is_in(self._with(self._joined([other])))
 
-    def relative_to(self, other: StrPath, *, walk_up: bool = False) -> Path:
-        base = Path(other)
+    def relative_to(self, other: StrPath, *, walk_up: bool = False) -> Self:
+        base = self._with(self._joined([other]))
         above = base
         up: list[str] = []
         while not self._is_in(above):
@@ -165,193 +202,96 @@ class Path:
                 raise ValueError(f"{self._text!r} and {base._text!r} have different anchors")
             up.append("..")
             above = above.parent
-        return Path("./" + sep.join(up + self._tail()[len(above._tail()):]))
+        return self._with(self._joined([self._sep().join(["."] + up + self._tail()[len(above._tail()):])]))
 
-    def match(self, path_pattern: StrPath) -> bool:
-        pattern = Path(path_pattern)
+    # Whether letters have to be the same, if nobody says it.
+    def _is_exact(self, case_sensitive: bool | None) -> bool:
+        return self._sep() == "/" if case_sensitive is None else case_sensitive
+
+    def match(self, path_pattern: StrPath, *, case_sensitive: bool | None = None) -> bool:
+        pattern = self._with(self._joined([path_pattern]))
         parts = self.parts[::-1]
         wanted = pattern.parts[::-1]
         if not wanted:
             raise ValueError("empty pattern")
         if len(parts) < len(wanted) or len(parts) > len(wanted) and pattern.anchor:
             return False
-        return all([_is_like(part, piece) for part, piece in zip(parts, wanted)])
+        is_exact = self._is_exact(case_sensitive)
+        return all([_is_like(part, piece, self._sep(), is_exact) for part, piece in zip(parts, wanted)])
 
-    def full_match(self, pattern: StrPath) -> bool:
-        wanted = _cleaned(pattern)
-        parts = [] if self._text == "." else self._text.split(sep)
-        return _fits_all(parts, 0, [] if wanted == "." else wanted.split(sep), 0)
+    def full_match(self, pattern: StrPath, *, case_sensitive: bool | None = None) -> bool:
+        wanted = self._joined([pattern])
+        parts = [] if self._text == "." else self._text.split(self._sep())
+        pieces = [] if wanted == "." else wanted.split(self._sep())
+        return _fits_all(parts, 0, pieces, 0, self._is_exact(case_sensitive))
 
-    def stat(self, *, follow_symlinks: bool = True) -> os.stat_result:
-        return os.stat(self._text, follow_symlinks=follow_symlinks)
+def PurePath(path: PureWindowsPath, /, *args: StrPath) -> PurePath:
+    return _own_pure(path.as_posix(), *args)
 
-    def lstat(self) -> os.stat_result:
-        return os.lstat(self._text)
+def PurePath(*args: StrPath) -> PurePath:
+    return _own_pure(*args)
 
-    def exists(self, *, follow_symlinks: bool = True) -> bool:
-        return os.path.exists(self._text) if follow_symlinks else lexists(self._text)
+class PurePosixPath(PurePath): pass
 
-    def is_dir(self, *, follow_symlinks: bool = True) -> bool:
-        return isdir(self._text) and (follow_symlinks or not islink(self._text))
+def PurePosixPath(path: PureWindowsPath, /, *args: StrPath) -> PurePosixPath:
+    return PurePosixPath(path.as_posix(), *args)
 
-    def is_file(self, *, follow_symlinks: bool = True) -> bool:
-        return isfile(self._text) and (follow_symlinks or not islink(self._text))
+# The text has `\\` everywhere.
+class PureWindowsPath(PurePath):
+    def __init__(self, *args: StrPath) -> None:
+        self._text = ntpath._cleaned(ntpath.join("", *args))
 
-    def is_symlink(self) -> bool:
-        return islink(self._text)
+    def _sep(self) -> str:
+        return "\\"
 
-    def samefile(self, other_path: StrPath) -> bool:
-        return samefile(self._text, other_path)
+    def _joined(self, paths: Sequence[str]) -> str:
+        return ntpath._cleaned(ntpath.join("", *paths))
 
-    def absolute(self) -> Path:
-        if self.is_absolute():
-            return self
-        # Each drive has a folder of its own that such a path starts from.
-        return Path(abspath(self.drive) if self.drive else os.getcwd(), self._text)
+    def _folded(self) -> str:
+        return self._text.lower()
 
-    def resolve(self, strict: bool = False) -> Path:
-        return Path(realpath(self._text, strict=strict))
+    def _tail(self) -> list[str]:
+        rest = self._text[ntpath._drive_size(self._text):]
+        return [part for part in rest.split("\\") if part and part != "."]
 
-    def readlink(self) -> Path:
-        return Path(os.readlink(self._text))
+    @property
+    def drive(self) -> str:
+        return self._text[:ntpath._drive_size(self._text)]
 
-    def expanduser(self) -> Path:
-        if not self._text.startswith("~"):
-            return self
-        first, _, rest = self._text.partition(sep)
-        home = expanduser(first)
-        if home.startswith("~"):
-            raise RuntimeError("Could not determine home directory.")
-        return Path(home + sep + rest)
+    @property
+    def root(self) -> str:
+        return ntpath.splitroot(self._text)[1]
 
-    def open(self, mode: Literal["rb", "br"], buffering: int = -1) -> BufferedReader:
-        return open(self._text, mode, buffering)
+    @property
+    def name(self) -> str:
+        start = max(self._text.rfind("\\") + 1, ntpath._drive_size(self._text))
+        return "" if self._text == "." else self._text[start:]
 
-    def open(self, mode: Literal["wb", "bw", "ab", "ba", "xb", "bx"], buffering: int = -1) -> BufferedWriter:
-        return open(self._text, mode, buffering)
+    def _is_name(self, name: str) -> bool:
+        return name != "" and name != "." and "/" not in name and "\\" not in name
 
-    def open(self, mode: Literal[
-        "rb+", "r+b", "br+", "b+r", "+rb", "+br", "wb+", "w+b", "bw+", "b+w", "+wb", "+bw",
-        "ab+", "a+b", "ba+", "b+a", "+ab", "+ba", "xb+", "x+b", "bx+", "b+x", "+xb", "+bx"
-    ], buffering: int = -1) -> BufferedRandom:
-        return open(self._text, mode, buffering)
+    # A name that starts like a drive isn't one after `.\\`.
+    def _beside(self, name: str) -> str:
+        return ntpath._cleaned((self._text[:len(self._text) - len(self.name)] or ".\\") + name)
 
-    def open(self, mode: str = "r", buffering: int = -1, encoding: str | None = None, errors: str | None = None,
-             newline: str | None = None) -> TextIOWrapper:
-        return open(self._text, mode, buffering, encoding, errors, newline)
+    def is_absolute(self) -> bool:
+        return ntpath.isabs(self._text)
 
-    def read_text(self, encoding: str | None = None, errors: str | None = None, newline: str | None = None) -> str:
-        with open(self._text, "r", -1, encoding, errors, newline) as file:
-            return file.read()
+    def as_posix(self) -> str:
+        return self._text.replace("\\", "/")
 
-    def read_bytes(self) -> bytes:
-        with open(self._text, "rb") as file:
-            return file.read()
-
-    def write_bytes(self, data: bytes | bytearray) -> int:
-        with open(self._text, "wb") as file:
-            return file.write(data)
-
-    def write_text(self, data: str, encoding: str | None = None, errors: str | None = None,
-                   newline: str | None = None) -> int:
-        with open(self._text, "w", -1, encoding, errors, newline) as file:
-            return file.write(data)
-
-    def iterdir(self) -> Iterator[Path]:
-        names = os.listdir(self._text)
-        return (self / name for name in names)
-
-    def walk(self, top_down: bool = True, *, follow_symlinks: bool = False) -> Iterator[tuple[Path, list[str], list[str]]]:
-        for path, folders, files in _walk(self._text, top_down, follow_symlinks, follow_symlinks):
-            yield Path(path), folders, files
-
-    def glob(self, pattern: str, *, recurse_symlinks: bool = False) -> Iterator[Path]:
-        drive, root, _ = splitroot(pattern)
-        if drive or root:
-            raise NotImplementedError("Non-relative patterns are unsupported")
-        parts = [part for part in pattern.replace("/", sep).split(sep) if part and part != "."]
-        if not parts:
-            raise ValueError(f"Unacceptable pattern: {pattern!r}")
-        if pattern.endswith(("/", sep)):
-            parts.append("")
-        start = "" if self._text == "." else join(self._text, "")
-        return (Path(path) for path in _found(start, parts, False, recurse_symlinks))
-
-    def rglob(self, pattern: str, *, recurse_symlinks: bool = False) -> Iterator[Path]:
-        return self.glob(join("**", pattern), recurse_symlinks=recurse_symlinks)
-
-    def mkdir(self, mode: int = 0o777, parents: bool = False, exist_ok: bool = False) -> None:
-        try:
-            os.mkdir(self._text, mode)
-        except FileNotFoundError:
-            if not parents or not self.name:
-                raise
-            self.parent.mkdir(parents=True, exist_ok=True)
-            self.mkdir(mode, False, exist_ok)
-        except OSError:
-            if not exist_ok or not self.is_dir():
-                raise
-
-    def touch(self, mode: int = 0o666, exist_ok: bool = True) -> None:
-        if exist_ok:
-            try:
-                OsChange(self._text, 5, 0)
-                return
-            except OSError:
-                pass
-        OsChange(self._text, 6 if exist_ok else 7, mode)
-
-    def unlink(self, missing_ok: bool = False) -> None:
-        try:
-            os.unlink(self._text)
-        except FileNotFoundError:
-            if not missing_ok:
-                raise
-
-    def rmdir(self) -> None:
-        os.rmdir(self._text)
-
-    def rename(self, target: StrPath) -> Path:
-        os.rename(self._text, target)
-        return Path(target)
-
-    def replace(self, target: StrPath) -> Path:
-        os.replace(self._text, target)
-        return Path(target)
-
-    def chmod(self, mode: int) -> None:
-        os.chmod(self._text, mode)
-
-    def symlink_to(self, target: StrPath, target_is_directory: bool = False) -> None:
-        os.symlink(target, self._text, target_is_directory)
-
-    def hardlink_to(self, target: StrPath) -> None:
-        os.link(target, self._text)
-
-def Path(*args: StrPath) -> Path:
-    text = _cleaned(join("", *args))
-    return WindowsPath(text) if _IS_WINDOWS else PosixPath(text)
-
-@final
-class PosixPath(Path): pass
-
-@final
-class WindowsPath(Path): pass
-
-_NAME = "WindowsPath" if _IS_WINDOWS else "PosixPath"
-
-class _Parents:
-    def __init__(self, path: Path) -> None:
+class _Parents[P: PurePath]:
+    def __init__(self, path: P) -> None:
         self._path = path
         self._size = len(path._tail())
 
     def __repr__(self) -> str:
-        return f"<{_NAME}.parents>"
+        return f"<{type(self._path).__name__}.parents>"
 
     def __len__(self) -> int:
         return self._size
 
-    def __getitem__(self, index: int) -> Path:
+    def __getitem__(self, index: int) -> P:
         if index >= self._size or index < -self._size:
             raise IndexError(index)
         path = self._path
@@ -359,108 +299,54 @@ class _Parents:
             path = path.parent
         return path
 
-    def __contains__(self, path: Path) -> bool:
+    def __getitem__(self, index: slice) -> tuple[P, ...]:
+        return tuple(list(self)[index])
+
+    def __contains__(self, path: P) -> bool:
         return path in list(self)
 
-    def __iter__(self) -> Iterator[Path]:
+    def __iter__(self) -> Iterator[P]:
         path = self._path
         while path.name:
             path = path.parent
             yield path
 
-# On Windows, `re` looks for letters in this case.
+# How `re` compares letters if large and small ones are the same.
 def _in_small(letter: str) -> str:
     large = letter.upper()
     return (large if len(large) == 1 else letter).lower()[0]
 
-# A name and the pieces of a pattern as the system compares them.
-def _name_here(name: str) -> str:
-    return "".join([_in_small(letter) for letter in name]) if _IS_WINDOWS else name
+# A name and the pieces of a pattern, in one case if that makes no difference.
+def _cased(name: str, is_exact: bool) -> str:
+    return name if is_exact else "".join([_in_small(letter) for letter in name])
 
-def _pieces_here(pattern: str) -> list[str]:
+def _cased_pieces(pattern: str, is_exact: bool) -> list[str]:
     pieces = _pieces(pattern)
-    if _IS_WINDOWS:
+    if not is_exact:
         for place, piece in enumerate(pieces):
-            letters = [chr(code) for at in range(1, len(piece), 2) for code in range(ord(piece[at]), ord(piece[at + 1]) + 1)]
-            pieces[place] = piece[0] + "".join([_in_small(letter) * 2 for letter in letters])
+            codes = [code for at in range(1, len(piece), 2) for code in range(ord(piece[at]), ord(piece[at + 1]) + 1)]
+            pieces[place] = piece[0] + "".join([_in_small(chr(code)) * 2 for code in codes])
     return pieces
 
 # Whether one of the `parts` of a path fits such a part of a pattern. The first ones can have a
 # separator in them, which only fits another one.
-def _is_like(part: str, pattern: str) -> bool:
+def _is_like(part: str, pattern: str, sep: str, is_exact: bool) -> bool:
     names = part.split(sep)
     wanted = pattern.split(sep)
-    fits = [_fits(_name_here(name), _pieces_here(one)) for name, one in zip(names, wanted)]
+    fits = [_fits(_cased(name, is_exact), _cased_pieces(one, is_exact)) for name, one in zip(names, wanted)]
     return len(names) == len(wanted) and all(fits)
 
 # Whether these parts of a path fit those of a pattern, where `**` is any number of them.
-def _fits_all(parts: list[str], at: int, pattern: list[str], place: int) -> bool:
+def _fits_all(parts: list[str], at: int, pattern: list[str], place: int, is_exact: bool) -> bool:
     if place == len(pattern):
         return at == len(parts)
     if pattern[place] != "**":
-        is_it = at < len(parts) and _is_like(parts[at], pattern[place])
-        return is_it and _fits_all(parts, at + 1, pattern, place + 1)
+        is_it = at < len(parts) and _fits(_cased(parts[at], is_exact), _cased_pieces(pattern[place], is_exact))
+        return is_it and _fits_all(parts, at + 1, pattern, place + 1, is_exact)
     if place == len(pattern) - 1:
         return at < len(parts) or not parts
-    if _fits_all(parts, at, pattern, place + 1):
+    if _fits_all(parts, at, pattern, place + 1, is_exact):
         return True
     # The root alone is no part.
     first = at + (2 if at < len(parts) and not parts[at] else 1)
-    return any([_fits_all(parts, end, pattern, place + 1) for end in range(first, len(parts))])
-
-# Everything that fits what is left of a pattern, in the order in which Python finds it.
-def _found(path: str, parts: list[str], is_there: bool, follow: bool) -> Iterator[str]:
-    # What is still to do, and the next one is the last: a path with what is left of the pattern
-    # for it. For a `**`, it is a folder with the pattern for what is in it, from some letter on.
-    todo: list[tuple[str, list[str], bool, list[str], int]] = [(path, parts, is_there, [], 0)]
-    while todo:
-        path, parts, is_there, pattern, start = todo.pop()
-        inner: list[tuple[str, list[str], bool, list[str], int]] = []
-        if pattern:
-            for entry in _entries(path):
-                inside = join(path, entry[1:])
-                is_folder = _is_folder(entry, inside, follow)
-                if not is_folder and parts:
-                    continue
-                is_it = len(pattern) == 1 or _fits_all(inside[start:].split(sep), 0, pattern, 0)
-                if parts:
-                    inside += sep
-                if is_it:
-                    inner.append((inside, parts, True, [], 0))
-                if is_folder:
-                    todo.append((inside, parts, True, pattern, start))
-        elif not parts:
-            if is_there or lexists(path):
-                yield path
-        elif parts[0] == "**":
-            rest = parts[1:]
-            while rest and rest[0] == "**":
-                rest = rest[1:]
-            pattern = ["**"]
-            while follow and rest and rest[0] not in ("", ".."):
-                pattern.append(rest[0])
-                rest = rest[1:]
-            todo.append((path, rest, True, pattern, len(path)))
-            if len(pattern) == 1:
-                todo.append((path, rest, is_there, [], 0))
-        elif "*" in parts[0] or "?" in parts[0] or "[" in parts[0]:
-            pieces, rest = _pieces_here(parts[0]), parts[1:]
-            for entry in _entries(path):
-                inside = path + entry[1:]
-                if _fits(_name_here(entry[1:]), pieces) and (not rest or _is_folder(entry, inside, True)):
-                    inner.append((inside + (sep if rest else ""), rest, True, [], 0))
-        else:
-            part, rest = parts[0], parts[1:]
-            todo.append((path + part + (sep if rest else ""), rest, is_there and part in ("", ".."), [], 0))
-        todo += reversed(inner)
-
-# What is in a folder, each with a letter for what it is.
-def _entries(folder: str) -> list[str]:
-    try:
-        names = OsNames(folder or ".", 1)
-    except OSError:
-        return []
-    return names.split("\0") if names else []
-
-def _is_folder(entry: str, path: str, follow: bool) -> bool:
-    return entry[0] == "d" or entry[0] in "l?" and isdir(path) and (follow or not islink(path))
+    return any([_fits_all(parts, end, pattern, place + 1, is_exact) for end in range(first, len(parts))])

@@ -35,19 +35,12 @@ devnull = "/dev/null"
 altsep: str | None = None
 supports_unicode_filenames = SysPlatform() == "darwin"
 
-# What `pathlib` asks for: the path without parts that say nothing, where the drive ends, and the
-# text that is the same for equal paths.
+# What `pathlib` asks for: the path without parts that say nothing.
 def _cleaned(path: str) -> str:
     if path and path[0] != "." and path[-1] != "/" and "//" not in path and "/." not in path:
         return path
     _, root, rest = splitroot(path)
     return root + "/".join([part for part in rest.split("/") if part and part != "."]) or "."
-
-def _drive_size(path: str) -> int:
-    return 0
-
-def _in_one_case(path: str) -> str:
-    return path
 
 def isabs(s: StrPath, /) -> bool:
     return s.startswith("/")

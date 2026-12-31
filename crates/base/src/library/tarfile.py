@@ -1,8 +1,9 @@
-# Later: AREGTYPE BLOCKSIZE CONTTYPE EOFHeaderError EmptyHeaderError GNUTYPE_LONGLINK GNUTYPE_LONGNAME GNUTYPE_SPARSE GNU_MAGIC GNU_TYPES InvalidHeaderError LENGTH_LINK LENGTH_NAME LENGTH_PREFIX NUL PAX_FIELDS PAX_NAME_FIELDS PAX_NUMBER_FIELDS POSIX_MAGIC RECORDSIZE REGULAR_TYPES SOLARIS_XHDTYPE SUPPORTED_TYPES SubsequentHeaderError TruncatedHeaderError XGLTYPE XHDTYPE calc_chksums itn main nti nts stn TarFile.OPEN_METH TarFile.bz2open TarFile.chmod TarFile.extraction_filter TarFile.fileobject TarFile.gzopen TarFile.makedev TarFile.makedir TarFile.makefifo TarFile.makefile TarFile.makelink TarFile.makelink_with_filter TarFile.makeunknown TarFile.tarinfo TarFile.taropen TarFile.utime TarFile.xzopen TarFile.zstopen TarInfo.create_gnu_header TarInfo.create_pax_global_header TarInfo.create_pax_header TarInfo.create_ustar_header TarInfo.frombuf TarInfo.fromtarfile TarInfo.get_info TarInfo.sparse TarInfo.tarfile ExFileObject.detach ExFileObject.peek ExFileObject.read1 ExFileObject.readinto ExFileObject.readinto1 ExFileObject.raw TarFile(copybufsize) TarFile(mtime) TarFile(tarinfo)
+# Later: PAX_NUMBER_FIELDS main TarFile.OPEN_METH TarFile.bz2open TarFile.chmod TarFile.extraction_filter TarFile.fileobject TarFile.gzopen TarFile.makedev TarFile.makedir TarFile.makefifo TarFile.makefile TarFile.makelink TarFile.makelink_with_filter TarFile.makeunknown TarFile.tarinfo TarFile.taropen TarFile.utime TarFile.xzopen TarFile.zstopen TarInfo.create_gnu_header TarInfo.create_pax_global_header TarInfo.create_pax_header TarInfo.create_ustar_header TarInfo.frombuf TarInfo.fromtarfile TarInfo.get_info TarInfo.sparse TarInfo.tarfile ExFileObject.detach ExFileObject.raw TarFile(copybufsize) TarFile(mtime) TarFile(tarinfo)
 # Archives in the format of tar, also packed ones.
 import os
 import zlib
 from builtins.accounts import _give, _gives_files, _name_of_group, _name_of_user
+from builtins.bytes import _bytes_decode, _bytes_find, _str_encode
 from bz2 import BZ2Compressor, BZ2Decompressor, BZ2File
 from gzip import BadGzipFile, GzipFile
 from io import BufferedIOBase, _BufferedFile, _MadeFile, _opened, open as _open_file
@@ -20,13 +21,35 @@ PAX_FORMAT = 2
 DEFAULT_FORMAT = PAX_FORMAT
 ENCODING = "utf-8"
 
+NUL = b"\0"
+BLOCKSIZE = 512
+RECORDSIZE = 10240
+GNU_MAGIC = b"ustar  \0"
+POSIX_MAGIC = b"ustar\x0000"
+LENGTH_NAME = 100
+LENGTH_LINK = 100
+LENGTH_PREFIX = 155
+
 REGTYPE = b"0"
+AREGTYPE = b"\0"
 LNKTYPE = b"1"
 SYMTYPE = b"2"
 CHRTYPE = b"3"
 BLKTYPE = b"4"
 DIRTYPE = b"5"
 FIFOTYPE = b"6"
+CONTTYPE = b"7"
+GNUTYPE_LONGNAME = b"L"
+GNUTYPE_LONGLINK = b"K"
+GNUTYPE_SPARSE = b"S"
+XHDTYPE = b"x"
+XGLTYPE = b"g"
+SOLARIS_XHDTYPE = b"X"
+SUPPORTED_TYPES = (b"0", b"\0", b"1", b"2", b"5", b"6", b"7", b"3", b"4", b"L", b"K", b"S")
+REGULAR_TYPES = (b"0", b"\0", b"7", b"S")
+GNU_TYPES = (b"L", b"K", b"S")
+PAX_FIELDS = ("path", "linkpath", "size", "mtime", "uid", "gid", "uname", "gname")
+PAX_NAME_FIELDS = {"path", "linkpath", "uname", "gname"}
 
 class TarError(Exception):
     __module__ = "tarfile"
@@ -45,6 +68,55 @@ class StreamError(TarError):
 
 class HeaderError(TarError):
     __module__ = "tarfile"
+
+class EmptyHeaderError(HeaderError):
+    __module__ = "tarfile"
+
+class TruncatedHeaderError(HeaderError):
+    __module__ = "tarfile"
+
+class EOFHeaderError(HeaderError):
+    __module__ = "tarfile"
+
+class InvalidHeaderError(HeaderError):
+    __module__ = "tarfile"
+
+class SubsequentHeaderError(HeaderError):
+    __module__ = "tarfile"
+
+# A text with zeros after it, in a field of a header.
+def stn(s: str | None, length: int, encoding: str, errors: str) -> bytes:
+    if s is None:
+        raise ValueError("metadata cannot contain None")
+    data = _str_encode(s, encoding, errors)
+    return data[:length] + bytes(max(length - len(data), 0))
+
+def nts(s: bytes, encoding: str, errors: str) -> str:
+    end = _bytes_find(s, b"\0")
+    return _bytes_decode(s if end < 0 else s[:end], encoding, errors)
+
+# A number in octal digits, or in bytes after one that says so.
+def nti(s: bytes) -> int:
+    if s[0] in (0o200, 0o377):
+        return int.from_bytes(s[1:], "big") - (256 ** (len(s) - 1) if s[0] == 0o377 else 0)
+    try:
+        return int(nts(s, "ascii", "strict").strip() or "0", 8)
+    except ValueError:
+        raise InvalidHeaderError("invalid header") from None
+
+def itn(n: int, digits: int = 8, format: int = DEFAULT_FORMAT) -> bytes | bytearray:
+    if 0 <= n < 8 ** (digits - 1):
+        return f"{n:0{digits - 1}o}".encode() + NUL
+    limit = 256 ** (digits - 1)
+    if format != GNU_FORMAT or not -limit <= n < limit:
+        raise ValueError("overflow in number field")
+    return bytearray((b"\x80" if n >= 0 else b"\xff") + (n % limit).to_bytes(digits - 1, "big"))
+
+# The sum of the bytes of a header with spaces for the sum itself, without and with signs.
+def calc_chksums(buf: bytes) -> tuple[int, int]:
+    rest = buf[:148] + buf[156:512]
+    total = 256 + sum(rest)
+    return total, total - 256 * len([byte for byte in rest if byte > 127])
 
 # Why a header can't be read, for the parts that read one after another.
 class _NoHeader(HeaderError):
@@ -486,7 +558,23 @@ class ExFileObject(_MadeFile):
 
     def _check_reads(self, what: str) -> None:
         if self._is_closed:
-            raise ValueError(f"{what} of closed file")
+            raise ValueError(f"{what.removesuffix('1')} of closed file")
+
+    def readinto(self, buffer: bytearray, /) -> int:
+        self._check_reads("readinto")
+        return super().readinto(buffer)
+
+    def readinto(self, buffer: memoryview, /) -> int:
+        self._check_reads("readinto")
+        return super().readinto(buffer)
+
+    def readinto1(self, buffer: bytearray, /) -> int:
+        self._check_reads("readinto")
+        return super().readinto1(buffer)
+
+    def readinto1(self, buffer: memoryview, /) -> int:
+        self._check_reads("readinto")
+        return super().readinto1(buffer)
 
     def close(self) -> None:
         self._is_closed = True

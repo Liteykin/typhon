@@ -604,7 +604,7 @@ impl Builder<'_, '_, '_> {
                     let checked = self.program.checked;
                     let list = checked.signatures[function as usize].params[(name == "PickleRead") as usize];
                     let of = checked.known.item(list).expect("the value is in a list");
-                    values[2] = self.literal_text(self.program.types_in_pickle(of));
+                    values[3] = self.literal_text(self.program.types_in_pickle(of));
                 }
                 if name == "PrettyWrite" {
                     values[5] = self.literal_text(self.program.classes_in_print());

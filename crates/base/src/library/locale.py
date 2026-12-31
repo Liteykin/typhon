@@ -99,7 +99,8 @@ def _begin() -> bool:
                 break
     return True
 
-_has_begun: bool = _begin()
+# The calendars import this on Windows too.
+_has_begun: bool = os.name != "nt" and _begin()
 
 def setlocale(category: int, locale: str | None = None) -> str:
     if "\0" in (locale or ""):

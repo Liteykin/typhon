@@ -1,7 +1,87 @@
-error[E0901]: `re.LOCALE` is not supported yet
-  --> tests/errors/library/patterns_with_flags.py:7:29
+error[E0208]: `re` can't read this pattern: cannot use LOCALE flag with a str pattern
+  --> tests/errors/library/patterns_with_flags.py:7:16
    |
  7 | print(re.match("a", "A", re.LOCALE))
-   |                             ^^^^^^
+   |                ^^^
 
-1 error in tests/errors/library/patterns_with_flags.py
+error[E0208]: `re` can't read this pattern: missing ), unterminated subpattern
+  --> tests/errors/library/patterns_with_flags.py:8:17
+   |
+ 8 | print(re.match("(a", "a"))
+   |                 ^
+
+error[E0201]: expected a `str`, found an `int`
+  --> tests/errors/library/patterns_with_flags.py:9:21
+   |
+ 9 | print(re.match("a", 5))
+   |                     ^ this is an `int`
+
+error[E0201]: `match` needs a `_Written`, a `str` or a `Pattern` here
+   --> tests/errors/library/patterns_with_flags.py:10:10
+    |
+ 10 | print(re.match(b"a", "a"))
+    |          ^^^^^ here it is a `bytes`
+
+error[E0201]: expected a `str`, found an `int`
+   --> tests/errors/library/patterns_with_flags.py:11:19
+    |
+ 11 | print(re.sub("a", 5, "a"))
+    |                   ^ this is an `int`
+
+error[E0206]: this might be `None`
+   --> tests/errors/library/patterns_with_flags.py:12:7
+    |
+ 12 | print(re.match("(?P<x>a)", "a").group("y"))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: give it a name, then test that with `is not None`
+
+error[E0206]: this might be `None`
+   --> tests/errors/library/patterns_with_flags.py:13:7
+    |
+ 13 | print(re.match("(a)", "a").group(5))
+    |       ^^^^^^^^^^^^^^^^^^^^
+    |
+help: give it a name, then test that with `is not None`
+
+error[E0208]: the pattern has no such group
+   --> tests/errors/library/patterns_with_flags.py:16:23
+    |
+ 16 |     print(found.group("y"), found.group(3), found["z"], found[5], found.group(1, 7))
+    |                       ^^^
+    |
+help: the groups with names are `x`
+
+error[E0208]: the pattern has no such group
+   --> tests/errors/library/patterns_with_flags.py:16:41
+    |
+ 16 |     print(found.group("y"), found.group(3), found["z"], found[5], found.group(1, 7))
+    |                                         ^
+    |
+help: the groups with names are `x`
+
+error[E0208]: the pattern has no such group
+   --> tests/errors/library/patterns_with_flags.py:16:51
+    |
+ 16 |     print(found.group("y"), found.group(3), found["z"], found[5], found.group(1, 7))
+    |                                                   ^^^
+    |
+help: the groups with names are `x`
+
+error[E0208]: the pattern has no such group
+   --> tests/errors/library/patterns_with_flags.py:16:63
+    |
+ 16 |     print(found.group("y"), found.group(3), found["z"], found[5], found.group(1, 7))
+    |                                                               ^
+    |
+help: the groups with names are `x`
+
+error[E0208]: the pattern has no such group
+   --> tests/errors/library/patterns_with_flags.py:16:82
+    |
+ 16 |     print(found.group("y"), found.group(3), found["z"], found[5], found.group(1, 7))
+    |                                                                                  ^
+    |
+help: the groups with names are `x`
+
+12 errors in tests/errors/library/patterns_with_flags.py

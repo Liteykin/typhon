@@ -21,6 +21,7 @@ pub mod logs;
 pub mod numbered;
 pub mod processes;
 pub mod records;
+pub mod shared;
 pub mod sockets;
 pub mod stacks;
 pub mod triggers;
@@ -43,7 +44,8 @@ mod system {
 
     /// The flags for new memory that is private to the program, comes from no file, and only takes
     /// up space where it is touched.
-    pub const NEW_MEMORY: c_int = 0x2 | 0x1000 | 0x40;
+    pub const NEW_MEMORY: c_int = 0x2 | FROM_NO_FILE | 0x40;
+    pub const FROM_NO_FILE: c_int = 0x1000;
 
     pub const APPEND: c_int = 0x8;
     pub const CREATE: c_int = 0x200;
@@ -60,6 +62,8 @@ mod system {
     pub const TIMES: [usize; 3] = [32, 48, 64];
     /// The number for paths that are relative to the current folder.
     pub const HERE: c_int = -2;
+    /// For what is about a link itself, and not about its target.
+    pub const LINK_ITSELF: c_int = 0x20;
     /// The offset of the name in an entry of a folder.
     pub const ENTRY_NAME: usize = 21;
     pub const TERMINAL_SIZE: c_ulong = 0x4008_7468;
@@ -102,7 +106,8 @@ mod system {
     use super::*;
     use crate::os::{open_file, read_more, read_to};
 
-    pub const NEW_MEMORY: c_int = 0x2 | 0x20 | 0x4000;
+    pub const NEW_MEMORY: c_int = 0x2 | FROM_NO_FILE | 0x4000;
+    pub const FROM_NO_FILE: c_int = 0x20;
 
     pub const APPEND: c_int = 0o2000;
     pub const CREATE: c_int = 0o100;
@@ -118,6 +123,7 @@ mod system {
     pub const NUMBERS: [(usize, usize); 7] = [(TYPE, 4), (8, 8), (0, 8), LINKS, (USER, 4), (USER + 4, 4), (48, 8)];
     pub const TIMES: [usize; 3] = [72, 88, 104];
     pub const HERE: c_int = -100;
+    pub const LINK_ITSELF: c_int = 0x100;
     pub const ENTRY_NAME: usize = 19;
     pub const TERMINAL_SIZE: c_ulong = 0x5413;
 
@@ -378,9 +384,10 @@ pub fn size_of_terminal(file: c_int) -> Option<[u16; 2]> {
     (result == 0).then_some([size[0], size[1]])
 }
 
-/// Sets when a file was last read and changed. Without `times`, both are the current time.
-pub fn set_times(path: &CStr, times: Option<&[Moment; 2]>) -> c_int {
-    utimensat(HERE, path.into(), times, 0)
+/// Sets when a file was last read and changed, or the link itself if the path is one and `follows`
+/// is `false`. Without `times`, both are the current time.
+pub fn set_times(path: &CStr, times: Option<&[Moment; 2]>, follows: bool) -> c_int {
+    utimensat(HERE, path.into(), times, if follows { 0 } else { LINK_ITSELF })
 }
 
 /// The current folder.
@@ -556,6 +563,15 @@ pub fn process() -> i64 {
 /// The number of processors.
 pub fn processors() -> i64 {
     sysconf(PROCESSORS)
+}
+
+/// What the processor can do, as the bits that Linux has for it.
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+pub fn processor() -> u64 {
+    unsafe extern "C" {
+        safe fn getauxval(name: c_ulong) -> c_ulong;
+    }
+    getauxval(16)
 }
 
 /// A number of the system, such as how many files a process can have.

@@ -491,7 +491,7 @@ def _resized(data: bytearray, before: int) -> None:
         RefuseLater(False, "changing the size of a `bytearray` while a `memoryview` of it can still be there, "
             "which `with` or `.release()` ends, is not supported yet")
 
-# What all views have in common, which `_bytes_of`, `_bytearray_of` and `_bytes_given` read, that were made of one.
+# What all views have in common, for `_bytes_of`, `_bytearray_of` and `_bytes_in_one_piece`, that were made of one.
 class _Viewed:
     def __init__(self, data: bytes | bytearray) -> None:
         self.data = data
@@ -731,7 +731,10 @@ class memoryview:
             found.extend(data[at:at + self._width])
         return bytes(found)
 
-    def hex(self, sep: str = "", bytes_per_sep: int = 1) -> str:
+    def hex(self) -> str:
+        return self.tobytes().hex()
+
+    def hex(self, sep: str | bytes, bytes_per_sep: int = 1) -> str:
         return self.tobytes().hex(sep, bytes_per_sep)
 
     def count(self, value: int, /) -> int:
@@ -809,6 +812,12 @@ def _bytes_of_buffer(object: _HasBuffer, /) -> bytes:
 
 def _bytearray_of_buffer(object: _HasBuffer, /) -> bytearray:
     return bytearray(_bytes_given(object.__buffer__(284)))
+
+# The bytes of something with a `__buffer__`, for a function that wants them in one piece.
+def _bytes_in_one_piece(view: memoryview) -> bytes:
+    if not view.c_contiguous:
+        raise BufferError("memoryview: underlying buffer is not C-contiguous")
+    return _bytes_given(view)
 
 # What is in a view that a `__buffer__` gave, which mostly nobody else has.
 def _bytes_given(view: memoryview) -> bytes:

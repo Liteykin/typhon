@@ -1,8 +1,8 @@
-# Later: translate
 # Names that fit a pattern as a shell has it. Such a pattern becomes a list of pieces: `*`, or
 # something for one letter, which is `[` and all pairs of a first and a last letter that fit, or
 # `!` and those that don't.
 from os.path import normcase
+from re import escape
 from typing import Iterable
 
 def fnmatch(name: str, pat: str) -> bool:
@@ -98,3 +98,70 @@ def _has(piece: str, letter: str) -> bool:
         if piece[at] <= letter <= piece[at + 1]:
             return piece[0] == "["
     return piece[0] == "!"
+
+# The parts of a regular expression for a pattern, and which of them stand for `*`.
+def _translate(pat: str, star: str, question_mark: str) -> tuple[list[str], list[int]]:
+    parts: list[str] = []
+    stars: list[int] = []
+    at = 0
+    while at < len(pat):
+        letter = pat[at]
+        at += 1
+        end = -1
+        if letter == "[":
+            end = pat.find("]", at + (2 if pat[at:at + 1] == "!" else 1))
+        if letter == "*":
+            stars.append(len(parts))
+            parts.append(star)
+            while pat[at:at + 1] == "*":
+                at += 1
+        elif letter == "?":
+            parts.append(question_mark)
+        elif end < 0:
+            parts.append(escape(letter))
+        else:
+            parts.append(_translated_set(pat[at:end]))
+            at = end + 1
+    return parts, stars
+
+def _translated_set(text: str) -> str:
+    if "-" not in text:
+        text = text.replace("\\", "\\\\")
+    else:
+        chunks: list[str] = []
+        start = 0
+        dash = text.find("-", 2 if text[0] == "!" else 1)
+        while dash >= 0:
+            chunks.append(text[start:dash])
+            start = dash + 1
+            dash = text.find("-", dash + 3)
+        if start < len(text):
+            chunks.append(text[start:])
+        else:
+            chunks[-1] += "-"
+        for at in range(len(chunks) - 1, 0, -1):
+            if chunks[at - 1][-1] > chunks[at][0]:
+                chunks[at - 1] = chunks[at - 1][:-1] + chunks[at][1:]
+                del chunks[at]
+        text = "-".join([chunk.replace("\\", "\\\\").replace("-", "\\-") for chunk in chunks])
+    if not text:
+        return "(?!)"
+    if text == "!":
+        return "."
+    for letter in "&~|":
+        text = text.replace(letter, "\\" + letter)
+    if text[0] == "!":
+        text = "^" + text[1:]
+    elif text[0] in "^[":
+        text = "\\" + text
+    return f"[{text}]"
+
+# No group between two `*` has to be tried twice.
+def translate(pat: str) -> str:
+    parts, stars = _translate(pat, "*", ".")
+    if not stars:
+        return f"(?s:{''.join(parts)})\\z"
+    text = "".join(parts[:stars[0]])
+    for at, start in enumerate(stars[1:]):
+        text += f"(?>.*?{''.join(parts[stars[at] + 1:start])})"
+    return f"(?s:{text}.*{''.join(parts[stars[-1] + 1:])})\\z"

@@ -361,6 +361,8 @@ pub fn check(source: &Source, tree: &mut Tree) -> Result<Checked, Vec<Diagnostic
             let problem = Diagnostic::unsupported("a program with more than 65,000 types is", Span::new(start, start));
             return Err(vec![problem.help("give the parts of it types in common, or make several programs of it")]);
         }
+        // The statements change now.
+        tree.set_once.take();
         if !learned.is_new {
             keeps.into_iter().for_each(|part| source.keep(part));
             learned.instances.apply(tree);

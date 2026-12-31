@@ -161,6 +161,7 @@ impl Checker<'_, '_> {
                 Native::WriteJson => self.note_written(id, of),
                 Native::WaitForJson => self.learn_without_json(of),
                 Native::WritePickle => self.learn_pickled(of),
+                Native::ReadPickle => self.makes_pickled(of),
                 Native::Pretty => {
                     self.can_show(id, of, true);
                     self.ask(id, of, Sym::REPR);
@@ -280,10 +281,14 @@ impl Checker<'_, '_> {
         let Some(function) = self.current else {
             if self.flow.reachable {
                 let is_tried = self.tries > 0;
-                self.module_calls.push(ModuleCall { callee, at: self.at, expr: id, is_tried, by_value: false });
+                let by_value = self.is_picked;
+                self.module_calls.push(ModuleCall { callee, at: self.at, expr: id, is_tried, by_value });
             }
             return;
         };
+        if self.is_picked {
+            self.by_value.insert((function, callee));
+        }
         if self.tries > 0 && std::mem::replace(&mut self.seen_tried[callee as usize], function + 1) != function + 1 {
             self.out.tried.call(callee);
         }

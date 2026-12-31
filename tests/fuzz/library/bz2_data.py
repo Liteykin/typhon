@@ -13,8 +13,7 @@ def some_data(size: int) -> bytes:
         return numbers.randbytes(size)
     data = bytearray()
     alphabet = numbers.randbytes(numbers.randrange(1, 30))
-    # Of large blocks that only repeat themselves, the C library may start with another part.
-    if kind == 6 and size <= 5000:
+    if kind == 6:
         part = some_data(numbers.randrange(1, max(size // 2, 2)))
         return part * (size // len(part) + 1)
     while len(data) < size:

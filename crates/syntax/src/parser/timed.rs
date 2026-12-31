@@ -14,7 +14,7 @@ impl<'a> Parser<'a> {
     /// Looks for the names of the functions that take code.
     pub(super) fn find_timers(&mut self) {
         if let Some(file) = self.timeit() {
-            self.timers = Some(["timeit", "repeat"].map(|name| self.of_library(file, name)));
+            self.timers = Some(["timeit", "repeat", "Timer"].map(|name| self.of_library(file, name)));
         }
     }
 

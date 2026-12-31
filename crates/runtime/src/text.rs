@@ -514,8 +514,13 @@ pub fn fill(
     let Some(mut text) = Draft::new(cx, size) else { return Some(Ref::NONE) };
     let mut room = Room::new(&mut text.free()[..size]);
     let is_written = write(&mut room) && room.is_full() && is_fine(room.filled());
-    let whole = if is_written { str::from_utf8(room.filled()).ok() } else { None };
-    match whole.map(characters) {
+    let whole = room.filled();
+    let length = match is_written {
+        true if whole.is_ascii() => Some(size),
+        true => str::from_utf8(whole).ok().map(characters),
+        false => None,
+    };
+    match length {
         // SAFETY: the room is full of whole characters.
         Some(length) => unsafe { text.note(size, length) },
         None => {

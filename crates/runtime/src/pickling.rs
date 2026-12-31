@@ -7,7 +7,7 @@ use crate::objects::Ref;
 use crate::text::Text;
 use crate::values::{Fields, Part, Parts, Place, Value};
 use crate::word::{self, Whole};
-use crate::{Context, bytes};
+use crate::{Context, bytes, memos, objects};
 use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
 use typhon_abi::{Failure, Layout, Shape, Type};
 
@@ -31,8 +31,8 @@ pub enum Form<'t> {
     Tuple(Type, Vec<usize>),
     Dict(usize, usize, usize),
     Set(usize, usize),
-    /// Its shape, and the type of the set inside of it.
-    Frozen(usize, usize),
+    /// What is in its place, its class, and the type of the set inside of it.
+    Frozen(usize, usize, usize),
     Union(Vec<usize>),
     /// The classes that an object can have, and what is in its place.
     Object(Type, Vec<usize>),
@@ -72,7 +72,7 @@ fn form(line: &str) -> Form<'_> {
         "R" => Form::Row(next(), next()),
         "D" => Form::Dict(next(), next(), next()),
         "S" => Form::Set(next(), next()),
-        "F" => Form::Frozen(next(), next()),
+        "F" => Form::Frozen(next(), next(), next()),
         "T" | "C" => {
             let code = next();
             let shape = Shape((code / 2 - 4) as u16);
@@ -95,7 +95,7 @@ fn form(line: &str) -> Form<'_> {
 /// What is written again when it comes up again. CPython has some texts and bytes only once,
 /// however many places they come from.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
-enum Known {
+pub enum Known {
     Object(usize),
     Text(String),
     Bytes(Vec<u8>),
@@ -148,35 +148,48 @@ struct Writer<'s, 't> {
 
 type Written = Result<(), (Failure, String)>;
 
-/// The bytes for the only item of a list.
-pub fn write(cx: &mut Context, list: List, protocol: i64, types: Text) -> Ref {
+/// The bytes for the only item of a list. A `Pickler` has a number for what it remembers, and others have 0.
+pub fn write(cx: &mut Context, list: List, protocol: i64, number: i64, types: Text) -> Ref {
     let classes = forms(types.str()).into_iter().filter_map(|form| match form {
         Form::Class(class) => Some((class.shape, class)),
         // It has no module here, which tells it from a class of the program.
-        Form::Frozen(shape, _) => {
+        Form::Frozen(_, shape, _) => {
             Some((shape, Class { shape, module: "", name: "frozenset", is_tuple: false, fields: vec![] }))
         }
         _ => None,
     });
     let place = Parts::of(cx, list.object()).next(cx).expect("there is one item");
+    let mut memo = memos::take(cx, number);
+    let earlier = memo.count;
     let mut writer = Writer {
         out: vec![0x80, protocol as u8],
         protocol,
         has_frames: protocol >= 4,
         frame: None,
-        known: BTreeMap::new(),
-        count: 0,
+        known: core::mem::take(&mut memo.written),
+        count: memo.count,
         classes: classes.collect(),
         tasks: vec![Task::Plain(b"."), Task::Value(place)],
     };
-    while let Some(task) = writer.tasks.pop() {
-        if let Err((failure, message)) = writer.run(cx, task) {
-            cx.fail_with(failure, message);
-            return Ref::NONE;
-        }
+    let mut result = Ok(());
+    while let (Ok(()), Some(task)) = (&result, writer.tasks.pop()) {
+        result = writer.run(cx, task);
     }
     writer.end_frame();
-    let out = writer.out;
+    let Writer { out, known, count, .. } = writer;
+    if number > 0 {
+        let object = |(known, &number): (&Known, &usize)| match known {
+            Known::Object(address) if number >= earlier => Some(objects::at_address(*address as i64).keep()),
+            _ => None,
+        };
+        memo.held.extend(known.iter().filter_map(object));
+        (memo.written, memo.count) = (known, count);
+        memos::give(cx, number, memo);
+    }
+    if let Err((failure, message)) = result {
+        cx.fail_with(failure, message);
+        return Ref::NONE;
+    }
     bytes::new(cx, out.len(), |all| all.copy_from_slice(&out))
 }
 
@@ -339,17 +352,12 @@ impl<'s, 't> Writer<'s, 't> {
     }
 
     /// What makes a text the same as another one. CPython has each letter up to `ÿ` only once,
-    /// and each name in the code.
+    /// and each text in the code.
     fn known_text(&self, whole: Text) -> Known {
         let (object, text) = (whole.object(), whole.str());
-        let is_name = |text: &str| text.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
         let mut letters = text.chars();
         let is_short = letters.next().is_none_or(|letter| letter <= '\u{ff}') && letters.next().is_none();
-        if is_short || object.is_forever() && is_name(text) {
-            Known::Text(text.into())
-        } else {
-            Known::Object(object.address())
-        }
+        if is_short || object.is_forever() { Known::Text(text.into()) } else { Known::Object(object.address()) }
     }
 
     fn int(&mut self, value: Whole) {
@@ -412,7 +420,8 @@ impl<'s, 't> Writer<'s, 't> {
             Layout::Row(Type::Byte) | Layout::List(Type::Byte) => {
                 let (all, can_change) = bytes::in_object(cx, parts.object()).expect("its items are bytes");
                 if !can_change {
-                    self.bytes(all, known);
+                    let is_in_code = parts.object().is_forever();
+                    self.bytes(all, if is_in_code { Some(Known::Bytes(all.into())) } else { known });
                     return Ok(());
                 }
                 if self.protocol >= 5 {

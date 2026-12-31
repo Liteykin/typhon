@@ -328,6 +328,7 @@ impl Checker<'_, '_> {
         if facts.iter().all(|fact| *fact == Fact::Unknown) {
             let help = match what {
                 Detail::Doc => "it works for classes and functions of the program that start with a text",
+                Detail::Name => "it works for most classes and functions",
                 _ => "it works for classes and functions of the program, and `__name__` works for all",
             };
             self.report(Diagnostic::unsupported(&format!("`{name}` of {of} is"), span).help(help));

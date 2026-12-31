@@ -29,6 +29,53 @@ fn between<'d>(cx: &mut Context, data: List, start: i64, end: i64) -> &'d [u8] {
     data.bytes(cx).get(start.max(0) as usize..end.max(0) as usize).unwrap_or_default()
 }
 
+/// How many bytes are the same, of which `length` are known to be.
+#[inline(always)]
+pub fn same(one: &[u8], other: &[u8], mut length: usize, limit: usize) -> usize {
+    let (one, other) = (&one[..limit], &other[..limit]);
+    while let (Some(first), Some(second)) = (one[length..].first_chunk(), other[length..].first_chunk()) {
+        let different = u64::from_le_bytes(*first) ^ u64::from_le_bytes(*second);
+        if different != 0 {
+            return length + different.trailing_zeros() as usize / 8;
+        }
+        length += 8;
+    }
+    while length < limit && one[length] == other[length] {
+        length += 1;
+    }
+    length
+}
+
+/// How many bytes `repeat` can change behind what it writes.
+pub const SPARE: usize = 32;
+
+/// Writes a copy of the bytes that are `far` before `to` there. They can overlap.
+#[inline(always)]
+pub fn repeat(out: &mut [u8], to: usize, far: usize, length: usize) {
+    // Both ends are inside, so that nothing has to be tested again.
+    let out = &mut out[to - far..to + length + SPARE];
+    if far >= 16 {
+        for at in (0..length).step_by(16) {
+            out.copy_within(at..at + 16, far + at);
+        }
+    } else if far == 1 {
+        let byte = out[0];
+        out[1..=length].fill(byte);
+    } else {
+        // The part that repeats doubles until it is long enough for whole steps.
+        let mut known = far;
+        while known < 16 {
+            out.copy_within(0..16, known);
+            known *= 2;
+        }
+        let step = known;
+        while known < far + length {
+            out.copy_within(known - step..known - step + 16, known);
+            known += 16;
+        }
+    }
+}
+
 /// A new `bytes` of this size. It is all zeros before `write` changes it.
 pub fn new(cx: &mut Context, size: usize, write: impl FnOnce(&mut [u8])) -> Ref {
     let fill = |_: &mut Context, room: &mut Room| {
@@ -78,6 +125,12 @@ pub fn to_text(cx: &mut Context, data: List, start: i64, end: i64, is_utf8: i64)
     text::fill(cx, size, write, |_| true).unwrap_or(Ref::NONE)
 }
 
+/// Makes a `bytes` of all that a `bytearray` has, which is empty after that.
+pub fn taken(cx: &mut Context, data: List) -> Ref {
+    let shape = cx.shape_of_bytes();
+    lists::taken(cx, data, shape)
+}
+
 pub fn fault(cx: &mut Context, data: List, start: i64) -> i64 {
     let data = between(cx, data, start, data.length() as i64);
     start + str::from_utf8(data).map_or_else(|problem| problem.valid_up_to(), str::len) as i64
@@ -89,13 +142,17 @@ pub fn find(cx: &mut Context, data: List, part: List, start: i64, end: i64, is_l
         return -1;
     }
     let (data, part) = (between(cx, data, start, end), between(cx, part, 0, size));
-    let found = match *part {
-        [] => Some(if is_last != 0 { data.len() } else { 0 }),
-        [byte] if is_last == 0 => find_byte(data, byte),
-        _ if is_last == 0 => find_bytes(data, part),
-        _ => (0..=data.len() - part.len()).rev().find(|&at| data[at..].starts_with(part)),
-    };
-    found.map_or(-1, |at| start + at as i64)
+    place(data, part, is_last != 0).map_or(-1, |at| start + at as i64)
+}
+
+/// The first or the last place of a part.
+pub fn place(data: &[u8], part: &[u8], is_last: bool) -> Option<usize> {
+    match *part {
+        [] => Some(if is_last { data.len() } else { 0 }),
+        [byte] if !is_last => find_byte(data, byte),
+        _ if !is_last => find_bytes(data, part),
+        _ => (0..=data.len().checked_sub(part.len())?).rev().find(|&at| data[at..].starts_with(part)),
+    }
 }
 
 /// Writes bytes the way `repr` does.

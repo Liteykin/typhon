@@ -23,10 +23,10 @@ impl Program<'_, '_> {
     /// what each is, and after it come its shape and what is inside:
     ///
     /// `i`, `f`, `b`, `s` and `n` for `None`; `B` and `A` for `bytes` and `bytearray`; `L`, `R`,
-    /// `S` and `F` for a list, a tuple of any length, a set and a `frozenset`; `D` for a
-    /// dictionary; `T` for a tuple; `U` for one of several types; `C` for an object of one of
-    /// several classes, which are `O` or `N` for a named tuple, with their module, their name,
-    /// and each attribute as `name:type`.
+    /// `S` and `F` for a list, a tuple of any length, a set and a `frozenset`, which has the shape
+    /// of its class, too; `D` for a dictionary; `T` for a tuple; `U` for one of several types; `C`
+    /// for an object of one of several classes, which are `O` or `N` for a named tuple, with their
+    /// module, their name, and each attribute as `name:type`.
     pub(crate) fn types_in_pickle(&self, ty: Ty) -> String {
         let mut table = Table::default();
         self.pickled_type(ty, &mut table);
@@ -59,7 +59,9 @@ impl Program<'_, '_> {
             Ty::Dict(_) => format!("D {}", shape(ty)),
             Ty::Set(_) => format!("S {}", shape(ty)),
             Ty::Maybe(_) | Ty::Union(_) => "U".into(),
-            Ty::Class(class) if self.is_frozen_set(class) => format!("F {}", shape(ty)),
+            Ty::Class(class) if self.is_frozen_set(class) => {
+                format!("F {} {}", shape(ty), self.shape_of_class(class).0)
+            }
             Ty::Class(_) => format!("C {}", self.machine(Some(ty)).code()),
             _ => "?".into(),
         };

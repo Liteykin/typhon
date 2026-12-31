@@ -273,7 +273,11 @@ impl Builder<'_, '_, '_> {
             let origin = program.checked.origin(program.tree, class);
             origin.map_or(Fact::Unknown, |origin| program.about_origin(origin, what))
         };
-        let has_own_name = |class: u16| !is_open(class) && matches!(about(class), Fact::Text(_));
+        // Python made some functions of its library under another name.
+        let has_own_name = |class: u16| {
+            let name = program.tree.name(program.tree.classes[class as usize].name);
+            !is_open(class) && matches!(about(class), Fact::Text(text) if text == name)
+        };
         if what == Detail::Name && shapes.iter().all(|&shape| has_own_name(program.class_of_shape(shape))) {
             return self.routine(Routine::NameOf, &[value], Type::Text);
         }

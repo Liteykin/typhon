@@ -32,6 +32,7 @@ mod stops;
 mod typing;
 
 use std::env::consts::EXE_SUFFIX;
+use std::ffi::OsStr;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -49,16 +50,23 @@ struct Outcome {
 
 const TYPHON: &str = env!("CARGO_BIN_EXE_typhon");
 
+/// A program that can't open a page in the browser of whoever runs the tests.
+fn program(path: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(path);
+    command.env("BROWSER", "true");
+    command
+}
+
 /// Typhon without its cache, which has a test of its own.
 fn typhon() -> Command {
-    let mut command = Command::new(TYPHON);
+    let mut command = program(TYPHON);
     // This is a file, so nothing can be kept in it.
     command.env("TYPHON_CACHE_DIR", TYPHON);
     command
 }
 
 fn python() -> Command {
-    Command::new(std::env::var("TYPHON_PYTHON").unwrap_or("python3".into()))
+    program(std::env::var("TYPHON_PYTHON").unwrap_or("python3".into()))
 }
 
 fn run(command: &mut Command) -> Outcome {
@@ -93,7 +101,7 @@ fn build(file: &Path, output: &Path) {
 
 fn build_and_run(file: &Path, output: &Path) -> Outcome {
     build(file, output);
-    run(&mut Command::new(output))
+    run(&mut program(output))
 }
 
 /// All tests in a folder, sorted.

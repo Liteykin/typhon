@@ -6,13 +6,18 @@ use crate::objects::Ref;
 use crate::text::{self, Text};
 use crate::values::{Fields, Parts, Place, Value};
 use crate::{Context, bytes, errors, sorting};
-use alloc::{vec, vec::Vec};
-use core::cmp::Ordering;
+use alloc::{format, vec, vec::Vec};
+use core::{cell::Cell, cmp::Ordering};
 use typhon_abi::{Failure, Layout, Type, reading::is_space};
 
 /// The bits of `how`, as `pprint.py` gives them.
 const COMPACT: i64 = 1;
 const IN_ORDER: i64 = 2;
+/// The result only says something about the text: an `r` if Python can read it, and a `c` if a
+/// value contains itself.
+const ONLY_ASKED: i64 = 4;
+/// Large numbers have an underscore after each three digits.
+const UNDERSCORES: i64 = 8;
 
 /// How deeply the parts of a value can be nested. Python can't go further either.
 const DEEPEST: usize = 1000;
@@ -28,18 +33,28 @@ struct Printer<'t> {
     /// `SimpleNamespace`, `m` for a `MappingProxyType`, or `?` for one that Python takes apart,
     /// but this module doesn't.
     classes: &'t str,
+    is_readable: Cell<bool>,
+    is_circle: Cell<bool>,
 }
 
 /// The text for the only item of a list.
 pub fn write(cx: &mut Context, list: Ref, step: i64, width: i64, depth: i64, how: i64, classes: Text) -> Ref {
     let depth = usize::try_from(depth).unwrap_or(usize::MAX);
-    let mut printer = Printer { out: vec![], step: step as usize, width, depth, how, classes: classes.str() };
+    let (step, classes) = (step as usize, classes.str());
+    let (is_readable, is_circle) = (Cell::new(true), Cell::new(false));
+    let mut printer = Printer { out: vec![], step, width, depth, how, classes, is_readable, is_circle };
     let kept = cx.set_aside();
     let place = Parts::of(cx, list).next(cx).expect("it has one item");
     let is_done = printer.value(cx, place, 0, 0, 0).is_some();
     cx.take_up(kept);
     if !is_done {
         return Ref::NONE;
+    }
+    if how & ONLY_ASKED != 0 {
+        printer.out = [(&printer.is_readable, b'r'), (&printer.is_circle, b'c')]
+            .into_iter()
+            .filter_map(|(is_it, letter)| is_it.get().then_some(letter))
+            .collect();
     }
     text::of_bytes(cx, &printer.out)
 }
@@ -63,7 +78,15 @@ fn brackets(layout: &Layout) -> Option<[&'static [u8]; 2]> {
 // The functions here return `None` after a failure, which is in the context.
 impl Printer<'_> {
     fn value(&mut self, cx: &mut Context, place: Place, indent: usize, after: i64, level: usize) -> Option<()> {
+        let object = match place.value(cx) {
+            Some(Value::Object(object)) => object,
+            _ => Ref::NONE,
+        };
         let line = self.line(cx, place, level)?;
+        if !object.is_none() && object.is_open() {
+            self.out.extend(line);
+            return Some(());
+        }
         let fits = width_of(&line) <= self.width - indent as i64 - after;
         let parts = match place.value(cx) {
             Some(Value::Text(text)) if !fits => {
@@ -89,6 +112,26 @@ impl Printer<'_> {
                 return Some(());
             }
         };
+        if !object.is_none() {
+            object.open();
+        }
+        let is_done = self.apart(cx, (place, parts), line, indent, after, level);
+        if !object.is_none() {
+            object.close();
+        }
+        is_done
+    }
+
+    /// Writes a value with its parts below each other, or `line` if it has none.
+    fn apart(
+        &mut self,
+        cx: &mut Context,
+        (place, parts): (Place, Parts),
+        line: Vec<u8>,
+        indent: usize,
+        after: i64,
+        level: usize,
+    ) -> Option<()> {
         let layout = &parts.shape().layout;
         let form = if let Layout::Class { .. } = layout { self.form(parts.shape_number()) } else { b' ' };
         match layout {
@@ -240,7 +283,13 @@ impl Printer<'_> {
             self.out.extend(name.as_bytes());
             self.out.push(b'=');
             let is_last = index + 1 == count;
-            self.value(cx, place, indent + name.len() + 1, if is_last { after } else { 1 }, level)?;
+            if let Some(Value::Object(object)) = place.value(cx)
+                && object.is_open()
+            {
+                self.out.extend(b"...");
+            } else {
+                self.value(cx, place, indent + name.len() + 1, if is_last { after } else { 1 }, level)?;
+            }
             if !is_last {
                 self.out.push(b',');
                 self.new_line(indent);
@@ -268,9 +317,17 @@ impl Printer<'_> {
             None => return Some(b"None".to_vec()),
             Some(Value::Object(object)) => Parts::of(cx, object),
             Some(Value::Fields(fields)) => Parts::inside(cx, fields),
+            Some(Value::Int(_)) if self.how & UNDERSCORES != 0 => {
+                let digits = written(cx, place)?;
+                return Some(with_underscores(&digits));
+            }
             Some(_) => return written(cx, place),
         };
-        let Some([start, end]) = brackets(&parts.shape().layout) else { return written(cx, place) };
+        let Some([start, end]) = brackets(&parts.shape().layout) else {
+            let written = written(cx, place)?;
+            self.is_readable.set(self.is_readable.get() && !written.starts_with(b"<"));
+            return Some(written);
+        };
         if level >= DEEPEST {
             let what = "pretty-printing a value with more than 1000 levels is not supported yet";
             cx.fail_with(Failure::NotYet, what.into());
@@ -280,8 +337,14 @@ impl Printer<'_> {
         let mut count = 0;
         let (object, is_dict) = (parts.object(), parts.shape().is_dict());
         if !object.is_none() && !object.open() {
-            cx.fail_with(Failure::NotYet, "pretty-printing a value that contains itself is not supported yet".into());
-            return None;
+            self.is_readable.set(false);
+            self.is_circle.set(true);
+            let name = match start {
+                b"[" => "list",
+                b"(" => "tuple",
+                _ => "dict",
+            };
+            return Some(format!("<Recursion on {name} with id={}>", object.address()).into_bytes());
         }
         let parts = if is_dict {
             self.entries_of(cx, parts).map(|entries| entries.into_iter().flatten().collect())
@@ -290,6 +353,7 @@ impl Printer<'_> {
         };
         let is_cut = level >= self.depth && parts.as_ref().is_some_and(|parts| !parts.is_empty());
         if is_cut {
+            self.is_readable.set(false);
             line.extend(b"...");
         }
         let is_done = parts.filter(|_| !is_cut).unwrap_or_default().into_iter().try_for_each(|part| {
@@ -426,6 +490,17 @@ fn first<'p>(cx: &mut Context, place: Place<'p>) -> Place<'p> {
 
 fn all<'p>(cx: &mut Context, mut parts: Parts<'p>) -> Vec<Place<'p>> {
     core::iter::from_fn(|| parts.next(cx)).collect()
+}
+
+/// `-1234567` becomes `-1_234_567`.
+fn with_underscores(number: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(number.len() + number.len() / 3);
+    for (index, &letter) in number.iter().enumerate() {
+        let left = number.len() - index;
+        out.extend((index > 0 && left % 3 == 0 && number[index - 1] != b'-').then_some(b'_'));
+        out.push(letter);
+    }
+    out
 }
 
 /// What `print` writes, or `None` if that fails.

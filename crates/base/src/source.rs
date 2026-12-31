@@ -79,6 +79,19 @@ const SHUTIL: &str = concat!(include_str!("library/shutil.py"), include_str!("li
 const SHUTIL: &str = concat!(include_str!("library/shutil.py"), include_str!("library/shutil/windows.py"));
 
 #[cfg(unix)]
+const PATHLIB: &str = concat!(
+    include_str!("library/pathlib.py"),
+    include_str!("library/pathlib/unix.py"),
+    include_str!("library/pathlib/files.py")
+);
+#[cfg(windows)]
+const PATHLIB: &str = concat!(
+    include_str!("library/pathlib.py"),
+    include_str!("library/pathlib/windows.py"),
+    include_str!("library/pathlib/files.py")
+);
+
+#[cfg(unix)]
 const LOG_HANDLERS: &str =
     concat!(include_str!("library/logging/handlers.py"), include_str!("library/logging/handlers/unix.py"));
 #[cfg(windows)]
@@ -119,7 +132,7 @@ const ELSEWHERE: &[(&str, &str)] = if cfg!(target_os = "macos") {
 };
 
 /// What Python brings along and is easiest to say in Python. A program only gets what it uses.
-const LIBRARY: [(&str, &str); 201] = [
+const LIBRARY: [(&str, &str); 218] = [
     ("builtins", include_str!("library/builtins.py")),
     ("io", include_str!("library/io.py")),
     // Nobody can import this one.
@@ -129,6 +142,7 @@ const LIBRARY: [(&str, &str); 201] = [
     ("builtins.values", include_str!("library/values.py")),
     ("builtins.based", include_str!("library/based.py")),
     ("builtins.enums", include_str!("library/enums.py")),
+    ("builtins.checks", include_str!("library/checks.py")),
     ("builtins.formats", include_str!("library/formats.py")),
     ("builtins.expat", include_str!("library/expat.py")),
     ("builtins.mail", include_str!("library/mail.py")),
@@ -161,20 +175,25 @@ const LIBRARY: [(&str, &str); 201] = [
     ("email.policy", include_str!("library/email/policy.py")),
     ("email.quoprimime", include_str!("library/email/quoprimime.py")),
     ("email.utils", include_str!("library/email/utils.py")),
+    ("antigravity", include_str!("library/antigravity.py")),
     ("builtins.environ", include_str!("library/environ.py")),
     ("sys", include_str!("library/sys.py")),
     ("collections", include_str!("library/collections.py")),
     ("collections.abc", include_str!("library/collections/abc.py")),
     ("copy", include_str!("library/copy.py")),
+    ("copyreg", include_str!("library/copyreg.py")),
     ("contextlib", include_str!("library/contextlib.py")),
     ("array", include_str!("library/array.py")),
     ("builtins.archives", include_str!("library/archives.py")),
     ("cmd", include_str!("library/cmd.py")),
     ("codecs", include_str!("library/codecs.py")),
     ("compression", include_str!("library/compression.py")),
+    ("compression.zstd", include_str!("library/compression/zstd.py")),
     ("contextvars", include_str!("library/contextvars.py")),
     ("csv", include_str!("library/csv.py")),
     ("atexit", include_str!("library/atexit.py")),
+    ("builtins.streams", include_str!("library/streams.py")),
+    ("builtins.wrapped", include_str!("library/wrapped.py")),
     ("builtins.system", include_str!("library/system.py")),
     ("builtins.signals", SIGNALS),
     ("builtins.accounts", ACCOUNTS),
@@ -207,6 +226,8 @@ const LIBRARY: [(&str, &str); 201] = [
     ("binascii", include_str!("library/binascii.py")),
     ("bisect", include_str!("library/bisect.py")),
     ("datetime", include_str!("library/datetime.py")),
+    ("dbm", include_str!("library/dbm.py")),
+    ("dbm.dumb", include_str!("library/dbm/dumb.py")),
     ("difflib", include_str!("library/difflib.py")),
     ("doctest", include_str!("library/doctest.py")),
     ("fnmatch", include_str!("library/fnmatch.py")),
@@ -230,6 +251,7 @@ const LIBRARY: [(&str, &str); 201] = [
     ("itertools", include_str!("library/itertools.py")),
     ("errno", ERRNO),
     ("json", include_str!("library/json.py")),
+    ("json.tool", include_str!("library/json/tool.py")),
     ("cmath", include_str!("library/cmath.py")),
     ("keyword", include_str!("library/keyword.py")),
     ("linecache", include_str!("library/linecache.py")),
@@ -237,15 +259,20 @@ const LIBRARY: [(&str, &str); 201] = [
     ("logging", include_str!("library/logging.py")),
     ("logging.handlers", LOG_HANDLERS),
     ("lzma", include_str!("library/lzma.py")),
+    ("marshal", include_str!("library/marshal.py")),
     ("math", include_str!("library/math.py")),
     ("mimetypes", include_str!("library/mimetypes.py")),
+    ("mmap", include_str!("library/mmap.py")),
     ("msvcrt", include_str!("library/msvcrt.py")),
     ("netrc", include_str!("library/netrc.py")),
     ("ntpath", include_str!("library/ntpath.py")),
     ("numbers", include_str!("library/numbers.py")),
+    ("optparse", include_str!("library/optparse.py")),
     ("os", OS),
-    ("pathlib", include_str!("library/pathlib.py")),
+    ("pathlib", PATHLIB),
+    ("pathlib.types", include_str!("library/pathlib/types.py")),
     ("pickle", include_str!("library/pickle.py")),
+    ("pickletools", include_str!("library/pickletools.py")),
     ("platform", include_str!("library/platform.py")),
     ("pdb", include_str!("library/pdb.py")),
     ("plistlib", include_str!("library/plistlib.py")),
@@ -261,6 +288,7 @@ const LIBRARY: [(&str, &str); 201] = [
     ("random", include_str!("library/random.py")),
     ("re", include_str!("library/re.py")),
     ("builtins.raw", include_str!("library/raw.py")),
+    ("reprlib", include_str!("library/reprlib.py")),
     ("resource", include_str!("library/resource.py")),
     ("sched", include_str!("library/sched.py")),
     ("secrets", include_str!("library/secrets.py")),
@@ -268,6 +296,7 @@ const LIBRARY: [(&str, &str); 201] = [
     ("selectors", include_str!("library/selectors.py")),
     ("shlex", include_str!("library/shlex.py")),
     ("shutil", SHUTIL),
+    ("shelve", include_str!("library/shelve.py")),
     ("signal", include_str!("library/signal.py")),
     ("socket", include_str!("library/socket.py")),
     ("stat", include_str!("library/stat.py")),
@@ -320,12 +349,13 @@ const LIBRARY: [(&str, &str); 201] = [
     ("xml.sax.xmlreader", include_str!("library/xml/sax/xmlreader.py")),
     ("xml.utils", include_str!("library/xml/utils.py")),
     ("zipfile", include_str!("library/zipfile.py")),
+    ("zipfile._path", include_str!("library/zipfile/path.py")),
     ("zlib", include_str!("library/zlib.py")),
     ("zoneinfo", include_str!("library/zoneinfo.py")),
 ];
 
 /// The module for the paths of this system, which programs know as `os.path`.
-pub const OWN_PATHS: &str = if cfg!(windows) { "ntpath" } else { "posixpath" };
+const OWN_PATHS: &str = if cfg!(windows) { "ntpath" } else { "posixpath" };
 
 /// Modules of the library that are the same as another one.
 const SAME: &[(&str, &str)] = &[
@@ -979,6 +1009,14 @@ impl Source {
     /// The file with this name in an `import`. One of the user comes before the library.
     pub fn module(&self, name: &str) -> Option<usize> {
         self.modules.get(name).copied()
+    }
+
+    /// The name of a file's module in programs, which is another one than its own for `os.path`.
+    pub fn shown_module(&self, file: usize) -> &str {
+        match self.files[file].module.as_str() {
+            OWN_PATHS if Source::is_library(file) => "os.path",
+            module => module,
+        }
     }
 
     /// Gives a file another name for imports, unless that means something already.

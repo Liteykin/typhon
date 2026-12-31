@@ -1,6 +1,7 @@
 //! The operations of lists that are too long for compiled code.
 
 use crate::contents::{Wanted, compare};
+use crate::heap::Heap;
 use crate::large;
 use crate::objects::{Header, Ref, Shape, empty, lose, make};
 use crate::room::Room;
@@ -495,16 +496,23 @@ pub fn too_much(cx: &mut Context) -> Ref {
 /// A new list without items, but with room for some.
 #[inline]
 pub fn with_room(cx: &mut Context, shape: usize, room: usize) -> Option<List> {
-    assert!(cx.shapes()[shape].is_list(), "this is the shape of something else");
+    // There is nothing to copy, so any piece of memory is as good as another.
+    with_memory(cx, shape, room, Heap::try_get)
+}
+
+#[inline]
+fn with_memory(
+    cx: &mut Context,
+    shape: usize,
+    room: usize,
+    get: impl FnOnce(&mut Heap, usize) -> Option<*mut u8>,
+) -> Option<List> {
+    let (is_list, size) = (cx.shapes()[shape].is_list(), cx.shapes()[shape].size);
+    assert!(is_list, "this is the shape of something else");
     // SAFETY: a list only has the parts that are written right after this.
     let new = List(unsafe { make(cx, shape) });
     new.start().set(null_mut(), 0, 0);
-    if room == 0 {
-        return Some(new);
-    }
-    let size = cx.shapes()[shape].size;
-    // There is nothing to copy, so any piece of memory is as good as another.
-    if new.start().reserve_with(size, room, |_, new| cx.heap.try_get(new)) {
+    if room == 0 || new.start().reserve_with(size, room, |_, new| get(&mut cx.heap, new)) {
         return Some(new);
     }
     lose(cx, new.0);
@@ -512,10 +520,11 @@ pub fn with_room(cx: &mut Context, shape: usize, room: usize) -> Option<List> {
     None
 }
 
-/// The same with this many items that are all zeros, for a caller that still has to write them.
+/// The same with this many items that are all zeros.
 pub fn with_length(cx: &mut Context, shape: usize, length: usize) -> Option<List> {
-    let new = with_room(cx, shape, length)?;
-    new.start().add_zeros(cx.shapes()[shape].size, length);
+    let new = with_memory(cx, shape, length, Heap::try_get_zeros)?;
+    // SAFETY: there is room for so many, and all of it is zero.
+    unsafe { new.start().set_length(length) };
     Some(new)
 }
 
@@ -613,7 +622,9 @@ pub fn blank(cx: &mut Context, list: List) -> Option<NewPlace> {
 pub fn resize(cx: &mut Context, list: List, length: usize) -> bool {
     let (shape, start) = (list.shape(cx), list.start());
     assert!(!shape.has_links() && !list.0.has_large(), "this is a list of something else");
-    if !start.reserve(cx, shape.size, length) {
+    // What grows in steps doesn't move at each of them.
+    let steps = if length > start.room() { start.room() + start.room() / 2 } else { 0 };
+    if !start.reserve(cx, shape.size, length.max(steps)) {
         return false;
     }
     start.shorten(start.length().min(length));
@@ -690,8 +701,16 @@ fn repeated(cx: &mut Context, list: List, times: i64, new: usize) -> Option<Ref>
     let items = list.items(cx);
     let times = if list.length() == 0 { 0 } else { times.max(0) as usize };
     let length = list.length().saturating_mul(times);
+    if items.bytes.iter().all(|&byte| byte == 0) {
+        return with_length(cx, new, length).map(List::object);
+    }
     let new = with_room(cx, new, length)?;
-    (0..times).for_each(|_| new.start().add(cx, new.0, items));
+    new.start().add(cx, new.0, items.part(0, length.min(items.count())));
+    // What is there already is copied, so that there are few and large steps.
+    while new.length() < length {
+        let part = new.items(cx).part(0, new.length().min(length - new.length()));
+        new.start().add(cx, new.0, part);
+    }
     Some(new.0)
 }
 
@@ -849,6 +868,20 @@ pub unsafe fn arrange(cx: &mut Context, list: List, order: impl Iterator<Item = 
         order.for_each(|place| new.extend_from_slice(&items[place as usize * size..][..size]));
         items.copy_from_slice(&new);
     }
+}
+
+/// Moves the items into a new object, unless their memory is far larger than they are.
+pub fn taken(cx: &mut Context, list: List, shape: usize) -> Ref {
+    if list.start().room() > 2 * list.length() + 64 {
+        let new = copy(cx, list, shape as i64);
+        if !new.is_none() {
+            clear(cx, list);
+        }
+        return new;
+    }
+    let Some(new) = with_room(cx, shape, 0) else { return no_memory(cx) };
+    new.start().swap(list.start());
+    new.0
 }
 
 pub fn hide(cx: &mut Context, list: List) -> Ref {

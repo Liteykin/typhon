@@ -1,5 +1,6 @@
-# Later: HtmlDiff diff_bytes unified_diff(color)
+# Later: diff_bytes IS_LINE_JUNK(pat) unified_diff(color)
 # What two sequences have in common, and what is different.
+from builtins.bytes import _bytes_decode, _str_encode
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import NamedTuple
 
@@ -345,3 +346,310 @@ def context_diff(a: Sequence[str], b: Sequence[str], fromfile: str = "", tofile:
                 if tag != "delete":
                     out.extend([marks[tag] + b[j] for j in range(j1, j2)])
     return iter(out)
+
+# One side of a row: its number, which can be empty or `>` for the rest of a long line, and its text,
+# where a zero and one of `+-^` stand before what is different, and a one after it.
+class _Side(NamedTuple):
+    number: str
+    text: str
+    is_changed: bool
+
+def _marked(line: str, tags: str) -> str:
+    out, done, at = "", 2, 2
+    while at < len(tags):
+        start, tag = at, tags[at]
+        while at < len(tags) and tags[at] == tag:
+            at += 1
+        if tag in "+-^":
+            out += f"{line[done:start]}\0{tag}{line[start:at]}\1"
+            done = at
+    return out + line[done:]
+
+# Puts the lines of `ndiff` side by side.
+class _Rows:
+    def __init__(self, lines: list[str]) -> None:
+        self.lines = lines
+        self.sides: tuple[list[_Side], list[_Side]] = [], []
+        self.counts = [0, 0]
+        # How many lines the new side has more than the old one.
+        self.ahead = 0
+
+    def _add(self, side: int, text: str, is_changed: bool = True) -> None:
+        self.counts[side] += 1
+        self.sides[side].append(_Side(str(self.counts[side]), text, is_changed))
+
+    def _add_whole(self, side: int, line: str) -> None:
+        self._add(side, f"\0{line[0]}{line[2:] or ' '}\1")
+
+    # Empty lines on the side that has fewer.
+    def _level(self, ahead: int) -> None:
+        for _ in range(abs(ahead)):
+            self.sides[0 if ahead > 0 else 1].append(_Side("", "\n", True))
+        self.ahead = 0
+
+    def all(self) -> list[tuple[_Side, _Side]]:
+        at, lines = 0, self.lines
+        while at < len(lines):
+            line = lines[at]
+            kinds = "".join([following[0] for following in lines[at:at + 4]])
+            if kinds[0] == " ":
+                self._add(0, line[2:], False)
+                self._add(1, line[2:], False)
+                at += 1
+            elif kinds[:3] == "-?+":
+                self._add(0, _marked(line, lines[at + 1]))
+                if kinds == "-?+?":
+                    self._add(1, _marked(lines[at + 2], lines[at + 3]))
+                else:
+                    self._add(1, lines[at + 2][2:])
+                at += 3 + (kinds == "-?+?")
+            elif kinds[:3] == "-+?":
+                self._add(0, line[2:])
+                self._add(1, _marked(lines[at + 1], lines[at + 2]))
+                at += 3
+            elif kinds[0] == "-":
+                if kinds != "--++" and (kinds == "--?+" or kinds[:3] == "--+" or kinds[:2] == "- "):
+                    self._level(self.ahead - 1)
+                else:
+                    self.ahead -= 1
+                self._add_whole(0, line)
+                at += 1
+            else:
+                if kinds[:2] == "+ " or kinds[:2] == "+-" and kinds[:3] != "+--":
+                    self._level(self.ahead + 1)
+                else:
+                    self.ahead += 1
+                self._add_whole(1, line)
+                at += 1
+        self._level(self.ahead)
+        return list(zip(self.sides[0], self.sides[1]))
+
+# The rows that are different with some around them. `None` stands where rows are left out.
+def _with_context(rows: list[tuple[_Side, _Side]], numlines: int) -> list[tuple[_Side, _Side] | None]:
+    out: list[tuple[_Side, _Side] | None] = []
+    at, more = 0, 0
+    start = 0
+    while at < len(rows):
+        is_changed = rows[at][0].is_changed or rows[at][1].is_changed
+        at += 1
+        if more == 0:
+            if not is_changed:
+                continue
+            if at - start > numlines + 1:
+                out.append(None)
+                start = at - numlines - 1
+            out += [row for row in rows[start:at]]
+            more, start = numlines, at
+        else:
+            more = numlines if is_changed else more - 1
+            out.append(rows[at - 1])
+            start = at
+    return out
+
+def _link(target: str, text: str) -> str:
+    return f'<a href="#difflib_chg_{target}">{text}</a>'
+
+class HtmlDiff:
+    _tables = 0
+
+    def __init__(self, tabsize: int = 8, wrapcolumn: int | None = None, linejunk: Callable[[str], bool] | None = None,
+                 charjunk: Callable[[str], bool] | None = _is_space) -> None:
+        self._tabsize = tabsize
+        self._wrapcolumn = wrapcolumn
+        self._linejunk = linejunk
+        self._charjunk = charjunk
+
+    def make_file(self, fromlines: Iterable[str], tolines: Iterable[str], fromdesc: str = "", todesc: str = "",
+                  context: bool = False, numlines: int = 5, *, charset: str = "utf-8") -> str:
+        table = self.make_table(fromlines, tolines, fromdesc, todesc, context, numlines)
+        page = f"{_START}{charset}{_HEAD}{_STYLES}{_BODY}{table}{_LEGEND}{_END}"
+        return _bytes_decode(_str_encode(page, charset, "xmlcharrefreplace"), charset)
+
+    def make_table(self, fromlines: Iterable[str], tolines: Iterable[str], fromdesc: str = "", todesc: str = "",
+                   context: bool = False, numlines: int = 5) -> str:
+        number = HtmlDiff._tables
+        HtmlDiff._tables += 1
+        old, new = [self._expanded(line) for line in fromlines], [self._expanded(line) for line in tolines]
+        whole = _Rows(list(ndiff(old, new, self._linejunk, self._charjunk))).all()
+        rows: list[tuple[_Side, _Side] | None] = _with_context(whole, numlines) if context else [*whole]
+        if self._wrapcolumn:
+            rows = self._wrapped(rows, self._wrapcolumn)
+        table = "".join(self._lines(rows, number, context, numlines))
+        header = ""
+        if fromdesc or todesc:
+            space = '<th class="diff_next"><br /></th>'
+            header = "".join([f'{space}<th colspan="2" class="diff_header">{text}</th>' for text in (fromdesc, todesc)])
+            header = f"<thead><tr>{header}</tr></thead>"
+        table = f"{_TABLE}to{number}_{_COLUMNS}{header}{_ROWS}{table}{_TABLE_END}"
+        for sign, name in (("+", "add"), ("-", "sub"), ("^", "chg")):
+            table = table.replace("\0" + sign, f'<span class="diff_{name}">')
+        return table.replace("\1", "</span>").replace("\t", "&nbsp;")
+
+    # Spaces that a tab became are tabs, so that they can be told from the others.
+    def _expanded(self, line: str) -> str:
+        spread = line.replace(" ", "\0").expandtabs(self._tabsize)
+        return spread.replace(" ", "\t").replace("\0", " ").rstrip("\n")
+
+    def _wrapped(self, rows: list[tuple[_Side, _Side] | None], width: int) -> list[tuple[_Side, _Side] | None]:
+        out: list[tuple[_Side, _Side] | None] = []
+        for row in rows:
+            if row is None:
+                out.append(None)
+                continue
+            is_changed = row[0].is_changed or row[1].is_changed
+            old, new = _pieces(row[0], width), _pieces(row[1], width)
+            empty = _Side("", " ", is_changed)
+            for at in range(max(len(old), len(new))):
+                out.append((old[at] if at < len(old) else empty, new[at] if at < len(new) else empty))
+        return out
+
+    # The rows of the table, with links from each difference to the next one.
+    def _lines(self, rows: list[tuple[_Side, _Side] | None], number: int, context: bool, numlines: int) -> list[str]:
+        top = f"to{number}_"
+        if not rows:
+            text = "No Differences Found" if context else "Empty File"
+            side = f"<td></td><td>&nbsp;{text}&nbsp;</td>"
+            return [_line("", _link(f"{top}_top", "t"), side, side)]
+        ids, links = [""] * len(rows), [""] * len(rows)
+        count, last, was_changed = 0, 0, False
+        for at, row in enumerate(rows):
+            is_changed = row is not None and (row[0].is_changed or row[1].is_changed)
+            if is_changed and not was_changed:
+                ids[max(0, at - numlines)] = f' id="difflib_chg_{top}_{count}"'
+                count += 1
+                links[at] = _link(f"{top}_{count}", "n")
+                last = at
+            was_changed = is_changed
+        first = rows[0]
+        if first is None or not (first[0].is_changed or first[1].is_changed):
+            links[0] = _link(f"{top}_0", "f")
+        links[last] = _link(f"{top}_top", "t")
+        out: list[str] = []
+        for at, row in enumerate(rows):
+            if row is not None:
+                is_changed = row[0].is_changed or row[1].is_changed
+                old, new = _cell(row[0], f"from{number}_", is_changed), _cell(row[1], top, is_changed)
+                out.append(_line(ids[at], links[at], old, new))
+            elif at > 0:
+                out.append("        </tbody>        \n        <tbody>\n")
+        return out
+
+def _line(id: str, link: str, old: str, new: str) -> str:
+    return f'            <tr><td class="diff_next"{id}>{link}</td>{old}<td class="diff_next">{link}</td>{new}</tr>\n'
+
+def _cell(side: _Side, prefix: str, is_changed: bool) -> str:
+    id = f' id="{prefix}{side.number}"' if side.number.isdigit() else ""
+    text = side.text.replace("&", "&amp;").replace(">", "&gt;").replace("<", "&lt;").replace(" ", "&nbsp;").rstrip()
+    look = ' class="diff_changed" ' if is_changed else " "
+    return f'<td class="diff_header"{id}>{side.number}</td><td{look}nowrap="nowrap">{text}</td>'
+
+# The parts of a long line. Marks don't count, and one that goes on is set again in the next part.
+def _pieces(side: _Side, width: int) -> list[_Side]:
+    out: list[_Side] = []
+    number, text = side.number, side.text
+    while number and len(text) > width and len(text) - text.count("\0") * 3 > width:
+        at, count, mark = 0, 0, ""
+        while count < width and at < len(text):
+            if text[at] == "\0":
+                mark = text[at + 1]
+                at += 2
+            elif text[at] == "\1":
+                mark = ""
+                at += 1
+            else:
+                count += 1
+                at += 1
+        out.append(_Side(number, text[:at] + ("\1" if mark else ""), side.is_changed))
+        number, text = ">", (f"\0{mark}" if mark else "") + text[at:]
+    out.append(_Side(number, text, side.is_changed))
+    return out
+
+_START = '''
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="'''
+_HEAD = '''">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Diff comparison</title>
+    <style>'''
+_STYLES = """
+        :root {color-scheme: light dark}
+        table.diff {
+            font-family: Menlo, Consolas, Monaco, Liberation Mono, Lucida Console, monospace;
+            border: medium;
+        }
+        .diff_header {
+            background-color: #e0e0e0;
+            font-weight: bold;
+        }
+        td.diff_header {
+            text-align: right;
+            padding: 0 8px;
+        }
+        .diff_next {
+            background-color: #c0c0c0;
+            padding: 4px 0;
+        }
+        .diff_add {background-color:palegreen}
+        .diff_chg {background-color:#ffff77}
+        .diff_sub {background-color:#ffaaaa}
+        table.diff[summary="Legends"] {
+            margin-top: 20px;
+            border: 1px solid #ccc;
+        }
+        table.diff[summary="Legends"] th {
+            background-color: #e0e0e0;
+            padding: 4px 8px;
+        }
+        table.diff[summary="Legends"] td {
+            padding: 4px 8px;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            .diff_header {background-color:#666}
+            .diff_next {background-color:#393939}
+            .diff_add {background-color:darkgreen}
+            .diff_chg {background-color:#847415}
+            .diff_sub {background-color:darkred}
+            table.diff[summary="Legends"] {border-color:#555}
+            table.diff[summary="Legends"] th{background-color:#666}
+        }"""
+_BODY = """
+    </style>
+</head>
+
+<body>
+    """
+_LEGEND = """
+    <table class="diff" summary="Legends">
+        <tr> <th colspan="2"> Legends </th> </tr>
+        <tr> <td> <table border="" summary="Colors">
+                      <tr><th> Colors </th> </tr>
+                      <tr><td class="diff_add">&nbsp;Added&nbsp;</td></tr>
+                      <tr><td class="diff_chg">Changed</td> </tr>
+                      <tr><td class="diff_sub">Deleted</td> </tr>
+                  </table></td>
+             <td> <table border="" summary="Links">
+                      <tr><th colspan="2"> Links </th> </tr>
+                      <tr><td>(f)irst change</td> </tr>
+                      <tr><td>(n)ext change</td> </tr>
+                      <tr><td>(t)op</td> </tr>
+                  </table></td> </tr>
+    </table>"""
+_END = """
+</body>
+
+</html>"""
+_TABLE = """
+    <table class="diff" id="difflib_chg_"""
+_COLUMNS = """_top"
+           cellspacing="0" cellpadding="0" rules="groups" >
+        <colgroup></colgroup> <colgroup></colgroup> <colgroup></colgroup>
+        <colgroup></colgroup> <colgroup></colgroup> <colgroup></colgroup>
+        """
+_ROWS = """
+        <tbody>
+"""
+_TABLE_END = """        </tbody>
+    </table>"""

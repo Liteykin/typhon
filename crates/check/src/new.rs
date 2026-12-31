@@ -166,7 +166,6 @@ impl Checker<'_, '_> {
         // It can be called for an object that is filled in already.
         self.distrusted.extend(known.init);
         let has_init = known.init.is_some() || known.taken.is_some();
-        self.note_call(id, new);
         let before = self.problems.len();
         if has_init {
             self.fill_new(id, class, args);

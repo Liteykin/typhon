@@ -340,6 +340,26 @@ impl<'t> Checker<'t, '_> {
         matches!(ty, Ty::Maybe(_)).then(|| (self.tree.name_span(name), ty))
     }
 
+    /// Whether a class of the library keeps something under a name that has another value in Python.
+    /// Then this was reported.
+    fn is_only_inside(&mut self, id: ExprId, object: ExprId, name: Sym, of: Ty) -> bool {
+        let (Ty::Class(class) | Ty::Type(class)) = of else { return false };
+        if self.source.is_built_in(self.tree.span(id)) {
+            return false;
+        }
+        let known = &self.out.known;
+        let has = |class: u16| {
+            let class = &known.classes[class as usize];
+            class.fields.iter().any(|field| field.name.sym == name) || class.method(name).is_some()
+        };
+        // A class below can have what the one above lacks.
+        let is_it = |&above: &u16| {
+            Source::is_library(self.tree.classes[above as usize].file as usize) && has(above) == has(class)
+        };
+        let above: Vec<u16> = known.above(class).filter(is_it).collect();
+        above.into_iter().any(|class| self.is_later(object, name, Ty::Class(class)))
+    }
+
     pub(crate) fn attribute(&mut self, id: ExprId, object: ExprId, name: Sym) -> Ty {
         self.presume_object(object);
         self.need(object, Need::Member(name, false));
@@ -371,6 +391,9 @@ impl<'t> Checker<'t, '_> {
             return self.callable(id, left);
         }
         let of = self.out.types[object.index()];
+        if self.is_only_inside(id, object, name, of) {
+            return Ty::Unknown;
+        }
         if let Some(field) = self.tree.typed_field
             && self.tree.symbols.name(name) == "type"
             && self.is_field_of_data(of)

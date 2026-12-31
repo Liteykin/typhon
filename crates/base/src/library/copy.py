@@ -1,6 +1,10 @@
-# Later: Error error deepcopy(memo)
+# Later: deepcopy(memo)
 def ObjectCopy[T](x: T) -> T: ...
 def ObjectDeepCopy[T](x: list[T]) -> list[T]: ...
+
+class Error(Exception): pass
+
+error = Error
 
 def copy[T](x: T) -> T:
     return ObjectCopy(x)

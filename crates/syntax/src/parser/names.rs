@@ -51,6 +51,23 @@ impl<'a> Parser<'a> {
         (self.of_library(file, "Namespace") == callee).then(|| self.of_library(file, "_with"))
     }
 
+    /// `make_option("-f")` and `Option("-f")` of `optparse` are the `add_option` of a parser that nobody
+    /// uses, so one method knows all the kinds of options.
+    pub(super) fn makes_option(&mut self, callee: Token) -> Result<Option<ExprId>> {
+        if self.in_library || !matches!(self.tree.symbols.name(callee.sym), "make_option" | "Option") {
+            return Ok(None);
+        }
+        let Some(file) = self.source.module("optparse") else { return Ok(None) };
+        if !["make_option", "Option"].iter().any(|name| self.of_library(file, name) == callee.sym) {
+            return Ok(None);
+        }
+        let alone = self.of_library(file, "_alone");
+        let parser = self.call_with(alone, &[], callee.lo);
+        let args = self.arguments(Some(parser), None)?;
+        let name = self.tree.symbols.known("add_option");
+        Ok(Some(self.add(Expr::Method { name, args }, callee.lo)))
+    }
+
     /// `Namespace(a=1, b=2)` puts one value after the other into an empty one, because each of them
     /// has a type of its own.
     pub(super) fn filled_space(&mut self, callee: Token, put: Sym) -> Result<ExprId> {

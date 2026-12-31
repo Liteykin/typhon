@@ -58,8 +58,7 @@ def splitroot(p: StrPath, /) -> tuple[str, str, str]:
     root = size + 1 if p[size:size + 1] in ("\\", "/") else size
     return p[:size], p[size:root], p[root:]
 
-# What `pathlib` asks for: the path without parts that say nothing, where the drive ends, and the
-# text that is the same for equal paths.
+# What `pathlib` asks for: the path without parts that say nothing, and where the drive ends.
 def _cleaned(path: str) -> str:
     drive, root, rest = splitroot(path.replace("/", "\\"))
     if not root and drive.startswith("\\") and not drive.endswith("\\"):
@@ -78,9 +77,6 @@ def _drive_size(path: str) -> int:
         share = path.find("\\", server + 1) if server >= 0 else -1
         return share if share >= 0 else len(path)
     return 2 if path[1:2] == ":" and path[0] != "\\" else 0
-
-def _in_one_case(path: str) -> str:
-    return path.lower()
 
 def splitdrive(p: StrPath, /) -> tuple[str, str]:
     drive, root, rest = splitroot(p)

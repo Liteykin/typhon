@@ -118,7 +118,7 @@ fn do_to(name: &CStr, what: i64, mode: c_int) -> c_int {
         1 => os::mkdir(name.into(), mode),
         2 => os::rmdir(name.into()),
         3 | 4 => os::unlink(name.into()),
-        5 => os::set_times(name, None),
+        5 => os::set_times(name, None, mode == 0),
         6 | 7 => {
             let new = if what == 7 { os::ONLY_NEW } else { 0 };
             match os::open_file(name, os::WRITE_ONLY | os::CREATE | os::CLOSE_ON_EXEC | new, mode) {
@@ -141,10 +141,10 @@ fn fail_between(cx: &mut Context, from: Text, to: Text) {
     cx.fail_as(problem)
 }
 
-/// Moves a file, puts it in the place of another one, or makes a symbolic or a hard link to it. The
-/// last one is for a symbolic link to a folder.
+/// Moves a file, puts it in the place of another one, makes a symbolic or a hard link to it, or a
+/// symbolic link to a folder. On Windows, the last one copies it with all that belongs to it.
 pub fn move_file(cx: &mut Context, from: Text, to: Text, what: i64) {
-    let function = ["rename", "replace", "symlink", "link", "symlink"][what as usize];
+    let function = ["rename", "replace", "symlink", "link", "symlink", "copyfile"][what as usize];
     let Some(old) = path_of(cx, from, function, "src") else { return };
     let Some(new) = path_of(cx, to, function, "dst") else { return };
     let (old, new) = (old.as_c_str().into(), new.as_c_str().into());
@@ -152,10 +152,16 @@ pub fn move_file(cx: &mut Context, from: Text, to: Text, what: i64) {
         0 => os::rename(old, new),
         1 => os::replace(old, new),
         3 => os::link(old, new),
+        #[cfg(windows)]
+        5 => os::copy(old, new),
         _ => os::symlink(old, new, what == 4),
     };
     if result < 0 {
-        fail_between(cx, from, to);
+        match what {
+            // Python doesn't name the paths here.
+            5 => cx.fail_as(Problem::of_system(None)),
+            _ => fail_between(cx, from, to),
+        }
     }
 }
 
@@ -185,10 +191,10 @@ pub fn access_to(cx: &mut Context, path: Text, mode: i64) -> bool {
     path_of(cx, path, "access", "path").is_some_and(|name| os::access(name.as_c_str().into(), mode as c_int) == 0)
 }
 
-/// Sets when a file was last read and changed, in nanoseconds.
-pub fn set_times(cx: &mut Context, path: Text, read: i64, changed: i64) {
+/// Sets when a file was last read and changed, in nanoseconds, or the link itself if `follows` is 0.
+pub fn set_times(cx: &mut Context, path: Text, read: i64, changed: i64, follows: i64) {
     let Some(name) = path_of(cx, path, "utime", "path") else { return };
-    if os::set_times(&name, Some(&[read.into(), changed.into()])) < 0 {
+    if os::set_times(&name, Some(&[read.into(), changed.into()]), follows != 0) < 0 {
         fail_at(cx, path)
     }
 }

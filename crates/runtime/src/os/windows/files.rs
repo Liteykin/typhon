@@ -111,6 +111,7 @@ unsafe extern "system" {
     safe fn RemoveDirectoryW(path: Start) -> c_int;
     safe fn DeleteFileW(path: Start) -> c_int;
     safe fn MoveFileExW(from: Start, to: Start, how: u32) -> c_int;
+    safe fn CopyFileW(from: Start, to: Start, only_new: c_int) -> c_int;
     safe fn CreateSymbolicLinkW(link: Start, target: Start, flags: u32) -> u8;
     safe fn CreateHardLinkW(link: Start, target: Start, security: Option<&Security>) -> c_int;
     safe fn SetFileTime(file: Handle, made: Option<&i64>, read: Option<&i64>, changed: Option<&i64>) -> c_int;
@@ -358,6 +359,11 @@ pub fn replace(from: Path, to: Path) -> c_int {
     by_system(MoveFileExW(from.start(), to.start(), REPLACE_EXISTING))
 }
 
+/// Copies what is in a file, its attributes, and the time of its last change.
+pub fn copy(from: Path, to: Path) -> c_int {
+    by_system(CopyFileW(from.start(), to.start(), 0))
+}
+
 /// Makes a link to a file or a folder. The system wants to know which one it is, also if there is
 /// nothing yet.
 pub fn symlink(target: Path, link: Path, is_folder: bool) -> c_int {
@@ -413,9 +419,11 @@ fn kind_of(file: Handle) -> Option<[u32; 2]> {
     ask(file, ATTRIBUTES_AND_KIND).map(|[both]| [both as u32, (both >> 32) as u32])
 }
 
-/// Sets when a file was last read and changed. Without `times`, both are the current time.
-pub fn set_times(path: &CStr, times: Option<&[Moment; 2]>) -> c_int {
-    let Some(file) = Open::new(&path.into(), WRITE_ATTRIBUTES, 0) else { return -1 };
+/// Sets when a file was last read and changed, or the link itself if the path is one and `follows`
+/// is `false`. Without `times`, both are the current time.
+pub fn set_times(path: &CStr, times: Option<&[Moment; 2]>, follows: bool) -> c_int {
+    let itself = if follows { 0 } else { LINK_ITSELF };
+    let Some(file) = Open::new(&path.into(), WRITE_ATTRIBUTES, itself) else { return -1 };
     let [read, changed] = match times {
         Some(times) => times.each_ref().map(Moment::ticks),
         None => [Moment::from(time_of(0)).ticks(); 2],

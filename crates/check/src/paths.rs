@@ -57,9 +57,10 @@ impl Checker<'_, '_> {
         for (class, function) in methods {
             self.note_calls(value, class, Sym::BUFFER, function);
         }
-        let bytes_given = self.library_function("_bytes_given", Source::VALUES).expect("it is there for every view");
-        self.note_use(value, bytes_given);
-        self.out.as_bytes.insert(value, (wanted, bytes_given));
+        let in_one_piece =
+            self.library_function("_bytes_in_one_piece", Source::VALUES).expect("it is there for every view");
+        self.note_use(value, in_one_piece);
+        self.out.as_bytes.insert(value, (wanted, in_one_piece));
         true
     }
 }

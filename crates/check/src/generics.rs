@@ -1415,6 +1415,11 @@ impl<'t> Checker<'t, '_> {
             let of = &tree.generics[generic as usize];
             let name = tree.name(self.name_of_item(of.item));
             if let Some((value, wanted)) = doubts.odd {
+                let is_told = |old: &Diagnostic| old.code == "E0901" && old.main.span == tree.span(value);
+                if self.problems.iter().any(is_told) {
+                    // It can't be known because of that.
+                    continue;
+                }
                 let declared = tree.span(wanted);
                 let text = self.source.snippet(declared);
                 // The library has private names for some types.

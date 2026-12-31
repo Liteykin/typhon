@@ -159,7 +159,7 @@ impl<'a> Parser<'a> {
                 let what = "a negative value next to one that has to be computed is";
                 return unsupported(what, self.tree.span(member.value));
             }
-            if members.is_unique {
+            if members.checks.is_unique {
                 let member = members.all.iter().find(|member| member.known.is_none()).expect("there is one");
                 let what = "`@unique` for a value that has to be computed is";
                 return unsupported(what, self.tree.span(member.value));
@@ -172,7 +172,7 @@ impl<'a> Parser<'a> {
             member.known = Some(value);
             self.tree.exprs[member.value.index()] = Expr::Int(value as u64);
         }
-        if members.is_unique {
+        if members.checks.is_unique {
             for (at, member) in members.all.iter().enumerate() {
                 if let Some(first) = members.all[..at].iter().find(|first| first.known == member.known) {
                     return Err(self.not_unique(member.name, first.name));

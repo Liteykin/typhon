@@ -22,7 +22,7 @@ error[E0204]: the type of the value of `A` isn't clear here
     |
 help: say what all values are at the start of the class, for example `_value_: int`
 
-error[E0102]: `@unique` is only for an enum
+error[E0102]: `@unique` and `@verify` are only for an enum
    --> tests/errors/enums/enums_written_wrong.py:22:7
     |
  22 | class Plain:

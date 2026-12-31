@@ -1,0 +1,9 @@
+error[E0102]: this `except` is never reached
+  --> tests/errors/exceptions/tuple_of_no_classes.py:7:8
+   |
+ 7 | except NOTHING:
+   |        ^^^^^^^
+   |
+help: remove it, or let one of them handle something else
+
+1 error in tests/errors/exceptions/tuple_of_no_classes.py

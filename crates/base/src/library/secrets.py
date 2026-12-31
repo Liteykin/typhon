@@ -27,7 +27,14 @@ def token_urlsafe(nbytes: int | None = None) -> str:
     return urlsafe_b64encode(token_bytes(nbytes), padded=False).decode()
 
 def compare_digest(a: str, b: str) -> bool:
-    return a == b
+    if not (a.isascii() and b.isascii()):
+        raise TypeError("comparing strings with non-ASCII characters is not supported")
+    return compare_digest(a.encode(), b.encode())
 
-def compare_digest[B: (bytes, bytearray)](a: B, b: B) -> bool:
-    return a == b
+# Looks at every byte, so that nobody can measure where the first difference is.
+def compare_digest(a: bytes | bytearray, b: bytes | bytearray) -> bool:
+    first, second = bytes(a), bytes(b)
+    difference = len(first) ^ len(second)
+    for one, other in zip(second if difference else first, second):
+        difference |= one ^ other
+    return difference == 0

@@ -1,0 +1,15 @@
+error[E0901]: `ReprEnum` with something else than `int` or `str` before it is not supported yet
+  --> tests/errors/enums/types_before_repr_enum.py:6:21
+   |
+ 6 | class Weight(float, ReprEnum):
+   |                     ^^^^^^^^
+
+error[E0402]: this always raises `TypeError`
+   --> tests/errors/enums/types_before_repr_enum.py:10:13
+    |
+ 10 | class Never(ReprEnum):
+    |             ^^^^^^^^ it needs a type before it
+    |
+help: write `int` or `str` before it, or use `Enum`
+
+2 errors in tests/errors/enums/types_before_repr_enum.py
