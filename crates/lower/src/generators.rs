@@ -384,7 +384,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         let item = own.map(|going| going.waits.given).or_else(|| returns.and_then(|each| checked.known.item(each)));
         // Whoever wants something that can be `None` finds it in there.
         let value = match item {
-            Some(Ty::None) => self.emit(Op::Null, Type::Text),
+            Some(Ty::None) => self.nothing(),
             item => self.fit(value, self.program.machine(item)),
         };
 
@@ -522,7 +522,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                         let item = self.dispatch(class, Sym::NEXT, object, &[]);
                         let owned: Vec<(Val, u16)> = self.owned(&source).into_iter().collect();
                         self.let_go(&owned);
-                        item.expect("the checker wants a value here")
+                        self.or_none(item)
                     }
                     Some(_) => self.first_of(id, source, default),
                 }

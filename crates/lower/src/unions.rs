@@ -181,7 +181,7 @@ impl<'b> Builder<'b, '_, '_> {
     }
 
     /// Where a type has its place in a union, or one that a value of it can be converted to.
-    fn choice_for(&self, ty: Type, types: &[Type]) -> Option<usize> {
+    pub fn choice_for(&self, ty: Type, types: &[Type]) -> Option<usize> {
         let same = types.iter().position(|&other| other == ty);
         same.or_else(|| types.iter().position(|&other| self.can_become(ty, other))).or_else(|| {
             let from = self.tuple_parts(ty);

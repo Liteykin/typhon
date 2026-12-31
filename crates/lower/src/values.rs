@@ -25,6 +25,8 @@ impl Builder<'_, '_, '_> {
         }
         match checked.casts.get(&id) {
             Some(cast) => self.at(self.program.tree.span(id), |b| b.cast_any(value, cast, checked.ty(id))),
+            // It can only ever be `None`, even if something else could be where it comes from or goes.
+            None if checked.ty(id) == Ty::None => self.nothing(),
             None => value,
         }
     }
@@ -128,7 +130,7 @@ impl Builder<'_, '_, '_> {
     }
 
     pub fn or_none(&mut self, value: Option<Val>) -> Val {
-        value.unwrap_or_else(|| self.emit(Op::Null, Type::Object))
+        value.unwrap_or_else(|| self.nothing())
     }
 
     fn expression(&mut self, id: ExprId) -> Val {
@@ -227,24 +229,18 @@ impl Builder<'_, '_, '_> {
                 self.rest_of(whole, [first, end], ty)
             }
             Expr::Pause { how, value } => self.at(tree.span(id), |b| b.stop_for(id, how, value)),
-            Expr::NoneValue => self.or_none(None),
+            Expr::NoneValue => self.nothing(),
             Expr::IsMain => self.constant(Constant::Bool(true)),
             Expr::Place => self.place_of_call(),
             Expr::Name(sym) if self.scope.sources.iter().any(|source| source.0 == sym) => {
                 self.as_items(id, self.program.ty(id))
             }
             Expr::Name(sym) => {
-                let value = self.read(Name { sym, at: tree.span(id).lo });
+                let name = Name { sym, at: tree.span(id).lo };
+                let value = self.read(name);
                 if checked.nothings.contains(&id) {
                     // The variable could have something for another `@overload`.
-                    return match checked.ty(id) {
-                        Ty::None => self.or_none(None),
-                        ty => self.zero(self.program.machine(Some(ty))),
-                    };
-                }
-                if checked.ty(id) == Ty::None && self.f.ty(value) == Type::Int {
-                    // It is in a variable that never has anything else.
-                    return self.or_none(None);
+                    return self.zero(self.program.ty(id));
                 }
                 if self.was_tested(id) {
                     self.not_none(value, self.none_again(id), "");
@@ -355,11 +351,8 @@ impl Builder<'_, '_, '_> {
             }
             Expr::Attribute { object, name } => {
                 let value = self.attribute(object, name);
-                match (checked.ty(id), self.f.ty(value)) {
-                    // It can only ever be `None`, even if something else could be where it goes.
-                    (Ty::None, _) => return self.or_none(None),
-                    (Ty::Maybe(_), Type::Int) => return self.zero(self.program.ty(id)),
-                    _ => {}
+                if self.f.op(value) == Op::Null {
+                    return value;
                 }
                 if self.was_tested(id) {
                     self.not_none(value, self.none_again(id), "");

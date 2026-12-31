@@ -58,10 +58,11 @@ impl Builder<'_, '_, '_> {
         self.meet_with_value(&open)
     }
 
-    /// Calls a method that has a value, with all of its arguments.
+    /// The value of a method that is called with all of its arguments, which is `None` if it has none.
     pub fn ask(&mut self, class: u16, name: Sym, object: Val, args: &[Val]) -> Val {
         let args: Vec<Option<Val>> = args.iter().map(|&arg| Some(arg)).collect();
-        self.dispatch(class, name, object, &args).expect("the checker wants a value here")
+        let found = self.dispatch(class, name, object, &args);
+        self.or_none(found)
     }
 
     /// What a path has as its text, which can be one already.

@@ -95,7 +95,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                 }
                 None => {
                     self.give_each(value);
-                    self.or_none(None)
+                    self.nothing()
                 }
             },
             Pause::Items => unreachable!("only a loop asks for its items"),
@@ -119,10 +119,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         let place = match going.waits.kind {
             Waiting::Generator => SENT,
             Waiting::AsyncGenerator => ASYNC_SENT,
-            Waiting::Iterator | Waiting::Coroutine => return self.or_none(None),
+            Waiting::Iterator | Waiting::Coroutine => return self.nothing(),
         };
         if going.waits.sent == Ty::None {
-            return self.or_none(None);
+            return self.nothing();
         }
         let shape = self.program.shape_of_class(going.class);
         let sent = self.get_part(going.object, shape, place);
@@ -216,6 +216,11 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                 let holds = b.get_part(object, shape, HOLDS);
                 b.set_part(going.object, b.program.shape_of_class(going.class), HOLDS, holds, false);
             }
+            // One that only gives `None` can stand for one that also gives something else.
+            let item = match going.waits.item {
+                Ty::None => item,
+                wanted => b.fit(item, b.program.machine(Some(wanted))),
+            };
             b.stop(item);
             if b.reachable && is_told {
                 b.pass_on_thrown(going, object, class);

@@ -856,6 +856,11 @@ impl Types {
         if item == Ty::Unknown { item } else { Ty::Set(self.sets.number_of(item)) }
     }
 
+    /// The type of a place that keeps such a value. Where it is always `None`, there could be a text.
+    pub(crate) fn kept_as(&mut self, ty: Ty) -> Ty {
+        if ty == Ty::None { self.maybe(Ty::Str) } else { ty }
+    }
+
     pub(crate) fn maybe(&mut self, ty: Ty) -> Ty {
         match ty {
             Ty::Maybe(_) | Ty::None | Ty::Unknown => ty,

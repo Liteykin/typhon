@@ -26,6 +26,9 @@ pub struct Forms {
     /// By the number of its shape.
     forms: Vec<Type>,
     pub layouts: Vec<Layout>,
+    /// Shapes with a part that is always `None`, and which one: the place in a class or a tuple, 0 for
+    /// the items of a list or a set and for the keys of a dictionary, and 1 for its values.
+    nothings: HashSet<(u16, u32)>,
 }
 
 impl Forms {
@@ -41,7 +44,18 @@ impl Forms {
             inside: vec![],
         };
         let forms = known.shapes().map(|ty| find.form(ty).0).collect();
-        let mut all = Forms { forms, layouts: vec![] };
+        let parts = |ty: Ty| match ty {
+            Ty::Class(class) => known.classes[class as usize].fields.iter().map(|field| field.ty).collect(),
+            Ty::Dict(_) => known.entry(ty).map_or(vec![], |(key, value)| vec![Some(key), Some(value)]),
+            Ty::Tuple(_) if let Some(parts) = known.parts(ty) => parts.iter().copied().map(Some).collect(),
+            Ty::List(_) | Ty::Set(_) | Ty::Tuple(_) => vec![known.item(ty)],
+            _ => vec![],
+        };
+        let nothings = (0..).zip(known.shapes()).flat_map(|(shape, ty)| {
+            let nothings = (0..).zip(parts(ty)).filter(|part| part.1 == Some(Ty::None));
+            nothings.map(move |(index, _)| (shape, index))
+        });
+        let mut all = Forms { forms, layouts: vec![], nothings: nothings.collect() };
         all.share_rows(checked);
         let layout = |ty| match ty {
             Ty::Str => Layout::Text,
@@ -131,7 +145,8 @@ impl Forms {
     fn share_rows(&mut self, checked: &Checked) {
         let known = &checked.known;
         let mut first: Vec<(Type, Type)> = vec![];
-        for row in known.shapes().filter(|&ty| known.kind(ty) == Some(Kind::Tuple)) {
+        let is_row = |&ty: &Ty| known.kind(ty) == Some(Kind::Tuple) && known.item(ty) != Some(Ty::None);
+        for row in known.shapes().filter(is_row) {
             let (own, item) = (self.machine(checked, Some(row)), self.machine(checked, known.item(row)));
             match first.iter().find(|other| other.0 == item) {
                 Some(&(_, shared)) => {
@@ -142,12 +157,19 @@ impl Forms {
         }
     }
 
+    /// Whether a part of an object is always `None`, so that nobody has to look at it.
+    pub fn is_nothing(&self, object: Type, part: u32) -> bool {
+        matches!(object, Type::Ref(shape) | Type::Value(shape) if self.nothings.contains(&(shape.0, part)))
+    }
+
     /// A variable that is never given a value can lack a type. It is never read either.
     pub fn machine(&self, checked: &Checked, ty: Option<Ty>) -> Type {
         match ty {
             None | Some(Ty::Int) => Type::Int,
             Some(Ty::Float) => Type::Float,
             Some(Ty::Bool) => Type::Bool,
+            // The runtime shows and compares it like a text that isn't there.
+            Some(Ty::None) => Type::Text,
             Some(ty) => checked.known.shape(ty).map_or(Type::Int, |shape| self.forms[shape as usize]),
         }
     }
