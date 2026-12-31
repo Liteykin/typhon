@@ -576,7 +576,8 @@ impl Objects {
             if let Expr::Attribute { object, name } = tree[place] {
                 tree.setter(name).inspect(|&setter| own(found, object, &[setter]));
             }
-            if stays {
+            // The first value of an attribute takes nothing away, and nobody has looked at that place yet.
+            if stays || checked.first_sets.contains(&place) {
                 continue;
             }
             if !matches!(tree[place], Expr::Attribute { .. }) {
@@ -590,10 +591,6 @@ impl Objects {
                 let (shape, class) = (known.shape(checked.ty(object)), known.class_number(checked.ty(object)));
                 let fields = class.map_or(&[][..], |class| &known.classes[class as usize].fields);
                 let index = fields.iter().position(|f| f.name.sym == name);
-                // There is nothing in this place yet, and nobody has looked at it.
-                if checked.first_sets.contains(&place) {
-                    continue;
-                }
                 if index != Some(TRACE) || !class.is_some_and(|class| known.is_exception(class)) {
                     release(found, Some(checked.ty(place)));
                 }
