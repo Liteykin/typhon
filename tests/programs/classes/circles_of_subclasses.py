@@ -40,3 +40,33 @@ def go(n: int) -> int:
 
 
 print(go(50))
+
+
+class Base:
+    """Can't be in a circle, but objects of the class below can."""
+
+    def __init__(self, number: int) -> None:
+        self.number = number
+
+
+class Linked(Base):
+    def __init__(self, number: int) -> None:
+        super().__init__(number)
+        self.other: Linked | None = None
+
+
+def linked(number: int) -> Linked:
+    first, second = Linked(number), Linked(number + 1)
+    first.other, second.other = second, first
+    return first
+
+
+def seen_as_base(rounds: int) -> int:
+    total = 0
+    for i in range(rounds):
+        one: Base = linked(i) if i % 2 else Base(i)
+        total += one.number
+    return total
+
+
+print(seen_as_base(10))

@@ -11,9 +11,6 @@ use typhon_ir::layout::{self, FIELDS};
 use typhon_ir::*;
 use typhon_syntax::{Arg, ClassKind, Expr, ExprId, List as Range, MethodKind, Param, Protocol, Sym};
 
-/// Where the shape of an object starts in its header.
-pub const SHAPE: i64 = 48;
-
 /// Some shapes, from the first to the last one, and what to do for them.
 type Stretch = (u16, u16, usize);
 
@@ -621,7 +618,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             return object;
         }
         let header = self.emit(Op::Get(object, 0), Type::Int);
-        let shift = self.int(SHAPE);
+        let shift = self.int(layout::SHAPE);
         self.emit(Op::Binary(Binary::Shr, header, shift), Type::Int)
     }
 

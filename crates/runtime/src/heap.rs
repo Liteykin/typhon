@@ -6,14 +6,15 @@
 
 use crate::memory::Mapping;
 use alloc::alloc::{Layout, alloc, alloc_zeroed, dealloc, handle_alloc_error, realloc};
+use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
-use core::mem::MaybeUninit;
+use core::mem::{MaybeUninit, offset_of};
 use core::ptr::null_mut;
 
 /// Sizes are rounded up to a multiple of this.
-const STEP: usize = 16;
+pub const STEP: usize = 16;
 /// Anything larger comes from the system's allocator.
-const LARGEST: usize = 1024;
+pub const LARGEST: usize = 1024;
 const SIZES: usize = LARGEST / STEP + 1;
 /// How much memory to ask the system for at first. It doubles each time.
 const FIRST_CHUNK: usize = 1 << 18;
@@ -37,32 +38,75 @@ pub struct Heap {
     next: usize,
     end: usize,
     chunk: usize,
-    /// The pieces in use, for finding leaks. Only debug builds keep track of them.
-    used: Option<BTreeSet<usize>>,
+    /// Only debug builds have this.
+    watched: Option<Box<Watched>>,
+}
+
+/// What a debug build knows about the pieces, for finding leaks.
+struct Watched {
+    /// The pieces in use.
+    used: BTreeSet<usize>,
+    /// The free pieces. The usual lists only have what [`Heap::ready`] puts there.
+    free: [*mut Free; SIZES],
 }
 
 impl Heap {
     pub const fn new() -> Heap {
-        Heap { free: [null_mut(); SIZES], next: 0, end: 0, chunk: 0, used: None }
+        Heap { free: [null_mut(); SIZES], next: 0, end: 0, chunk: 0, watched: None }
+    }
+
+    /// The offset of the address of the first free piece for so many bytes.
+    pub fn place_of_free(size: usize) -> Option<usize> {
+        let index = size.div_ceil(STEP);
+        (size <= LARGEST).then_some(offset_of!(Heap, free) + index * size_of::<*mut Free>())
     }
 
     /// The number of pieces in use, in a debug build.
     pub fn used(&self) -> usize {
-        self.used.as_ref().map_or(0, |used| used.len())
+        // Compiled code always takes the first of two that are ready, but maybe not the second.
+        let ready = self.free.iter().filter(|first| !first.is_null()).count();
+        self.watched.as_ref().map_or(0, |watched| watched.used.len() - ready)
     }
 
     /// Whether this is the address of a piece in use, in a debug build.
     pub fn has(&self, address: usize) -> bool {
-        self.used.as_ref().is_some_and(|used| used.contains(&address))
+        self.watched.as_ref().is_some_and(|watched| watched.used.contains(&address))
+    }
+
+    fn watched(&mut self) -> &mut Watched {
+        self.watched.get_or_insert_with(|| Box::new(Watched { used: BTreeSet::new(), free: [null_mut(); SIZES] }))
     }
 
     /// Keeps track of a piece in a debug build.
     #[inline(always)]
     fn note(&mut self, memory: *mut u8) -> *mut u8 {
         if cfg!(debug_assertions) {
-            self.used.get_or_insert_default().insert(memory as usize);
+            self.watched().used.insert(memory as usize);
         }
         memory
+    }
+
+    /// The first of the free pieces with this index.
+    #[inline(always)]
+    fn first(&mut self, index: usize) -> &mut *mut Free {
+        if cfg!(debug_assertions) { &mut self.watched().free[index] } else { &mut self.free[index] }
+    }
+
+    /// Makes sure that there is a free piece for `size` bytes where compiled code looks for it, and
+    /// returns the first one. It stays there.
+    pub fn ready(&mut self, size: usize) -> *mut u8 {
+        let index = size.div_ceil(STEP);
+        if self.free[index].is_null() {
+            // In a debug build, only this puts pieces there. Compiled code finds the second one by
+            // itself, as it does with most of them otherwise.
+            for _ in 0..if cfg!(debug_assertions) { 2 } else { 1 } {
+                let piece = self.get(size).cast::<Free>();
+                // SAFETY: every piece has room for an address, and nobody else uses this one.
+                unsafe { (*piece).next = self.free[index] };
+                self.free[index] = piece;
+            }
+        }
+        self.free[index].cast()
     }
 
     /// Memory for `size` bytes, aligned to 16. Its contents are undefined.
@@ -72,13 +116,13 @@ impl Heap {
             return self.large(size).unwrap_or_else(|| handle_alloc_error(layout(size)));
         }
         let index = size.div_ceil(STEP);
-        let first = self.free[index];
+        let first = *self.first(index);
         if first.is_null() {
             let new = self.cut(index * STEP);
             return self.note(new);
         }
         // SAFETY: only `give_back` puts pieces on the list, and it writes this first.
-        self.free[index] = unsafe { (*first).next };
+        *self.first(index) = unsafe { (*first).next };
         self.note(first.cast())
     }
 
@@ -149,7 +193,7 @@ impl Heap {
     #[inline(always)]
     fn forget(&mut self, memory: *mut u8) {
         if cfg!(debug_assertions) {
-            let known = self.used.as_mut().is_some_and(|used| used.remove(&(memory as usize)));
+            let known = self.watched().used.remove(&(memory as usize));
             assert!(known, "this memory was given back twice");
         }
     }
@@ -181,7 +225,7 @@ impl Heap {
             // SAFETY: the caller gave up the memory. The pattern exposes code that still reads it.
             unsafe { memory.write_bytes(0xDD, size) };
         }
-        let (memory, first) = (memory.cast::<Free>(), &mut self.free[size.div_ceil(STEP)]);
+        let (memory, first) = (memory.cast::<Free>(), self.first(size.div_ceil(STEP)));
         // SAFETY: every piece has room for an address, and the caller gave up this one.
         unsafe { (*memory).next = *first };
         *first = memory;

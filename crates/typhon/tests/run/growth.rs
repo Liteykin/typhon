@@ -111,23 +111,16 @@ fn failures_share_what_they_release() {
 
 /// Every call can be a line of a traceback, and all of these are in the same line of the source. A
 /// finished program doesn't show whether its text is there once, because `clang` merges equal ones.
-/// What stands in for `clang` here is a script, which Windows doesn't start.
 #[cfg(unix)]
 #[test]
 fn calls_in_a_long_line_share_it() {
     let program = Temporary::new("long.py");
-    let path = std::env::var("PATH").expect("there is one");
     let sizes = TIMES.map(|times| {
         let calls: Vec<String> = (0..times).map(|n| format!("Row({n})")).collect();
         let class = "class Row:\n    def __init__(self, number: int) -> None:\n        if number < 0:\n            \
                      raise ValueError(number)\n        self.number = number\n";
         program.write(&format!("{class}\n\nrows = [{}]\nprint(len(rows))\n", calls.join(", ")));
-        let mut build = typhon();
-        build.env("PATH", format!("{ROOT}/tests/support/echo:{path}")).args(["build", "--emit", "asm"]);
-        let done = run(build.arg(&program.0));
-        assert_eq!(done.code, Some(0), "{}", done.err);
-        assert!(done.out.contains("unnamed_addr"), "this isn't the text for `clang`");
-        done.out.len() as u64
+        text_for_clang(&program.0).len() as u64
     });
     let growth = growth(sizes);
     assert!(growth < MOST, "a call takes {growth:.2} times as much in a large program: {sizes:?}");

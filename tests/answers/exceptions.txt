@@ -1,4 +1,4 @@
-tests/answers/exceptions.py: 1772 bytes of machine code, 1 of 4 checks proven unnecessary
+tests/answers/exceptions.py: 1900 bytes of machine code, 1 of 4 checks proven unnecessary
 
 Nothing inside a loop is checked or slow.
 
@@ -21,7 +21,7 @@ def safe(text: str) -> int
 def logged(text: str) -> int
   --> tests/answers/exceptions.py:15
 
-        code 276 bytes
+        code 340 bytes
        calls read
    called by <module>
       prints yes
@@ -47,7 +47,7 @@ def part(d: dict[str, int], k: str, sep: str) -> int
 def first(xs: list[int]) -> int
   --> tests/answers/exceptions.py:33
 
-        code 360 bytes
+        code 424 bytes
        calls at
    called by <module>
       prints yes

@@ -453,6 +453,12 @@ impl Function {
         matches!(self.ty(object), Type::Text | Type::Object) || self.is_mixed(self.ty(object))
     }
 
+    /// Whether an object comes from a place in memory. Then it often has more than one owner.
+    pub fn is_placed(&self, object: Val) -> bool {
+        let op = self.op(self.owner(object));
+        matches!(op, Op::Get(..) | Op::At(..) | Op::Load(_) | Op::Select(..) | Op::Unary(Unary::Moved, _))
+    }
+
     /// Whether the objects of a type really have another shape.
     pub fn is_mixed(&self, ty: Type) -> bool {
         matches!(ty, Type::Ref(shape) if self.mixed.has(shape.0.into()))

@@ -3,13 +3,15 @@
 //! Every value on the heap counts its owners. An operation borrows what it uses, unless it says
 //! otherwise. Code that owns a value releases it right after the last use. A value that is passed
 //! on for the last time changes hands without any counting, and a value on loan, which something
-//! else certainly keeps alive, is never counted.
+//! else certainly keeps alive, is never counted. A value from a place that gets another one later
+//! takes over the owner that the place had.
 
 use crate::live::{Edges, homes, needed_from_outside, uses_at_end};
 use crate::pause::common_parent;
 use crate::rebuild::Rebuild;
 use crate::{Block, Counter, End, Function, List, Loop, Op, Part, Routine, Target, Type, Unary, Val};
 use std::collections::HashMap;
+use typhon_base::QuickSet;
 
 /// How the code that has a value holds it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -121,6 +123,7 @@ pub(crate) fn own(f: &Function, live: &[bool], holds: &Holds) -> (Function, Vec<
         needed,
         values: vec![Val(u32::MAX); f.ops.len()],
         last: vec![Val(u32::MAX); f.ops.len()],
+        moving: QuickSet::default(),
         blocks: vec![],
         between: vec![],
         late: f.all_blocks().map(|_| None).collect(),
@@ -253,6 +256,8 @@ struct Own<'f> {
     values: Vec<Val>,
     /// The last operation of the current block that uses each value.
     last: Vec<Val>,
+    /// See [`Own::find_moving`].
+    moving: QuickSet<Val>,
     /// The new number of each block.
     blocks: Vec<Block>,
     /// The blocks that were added on the way to an old one, each with that old block.
@@ -318,6 +323,7 @@ impl Own<'_> {
         for param in f.params(block).filter(|p| self.live[p.0 as usize]) {
             self.drop_if_unused(param);
         }
+        self.find_moving(&body);
         for v in body {
             self.op(v);
         }
@@ -327,8 +333,30 @@ impl Own<'_> {
         }
     }
 
+    /// Finds the values that take over the owner of the place where they were read, and what is
+    /// taken out of that place later. Up to then the place has the object, which keeps it alive
+    /// without another owner.
+    fn find_moving(&mut self, body: &[Val]) {
+        let f = self.to.old;
+        for &v in body {
+            let Op::Unary(Unary::Moved, old) = f.op(v) else { continue };
+            let read = f.owner(old);
+            let is_read_here =
+                matches!(f.op(read), Op::Get(..) | Op::At(..) | Op::Load(_)) && f.home(read) == f.home(v);
+            let is_kept = is_read_here && self.holds.get(read) == Hold::Kept;
+            if is_kept && self.is_unused(v) && self.moving.insert(read) {
+                self.moving.insert(v);
+            }
+        }
+    }
+
+    /// Whether a value has an owner that nobody needs.
+    fn is_unused(&self, v: Val) -> bool {
+        self.holds.get(v).is_owned() && self.last[v.0 as usize].0 == u32::MAX
+    }
+
     fn drop_if_unused(&mut self, v: Val) {
-        if self.holds.get(v).is_owned() && self.last[v.0 as usize].0 == u32::MAX {
+        if self.is_unused(v) && !self.moving.contains(&v) {
             self.drop(v);
         }
     }
@@ -363,7 +391,7 @@ impl Own<'_> {
             op => op.with(|u| self.get(u)),
         };
         self.values[v.0 as usize] = self.to.emit(op, f.ty(v));
-        if self.holds.get(v) == Hold::Kept {
+        if self.holds.get(v) == Hold::Kept && !self.moving.contains(&v) {
             self.keep(v);
         }
         // Like Python, this starts with what was made last.

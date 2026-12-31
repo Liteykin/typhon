@@ -12,7 +12,7 @@ use crate::objects::{self, Objects, Ref};
 #[cfg(unix)]
 use crate::os::shared::Shared;
 use crate::slots::Slots;
-use crate::text::{Outer, Text, Texts};
+use crate::text::{Outer, Position, Text, Texts};
 use crate::word::{self, Word};
 use crate::{exports, os, patterns, text};
 use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
@@ -56,7 +56,11 @@ pub struct Context {
     /// Isn't 0 while objects have large numbers, and is never a small word then. See
     /// [`crate::large`].
     pub(crate) large: u64,
+    /// Isn't 0 when it is time to search for objects that only own each other.
+    pub(crate) wants_search: u64,
     pub(crate) heap: Heap,
+    /// The last place that was looked up in a text that isn't only ASCII.
+    pub(crate) position: Position,
     /// A result that needs more than 64 bits, if there is one. See [`word::answer`].
     pub(crate) result: Word,
     pub(crate) has_result: bool,
@@ -114,10 +118,21 @@ pub const TAKEN: usize = offset_of!(Context, taken);
 pub const POINT: usize = offset_of!(Context, point);
 /// The offset of the number that isn't 0 while objects have large numbers.
 pub const LARGE: usize = offset_of!(Context, large);
+/// The offset of the number that isn't 0 when the next object that can be in a circle has to come
+/// from [`Routine::New`].
+pub const WANTS_SEARCH: usize = offset_of!(Context, wants_search);
+/// The offset of the address of the text whose characters were looked at last.
+pub const LAST_TEXT: usize = offset_of!(Context, position);
 /// The offset of the further parts of a result.
 pub const EXTRA: usize = offset_of!(Context, extra);
 /// The offset of the program's module variables, 8 bytes each.
 pub const GLOBALS: usize = size_of::<Context>();
+
+/// The offset of the address of the first free piece of memory for objects of this size, which
+/// starts with the address of the next one. There are none for large objects.
+pub fn free_pieces(size: usize) -> Option<usize> {
+    Some(offset_of!(Context, heap) + Heap::place_of_free(size)?)
+}
 
 /// The offset of the address of a routine.
 pub fn routine(routine: Routine) -> usize {
@@ -160,7 +175,9 @@ impl Context {
             taken: [0; MOST_TAKEN + 1],
             point: 0,
             large: 0,
+            wants_search: 0,
             heap: Heap::new(),
+            position: Position::NONE,
             result: Word::ZERO,
             has_result: false,
             larges: None,

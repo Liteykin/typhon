@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod chosen;
+mod fresh;
 mod function;
 mod growing;
 mod here;

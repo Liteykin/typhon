@@ -78,18 +78,21 @@ static LETTERS: [Letter; 128] = {
 };
 
 /// Where a character is in a text that isn't only ASCII.
-#[derive(Default)]
-struct Position {
+#[repr(C)]
+pub struct Position {
+    /// The address of the text, or 0.
     text: usize,
     character: usize,
     byte: usize,
 }
 
+impl Position {
+    pub const NONE: Position = Position { text: 0, character: 0, byte: 0 };
+}
+
 /// What the runtime keeps for programs with text.
 #[derive(Default)]
 pub struct Texts {
-    /// The last place that was looked up.
-    position: Position,
     /// What is being written into a text, if it is too much for the buffer.
     pub captured: Vec<u8>,
     /// What the program has printed, while it captures its own output.
@@ -181,7 +184,7 @@ impl Text {
     /// character after the other, or look at the same one again.
     #[inline(always)]
     fn near_byte_of(self, cx: &mut Context, place: usize) -> Option<usize> {
-        let Texts { position, .. } = cx.known_texts()?;
+        let position = &mut cx.position;
         let ahead = place.wrapping_sub(position.character);
         if position.text != self.address() || ahead > 1 {
             return None;
@@ -199,7 +202,7 @@ impl Text {
         if place == self.length() {
             return self.size();
         }
-        let position = &mut cx.texts().position;
+        let position = &mut cx.position;
         if position.text != self.address() || position.character.abs_diff(place) > place {
             *position = Position { text: self.address(), character: 0, byte: 0 };
         }
@@ -232,10 +235,8 @@ impl Text {
 
     /// Notes that this text is freed or moved.
     pub fn forget(self, cx: &mut Context) {
-        if let Some(texts) = cx.known_texts()
-            && texts.position.text == self.address()
-        {
-            texts.position = Position::default();
+        if cx.position.text == self.address() {
+            cx.position = Position::NONE;
         }
     }
 }

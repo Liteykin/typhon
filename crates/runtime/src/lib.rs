@@ -124,10 +124,15 @@ mod word;
 #[allow(unsafe_code)]
 mod zstd;
 
-pub use context::{Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, POINT, TAKEN, WHOLES, routine};
+pub use context::{
+    Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, LAST_TEXT, POINT, TAKEN, WANTS_SEARCH, WHOLES,
+};
+pub use context::{free_pieces, routine};
 pub use errors::{Told, parts_of};
+pub use heap::{LARGEST as LARGEST_PIECE, STEP as PIECE};
 pub use machine::{Machine, Stop, Versions, Wide};
 pub use memory::Code;
+pub use objects::{Link, Objects, Shape};
 #[cfg(unix)]
 pub use os::processes::geteuid;
 pub use os::{FAULTS_NEED_STACK, STACK_RESERVE, complain};

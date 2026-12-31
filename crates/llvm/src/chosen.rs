@@ -4,8 +4,8 @@
 //! takes long, everything that goes on with the result waits for it each time. The processor is
 //! good at guessing which class comes next, so these ways stay apart.
 
+use typhon_ir::layout::SHAPE;
 use typhon_ir::{Binary, Block, End, Function, Op, Type, Val};
-use typhon_lower::SHAPE;
 
 /// The blocks that only run for some classes, and calculate more than one gets for free.
 pub fn chosen(f: &Function) -> Vec<Block> {
