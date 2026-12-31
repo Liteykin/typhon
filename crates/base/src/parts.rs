@@ -39,6 +39,8 @@ pub struct Row {
     pub takes_view: bool,
     /// Whether it makes bytes, or says that a function of the runtime does.
     pub makes_bytes: bool,
+    /// Whether it has an `Any` in a type.
+    pub takes_any: bool,
     /// Where its names and what it needs start in their tables, and how many there are.
     pub names: (u16, u8),
     pub needs: (u32, u16),

@@ -788,7 +788,12 @@ impl<'a> Parser<'a> {
     /// Reads what the program needs of the library, and is ready for the text again.
     fn library(&mut self, files: &[usize]) -> Result<()> {
         self.in_library = true;
-        self.find_needed(files);
+        let mut files = files.to_vec();
+        if self.find_needed(&files) {
+            // The parser would only see it after everything else, and start over.
+            files.push(Source::ANY);
+            self.find_needed(&files);
+        }
         self.has_prelude = !self.needed[Source::PRELUDE].is_empty() || files.contains(&Source::PRELUDE);
         if self.has_prelude {
             self.exceptions()?;

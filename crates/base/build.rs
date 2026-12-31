@@ -233,7 +233,7 @@ impl<'a> Tables<'a> {
                 .map(|file| file as usize - 1)
         };
         let own = self.parts[first + index].module.map_or(file, |module| module as usize - 1);
-        let (mut all, mut makes_bytes) = (vec![], false);
+        let (mut all, mut makes_bytes, mut takes_any) = (vec![], false, false);
         let mut lo = part.place.start;
         let methods = parts[index + 1..].iter().filter(|method| method.class == Some(index));
         let methods = methods.map(|method| method.place.clone()).filter(|place| place.start < part.place.end);
@@ -243,6 +243,7 @@ impl<'a> Tables<'a> {
             // `print` calls this.
             let write = piece.contains("file=").then_some(("write", Named::ForCompiler));
             for (word, stands) in parts::needs(piece).chain(write) {
+                takes_any |= word == "Any" && part.module.is_none();
                 let of = match stands {
                     // Any file can have it.
                     Named::ForCompiler => None,
@@ -287,6 +288,7 @@ impl<'a> Tables<'a> {
         all.dedup();
         let row = &mut self.parts[first + index];
         row.makes_bytes = file as u8 + 1 > BYTES && makes_bytes || row.module == Some(BYTES);
+        row.takes_any = takes_any;
         row.needs = (self.needs.len() as u32, all.len() as u16);
         self.needs.extend(all.into_iter().map(|need| need as u16));
     }

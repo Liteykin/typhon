@@ -269,6 +269,8 @@ struct Search<'s> {
     source: &'s Source,
     /// The files that something may be needed of.
     is_in: [bool; Source::IMPORTED],
+    /// Whether something that it needs has an `Any`.
+    has_any: bool,
     /// Whether the program can have bytes, and whether it has a `memoryview`.
     has_bytes: bool,
     has_views: bool,
@@ -301,6 +303,7 @@ impl<'s> Search<'s> {
             source,
             is_in: [false; Source::IMPORTED],
             has_bytes: false,
+            has_any: false,
             has_views: false,
             packed,
             packed_file: file,
@@ -384,6 +387,7 @@ impl<'s> Search<'s> {
 
     fn follow_part(&mut self, part: Part) {
         self.has_bytes |= part.row().makes_bytes;
+        self.has_any |= part.row().takes_any;
         for need in part.needs() {
             match need {
                 Need::Part(part) if self.is_in[part.file()] => self.find(part.index()),
@@ -457,8 +461,9 @@ impl<'s> Search<'s> {
 }
 
 impl Parser<'_> {
-    /// Finds out what of these files, and of those that they import, the program needs.
-    pub(super) fn find_needed(&mut self, files: &[usize]) {
+    /// Finds out what of these files, and of those that they import, the program needs. Whether that
+    /// has an `Any`, and nobody has asked for what one needs.
+    pub(super) fn find_needed(&mut self, files: &[usize]) -> bool {
         let source = self.source;
         let mut read = vec![Source::PRELUDE, Source::FUNCTIONS];
         let own = (0..source.files().len()).filter(|&file| !Source::is_library(file));
@@ -634,6 +639,7 @@ impl Parser<'_> {
 
         self.unseen = search.unseen();
         self.needed = search.needed();
+        search.has_any && !search.is_in[Source::ANY]
     }
 
     /// Reads what the program needs of the file that this is in.
