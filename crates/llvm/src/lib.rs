@@ -30,10 +30,10 @@ const RUNTIME: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/runtime.o"));
 #[cfg(windows)]
 const RUNTIME: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/runtime.lib"));
 
-/// What the linker has to know: to leave out everything that isn't needed, and where to find the
-/// functions of the system.
+/// What the linker has to know: to leave out everything that isn't needed, such as notes about where
+/// the parts of a program come from, and where to find the functions of the system.
 const LINKING: &[&str] = if cfg!(target_os = "macos") {
-    &["-Wl,-dead_strip", "-Wl,-x"]
+    &["-Wl,-dead_strip", "-Wl,-x", "-Wl,-S"]
 } else if cfg!(windows) {
     // The runtime names all functions of the system that it uses. So neither the libraries nor the
     // linker of Visual Studio have to be there.

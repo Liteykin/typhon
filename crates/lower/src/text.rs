@@ -56,7 +56,8 @@ impl Builder<'_, '_, '_> {
         self.emit(Op::Runtime(routine, args), ty)
     }
 
-    fn nothing(&mut self) -> Val {
+    /// `None` as a value of its own.
+    pub fn nothing(&mut self) -> Val {
         self.emit(Op::Null, Type::Text)
     }
 
@@ -410,7 +411,7 @@ impl Builder<'_, '_, '_> {
             }
             Takes::MaybeText => {
                 let value = self.value_or_nothing(id);
-                value.unwrap_or_else(|| self.nothing())
+                self.or_none(value)
             }
             Takes::Place(_) => match self.value_or_nothing(id) {
                 Some(value) => self.widen(value),

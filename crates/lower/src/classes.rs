@@ -180,7 +180,8 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                 let function = checked.known.property_above(class, name).expect("the checker found it");
                 let itself = self.behind_super(object);
                 let value = self.call_function(function, &[itself]);
-                return self.of_own_class(function, class, value).expect("a property has a value");
+                let value = self.of_own_class(function, class, value);
+                return self.or_none(value);
             }
             Ty::Int | Ty::Bool | Ty::Float => return self.part_of_number(object, name),
             _ => {}
@@ -209,7 +210,8 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             Member::Method(_) if self.program.is_union(class) => self.any_member(class, name, object),
             Member::Method(function) => {
                 let value = self.dispatch(class, name, object, &[]);
-                self.of_own_class(function, class, value).expect("a property has a value")
+                let value = self.of_own_class(function, class, value);
+                self.or_none(value)
             }
             Member::Shared(_) => self.shared(class, name, object),
         }
@@ -229,20 +231,20 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             }
         };
         let Member::Method(property) = self.member(class, name) else { unreachable!("the caller has seen it") };
-        let ty = self.program.whole.signatures[property as usize].returns.expect("a property has a value");
+        let ty = self.program.whole.signatures[property as usize].returns;
         let value = self.by_class(class, object, of, |b, found| {
             let value = match (found & 3, found >> 2) {
                 (0, function) => b.call_function(function, &[object])?,
-                (1, offset) => b.emit(Op::Get(object, offset), ty),
+                (1, offset) => b.emit(Op::Get(object, offset), ty?),
                 (_, class) => {
                     let Member::Field(index) = b.member(class as u16, name) else { unreachable!("seen above") };
                     b.need_attribute(object, class as u16, index, false);
                     b.get(object, class as u16, index)
                 }
             };
-            Some(b.fit(value, ty))
+            Some(b.fit(value, ty?))
         });
-        value.expect("every path has a value")
+        self.or_none(value)
     }
 
     /// The object whose attribute or method is needed. A test may have said which class it
@@ -317,8 +319,12 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         if let Some((shape, index)) = self.settled(object, class, index) {
             return self.get_part(object, shape, index);
         }
+        let shape = self.program.shape_of_class(class);
+        if self.program.forms.is_nothing(Type::Ref(shape), index) {
+            return self.nothing();
+        }
         let place = self.program.place_in(class, index);
-        let ty = self.field_type(self.program.shape_of_class(class), index);
+        let ty = self.field_type(shape, index);
         let get = |b: &mut Self, at: u32| Some(b.emit(Op::Get(object, at), ty));
         self.by_class(class, object, place, get).expect("it has a value")
     }
@@ -370,6 +376,9 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
 
     /// The same for any object on the heap.
     pub fn get_part(&mut self, object: Val, shape: Shape, index: u32) -> Val {
+        if self.program.forms.is_nothing(Type::Ref(shape), index) {
+            return self.nothing();
+        }
         let what = self.what_field(shape, index);
         if let Some(value) = self.recall(object, what) {
             return value;
@@ -398,7 +407,8 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
     pub fn set_part(&mut self, object: Val, shape: Shape, index: u32, value: Val, first: bool) {
         let ty = self.field_type(shape, index);
         let (is_ref, value) = (self.holds_objects(ty), self.fit(value, ty));
-        let old = (is_ref && !first).then(|| self.get_part(object, shape, index));
+        let has_old = is_ref && !first && !self.program.forms.is_nothing(Type::Ref(shape), index);
+        let old = has_old.then(|| self.get_part(object, shape, index));
         self.emit(Op::Set(object, self.offset(shape, index), value), Type::Nothing);
         let what = self.what_field(shape, index);
         self.forget(object, what);
