@@ -118,9 +118,10 @@ pub fn empty(folder: &Path) -> io::Result<u64> {
 }
 
 /// What `act` returns, or `None` if another process has deleted the file. On Windows, nobody may open
-/// a deleted file or folder while somebody still has it open, so this waits a moment for that.
+/// a deleted file or folder while somebody still has it open, so this waits until it is closed. On a
+/// busy computer, that can take seconds.
 fn unless_gone<T>(act: impl Fn() -> io::Result<T>) -> io::Result<Option<T>> {
-    let mut tries = if cfg!(windows) { 50 } else { 0 };
+    let mut tries = if cfg!(windows) { 500 } else { 0 };
     loop {
         match act() {
             Err(problem) if problem.kind() == ErrorKind::NotFound => return Ok(None),
