@@ -325,7 +325,7 @@ impl Builder<'_, '_, '_> {
                 return Some(self.get(object, class as u16, index as u32));
             }
         }
-        Some(self.value(default))
+        Some(self.value_of_default(default))
     }
 
     /// `value(...)` for a function, or for an object that has `__call__`.

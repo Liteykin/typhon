@@ -136,12 +136,20 @@ impl Builder<'_, '_, '_> {
         self.names_fit(callee, params, &given, None);
         for index in 0..params.len() {
             if given[index].is_none() {
-                let default = params[index].default.map(|default| self.value(default));
+                let default = params[index].default.map(|default| self.value_of_default(default));
                 given[index] = Some(self.left_out(params, index, given[params.len() - 1], default));
             }
         }
         self.options = None;
         given.into_iter().flatten().collect()
+    }
+
+    /// The value of a default. If that is a call, what is after its own `**` is something else.
+    pub fn value_of_default(&mut self, default: ExprId) -> Val {
+        let options = self.options.take();
+        let value = self.value(default);
+        self.options = options;
+        value
     }
 
     /// The same for those that aren't left out.
