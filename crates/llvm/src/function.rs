@@ -1211,7 +1211,11 @@ impl<'t, 'p> Translator<'t, 'p> {
                     self.program.acts_at_ends(),
                 ) =>
             {
-                self.line(format_args!("call {OWN} void {loser}(ptr {})", args[0]));
+                // Most functions end with letting go of what they have. To repeat the code there
+                // costs more time to compile than it saves.
+                let is_once = self.f.depth(self.f.home(self.now)) == 0;
+                let how = if is_once { " noinline" } else { "" };
+                self.line(format_args!("call {OWN} void {loser}(ptr {}){how}", args[0]));
                 self.leave_if_large(v);
             }
             Routine::Keep | Routine::Drop => {

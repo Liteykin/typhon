@@ -6,13 +6,13 @@
 //! object with a mark, one of another class, the last owner of a list, and memory that was never
 //! used.
 //!
-//! LLVM repeats the code that lets go of an object where that pays off. But making one stays a
+//! LLVM may repeat the code that lets go of an object inside of loops. But making one stays a
 //! call: only its result is known to be apart from all other objects, and a loop that changes the
 //! object can keep it in registers because of that.
 
 use crate::module::{Constants, OWN, RUNTIME};
 use std::fmt::Write;
-use typhon_ir::layout::{self, BYTES, Layout, NOTED, OWNERS, ROOM};
+use typhon_ir::layout::{self, BYTES, FOREVER, Layout, NOTED, OWNERS, ROOM};
 use typhon_ir::{Shape, Type, place};
 use typhon_runtime::{LARGEST_PIECE, LAST_RUN, PIECE, RUN, WANTS_SEARCH, free_pieces};
 
@@ -87,27 +87,23 @@ slow:
         }
         if !self.fresh.frees.contains(&number) {
             self.fresh.frees.push(number);
+            let note = self.memory_note(place::HEADER);
+            if is_text {
+                self.functions += &text_loser(note);
+                return Some("@drop0".into());
+            }
             // An object that can be in a circle is noted when it loses an owner but not the last.
             let others = (header(number) - 1) | if in_circle { NOTED as i64 } else { 0 };
-            // The only mark of a text says that it is a part of the program.
-            let marked = if is_text { "done" } else { "other" };
-            let dead = match pieces {
-                _ if is_text => {
-                    self.functions += &end_text();
-                    Some(format!("dead{number}:\n  call {OWN} void @end_text(ptr %o)\n  br label %done\n"))
-                }
-                Some(pieces) => Some(self.dead(number, pieces)),
-                None => None,
-            };
-            let last = match dead {
-                Some(_) => format!(
-                    "%last = icmp eq i64 %header, {}\n  br i1 %last, label %dead{number}, label %more",
-                    header(number)
+            let (last, dead) = match pieces {
+                Some(pieces) => (
+                    format!(
+                        "%last = icmp eq i64 %header, {}\n  br i1 %last, label %dead{number}, label %more",
+                        header(number)
+                    ),
+                    self.dead(number, pieces),
                 ),
-                None => "br label %more".into(),
+                None => ("br label %more".into(), String::new()),
             };
-            let dead = dead.unwrap_or_default();
-            let note = self.memory_note(place::HEADER);
             let _ = write!(
                 self.functions,
                 "define internal {OWN} void @drop{number}(ptr %o) #0 {{
@@ -120,7 +116,7 @@ more:
   %owners = xor i64 %header, {others}
   %rest = add i64 %owners, -2
   %stays = icmp ult i64 %rest, {most}
-  br i1 %stays, label %stays{number}, label %{marked}
+  br i1 %stays, label %stays{number}, label %other
 stays{number}:
   %less = add i64 %header, -1
   store i64 %less, ptr %o, !tbaa !{note}
@@ -170,8 +166,38 @@ done:
     }
 }
 
-/// The function that does the same for a text. Its size is only known when the program runs, and the
-/// runtime can remember where its characters are. That is too much code to repeat it everywhere.
+/// The same function for a text, whose only mark says that it is a part of the program.
+fn text_loser(note: usize) -> String {
+    format!(
+        "define internal {OWN} void @drop0(ptr %o) #0 {{
+  %none = icmp eq ptr %o, null
+  br i1 %none, label %done, label %some
+some:
+  %header = load i64, ptr %o, !tbaa !{note}
+  %less = add i64 %header, -1
+  %last = icmp eq i64 %less, 0
+  br i1 %last, label %dead0, label %more
+more:
+  %mark = and i64 %header, {FOREVER}
+  %stays = icmp eq i64 %mark, 0
+  br i1 %stays, label %stays0, label %done
+stays0:
+  store i64 %less, ptr %o, !tbaa !{note}
+  br label %done
+dead0:
+  call {OWN} void @end_text(ptr %o)
+  br label %done
+done:
+  ret void
+}}
+
+{}",
+        end_text()
+    )
+}
+
+/// Gives back the memory of a text. Its size is only known when the program runs, and the runtime
+/// can remember where its characters are. That is too much code to repeat it everywhere.
 fn end_text() -> String {
     let pieces = context(free_pieces(0).expect("this is small"));
     format!(
