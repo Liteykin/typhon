@@ -359,11 +359,10 @@ impl<'f> Loans<'f> {
                 }
                 // An exception is released once it was handled. If this function never had it,
                 // nothing here is on loan from it, and the exception counts what it holds by
-                // itself.
+                // itself. Its places have no numbers, so no known one loses anything.
                 if routine == Routine::Handled || routine == Routine::Forget && self.throws {
                     debug_assert!(!routine.asks());
                     loss.shapes.add_all(&self.shapes.raised);
-                    loss.places.insert(ANY_PLACE);
                 }
                 if routine.asks() || f.can_end(v) {
                     loss.add(&self.shapes.asked);
