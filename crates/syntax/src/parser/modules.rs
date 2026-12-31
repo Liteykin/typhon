@@ -547,10 +547,11 @@ impl<'a> Parser<'a> {
         const OF_ALL: [&str; 7] =
             ["__builtins__", "__class__", "__dict__", "__loader__", "__package__", "__path__", "__spec__"];
         let problem = Diagnostic::new("E0303", format!("the module `{module}` has no `{text}`"), span, "");
-        if self.is_of_other_system(file, text) || self.source.is_elsewhere(file, text) {
+        let is_later = self.source.is_later(file, text);
+        if self.is_of_other_system(file, text) || !is_later && self.source.is_elsewhere(file, text) {
             return Box::new(only_elsewhere(problem));
         }
-        if self.source.is_later(file, text) || OF_ALL.contains(&text) || Detail::in_text(text).is_some() {
+        if is_later || OF_ALL.contains(&text) || Detail::in_text(text).is_some() {
             return self.later(&format!("`{module}.{text}` is"), module, name);
         }
         let whole = format!("{module}.{text}");
@@ -827,7 +828,7 @@ impl<'a> Parser<'a> {
                     return Err(Box::new(only_elsewhere(Diagnostic::new("E0305", title, span, ""))));
                 }
                 if !self.in_library && self.source.is_later(file, &path[..end]) {
-                    return Err(missing(path, path, span));
+                    return unsupported(&format!("the module `{path}` is"), span);
                 }
                 if !self.in_library {
                     self.imported.push(file);

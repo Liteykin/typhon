@@ -1,0 +1,83 @@
+error[E0901]: the module `antigravity` is not supported yet
+  --> tests/errors/imports/modules_that_windows_lacks.py:3:8
+   |
+ 3 | import antigravity
+   |        ^^^^^^^^^^^
+
+error[E0305]: there is no module `curses`
+  --> tests/errors/imports/modules_that_windows_lacks.py:5:8
+   |
+ 5 | import curses.ascii
+   |        ^^^^^^^^^^^^
+   |
+   = note: Python only has it on another system
+
+error[E0305]: there is no module `fcntl`
+  --> tests/errors/imports/modules_that_windows_lacks.py:6:8
+   |
+ 6 | import fcntl
+   |        ^^^^^
+   |
+   = note: Python only has it on another system
+
+error[E0901]: the module `mmap` is not supported yet
+  --> tests/errors/imports/modules_that_windows_lacks.py:7:8
+   |
+ 7 | import mmap
+   |        ^^^^
+
+error[E0901]: the module `socket` is not supported yet
+  --> tests/errors/imports/modules_that_windows_lacks.py:9:8
+   |
+ 9 | import socket
+   |        ^^^^^^
+
+error[E0901]: the module `locale` is not supported yet
+   --> tests/errors/imports/modules_that_windows_lacks.py:10:6
+    |
+ 10 | from locale import getlocale
+    |      ^^^^^^
+
+error[E0901]: `logging.handlers.SysLogHandler` is not supported yet
+   --> tests/errors/imports/modules_that_windows_lacks.py:11:30
+    |
+ 11 | from logging.handlers import SysLogHandler
+    |                              ^^^^^^^^^^^^^
+
+error[E0901]: the module `select` is not supported yet
+   --> tests/errors/imports/modules_that_windows_lacks.py:12:6
+    |
+ 12 | from select import select
+    |      ^^^^^^
+
+error[E0901]: the module `webbrowser` is not supported yet
+   --> tests/errors/imports/modules_that_windows_lacks.py:13:6
+    |
+ 13 | from webbrowser import open_new
+    |      ^^^^^^^^^^
+
+error[E0901]: `calendar.LocaleTextCalendar` is not supported yet
+   --> tests/errors/imports/modules_that_windows_lacks.py:19:16
+    |
+ 19 | print(calendar.LocaleTextCalendar().formatmonth(2026, 12))
+    |                ^^^^^^^^^^^^^^^^^^
+
+error[E0901]: `os.execv` is not supported yet
+   --> tests/errors/imports/modules_that_windows_lacks.py:20:4
+    |
+ 20 | os.execv("a.exe", ["a.exe"])
+    |    ^^^^^
+
+error[E0901]: `os.times` is not supported yet
+   --> tests/errors/imports/modules_that_windows_lacks.py:21:10
+    |
+ 21 | print(os.times())
+    |          ^^^^^
+
+error[E0901]: `os.startfile` is not supported yet
+   --> tests/errors/imports/modules_that_windows_lacks.py:22:4
+    |
+ 22 | os.startfile("a.txt")
+    |    ^^^^^^^^^
+
+13 errors in tests/errors/imports/modules_that_windows_lacks.py

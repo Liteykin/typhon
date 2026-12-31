@@ -6,14 +6,19 @@ from urllib.parse import unquote_to_bytes, urlsplit
 
 _NAME = "WindowsPath"
 
-# The paths of files are such paths.
-class _OwnPath(PureWindowsPath): pass
+@final
+class WindowsPath(Path): pass
 
-def _own_pure(*args: StrPath) -> PurePath:
-    return PureWindowsPath(*args)
+@final
+class PosixPath(Path):
+    def __init__(self, *args: StrPath) -> None:
+        raise UnsupportedOperation("cannot instantiate 'PosixPath' on your system")
 
 def _own(*args: StrPath) -> Path:
     return WindowsPath(*args)
+
+def _own_pure(*args: StrPath) -> PurePath:
+    return PureWindowsPath(*args)
 
 def _uri_of(path: str) -> str:
     drive, root, tail = ntpath.splitroot(path.replace("\\", "/"))

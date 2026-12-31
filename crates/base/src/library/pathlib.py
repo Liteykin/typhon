@@ -4,8 +4,15 @@
 import ntpath
 import os
 import posixpath
+from errno import EINVAL, EXDEV
 from fnmatch import _fits, _pieces
-from typing import Iterator, Self, Sequence, StrPath
+from io import BufferedRandom, BufferedReader, BufferedWriter, TextIOWrapper, open
+from os import OsChange, OsNames, _walk
+from os.path import abspath, expanduser, isdir, isfile, isjunction, islink, ismount, join, lexists, realpath, samefile
+from os.path import sep, splitroot
+from shutil import rmtree
+from stat import S_IFBLK, S_IFCHR, S_IFDIR, S_IFIFO, S_IFLNK, S_IFMT, S_IFREG, S_IFSOCK
+from typing import Iterator, Literal, Self, Sequence, StrPath, final
 from urllib.parse import quote
 from warnings import _deprecated_here
 

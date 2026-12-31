@@ -1,14 +1,4 @@
 
-# The paths of files, which ask the system.
-from errno import EINVAL, EXDEV
-from io import BufferedRandom, BufferedReader, BufferedWriter, TextIOWrapper, open
-from os import OsChange, OsNames, _walk
-from os.path import abspath, expanduser, isdir, isfile, isjunction, islink, ismount, join, lexists, realpath, samefile
-from os.path import sep, splitroot
-from shutil import rmtree
-from stat import S_IFBLK, S_IFCHR, S_IFDIR, S_IFIFO, S_IFLNK, S_IFMT, S_IFREG, S_IFSOCK
-from typing import Literal, final
-
 # What the system said about a file when somebody asked for the first time.
 class _Info:
     def __init__(self, path: str) -> None:
@@ -58,7 +48,87 @@ class _Known:
     def kind(self) -> int:
         return 0 if self.details is None else S_IFMT(self.details.st_mode)
 
-# All that exist here are for this system.
+class _CopyError(OSError):
+    def __init__(self, text: str, source: Path, target: Path) -> None:
+        super().__init__(EINVAL, text)
+        self._about = text
+        self._source, self._target = str(source), str(target)
+
+    @property
+    def filename(self) -> str | None:
+        return self._source
+
+    @property
+    def filename2(self) -> str | None:
+        return self._target
+
+    def __str__(self) -> str:
+        return f"[Errno {EINVAL}] {self._about}: {self._source!r} -> {self._target!r}"
+
+def _are_different(source: Path, target: Path) -> None:
+    old, new = source.info._known(True).details, target.info._known(True).details
+    if old is not None and new is not None and (old.st_dev, old.st_ino) == (new.st_dev, new.st_ino):
+        raise _CopyError("Source and target are the same file", source, target)
+
+# Everything that fits a pattern, in the order in which Python finds it. If somebody asked for one
+# or the other way to compare letters, a name without any `*` is looked for in its folder too.
+def _found(path: str, parts: list[str], follow: bool, is_exact: bool, is_asked: bool) -> Iterator[str]:
+    # What is still to do, and the next one is the last: a path with what is left of the pattern
+    # for it. For a `**`, it is a folder with the pattern for what is in it, from some letter on.
+    todo: list[tuple[str, list[str], bool, list[str], int]] = [(path, parts, False, [], 0)]
+    while todo:
+        path, parts, is_there, pattern, start = todo.pop()
+        inner: list[tuple[str, list[str], bool, list[str], int]] = []
+        if pattern:
+            for entry in _entries(path):
+                inside = join(path, entry[1:])
+                is_folder = _is_folder(entry, inside, follow)
+                if not is_folder and parts:
+                    continue
+                is_it = len(pattern) == 1 or _fits_all(inside[start:].split(sep), 0, pattern, 0, is_exact)
+                if parts:
+                    inside += sep
+                if is_it:
+                    inner.append((inside, parts, True, [], 0))
+                if is_folder:
+                    todo.append((inside, parts, True, pattern, start))
+        elif not parts:
+            if is_there or lexists(path):
+                yield path
+        elif parts[0] == "**":
+            rest = parts[1:]
+            while rest and rest[0] == "**":
+                rest = rest[1:]
+            pattern = ["**"]
+            while follow and rest and rest[0] not in ("", ".."):
+                pattern.append(rest[0])
+                rest = rest[1:]
+            todo.append((path, rest, True, pattern, len(path)))
+            if len(pattern) == 1:
+                todo.append((path, rest, is_there, [], 0))
+        elif any([sign in parts[0] for sign in "*?["]) or is_asked and parts[0] not in ("", ".."):
+            pieces, rest = _cased_pieces(parts[0], is_exact), parts[1:]
+            for entry in _entries(path):
+                inside = path + entry[1:]
+                if _fits(_cased(entry[1:], is_exact), pieces) and (not rest or _is_folder(entry, inside, True)):
+                    inner.append((inside + (sep if rest else ""), rest, True, [], 0))
+        else:
+            part, rest = parts[0], parts[1:]
+            todo.append((path + part + (sep if rest else ""), rest, is_there and part in ("", ".."), [], 0))
+        todo += reversed(inner)
+
+# What is in a folder, each with a letter for what it is.
+def _entries(folder: str) -> list[str]:
+    try:
+        names = OsNames(folder or ".", 1)
+    except OSError:
+        return []
+    return names.split("\0") if names else []
+
+def _is_folder(entry: str, path: str, follow: bool) -> bool:
+    return entry[0] == "d" or entry[0] in "l?" and isdir(path) and (follow or not islink(path))
+
+# The paths of files, which ask the system. Each one that exists here is for this system.
 class Path(_OwnPath):
     _info: _Info | None = None
 
@@ -339,99 +409,3 @@ def Path(path: PureWindowsPath, /, *args: StrPath) -> Path:
 
 def Path(*args: StrPath) -> Path:
     return _own(*args)
-
-@final
-class PosixPath(Path):
-    def __init__(self, *args: StrPath) -> None:
-        _needs_own("PosixPath")
-        super().__init__(*args)
-
-@final
-class WindowsPath(Path):
-    def __init__(self, *args: StrPath) -> None:
-        _needs_own("WindowsPath")
-        super().__init__(*args)
-
-def _needs_own(name: str) -> None:
-    if name != _NAME:
-        raise UnsupportedOperation(f"cannot instantiate '{name}' on your system")
-
-class _CopyError(OSError):
-    def __init__(self, text: str, source: Path, target: Path) -> None:
-        super().__init__(EINVAL, text)
-        self._about = text
-        self._source, self._target = str(source), str(target)
-
-    @property
-    def filename(self) -> str | None:
-        return self._source
-
-    @property
-    def filename2(self) -> str | None:
-        return self._target
-
-    def __str__(self) -> str:
-        return f"[Errno {EINVAL}] {self._about}: {self._source!r} -> {self._target!r}"
-
-def _are_different(source: Path, target: Path) -> None:
-    old, new = source.info._known(True).details, target.info._known(True).details
-    if old is not None and new is not None and (old.st_dev, old.st_ino) == (new.st_dev, new.st_ino):
-        raise _CopyError("Source and target are the same file", source, target)
-
-# Everything that fits a pattern, in the order in which Python finds it. If somebody asked for one
-# or the other way to compare letters, a name without any `*` is looked for in its folder too.
-def _found(path: str, parts: list[str], follow: bool, is_exact: bool, is_asked: bool) -> Iterator[str]:
-    # What is still to do, and the next one is the last: a path with what is left of the pattern
-    # for it. For a `**`, it is a folder with the pattern for what is in it, from some letter on.
-    todo: list[tuple[str, list[str], bool, list[str], int]] = [(path, parts, False, [], 0)]
-    while todo:
-        path, parts, is_there, pattern, start = todo.pop()
-        inner: list[tuple[str, list[str], bool, list[str], int]] = []
-        if pattern:
-            for entry in _entries(path):
-                inside = join(path, entry[1:])
-                is_folder = _is_folder(entry, inside, follow)
-                if not is_folder and parts:
-                    continue
-                is_it = len(pattern) == 1 or _fits_all(inside[start:].split(sep), 0, pattern, 0, is_exact)
-                if parts:
-                    inside += sep
-                if is_it:
-                    inner.append((inside, parts, True, [], 0))
-                if is_folder:
-                    todo.append((inside, parts, True, pattern, start))
-        elif not parts:
-            if is_there or lexists(path):
-                yield path
-        elif parts[0] == "**":
-            rest = parts[1:]
-            while rest and rest[0] == "**":
-                rest = rest[1:]
-            pattern = ["**"]
-            while follow and rest and rest[0] not in ("", ".."):
-                pattern.append(rest[0])
-                rest = rest[1:]
-            todo.append((path, rest, True, pattern, len(path)))
-            if len(pattern) == 1:
-                todo.append((path, rest, is_there, [], 0))
-        elif any([sign in parts[0] for sign in "*?["]) or is_asked and parts[0] not in ("", ".."):
-            pieces, rest = _cased_pieces(parts[0], is_exact), parts[1:]
-            for entry in _entries(path):
-                inside = path + entry[1:]
-                if _fits(_cased(entry[1:], is_exact), pieces) and (not rest or _is_folder(entry, inside, True)):
-                    inner.append((inside + (sep if rest else ""), rest, True, [], 0))
-        else:
-            part, rest = parts[0], parts[1:]
-            todo.append((path + part + (sep if rest else ""), rest, is_there and part in ("", ".."), [], 0))
-        todo += reversed(inner)
-
-# What is in a folder, each with a letter for what it is.
-def _entries(folder: str) -> list[str]:
-    try:
-        names = OsNames(folder or ".", 1)
-    except OSError:
-        return []
-    return names.split("\0") if names else []
-
-def _is_folder(entry: str, path: str, follow: bool) -> bool:
-    return entry[0] == "d" or entry[0] in "l?" and isdir(path) and (follow or not islink(path))

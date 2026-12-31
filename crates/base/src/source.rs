@@ -81,14 +81,16 @@ const SHUTIL: &str = concat!(include_str!("library/shutil.py"), include_str!("li
 #[cfg(unix)]
 const PATHLIB: &str = concat!(
     include_str!("library/pathlib.py"),
-    include_str!("library/pathlib/unix.py"),
-    include_str!("library/pathlib/files.py")
+    "\nclass _OwnPath(PurePosixPath): pass\n",
+    include_str!("library/pathlib/files.py"),
+    include_str!("library/pathlib/unix.py")
 );
 #[cfg(windows)]
 const PATHLIB: &str = concat!(
     include_str!("library/pathlib.py"),
-    include_str!("library/pathlib/windows.py"),
-    include_str!("library/pathlib/files.py")
+    "\nclass _OwnPath(PureWindowsPath): pass\n",
+    include_str!("library/pathlib/files.py"),
+    include_str!("library/pathlib/windows.py")
 );
 
 #[cfg(unix)]
@@ -995,9 +997,11 @@ impl Source {
     }
 
     /// Notes that somebody seems to import a file. Then the parser doesn't have to start again
-    /// when it gets there.
+    /// when it gets there. A module that is refused there isn't read at all.
     pub fn want(&mut self, file: usize) {
-        if Source::is_library(file) && !self.wanted.contains(&file) {
+        let module = &self.files[file].module;
+        let is_refused = || self.is_later(file, module) || self.of_other_system(file).any(|other| other == module);
+        if Source::is_library(file) && !self.wanted.contains(&file) && !is_refused() {
             self.wanted.push(file);
         }
     }
