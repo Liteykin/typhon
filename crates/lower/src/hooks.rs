@@ -81,8 +81,8 @@ impl Program<'_, '_> {
         Some(function)
     }
 
-    /// The classes whose objects can be equal to something that isn't an object, if the runtime can
-    /// find both in the same place.
+    /// The classes whose objects can be equal to something that isn't an object, or that tell it
+    /// from `None`, if the runtime can find both in the same place.
     fn stand_ins(&self) -> Vec<(u16, Hook)> {
         let checked = self.checked;
         let hook_of = |class: u16| {
@@ -96,7 +96,12 @@ impl Program<'_, '_> {
                 }
                 Some(_) if code.like == Like::Float => Some((class, Hook::Real)),
                 Some(_) => Some((class, Hook::Plain)),
-                None => self.asks_about_others(class).then_some((class, Hook::Others)),
+                None => {
+                    let method = code.method(Sym::EQ)?;
+                    let is_told = checked.told_from_none.contains(&method);
+                    let gets_none = checked.unsure.contains(&method) && self.takes_none_for_others(method);
+                    (is_told || self.asks_about_others(class) && !gets_none).then_some((class, Hook::Others))
+                }
             }
         };
         let count = self.tree.classes.len() as u16;
@@ -184,6 +189,29 @@ impl Program<'_, '_> {
         let inside = &self.shapes.reach[shape.0 as usize];
         let is_there = |hooked: &Hooked| hooked.shapes.iter().any(|&shape| inside.has(shape.into()));
         self.hooks.iter().any(|hooked| hooked.hook == hook && is_there(hooked))
+    }
+
+    /// The `__eq__` that somebody wrote for objects of two types, with the classes of both. It can say
+    /// that an object isn't equal to itself, which the runtime takes for granted.
+    pub(crate) fn equality_of(&self, types: [Type; 2]) -> Option<(Special, [Ty; 2])> {
+        let known = &self.checked.known;
+        let class = |ty: Type| if let Type::Ref(shape) = ty { self.class_with(shape) } else { None };
+        let sides = [class(types[0])?, class(types[1])?];
+        let is_for = |hooked: &&Hooked| {
+            let is_one = |&side: &u16| known.root(side) == known.root(hooked.class);
+            hooked.hook == Hook::Equal && sides.iter().all(is_one)
+        };
+        let hooked = self.hooks.iter().find(is_for)?;
+        let says_bool = |&method: &u32| self.checked.signatures[method as usize].returns == Some(Ty::Bool);
+        let methods = self.methods_of(hooked);
+        let is_own = methods.iter().all(says_bool) && methods.iter().any(|&method| self.is_written(method));
+        hooked.special.filter(|_| is_own).map(|special| (special, sides.map(Ty::Class)))
+    }
+
+    /// Whether the runtime can ask an `__eq__` that somebody wrote about something in a value.
+    pub(crate) fn can_ask_written(&self, ty: Type) -> bool {
+        let is_one = |hooked: &Hooked| hooked.hook == Hook::Equal && self.can_reach(hooked, ty);
+        self.hooks.iter().any(|h| is_one(h) && self.methods_of(h).into_iter().any(|method| self.is_written(method)))
     }
 
     /// Whether a method of the program is asked each time that something needs the hash of a
@@ -310,7 +338,7 @@ impl Builder<'_, '_, '_> {
                 self.either(test, there, |b| b.is_like_none(special.name, (itself, object)))
             }
             (Hook::Others, _) => {
-                let can_be = self.program.answer_for_others(hooked.class) != Some(false);
+                let can_be = self.program.answer_for_others(hooked.class) == Some(true);
                 self.constant(Constant::Bool(can_be))
             }
             (Hook::Del, _) => {

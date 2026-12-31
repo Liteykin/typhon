@@ -546,6 +546,13 @@ impl<'c, 'a> Program<'c, 'a> {
         self.answer_for_others(class).is_some()
     }
 
+    /// Whether an `__eq__` can get `None` in place of something that isn't an object. Then it does
+    /// the same with both.
+    fn takes_none_for_others(&self, method: u32) -> bool {
+        let takes = self.checked.signatures[method as usize].params.get(1);
+        !self.checked.told_from_none.contains(&method) && matches!(takes, Some(Ty::Maybe(_)))
+    }
+
     /// Whether an object of a class can be equal to something that isn't an object, if its `__eq__`
     /// has a say in that. `None` leaves it to what the object stands for.
     fn answer_for_others(&self, class: u16) -> Option<bool> {

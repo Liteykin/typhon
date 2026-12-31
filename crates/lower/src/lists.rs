@@ -1060,6 +1060,12 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
 
     /// `parts.count(value)` or `parts.index(value)`, for a tuple with a known number of parts.
     fn look_in_parts(&mut self, method: ListMethod, tuple: Val, wanted: Val) -> Val {
+        if method != ListMethod::Count && self.asks_in_turn(wanted, tuple) {
+            let [place, none] = [self.first_part(wanted, tuple, 0), self.int(-1)];
+            let is_there = self.compare_ints(Order::Ne, place, none);
+            self.check_saying(is_there, Failure::NotInList, "tuple.index(x): x not in tuple");
+            return place;
+        }
         let (tests, unclear) = self.equal_to_parts(wanted, tuple);
         self.has_no_nan(unclear);
         let mut found = self.int(0);
@@ -1086,16 +1092,38 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     fn equal_to_parts(&mut self, item: Val, tuple: Val) -> (Vec<(u32, Val)>, Option<Val>) {
         let count = self.tuple_parts(self.f.ty(tuple)).map_or(0, |parts| parts.len()) as u32;
         let (mut tests, mut unclear) = (vec![], vec![]);
+        let asks_part = self.asks_in_turn(item, tuple);
         for index in 0..count {
             let part = self.field(tuple, index);
             if self.could_match(item, part) {
-                let found = self.matches(item, part, true);
+                let (a, b) = if asks_part { (part, item) } else { (item, part) };
+                let found = self.matches(a, b, true);
                 tests.push((index, found.equal));
                 unclear.extend(found.unclear);
             }
         }
         let unclear = (!unclear.is_empty()).then(|| self.combine(Binary::Or, &unclear));
         (tests, unclear)
+    }
+
+    /// Whether an `__eq__` that somebody wrote can be asked about a value and the parts of a tuple.
+    /// It could tell if that happened after a part that is equal.
+    fn asks_in_turn(&self, item: Val, tuple: Val) -> bool {
+        [item, tuple].iter().any(|&value| self.program.can_ask_written(self.f.ty(value)))
+    }
+
+    /// The place of the first part of a tuple that is equal to a value, or -1.
+    fn first_part(&mut self, item: Val, tuple: Val, from: u32) -> Val {
+        let count = self.tuple_parts(self.f.ty(tuple)).map_or(0, |parts| parts.len()) as u32;
+        if from == count {
+            return self.int(-1);
+        }
+        let part = self.field(tuple, from);
+        if !self.could_match(item, part) {
+            return self.first_part(item, tuple, from + 1);
+        }
+        let is_it = self.is_same_item(part, item);
+        self.either(is_it, |b| b.int(from.into()), |b| b.first_part(item, tuple, from + 1))
     }
 
     /// Python also finds an object that is the same one, equal or not.
@@ -1132,7 +1160,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         }
         let start = self.int(0);
         self.go_over(&Source::List(list), &[start], &Mutations::default(), &mut |b, item, _, count| {
-            let is_equal = b.compare(CompareOp::Eq, item, wanted);
+            let is_equal = match b.is_union(item) || b.is_union(wanted) {
+                true => b.equal_unions(CompareOp::Eq, item, wanted, true),
+                false => b.compare(CompareOp::Eq, item, wanted),
+            };
             let one = b.widen(is_equal);
             vec![b.emit(Op::Binary(Binary::Add, count[0], one), Type::Int)]
         })[0]
@@ -1535,6 +1566,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             return self.each_choice(list, &mut |b, list| b.compare(op, item, list));
         }
         if self.tuple_parts(self.f.ty(list)).is_some() {
+            if self.asks_in_turn(item, list) {
+                let [place, none] = [self.first_part(item, list, 0), self.int(-1)];
+                return self.compare_ints(if is { Order::Ne } else { Order::Eq }, place, none);
+            }
             let (tests, unclear) = self.equal_to_parts(item, list);
             let tests: Vec<Val> = tests.into_iter().map(|test| test.1).collect();
             let found = self.combine(Binary::Or, &tests);

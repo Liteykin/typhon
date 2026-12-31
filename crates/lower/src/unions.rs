@@ -848,7 +848,17 @@ impl<'b> Builder<'b, '_, '_> {
         self.holds_for(value, self.f.ty(other), Constant::Bool(false), &mut |b, found| match found {
             Some(part) => {
                 let (left, right) = if is_first { (part, other) } else { (other, part) };
-                b.compare(op, left, right)
+                if inside && op == CompareOp::Eq && b.is_union(other) {
+                    return b.equal_unions(op, left, right, inside);
+                }
+                match b.program.equality_of([left, right].map(|v| b.f.ty(v))) {
+                    Some((special, sides)) if !inside && op == CompareOp::Eq => {
+                        let test = b.is_none(other, false);
+                        let ask = |b: &mut Self| b.operate(special, left, right, sides);
+                        b.either(test, ask, |b| b.compare(op, left, right))
+                    }
+                    _ => b.compare(op, left, right),
+                }
             }
             None if op == CompareOp::Eq => b.equal_to_none(other),
             None => b.is_none(other, true),

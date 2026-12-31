@@ -1108,7 +1108,13 @@ impl Builder<'_, '_, '_> {
         // Then the value that the object stands for would decide.
         let is_left_open =
             checked.declines.contains_key(&method) && checked.known.classes[class as usize].plain().is_some();
-        if checked.unsure.contains(&method) || is_like_one || is_left_open {
+        let is_asked = checked.unsure.contains(&method);
+        if is_asked && !is_like_one && !is_left_open && program.takes_none_for_others(method) {
+            let wanted = program.whole.signatures[method as usize].params[1];
+            let none = self.zero(wanted);
+            return self.ask_for_equality(method, object, none, |b| b.constant(Constant::Bool(false)));
+        }
+        if is_asked || is_like_one || is_left_open {
             let never = self.constant(Constant::Bool(false));
             self.check(never, Failure::OtherEqual);
         }

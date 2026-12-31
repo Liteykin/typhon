@@ -15,7 +15,7 @@ use alloc::{boxed::Box, vec, vec::Vec};
 use core::arch::naked_asm;
 use core::cmp::Ordering;
 use typhon_abi::layout::Equality;
-use typhon_abi::{Failure, Hook, Layout};
+use typhon_abi::{Failure, Hook, Layout, Shape};
 
 /// For each shape, the functions that answer.
 pub type Hooks = Vec<[Option<Answerer>; Hook::ALL.len()]>;
@@ -106,6 +106,8 @@ unsafe extern "sysv64" fn call(context: *mut Context, object: usize, other: usiz
 #[derive(Clone, Copy)]
 struct Asked<'p> {
     fields: Fields<'p>,
+    /// The class that is above all objects that a method for it knows.
+    root: Shape,
     /// Whether it has no identity, so two equal ones can't be told apart.
     is_value: bool,
     /// Whether it has no header.
@@ -135,8 +137,8 @@ fn object_at<'p>(cx: &mut Context, place: Place<'p>) -> Option<Asked<'p>> {
         Value::Fields(fields) => (fields, true),
         _ => return None,
     };
-    let Layout::Class { equality, .. } = cx.shapes()[fields.shape_number()].layout else { return None };
-    Some(Asked { fields, is_value: equality == Equality::Copies, is_part })
+    let Layout::Class { equality, root, .. } = cx.shapes()[fields.shape_number()].layout else { return None };
+    Some(Asked { fields, root, is_value: equality == Equality::Copies, is_part })
 }
 
 impl Context {
@@ -379,27 +381,38 @@ pub fn compared(cx: &mut Context, a: Place, b: Place, by_identity: bool, what: W
         return Answer::Is(Some(if holds == is_less { Ordering::Less } else { Ordering::Greater }));
     }
     // If only some classes have a method for that, it can be that of the second value.
-    let shapes = [first.shape(), y.unwrap_or(first).shape()];
-    let Some(shape) = shapes.into_iter().find(|&shape| cx.hook(shape, Hook::Equal).is_some()) else {
-        return Answer::Nobody;
-    };
+    let shapes = [x, y].map(|object| object.map(|object| object.shape()));
+    let shapes = shapes.map(|shape| shape.filter(|&shape| cx.hook(shape, Hook::Equal).is_some()));
+    let Some(shape) = shapes[0].or(shapes[1]) else { return Answer::Nobody };
     if let (Some(x), Some(y), true) = (x, y, by_identity)
         && x.is(&y)
     {
         return Answer::Is(Some(Ordering::Equal));
     }
-    let other = if x.is_some() { y } else { None };
-    // Without an object, the method would take this for `None`.
-    if other.is_none() && (if x.is_some() { b } else { a }).sure(cx).is_some() {
-        let can_be = can_equal_others(cx, if x.is_some() { a } else { b }) == Some(true);
-        return if can_be { Answer::Fails(Failure::OtherEqual) } else { Answer::Is(None) };
-    }
-    let is_equal = ask(cx, (shape, Hook::Equal), [Some(first), other]).is_some_and(|answer| answer & 1 != 0);
-    if let Some(failure) = cx.failure() {
-        return Answer::Fails(failure);
-    }
-    if is_equal {
-        return Answer::Is(Some(Ordering::Equal));
+    // A method knows all objects that have the same root, and none of the others.
+    let other = y.filter(|y| x.is_some_and(|x| x.root == y.root));
+    let asked = match other {
+        Some(_) => [Some((shape, first)), None],
+        None => [shapes[0].zip(x), shapes[1].zip(y)],
+    };
+    for ((shape, object), stranger) in asked.into_iter().zip([b, a]).filter_map(|(asked, b)| Some((asked?, b))) {
+        // The method gets `None` for something that it doesn't know, if it does the same with both.
+        if other.is_none()
+            && stranger.sure(cx).is_some()
+            && let Some(can_be) = ask(cx, (shape, Hook::Others), [Some(object), None])
+        {
+            if can_be & 1 != 0 {
+                return Answer::Fails(Failure::OtherEqual);
+            }
+            continue;
+        }
+        let is_equal = ask(cx, (shape, Hook::Equal), [Some(object), other]);
+        if let Some(failure) = cx.failure() {
+            return Answer::Fails(failure);
+        }
+        if is_equal.is_some_and(|answer| answer & 1 != 0) {
+            return Answer::Is(Some(Ordering::Equal));
+        }
     }
     if let (true, true, Some(other)) = (by_identity, first.is_value, other)
         && first.fields.is_same(cx, other.fields)

@@ -277,50 +277,47 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// The types for which an `__eq__` has a test, apart from its own classes. Notes those that have
-    /// no test at all, and those that want something that this version can't give them.
+    /// The types for which an `__eq__` has a test, apart from its own classes. Notes those that
+    /// have to be asked about anything else too, and those that want something that this version
+    /// can't give them.
     fn tested_in_equality(&mut self, method: u32, root: u16) -> Vec<Ty> {
         let tree = self.tree;
         let code = &tree.functions[method as usize];
         let Some(other) = tree.params(code).get(1).map(|param| param.name.sym) else { return vec![] };
         let is_other = |id: ExprId| matches!(tree[id], Expr::Name(name) if name == other);
-        let (mut found, mut is_unsure, mut is_open) = (vec![], true, false);
+        let mut stranger = self.meets_stranger(method);
+        // The methods of the library say no to everything that they have no test for.
+        let is_library = Source::is_library(self.source.file_of(code.name.at));
+        let (mut found, mut is_open) = (vec![], false);
         for expr in &tree.exprs[code.exprs.0 as usize..code.exprs.1 as usize] {
-            let (Expr::Call { args, .. } | Expr::Method { args, .. }) = *expr else { continue };
+            let Expr::Call { callee, args } = *expr else { continue };
             let args = &tree.args[args.range()];
-            match *expr {
-                Expr::Call { callee, .. } if callee == Sym::of(Builtin::Type) => {
-                    is_unsure &= !args.iter().any(|arg| is_other(arg.value));
-                }
-                // The method of a base decides.
-                Expr::Method { name: Sym::EQ | Sym::NE, .. } => {
-                    is_unsure &= !args[1..].iter().any(|a| is_other(a.value));
-                }
-                Expr::Call { callee, .. } if callee == Sym::of(Builtin::IsInstance) && is_other(args[0].value) => {
-                    is_unsure = false;
-                    for class in self.tested_classes(args[1].value) {
-                        match class {
-                            Ty::BuiltIn(Builtin::Int) => found.extend([Ty::Int, Ty::Bool]),
-                            Ty::BuiltIn(Builtin::Float) => found.push(Ty::Float),
-                            Ty::BuiltIn(Builtin::Bool) => found.push(Ty::Bool),
-                            Ty::BuiltIn(Builtin::Str) => found.push(Ty::Str),
-                            Ty::BuiltIn(Builtin::Bytes) => found.push(self.out.known.bytes()),
-                            Ty::BuiltIn(Builtin::ByteArray) => {
-                                found.push(self.out.known.sequence_of(Ty::Int, Kind::ByteArray));
-                            }
-                            Ty::Type(class) if self.is_foreign(class, root) => found.push(Ty::Class(class)),
-                            Ty::Type(class) => found.extend(self.all_crossed(class)),
-                            _ => {
-                                is_open = true;
-                                break;
-                            }
+            if callee == Sym::of(Builtin::IsInstance) && is_other(args[0].value) {
+                stranger.is_refused |= is_library;
+                for class in self.tested_classes(args[1].value) {
+                    match class {
+                        Ty::BuiltIn(Builtin::Int) => found.extend([Ty::Int, Ty::Bool]),
+                        Ty::BuiltIn(Builtin::Float) => found.push(Ty::Float),
+                        Ty::BuiltIn(Builtin::Bool) => found.push(Ty::Bool),
+                        Ty::BuiltIn(Builtin::Str) => found.push(Ty::Str),
+                        Ty::BuiltIn(Builtin::Bytes) => found.push(self.out.known.bytes()),
+                        Ty::BuiltIn(Builtin::ByteArray) => {
+                            found.push(self.out.known.sequence_of(Ty::Int, Kind::ByteArray));
+                        }
+                        Ty::Type(class) if self.is_foreign(class, root) => found.push(Ty::Class(class)),
+                        Ty::Type(class) => found.extend(self.all_crossed(class)),
+                        _ => {
+                            is_open = true;
+                            break;
                         }
                     }
                 }
-                _ => {}
             }
         }
-        if is_unsure || is_open {
+        if !stranger.is_like_none {
+            self.out.told_from_none.insert(method);
+        }
+        if !stranger.is_refused || is_open {
             self.out.unsure.insert(method);
             found.extend(self.lessons.compared.get(&code.name.at).into_iter().flatten());
         }

@@ -186,8 +186,14 @@ fn stops_where_python_would_go_further() {
             "a format for this number in an `Any`",
         ),
         (
-            "class A:\n    def __eq__(self, other: object) -> bool:\n        return True\n\nprint(1)\n\
+            "class A:\n    def __eq__(self, other: object) -> bool:\n        return other is not None\n\nprint(1)\n\
              xs: list[A | int] = [A()]\nys: list[A | int] = [1]\nprint(xs == ys)\n",
+            "an `__eq__` gets something",
+        ),
+        (
+            "class A:\n    def __eq__(self, other: object) -> bool:\n        return isinstance(other, list)\n\n\
+             class B(A):\n    def __eq__(self, other: object) -> bool:\n        return super().__eq__(other)\n\nprint(1)\n\
+             xs: list[B | list[int]] = [B()]\nys: list[B | list[int]] = [[1]]\nprint(xs == ys)\n",
             "an `__eq__` gets something",
         ),
         (

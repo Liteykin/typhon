@@ -78,6 +78,7 @@ mod spelled;
 mod split;
 mod spread;
 mod stops;
+mod strangers;
 mod subclass;
 mod text;
 mod types;
@@ -200,8 +201,11 @@ pub struct Checked {
     /// The functions that can return `NotImplemented`, and the type of what they return or
     /// `None` for that.
     pub declines: HashMap<u32, Ty>,
-    /// Each `__eq__` that never says what it does with something that isn't an object.
+    /// Each `__eq__` that has to be asked about something that isn't an object, because nothing
+    /// says before that it answers no.
     pub unsure: HashSet<u32>,
+    /// Each `__eq__` for which `None` can't stand for something else that isn't an object.
+    pub told_from_none: HashSet<u32>,
     /// The other versions of each `__eq__` that somebody asks without knowing about what.
     pub equalities: HashMap<u32, Vec<u32>>,
     /// The types of `f.__doc__` and the others by what stands before the dot, and what that is if
