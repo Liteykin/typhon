@@ -195,8 +195,12 @@ impl<'b> Builder<'b, '_, '_> {
                 Type::Ref(shape) => matches!(self.program.layouts()[shape.0 as usize], Layout::Class { .. }),
                 _ => false,
             };
-            let function = self.program.functions().filter(|_| is_object).map(Type::Ref);
-            types.iter().position(is_close).or_else(|| types.iter().position(|&other| Some(other) == function))
+            let function = self.program.functions().map(Type::Ref);
+            types.iter().position(is_close).or_else(|| match Some(ty) == function {
+                // What a test has left of the functions is such an object.
+                true => types.iter().position(|&other| self.program.is_called(other)),
+                false => types.iter().position(|&other| is_object && Some(other) == function),
+            })
         })
     }
 
@@ -1081,15 +1085,22 @@ impl<'b> Builder<'b, '_, '_> {
         let places = self.choices(self.f.ty(value)).expect("its type says so");
         let found = self.tag(value);
         let mut tests = vec![];
-        for (index, choice) in known.choices(known.sure(ty)).into_iter().enumerate() {
+        let choices = known.choices(known.sure(ty));
+        for (index, &choice) in choices.iter().enumerate() {
             let is_built_in = |wanted: &Ty| matches!(*wanted, Ty::BuiltIn(b) if is_one(choice, b)) || *wanted == choice;
             if wanted.iter().any(is_built_in) {
                 tests.push(self.has_tag(found, places[index]));
-            } else if let Ty::Function(number) = choice {
+            } else if let Ty::Function(_) = choice {
+                // All functions look the same in a union, so one test asks for each of them.
+                let is_same = |at: usize| matches!(choices[at], Ty::Function(_)) && places[at] == places[index];
+                if (0..index).any(is_same) {
+                    continue;
+                }
                 let is_it = self.has_tag(found, places[index]);
                 let here = |b: &mut Self| {
                     let function = b.choice(value, index);
-                    b.is_called(function, number, wanted)
+                    let shapes = b.all_takers(function);
+                    b.is_called(function, shapes, wanted)
                 };
                 tests.push(self.either(is_it, here, |b| b.constant(Constant::Bool(false))));
             } else if let Ty::Class(declared) = choice {
