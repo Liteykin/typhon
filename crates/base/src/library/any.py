@@ -183,12 +183,12 @@ def _any__imod__(a: Any, b: Any) -> Any:
     return _remainder(a, b, "%=")
 
 def _remainder(a: Any, b: Any, op: str) -> Any:
-    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return a % b
     if isinstance(a, str):
         return _filled_or_asked(a, b)
     if (own := b.__rmod__(a)) is not None:
         return own
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return a % b
     _no_operator(op, a, b)
 
 # A text fills in every value. It asks only those first whose class is based on `str`.

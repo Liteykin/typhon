@@ -17,6 +17,11 @@ class Text(str):
         return f"text asked by {other}"
 
 
+class Clock(int):
+    def __rmod__(self, other: int) -> str:
+        return f"clock asked by {other}"
+
+
 def fill(value: Any) -> None:
     print("<%s>" % value)
     print("<%s>" % (value,))
@@ -32,6 +37,8 @@ for value in list[Any]([Own(), Text("a"), "b", 3, 2.5, Fraction(1, 2), None, [1]
     fill(value)
     ask("<%s>", value)
 ask(7, Own())
+ask(7, Clock(3))
+ask(Clock(9), 4)
 ask([1], Own())
 ask(Fraction(7, 2), Fraction(3, 2))
 ask("%s and %s", (Own(), Text("c")))
