@@ -166,8 +166,7 @@ def main() -> int:
         new = timed(new, [compiled, interpreted])
         PAGE.write_text(new)
     differs = [line for line in difflib.unified_diff(page.splitlines(), new.splitlines(), n=0, lineterm="") if line[:2] != "@@"][2:]
-    # Each linker gives a program a number of its own, and the signature depends on that. The file also has the path of the
-    # folder where it was made, so it is some bytes larger if `TMPDIR` is longer than usual.
+    # Each linker gives a program a number of its own, and the signature depends on that.
     if len(built) != len(kept) or sum(a != b for a, b in zip(built, kept)) > 64:
         differs.append(f"hello.gz is another program than this one with {len(built):,} bytes")
         if write:
