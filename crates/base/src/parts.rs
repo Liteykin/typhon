@@ -50,6 +50,9 @@ pub struct Row {
 pub const BYTES: u8 = 4;
 pub const ENUMS: u8 = 8;
 
+/// The zero bytes after each text, which the lexer needs.
+pub const PADDING: usize = 16;
+
 /// What a part needs is the number of another one, or that of a name and this.
 pub const IS_NAME: usize = 1 << 15;
 

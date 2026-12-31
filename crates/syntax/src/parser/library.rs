@@ -405,7 +405,7 @@ impl<'s> Search<'s> {
     fn follow_packed(&mut self, index: usize) {
         let whole = self.packed[index].place.clone();
         let methods = self.packed.iter().filter(|part| part.class == Some(index)).map(|part| part.place.clone());
-        let methods: Vec<Range<usize>> = methods.chain([whole.end..whole.end]).collect();
+        let methods: Vec<Range<usize>> = methods.chain(std::iter::once(whole.end..whole.end)).collect();
         let (source, mut lo) = (self.source, whole.start);
         for method in methods {
             let place = std::mem::replace(&mut lo, method.end)..method.start;

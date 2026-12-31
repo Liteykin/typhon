@@ -368,7 +368,7 @@ its own `syntax` and `check`, and get the rest for free.
 crates/
   abi/         what compiled code and the runtime agree on
   runtime/     memory, text, dictionaries, big numbers, files
-  base/        errors, JSON, and the part of Python's library that is written in Python
+  base/        errors, JSON, and the part of Python's library that is written in Python, with tables of what it needs
   syntax/      lexer, parser, syntax tree
   check/       types and rules, and finding types
   ir/          the IR and the proofs on it

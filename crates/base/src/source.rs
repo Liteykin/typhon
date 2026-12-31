@@ -278,7 +278,7 @@ impl Source {
 
     /// The lexer reads 8 bytes at a time and looks a few bytes ahead. With zeros after
     /// the end, it never has to ask whether they exist.
-    pub const PADDING: usize = 16;
+    pub const PADDING: usize = parts::PADDING;
 
     /// The file that is run.
     pub const MAIN: usize = 0;
@@ -289,7 +289,7 @@ impl Source {
     /// Functions that every program has without an import.
     pub const FUNCTIONS: usize = 3;
     /// The methods of `bytes`, and what makes some of a text.
-    pub const BYTES: usize = 4;
+    pub const BYTES: usize = parts::BYTES as usize;
     /// What operators do with an `Any`.
     pub const ANY: usize = 5;
     /// Kept ranges and slices, views of bytes, and complex numbers.
@@ -297,7 +297,7 @@ impl Source {
     /// What classes with a built-in type as their base get from it.
     pub const BASED: usize = 7;
     /// `Enum` and the like as types.
-    pub const ENUMS: usize = 8;
+    pub const ENUMS: usize = parts::ENUMS as usize;
     /// The first file that isn't a part of the compiler, apart from the one that is run.
     pub const IMPORTED: usize = Source::PRELUDE + FILES.len();
 

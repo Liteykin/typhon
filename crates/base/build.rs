@@ -5,7 +5,7 @@
 #[path = "src/parts.rs"]
 mod parts;
 
-use parts::{BYTES, ENUMS, IS_NAME, Named, OF_ERRORS, Part, Row, method};
+use parts::{BYTES, ENUMS, IS_NAME, Named, OF_ERRORS, PADDING, Part, Row, method};
 use std::collections::HashMap;
 use std::env::var;
 use std::fmt::{Display, Formatter, Result};
@@ -49,9 +49,6 @@ const SAME: [(&str, &str); 7] = [
     ("xml.parsers.expat.errors", "pyexpat.errors"),
     ("xml.parsers.expat.model", "pyexpat.model"),
 ];
-
-/// The zero bytes after each text, as in `Source::PADDING`.
-const PADDING: usize = 16;
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
@@ -148,6 +145,8 @@ impl<'a> Tables<'a> {
                 });
             }
         }
+        let most = tables.parts.len().max(tables.names.len());
+        assert!(most < IS_NAME && files.len() < 255, "the library needs wider numbers in its tables");
         tables
     }
 
@@ -237,7 +236,7 @@ impl<'a> Tables<'a> {
         let mut lo = part.place.start;
         let methods = parts[index + 1..].iter().filter(|method| method.class == Some(index));
         let methods = methods.map(|method| method.place.clone()).filter(|place| place.start < part.place.end);
-        for method in methods.chain([part.place.end..part.place.end]) {
+        for method in methods.chain(std::iter::once(part.place.end..part.place.end)) {
             let piece = &text[std::mem::replace(&mut lo, method.end)..method.start];
             makes_bytes |= parts::makes_bytes(piece);
             // `print` calls this.
