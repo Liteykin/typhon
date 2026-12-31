@@ -346,6 +346,12 @@ impl Checker<'_, '_> {
         (self.is_view(id) && self.out.known.alternatives(ty).iter().all(has_views)).then_some(ty)
     }
 
+    /// Whether this is what `keys()`, `values()` or `items()` of an object around a dictionary gives.
+    /// That is an object as well, which says itself how long it is and what is in it.
+    pub(crate) fn is_view_of_object(&self, id: ExprId) -> bool {
+        self.clues.is_none() && matches!(self.dictionary_viewed(id), Some(Ty::Class(_)))
+    }
+
     /// The type of the object that this would be, without making it one.
     pub(crate) fn object_if_kept(&mut self, id: ExprId, ty: Ty) -> Option<Ty> {
         let Ty::Each(_) = ty else { return Some(ty) };
@@ -505,6 +511,9 @@ impl Checker<'_, '_> {
     fn kept_twin(&mut self, id: ExprId, object: ExprId, method: Sym) -> Option<Ty> {
         let found = self.out.types[object.index()];
         let twin = self.twin(found, method)?;
+        if self.clues.is_none() && !self.replacing(object, method).is_empty() {
+            return self.split_kept(id, object, method);
+        }
         if twin.name != Sym::KEPT {
             return self.own_method_at_last(id, twin.name, twin.of);
         }
@@ -533,7 +542,6 @@ impl Checker<'_, '_> {
             Ty::Super(class) => Ty::Class(self.out.known.classes[class as usize].base?),
             _ => found,
         };
-        // A class below it can have its own method.
         let owner = |name: Sym| {
             let (_, function) = self.out.known.special(of, name)?;
             self.tree.functions[function as usize].class

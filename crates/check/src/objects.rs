@@ -1,5 +1,6 @@
 //! Classes and lists: which attributes there are, and what can be done with an object.
 
+use crate::based::type_outside;
 use crate::changes::changes_items;
 use crate::clues::is_open;
 use crate::dynamic::Need;
@@ -11,7 +12,7 @@ use crate::walk::Checker;
 use crate::{DictMethod, Kind, Place, SetMethod, Ty, Types, Use};
 use typhon_base::{Diagnostic, Source, Span};
 use typhon_syntax::{
-    Act, Arg, BinaryOp, Builtin, Detail, Expr, ExprId, Gives, Left, List, MethodKind, Name, StmtId, StmtKind, Sym,
+    Act, Arg, BinaryOp, Builtin, Detail, Expr, ExprId, Gives, Left, List, MethodKind, Name, StmtId, StmtKind, Sym, Way,
 };
 
 impl<'t> Checker<'t, '_> {
@@ -1746,6 +1747,29 @@ impl<'t> Checker<'t, '_> {
         true
     }
 
+    /// The `key` of a `sort`, which the parser takes for one of a list: it is computed for each item.
+    fn key_for_each(&self, args: &[Arg]) -> Option<ExprId> {
+        let is_key = |arg: &&Arg| {
+            let is_each = matches!(self.tree[arg.value], Expr::Comprehension { gives: Gives::Each(way), .. }
+                if way != Way::Generator);
+            is_each && arg.name.is_some_and(|name| self.tree.name(name) == "key")
+        };
+        args.iter().find(is_key).map(|arg| arg.value)
+    }
+
+    /// Refuses such a `key` if a class has its own `sort`, which wants the function itself.
+    fn refuses_key(&mut self, object: ExprId, name: Sym, args: &[Arg]) -> bool {
+        let Some(key) = self.key_for_each(args) else { return false };
+        let ty = self.out.plain.get(&object).map_or(self.out.types[object.index()], |plain| plain.1);
+        let is_own = self.any_own(ty, name);
+        if is_own {
+            let what = format!("a `key` for the own `sort` of {} is", self.a(ty));
+            let problem = Diagnostic::unsupported(&what, self.tree.span(key));
+            self.report(problem.help("give the method another name"));
+        }
+        is_own
+    }
+
     pub(crate) fn method(&mut self, id: ExprId, name: Sym, args: List) -> Ty {
         let args = &self.tree.args[args.range()];
         let object = args[0].value;
@@ -1761,6 +1785,9 @@ impl<'t> Checker<'t, '_> {
             return Ty::None;
         }
         self.presume_object(object);
+        if self.refuses_key(object, name, &args[1..]) {
+            return Ty::Unknown;
+        }
         if let Some(ty) = self.method_of_own(id, name, args) {
             return ty;
         }
@@ -1860,22 +1887,25 @@ impl<'t> Checker<'t, '_> {
                     self.only_shows_attributes(self.member_span(object, name));
                     return Ty::Unknown;
                 }
-                self.plain(object)
+                if self.clues.is_none() && self.has_replaced(object, name) { ty } else { self.plain(object) }
             }
             // Some are objects that stand for one of a built-in type, and others are one.
-            Ty::Union(_) if self.is_based(ty) => match self.any_own(ty, name) {
-                false => self.plain(object),
-                true => {
-                    let what = format!("calling `{text}` of {} that can have its own is", self.a(ty));
-                    self.report(Diagnostic::unsupported(&what, self.member_span(object, name)));
-                    return Ty::Unknown;
+            Ty::Union(_) if self.is_based(ty) => {
+                if self.clues.is_none() && self.any_own(ty, name) {
+                    ty
+                } else {
+                    self.plain(object)
                 }
-            },
+            }
             Ty::Union(_) if let Some(plain) = self.common_value(ty, name) => self.all_plain(object, ty, plain),
             ty => ty,
         };
         if let Some(ty) = self.split_method(id, name, args) {
             return ty;
+        }
+        if self.is_based(ty) && (matches!(ty, Ty::Union(_)) || self.has_replaced(object, name)) {
+            self.cant_ask_for_own(object, name, ty);
+            return Ty::Unknown;
         }
         if let Ty::Class(class) = ty {
             return self.own_method(id, class, name, args);
@@ -1886,13 +1916,7 @@ impl<'t> Checker<'t, '_> {
         if self.out.known.has_bytes(ty) {
             return self.bytes_method(id, ty, name, args);
         }
-        let of = match ty {
-            Ty::Str => Some(Builtin::Str),
-            Ty::Int | Ty::Bool => Some(Builtin::Int),
-            Ty::Float => Some(Builtin::Float),
-            _ => None,
-        };
-        if let Some(function) = of.and_then(|of| self.method_outside(of, text)) {
+        if let Some(function) = type_outside(ty).and_then(|of| self.method_outside(of, text)) {
             let is_static = self.is_static_outside(object, text);
             return self.call_outside(id, function, args, is_static);
         }

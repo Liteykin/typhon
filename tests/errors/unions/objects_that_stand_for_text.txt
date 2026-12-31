@@ -1,13 +1,12 @@
-error[E0901]: calling `upper` of a `Name | str` that can have its own is not supported yet
-   --> tests/errors/unions/objects_that_stand_for_text.py:16:16
-    |
- 16 |     print(name.upper())
-    |                ^^^^^
-
 error[E0901]: calling `bit_length` of a `Number | int` that can have its own is not supported yet
    --> tests/errors/unions/objects_that_stand_for_text.py:17:18
     |
+ 10 |     def bit_length(self) -> int:
+    |         ---------- `Number` has its own
+...
  17 |     print(number.bit_length())
     |                  ^^^^^^^^^^
+    |
+help: find out first whether it is one, with `isinstance` and `Number`
 
-2 errors in tests/errors/unions/objects_that_stand_for_text.py
+1 error in tests/errors/unions/objects_that_stand_for_text.py

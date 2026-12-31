@@ -486,6 +486,13 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Whether an object has a method because its built-in type has it.
+    pub(crate) fn has_as_plain(&self, ty: Ty, name: Sym) -> bool {
+        let plain = self.plain_type(ty);
+        let is_outside = |of: Builtin| self.has_method_outside(of, self.tree.symbols.name(name));
+        self.plain_has(plain, name) || type_outside(plain).is_some_and(is_outside)
+    }
+
     /// Whether the class of an object, or one below it, has its own method instead of one of its
     /// built-in type.
     pub(crate) fn has_other(&self, object: ExprId, name: Sym) -> bool {
@@ -495,10 +502,69 @@ impl Checker<'_, '_> {
 
     /// Whether any object of a type can have its own method with this name.
     pub(crate) fn any_own(&self, ty: Ty, name: Sym) -> bool {
+        self.first_own(ty, name).is_some()
+    }
+
+    /// The first class that has it, and the method.
+    fn first_own(&self, ty: Ty, name: Sym) -> Option<(u16, u32)> {
         let known = &self.out.known;
-        let is_own = |class: u16| known.classes[class as usize].method(name).is_some_and(|m| !self.is_from_base(m));
-        let mut classes = known.alternatives(ty).into_iter().filter_map(|ty| known.class_number(ty));
-        classes.any(|class| known.family(class).any(is_own))
+        let own = |class: u16| {
+            let method = known.classes[class as usize].method(name).filter(|&method| !self.is_from_base(method));
+            method.map(|method| (class, method))
+        };
+        let classes = known.alternatives(ty).into_iter().filter_map(|ty| known.class_number(ty));
+        classes.flat_map(|class| known.family(class)).find_map(own)
+    }
+
+    /// Says that only some objects of a type have their own method with this name, and that nothing
+    /// can call the right one here.
+    pub(crate) fn cant_ask_for_own(&mut self, object: ExprId, name: Sym, ty: Ty) {
+        let what = format!("calling `{}` of {} that can have its own is", self.tree.symbols.name(name), self.a(ty));
+        let mut problem = Diagnostic::unsupported(&what, self.member_span(object, name));
+        if let Some((class, method)) = self.first_own(ty, name) {
+            let class = self.out.known.name(Ty::Class(class));
+            let place = self.tree.name_span(self.code_of(method).name);
+            let help = format!("find out first whether it is one, with `isinstance` and `{class}`");
+            problem = problem.also(place, format!("`{class}` has its own")).help(help);
+        }
+        self.report(problem);
+    }
+
+    /// The classes below that of an object which have their own method instead of the one that it has
+    /// itself, or that its built-in type has. Tests can have said that it is none of them.
+    pub(crate) fn replacing(&mut self, object: ExprId, name: Sym) -> Vec<Ty> {
+        let Ty::Class(class) = self.out.types[object.index()] else { return vec![] };
+        let known = &self.out.known;
+        let own = |class: u16| known.classes[class as usize].method(name).filter(|&m| !self.is_from_base(m));
+        // A union of some of them counts as a class too, but no object has it.
+        let is_real = |&below: &u16| !known.is_union(Ty::Class(below));
+        let others: Vec<u16> = known.family(class).filter(is_real).filter(|&below| own(below) != own(class)).collect();
+        // Calling the method of one of them also finds those further below.
+        let is_first = |&below: &u16| !known.above(below).skip(1).any(|above| others.contains(&above));
+        let mut all: Vec<Ty> = others.iter().copied().filter(is_first).map(Ty::Class).collect();
+        let is_split = self.current.is_some_and(|function| self.code_of(function).remarks.is_split);
+        // Whatever runs in between can put another object into any other place.
+        let is_own = self.is_own_variable(object);
+        let mut is_out = |ty: &Ty| {
+            is_own && matches!(*ty, Ty::Class(class) if self.is_known(object, narrow::What::IsNot(Ty::Type(class))))
+        };
+        if is_split {
+            // Such a function asks for them one after the other.
+            let last = all.iter().rposition(&mut is_out);
+            all.drain(..last.map_or(0, |last| last + 1));
+        } else {
+            all.retain(|ty| !is_out(ty));
+        }
+        all
+    }
+
+    /// Whether a call of a method has to find out first which of these classes an object has.
+    pub(crate) fn has_replaced(&mut self, object: ExprId, name: Sym) -> bool {
+        let Ty::Class(class) = self.out.types[object.index()] else { return false };
+        // Every other class has a place for the method, in which the one of the object is.
+        self.is_based(Ty::Class(class))
+            && self.out.known.classes[class as usize].member(name).is_none()
+            && !self.replacing(object, name).is_empty()
     }
 
     /// Lets an object stand for what its class has as its base, where only that is wanted. Nothing
@@ -544,14 +610,28 @@ impl Checker<'_, '_> {
         true
     }
 
-    /// Whether this is the dictionary behind what `keys`, `values` or `items` gives. Those go over
-    /// what is in it, whatever methods its class has.
+    /// Whether this is the dictionary behind what `keys`, `values`, `items`, `iter` or `reversed`
+    /// gives. Those go over what is in it, whatever other methods its class has.
     fn is_viewed(&self, id: ExprId) -> bool {
+        const VIEWS: [&str; 10] = [
+            "dict_keys",
+            "dict_values",
+            "dict_items",
+            "iter",
+            "reversed",
+            "_iter_of",
+            "_reversed_of",
+            "_keys_of",
+            "_values_of",
+            "_items_of",
+        ];
         let is_view = |callee: Sym| {
-            let Use::Class(class) = self.out.scope.get(callee) else { return false };
-            let name = self.tree.classes[class as usize].name;
-            matches!(self.tree.name(name), "dict_keys" | "dict_values" | "dict_items")
-                && self.source.file_of(name.at) == Source::FUNCTIONS
+            let name = match self.out.scope.get(callee) {
+                Use::Class(class) => self.tree.classes[class as usize].name,
+                Use::Function(function) => self.tree.functions[function as usize].name,
+                _ => return false,
+            };
+            VIEWS.contains(&self.tree.name(name)) && self.source.file_of(name.at) == Source::FUNCTIONS
         };
         self.tree.exprs.iter().any(|expr| match *expr {
             Expr::Call { callee, args } => {
@@ -635,6 +715,16 @@ impl Checker<'_, '_> {
     /// base.
     pub(crate) fn is_from_base(&self, method: u32) -> bool {
         self.tree.functions[method as usize].class.is_some_and(|class| self.tree.is_only_base(class))
+    }
+}
+
+/// The type whose methods the library has as functions, for a value that is no object.
+pub(crate) fn type_outside(ty: Ty) -> Option<Builtin> {
+    match ty {
+        Ty::Str => Some(Builtin::Str),
+        Ty::Int | Ty::Bool => Some(Builtin::Int),
+        Ty::Float => Some(Builtin::Float),
+        _ => None,
     }
 }
 

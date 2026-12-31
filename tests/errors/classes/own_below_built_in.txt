@@ -1,0 +1,31 @@
+error[E0901]: calling `bit_length` of a `Count` that can have its own is not supported yet
+   --> tests/errors/classes/own_below_built_in.py:16:18
+    |
+ 11 |     def bit_length(self) -> int:
+    |         ---------- `OwnCount` has its own
+...
+ 16 |     return count.bit_length()
+    |                  ^^^^^^^^^^
+    |
+help: find out first whether it is one, with `isinstance` and `OwnCount`
+
+error[E0901]: a `key` for the own `sort` of a `Numbers` is not supported yet
+   --> tests/errors/classes/own_below_built_in.py:29:22
+    |
+ 29 |     numbers.sort(key=lambda number: -number)
+    |                      ^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: give the method another name
+
+error[E0901]: a base with its own `pop` after a `list[int]` is not supported yet
+   --> tests/errors/classes/own_below_built_in.py:37:7
+    |
+ 33 |     def pop(self) -> int:
+    |         --- Python never calls this one there
+...
+ 37 | class Both(Numbers, Mixin):
+    |       ^^^^
+    |
+help: write `Mixin` first if it should be called
+
+3 errors in tests/errors/classes/own_below_built_in.py

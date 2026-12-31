@@ -1001,6 +1001,9 @@ impl Checker<'_, '_> {
                 })
             }
             Builtin::Len => {
+                if matches!(ty, Ty::Each(_)) && self.is_view_of_object(value) {
+                    self.value(value);
+                }
                 match self.settle(value) {
                     Ty::List(_) | Ty::Dict(_) | Ty::Set(_) | Ty::Tuple(_) | Ty::Str | Ty::Unknown => {}
                     Ty::Maybe(_) | Ty::None => self.might_be_none(value),
@@ -1096,14 +1099,11 @@ impl Checker<'_, '_> {
             }
             Builtin::Reversed => {
                 if matches!(ty, Ty::Each(_)) && !self.is_range(value) {
-                    match self.dictionary_viewed(value) {
-                        None => {
-                            let title = "`reversed` needs something that has an end, such as a list";
-                            self.report(Diagnostic::new("E0201", title, self.tree.span(value), ""));
-                        }
-                        // An object around a dictionary has views that are objects as well.
-                        Some(Ty::Class(_)) if self.clues.is_none() => _ = self.value(value),
-                        Some(_) => {}
+                    if self.dictionary_viewed(value).is_none() {
+                        let title = "`reversed` needs something that has an end, such as a list";
+                        self.report(Diagnostic::new("E0201", title, self.tree.span(value), ""));
+                    } else if self.is_view_of_object(value) {
+                        self.value(value);
                     }
                 }
                 let item = match self.plain_for(value, &[Sym::REVERSED]) {

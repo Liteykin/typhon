@@ -89,6 +89,16 @@ impl Checker<'_, '_> {
         (all.len() > 1 && all.iter().all(|&ty| self.class_tested(ty).is_some())).then_some(all)
     }
 
+    /// The same for a method that the objects of some classes below have instead of what all others
+    /// have. Those come first.
+    fn classes_to_split(&mut self, object: ExprId, act: &Act) -> Option<Vec<Ty>> {
+        let Act::Method(name, _) = *act else { return None };
+        let mut all = self.replacing(object, name);
+        let is_any = !all.is_empty();
+        all.push(self.out.types[object.index()]);
+        is_any.then_some(all)
+    }
+
     /// The type that the first branch is for. A test for a built-in type also finds the objects of
     /// classes below it and the members of an `IntEnum`, so those come first.
     fn first_to_test(&self, all: &[Ty]) -> Ty {
@@ -216,7 +226,7 @@ impl Checker<'_, '_> {
     /// `object.name(...)`, with the object among the arguments.
     pub(crate) fn split_method(&mut self, id: ExprId, name: Sym, args: &[Arg]) -> Option<Ty> {
         let ty = self.out.types[args[0].value.index()];
-        if !matches!(ty, Ty::Union(_)) && !self.out.known.is_union(ty) {
+        if !matches!(ty, Ty::Union(_)) && !self.out.known.is_union(ty) && !self.has_replaced(args[0].value, name) {
             return None;
         }
         let is_none = |arg: &Arg| matches!(self.tree[arg.value], Expr::NoneValue);
@@ -226,8 +236,16 @@ impl Checker<'_, '_> {
         let text = self.tree.symbols.name(name);
         let is_special = text.starts_with("__") && text.ends_with("__");
         self.split(id, act, args[0].value, &values, |checker, ty| {
-            checker.has_member(ty, name) || is_special && checker.is_built_in(ty, text)
+            checker.has_member(ty, name)
+                || is_special && checker.is_built_in(ty, text)
+                || checker.is_based(ty) && checker.has_as_plain(ty, name)
         })
+    }
+
+    /// `iter(object)` and the like for an object whose class can have one below with its own method
+    /// for that. Returns the type of what a value holds then.
+    pub(crate) fn split_kept(&mut self, id: ExprId, object: ExprId, method: Sym) -> Option<Ty> {
+        self.split(id, Act::Method(method, vec![]), object, &[object], |checker, ty| checker.has_member(ty, method))
     }
 
     fn helped_by_split(&mut self, place: Place, at: ExprId, function: Option<u32>, wanted: Ty) {
@@ -264,7 +282,11 @@ impl Checker<'_, '_> {
         args: &[ExprId],
         can: impl Fn(&Self, Ty) -> bool,
     ) -> Option<(Option<u32>, Ty)> {
-        let all = self.types_to_split(self.out.types[whole.index()], &act).filter(|_| self.clues.is_none())?;
+        if self.clues.is_some() {
+            return None;
+        }
+        let all = self.types_to_split(self.out.types[whole.index()], &act);
+        let all = all.or_else(|| self.classes_to_split(whole, &act))?;
         let good: Vec<Ty> = all.iter().copied().filter(|&ty| can(self, ty)).collect();
         if good.len() < all.len() {
             let ty = self.out.types[whole.index()];
