@@ -4,13 +4,16 @@
 
 The folder has the `metrics.json` and `speed.json` of the branch `metrics`. A number belongs where the page has its name
 as `data-number`, and a bar is as long as `--bar` says, where 1 is the whole width. The tables with the programs are
-between two comments, and are written anew.
+between two comments, and are written anew. What the metrics don't have is the work of `website_examples.py`.
 """
 
+import ast
 import re
 import sys
+import tomllib
 from datetime import date
 from html import escape
+from math import ceil, log2
 from pathlib import Path
 from statistics import geometric_mean
 
@@ -22,21 +25,15 @@ PAGE = ROOT / "website/index.html"
 SOURCE = "https://github.com/Liteykin/typhon/blob/main"
 PLACE = re.compile(r'data-number="([^"]+)"( style="--bar: [\d.]+")?>[^<]*<')
 TABLES = re.compile(r"(<!-- programs -->\n).*?( *<!-- end of the programs -->)", re.DOTALL)
-QUALITY = {"size": "{:.0f} KB", "programs": "{:,}"}
 # The folders in `tests/speed` that the page shows, with a title and what is in them.
 GROUPS = {
     "known": (
         "Programs that others chose",
-        f"""The benchmarks of pyperformance that need no package, those of the Computer Language Benchmarks Game, and
-        ten from somebody who tried Typhon. <a href="{SOURCE}/docs/benchmarks.md">How they were chosen</a>""",
+        f"""They come from <a href="{SOURCE}/docs/benchmarks.md">well-known collections</a>, such as pyperformance and the
+        Computer Language Benchmarks Game.""",
     ),
-    "large": (
-        "Programs written for this comparison",
-        "Each does a whole job, such as playing chess, reading JSON or training a neural network.",
-    ),
+    "large": ("Programs that do a whole job", "They were written for this comparison, once in Python and once in Rust."),
 }
-# A bar that is so many times as long as the average is cut, so that the others can still be told apart.
-TOO_LONG = 3
 
 
 def last(file: Path) -> Entry:
@@ -44,7 +41,7 @@ def last(file: Path) -> Entry:
 
 
 def times(value: float) -> str:
-    return f"{value:.{0 if value >= 9.95 else 1 if value >= 0.095 else 2}f}"
+    return f"{value:.{0 if value >= 9.95 else 1 if value >= 0.95 else 2}f}"
 
 
 def against_rust(programs: Entry) -> dict[str, float]:
@@ -66,94 +63,110 @@ def before_python_was_measured() -> dict[str, str]:
     return {"python": f"{geometric_mean(found):.0f}", "compared": f"{len(found)}", "where": f"an {computer}"}
 
 
-def table(folder: str, speed: Entry) -> str:
-    """The programs of a folder with the slowest first, then those without a version in Rust, then what doesn't run."""
-    here = {path.stem for path in (ROOT / "tests/speed" / folder).glob("*.py")}
-    programs = {name: values for name, values in speed["programs"].items() if name in here}
-    problems = {name: why for name, why in speed.get("problems", {}).items() if name in here}
-    rust, python = against_rust(programs), against_python(programs)
-    if not rust:
-        return ""
-    average = geometric_mean(rust.values())
-    longest = max(1, *(each for each in rust.values() if each <= TOO_LONG * average))
-    is_cut = max(rust.values()) > longest
-    whole = longest / 0.9 if is_cut else longest
+def tables(speed: Entry) -> str:
+    """A figure for each group, all with the same scale."""
+    groups = {}
+    for folder in GROUPS:
+        here = {path.stem for path in (ROOT / "tests/speed" / folder).glob("*.py")}
+        programs = {name: values for name, values in speed["programs"].items() if name in here}
+        if against_rust(programs):
+            groups[folder] = programs, {name: why for name, why in speed.get("problems", {}).items() if name in here}
+    if not groups:
+        sys.exit("speed.json has none of the programs that the page shows")
+    marks = [mark for programs, _ in groups.values() for steps in on_the_scale(programs).values() for mark in steps.values()]
+    # There is room for the slowest and the fastest mark, and at least for 8 times.
+    after, before = max(3, ceil(max(marks))), max(0, -min(marks))
+    return "".join(table(folder, *group, after, before) for folder, group in groups.items())
 
+
+def on_the_scale(programs: Entry) -> dict[str, dict[str, float]]:
+    """How far to the right of the line each program is, where every step doubles what it takes."""
+    rust, python = against_rust(programs), against_python(programs)
+    return {
+        name: {"typhon": log2(ratio)} | ({"cpython": log2(ratio * python[name])} if name in python else {})
+        for name, ratio in sorted(rust.items(), key=lambda each: each[1])
+    }
+
+
+def table(folder: str, programs: Entry, problems: dict[str, str], after: int, before: float) -> str:
+    """The programs of a folder with the fastest first, and below them those that have no place on the scale."""
     title, about = GROUPS[folder]
-    about += f"""</p>
-      <p>On average, Typhon takes {times(average)} times as many cycles as Rust, and {times(max(rust.values()))} times
-        in the worst case."""
-    heads = '<th scope="col">Program</th><th scope="col"><span>Rust</span></th>'
+    rust, python = against_rust(programs), against_python(programs)
+    words = f"""{about}</p>
+      <p>On average, Typhon takes {times(geometric_mean(rust.values()))} times as long as Rust, and
+        {times(max(rust.values()))} times in the worst case."""
+    who = {"typhon": "Typhon"}
     if python:
+        who["cpython"] = "CPython"
         worst = min(python.values())
-        about += f"""
-        It is {times(geometric_mean(python.values()))} times as fast as CPython,
-        {"but slower" if worst < 1 else "and still faster"} in the worst case, at {times(worst)} times its speed."""
-        heads += '<th scope="col">Times as fast <br>as CPython</th>'
-    notes = ["A bar with a gap is too long to draw, so go by its number."] if is_cut else []
-    if problems:
-        notes.append(f"Typhon can’t run {len(problems)} of these programs yet.")
-    if notes:
-        about += f"</p>\n      <p>{' '.join(notes)}"
+        words += f"""
+        It is {times(geometric_mean(python.values()))} times as fast as CPython, {"but slower" if worst < 1 else "and still faster"}
+        in the worst case, at {times(worst)} times its speed."""
+    key = " ".join(f'<span class="key {mark}">{label}</span>' for mark, label in who.items())
+    scale = "".join(f'<i style="--at: {at}">{f"{2**at} ×" if at else "Rust"}</i>' for at in range(after + 1))
+    heads = "".join(f'<th scope="col" class="hidden">{label} / Rust</th>' for label in who.values())
 
     rows = ""
-    for name in sorted(programs, key=lambda name: (name not in rust, -rust.get(name, 0), python.get(name, 0))):
-        cell = "<td>no Rust version</td>"
-        if name in rust:
-            cut = ' class="cut"' if rust[name] > longest else ""
-            cell = f'<td{cut} style="--bar: {min(1, rust[name] / whole):.3f}">{times(rust[name])}</td>'
-        if python:
-            cell += f"<td>{times(python[name]) if name in python else ''}</td>"
-        rows += row(folder, name, cell)
-    for name, why in problems.items():
-        reason = escape(why.replace("`", ""))
-        rows += row(folder, name, f'<td colspan="{2 if python else 1}">doesn’t run: {reason}</td>')
-    return f"""\
-      <h3>{title}</h3>
-      <p>{about}</p>
-      <table style="--rust: {1 / whole:.3f}">
-        <thead><tr>{heads}</tr></thead>
-        <tbody>
-{rows}        </tbody>
-      </table>
+    for name, steps in on_the_scale(programs).items():
+        program = ROOT / f"tests/speed/{folder}/{name}.py"
+        does = re.split(r"[,:.]\s", ast.get_docstring(ast.parse(program.read_text())) or "")[0].removesuffix(".").replace("`", "")
+        style = "; ".join(f"--{mark}: {step:.3f}" for mark, step in steps.items())
+        cells = "".join(f'<td class="{mark}"><b>{times(2**step)}</b></td>' for mark, step in steps.items())
+        rows += f"""\
+          <tr style="{style}">
+            <th scope="row"><a href="{SOURCE}/tests/speed/{folder}/{name}.py">{name.replace("_", " ")}</a></th>
+            <td>{escape(does)}</td>{cells}
+          </tr>
 """
-
-
-def row(folder: str, name: str, cells: str) -> str:
-    link = f'<a href="{SOURCE}/tests/speed/{folder}/{name}.py">{name.replace("_", " ")}</a>'
-    return f'          <tr><th scope="row">{link}</th>{cells}</tr>\n'
+    notes = ""
+    if alone := sorted(programs.keys() - rust.keys(), key=lambda name: (-python.get(name, 0), name)):
+        each = [name.replace("_", " ") + (f" {times(python[name])} ×" if name in python else "") for name in alone]
+        than = ", and so many times as fast as on CPython" if python else ""
+        notes += f'    <p class="note">Without a version in Rust{than}: {", ".join(each)}.</p>\n'
+    if problems:
+        each = [f"{name.replace('_', ' ')} ({escape(re.sub(r"`| \(E\d+\)", "", why), quote=False)})" for name, why in problems.items()]
+        notes += f'    <p class="note">These don’t run yet: {", ".join(each)}.</p>\n'
+    return f"""\
+    <div class="words group">
+      <h3>{title}</h3>
+      <p>{words}</p>
+    </div>
+    <table class="speed" style="--after: {after}; --before: {before:.3f}">
+      <caption>{key} <span class="scale" aria-hidden="true">{scale}</span></caption>
+      <thead><tr><th scope="col">Program</th><th scope="col">What it does</th>{heads}</tr></thead>
+      <tbody>
+{rows}      </tbody>
+    </table>
+{notes}"""
 
 
 def newest(folder: Path) -> tuple[dict[str, str], dict[str, float], str]:
-    """What the page says, how long its bars are, and its tables."""
+    """What the page says, how long its bars are, and its figures."""
     metrics, speed = last(folder / "metrics.json"), last(folder / "speed.json")
     if metrics["commit"] != speed["commit"]:
         sys.exit(f"metrics.json is about {metrics['commit']}, and speed.json about {speed['commit']}")
-    progress, quality, day = metrics["progress"], metrics["quality"], date.fromisoformat(metrics["date"])
+    progress, day = metrics["progress"], date.fromisoformat(metrics["date"])
     texts = {
         **{name: f"{works:,} of {all_of_it:,}" for name, (works, all_of_it) in progress.items()},
-        **{name: form.format(quality[name]) for name, form in QUALITY.items() if quality.get(name)},
         "commit": metrics["commit"],
         "date": f"{day.day} {day:%B %Y}",
         "system": metrics["system"],
+        "version": tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"],
     }
     if python := against_python(speed["programs"]):
         average = times(geometric_mean(python.values()))
         texts |= {"python": average, "compared": f"{len(python)}", "where": metrics["system"]}
     else:
         texts |= before_python_was_measured()
-    tables = "\n".join(filter(None, (table(folder, speed) for folder in GROUPS)))
-    return texts, {name: works / all_of_it for name, (works, all_of_it) in progress.items()}, tables
+    return texts, {name: works / all_of_it for name, (works, all_of_it) in progress.items()}, tables(speed)
 
 
-def filled(page: str, texts: dict[str, str], bars: dict[str, float], tables: str) -> str:
+def filled(page: str, texts: dict[str, str], bars: dict[str, float], figures: str) -> str:
     places = {name for name, _ in PLACE.findall(page)}
     if homeless := texts.keys() - places:
         sys.exit(f"the page has no place for: {', '.join(sorted(homeless))}")
     if missing := places - texts.keys():
         sys.exit(f"there is no number for: {', '.join(sorted(missing))}")
-    if not tables:
-        sys.exit("speed.json has none of the programs that the page shows")
     if len(TABLES.findall(page)) != 1:
         sys.exit("the page has no place for the programs, which is between two comments")
 
@@ -162,7 +175,7 @@ def filled(page: str, texts: dict[str, str], bars: dict[str, float], tables: str
         style = f' style="--bar: {bars[name]:.3f}"' if bar else ""
         return f'data-number="{name}"{style}>{escape(texts[name])}<'
 
-    return TABLES.sub(lambda ends: ends[1] + tables + ends[2], PLACE.sub(put, page))
+    return TABLES.sub(lambda ends: ends[1] + figures + ends[2], PLACE.sub(put, page))
 
 
 if __name__ == "__main__":

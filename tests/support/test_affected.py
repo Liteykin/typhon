@@ -77,7 +77,7 @@ class Others(unittest.TestCase):
         self.assertEqual(changed("README.md", "docs/spec.md")["skip"], '["lint", "test"]')
 
     def test_the_website_needs_nothing(self) -> None:
-        self.assertEqual(changed("website/index.html", "website/style.css")["skip"], '["lint", "test"]')
+        self.assertEqual(changed("website/index.html", "website/scripts/eye.js")["skip"], '["lint", "test"]')
 
     def test_the_unknown_needs_everything(self) -> None:
         for path in [
