@@ -28,4 +28,15 @@ error[E0901]: a base with its own `pop` after a `list[int]` is not supported yet
     |
 help: write `Mixin` first if it should be called
 
-3 errors in tests/errors/classes/own_below_built_in.py
+error[E0901]: a base with its own `__format__` after a `complex` is not supported yet
+   --> tests/errors/classes/own_below_built_in.py:46:7
+    |
+ 42 |     def __format__(self, spec: str) -> str:
+    |         ---------- Python never calls this one there
+...
+ 46 | class Point(complex, Shown):
+    |       ^^^^^
+    |
+help: write `Shown` first if it should be called
+
+4 errors in tests/errors/classes/own_below_built_in.py

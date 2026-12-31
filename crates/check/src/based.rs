@@ -499,7 +499,7 @@ impl Checker<'_, '_> {
         let is_bytes = matches!(self.out.known.kind(plain), Some(Kind::Bytes | Kind::ByteArray));
         match self.tree.symbols.name(name) {
             "__str__" => plain == Ty::Str || is_bytes,
-            "__format__" => plain == Ty::Str || plain.is_number(),
+            "__format__" => plain == Ty::Str || plain.is_number() || self.out.known.is_complex(plain),
             "__reversed__" => plain != Ty::Str && !is_bytes && !self.out.known.is_tuple(plain),
             _ => true,
         }

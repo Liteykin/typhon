@@ -38,6 +38,16 @@ class Both(Numbers, Mixin):
     pass
 
 
+class Shown:
+    def __format__(self, spec: str) -> str:
+        return "own"
+
+
+class Point(complex, Shown):
+    pass
+
+
 print(bits(OwnCount(3)))
 sort(OwnNumbers([1, 2]))
 print(Both([1, 2]).pop())
+print(f"{Point(2.5)}")
