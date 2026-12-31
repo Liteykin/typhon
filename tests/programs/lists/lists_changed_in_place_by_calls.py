@@ -1,4 +1,4 @@
-"""Lists, sets and dictionaries that a call changes with `*=`, `+=` and the like, and what its caller knows of them."""
+"""Lists, sets, dictionaries and tuples that a call changes with `*=`, `+=` and the like, and what its caller knows of them."""
 
 import sys
 from collections.abc import Iterator
@@ -216,3 +216,37 @@ def unions(numbers: list[int], others: list[int] | str) -> None:
 
 unions([1], [2, 3])
 unions([1], "ab")
+
+
+class Mixed:
+    def __init__(self) -> None:
+        self.pair: tuple[int, ...] = (1, 2)
+        self.text = "a"
+        self.items = [1]
+        self.names = {1}
+
+
+def change_each(
+    mixed: Mixed, rows: list[tuple[int, ...]], more: dict[str, tuple[int, ...]], lists: list[list[int]]
+) -> None:
+    try:
+        mixed.pair += (3,)
+        mixed.text += "b"
+        mixed.items += [2]
+        mixed.names |= frozenset({5})
+        rows[0] += (4,)
+        more["a"] *= 2
+        lists[0] += [7]
+    except MemoryError:
+        print("too long")
+
+
+def show_each(
+    mixed: Mixed, rows: list[tuple[int, ...]], more: dict[str, tuple[int, ...]], lists: list[list[int]]
+) -> None:
+    before = mixed.pair, mixed.text, rows[0], len(more["a"]), len(lists[0]), len(mixed.items), len(mixed.names)
+    change_each(mixed, rows, more, lists)
+    print(before, mixed.pair, mixed.text, rows[0], len(more["a"]), len(lists[0]), len(mixed.items), len(mixed.names))
+
+
+show_each(Mixed(), [(1,)], {"a": (1, 2)}, [[1]])

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use typhon_base::{Graph, Set};
 use typhon_check::{
-    Cast, Checked, Class, DictMethod, ListMethod, Place, Plain, SetMethod, Start, Ty, Types, Use, Variable,
+    Cast, Checked, Class, DictMethod, Kind, ListMethod, Place, Plain, SetMethod, Start, Ty, Types, Use, Variable,
 };
 use typhon_ir::{Layout, Shape, Type, layout::FIELDS, layout::exception};
 use typhon_syntax::{BinaryOp, Builtin, ClassKind, Expr, ExprId, MethodKind, StmtId, StmtKind, Sym, Tree};
@@ -245,15 +245,17 @@ impl Objects {
         };
         let resize = |found: &mut Effects, name: Option<Sym>, list: Ty| change(found, name, list, 0);
         let name_of = |id: ExprId| if let Expr::Name(name) = tree[id] { Some(name) } else { None };
+        // All that a value can be which has items, also behind an `Any`.
+        let containers = |ty: Ty| known.alternatives(ty).into_iter().filter(|&ty| known.kind(ty).is_some());
         let move_entries = |found: &mut Effects, id: ExprId| {
-            if let dict @ Ty::Dict(_) = checked.ty(id) {
-                resize(found, name_of(id), dict);
-            }
+            containers(checked.ty(id))
+                .filter(|ty| matches!(ty, Ty::Dict(_)))
+                .for_each(|dict| resize(found, name_of(id), dict));
         };
         let of_entries = |ty: Ty| known.entry(ty).map(|(_, value)| value).into_iter().chain(known.item(ty));
         // `items *= 0` empties a list, and `|=` and the like can take something out of a set or a dictionary.
         let update = |found: &mut Effects, name: Option<Sym>, ty: Ty, op: BinaryOp| {
-            for ty in known.alternatives(ty).into_iter().filter(|&ty| known.kind(ty).is_some()) {
+            for ty in containers(ty) {
                 resize(found, name, ty);
                 if op == BinaryOp::Mul || !matches!(ty, Ty::List(_)) {
                     of_entries(ty).for_each(|ty| release(found, Some(ty)));
@@ -425,25 +427,32 @@ impl Objects {
                                 class.method(Sym::POST_INIT).inspect(|&function| each_call(found, function));
                             }
                         }
-                    } else if let Ty::Dict(_) | Ty::Set(_) = object {
-                        let name = tree.symbols.name(name);
-                        let changes = SetMethod::named(name).is_some_and(SetMethod::changes)
-                            || DictMethod::named(name).is_some_and(DictMethod::changes);
-                        if changes {
-                            of_entries(object).for_each(|ty| release(found, Some(ty)));
-                        }
-                        if changes || matches!(object, Ty::Dict(_)) && matches!(name, "keys" | "values" | "items") {
-                            resize(found, name_of(of), object);
-                        }
-                    } else if let Some(method) = ListMethod::named(tree.symbols.name(name)) {
-                        if method.resizes() {
-                            resize(found, name_of(of), object);
-                        }
-                        if matches!(method, ListMethod::Reverse | ListMethod::Sort) {
-                            change(found, name_of(of), object, ITEMS);
-                        }
-                        if matches!(method, ListMethod::Pop | ListMethod::Clear | ListMethod::Remove) {
-                            release(found, known.item(object));
+                    } else {
+                        let text = tree.symbols.name(name);
+                        for ty in containers(object) {
+                            let (resizes, loses) = match ty {
+                                Ty::Dict(_) => {
+                                    let changes = DictMethod::named(text).is_some_and(DictMethod::changes);
+                                    // A loop over a dictionary can move its entries.
+                                    (changes || matches!(text, "keys" | "values" | "items"), changes)
+                                }
+                                Ty::Set(_) => [SetMethod::named(text).is_some_and(SetMethod::changes); 2].into(),
+                                _ => {
+                                    let Some(method) = ListMethod::named(text) else { continue };
+                                    if matches!(method, ListMethod::Reverse | ListMethod::Sort) {
+                                        change(found, name_of(of), ty, ITEMS);
+                                    }
+                                    let takes =
+                                        matches!(method, ListMethod::Pop | ListMethod::Clear | ListMethod::Remove);
+                                    (method.resizes(), takes)
+                                }
+                            };
+                            if resizes {
+                                resize(found, name_of(of), ty);
+                            }
+                            if loses {
+                                of_entries(ty).for_each(|ty| release(found, Some(ty)));
+                            }
                         }
                     }
                 }
@@ -483,23 +492,12 @@ impl Objects {
                 move_entries(found, items);
                 continue;
             }
-            let place = match tree[StmtId(at)].kind {
-                StmtKind::Delete(place) => {
-                    if let Expr::Item { object, .. } = tree[place] {
-                        resize(found, name_of(object), checked.ty(object));
-                        release(found, known.item(checked.ty(object)));
-                    }
-                    place
-                }
-                StmtKind::Put { place, .. } | StmtKind::PutSame { place, .. } | StmtKind::PutTyped { place, .. } => {
-                    if let Expr::Item { object, index } = tree[place]
-                        && checked.is_slice(tree, index)
-                    {
-                        resize(found, name_of(object), checked.ty(object));
-                        release(found, known.item(checked.ty(object)));
-                    }
-                    place
-                }
+            let kind = tree[StmtId(at)].kind;
+            let place = match kind {
+                StmtKind::Delete(place)
+                | StmtKind::Put { place, .. }
+                | StmtKind::PutSame { place, .. }
+                | StmtKind::PutTyped { place, .. } => place,
                 StmtKind::Change { place, op, .. } => {
                     update(found, None, checked.ty(place), op);
                     place
@@ -512,10 +510,26 @@ impl Objects {
                 }
                 _ => continue,
             };
-            if let Expr::Item { object, .. } = tree[place]
-                && let list @ Ty::List(_) = checked.ty(object)
-            {
-                change(found, name_of(object), list, ITEMS);
+            // `place += items` for a list leaves the same list there.
+            let stays = matches!(kind, StmtKind::Change { .. })
+                && matches!(known.kind(checked.ty(place)), Some(Kind::List | Kind::ByteArray));
+            if let Expr::Item { object, index } = tree[place] {
+                let resizes = matches!(kind, StmtKind::Delete(_)) || checked.is_slice(tree, index);
+                for ty in containers(checked.ty(object)) {
+                    if resizes || matches!(ty, Ty::Dict(_)) {
+                        resize(found, name_of(object), ty);
+                    }
+                    if stays {
+                        continue;
+                    }
+                    if let Ty::List(_) = ty {
+                        change(found, name_of(object), ty, ITEMS);
+                    }
+                    if resizes {
+                        release(found, known.item(ty));
+                    }
+                    release(found, known.entry(ty).map_or(known.item(ty), |(_, value)| Some(value)));
+                }
             }
             [&checked.gets, &checked.sets, &checked.notes]
                 .into_iter()
@@ -525,16 +539,16 @@ impl Objects {
                 let names = [Sym::GET_ITEM, Sym::SET_ITEM, Sym::DELETE_ITEM];
                 own(found, object, &names.map(|name| checked.item_method(index, name)));
             }
-            if let Expr::Item { object, .. } = tree[place]
-                && let dict @ Ty::Dict(_) = checked.ty(object)
-            {
-                resize(found, name_of(object), dict);
+            if let Expr::Attribute { object, name } = tree[place] {
+                tree.setter(name).inspect(|&setter| own(found, object, &[setter]));
+            }
+            if stays {
+                continue;
             }
             if !matches!(tree[place], Expr::Attribute { .. }) {
                 release(found, Some(checked.ty(place)));
             }
             if let Expr::Attribute { object, name } = tree[place] {
-                tree.setter(name).inspect(|&setter| own(found, object, &[setter]));
                 let (shape, class) = (known.shape(checked.ty(object)), known.class_number(checked.ty(object)));
                 let fields = class.map_or(&[][..], |class| &known.classes[class as usize].fields);
                 let index = fields.iter().position(|f| f.name.sym == name);
