@@ -45,7 +45,7 @@ The pipeline in `.github/workflows/ci.yml` runs everything on every commit of `m
 
 | Change | What runs |
 |---|---|
-| Documentation and the website only | A test of the website's links |
+| Documentation and the website only | A test of the website |
 | Test programs only | The unit tests, and the suite with the folders that changed |
 | Crates | Their unit tests and those of all crates that depend on them, and the whole suite |
 | Anything else, or a file that is gone | Everything |
@@ -64,11 +64,12 @@ programs and macOS 27 the others. On `main`, macOS 26 runs all of them, and macO
 A merge into `main` is measured afterwards by `.github/workflows/metrics.yml`: how much of Python works, how good the
 code is, and [how fast Typhon is](#speed). If merges follow each other quickly, only the newest one waits for its turn.
 The results are on the branch `metrics`, which has no history: the pictures of the README, tables, and the last results
-as JSON. The summary of each run says what has changed since the one before. The same on your computer, after
-`cargo build`:
+as JSON. Then the website is published again with them. The summary of each run says what has changed since the one
+before. The same on your computer, after `cargo build`:
 
 ```sh
 python3 tests/support/metrics.py target/metrics   # measures, and draws the pictures
+python3 tests/support/website.py target/metrics   # writes them into the website, together with those of `speed.py`
 python3 tests/support/count.py --missing          # lists the parts of Python that don't work yet
 ```
 

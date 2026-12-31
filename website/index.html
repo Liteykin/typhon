@@ -1,312 +1,206 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <!-- `python3 tests/support/website.py` runs everything again that this page shows as a result. -->
+  <!-- `python3 tests/support/website.py` fills in every number that has a `data-number`, and the tables of the programs. -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Typhon: typed Python, compiled to native code</title>
-  <meta name="description" content="Typhon turns a Python program with types into one small, fast file. The same program still runs on CPython 3.15, with the same answers.">
-  <meta name="theme-color" content="#eceee8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0b0f0c" media="(prefers-color-scheme: dark)">
+  <title>Typhon: a compiler for Python with type hints</title>
+  <meta name="description" content="Typhon is a compiler for ordinary Python with type hints. It turns a program into one small, fast file that needs no Python.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121415" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://liteykin.github.io/typhon/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Typed Python, compiled to native code">
-  <meta property="og:description" content="Typhon turns a Python program with types into one small, fast file.">
+  <meta property="og:title" content="Typhon">
+  <meta property="og:description" content="A compiler for ordinary Python with type hints. It turns a program into one small, fast file that needs no Python.">
   <meta property="og:url" content="https://liteykin.github.io/typhon/">
-  <meta property="og:image" content="https://liteykin.github.io/typhon/card.png">
-  <meta property="og:image:alt" content="The eye of a storm, drawn with a single line">
-  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles/base.css">
-  <link rel="stylesheet" href="styles/page.css">
-  <link rel="stylesheet" href="styles/figures.css">
-  <script src="scripts/theme.js"></script>
-  <script type="module" src="scripts/main.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js"></script>
 </head>
 <body>
-<a class="skip" href="#eye">Skip to the content</a>
-
 <header>
-  <a class="name" href="./">Typhon</a>
+  <h1>Typhon</h1>
   <nav aria-label="Main">
-    <a href="#speed">Speed</a>
-    <a href="#install">Install</a>
+    <a href="#start">Docs</a>
     <a href="https://github.com/Liteykin/typhon">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark" hidden></button>
   </nav>
 </header>
 
 <main>
-  <section class="hero">
-    <div class="words">
-      <h1>Typed Python, compiled to native code.</h1>
-      <p class="lead">You write Python with types. Typhon turns it into one small file, which runs about 15 times as
-        fast as on CPython and gives the same answers.</p>
-      <p class="actions"><a class="button" href="#install">Install</a> <span>Then type <code>typhon run app.py</code><br>
-        Version 0.2.0, for macOS, Linux and Windows</span></p>
-    </div>
-    <div class="eye"><img src="eye.svg" width="2000" height="2000" alt="The eye of a storm with the slit pupil of a snake, drawn with a single coiled line."></div>
-  </section>
+  <div class="top">
+    <p class="what">A compiler for ordinary Python with type hints.</p>
+    <p class="get">It turns a program into one small file that needs no Python and runs about <span data-number="python">15</span>
+      times as fast as on CPython, the average of <span data-number="compared">12</span> programs.</p>
 
-  <section id="eye">
-    <div class="words">
-      <h2>The eye is what a program prints.</h2>
-      <p><code>eye.py</code> draws it with a single line, which is thick where the picture is dark. Compiled or not, it
-        prints the same 113,141 bytes.</p>
-      <p class="replay" hidden>Here, each of them draws as fast as it really is. <button type="button">Draw it again</button></p>
-      <p class="note"><a href="https://github.com/Liteykin/typhon/blob/main/website/eye.py">Read the program</a>, it has
-        93 lines. Timed on an Apple M2 Pro.</p>
+    <div class="install" id="install">
+      <p id="unix">macOS and Linux</p>
+      <button class="copy" type="button" aria-describedby="unix" aria-live="polite" hidden>Copy</button>
+      <code>curl -fsSL https://raw.githubusercontent.com/<wbr>Liteykin/typhon/main/<wbr>scripts/install.sh | sh</code>
+      <p id="windows">Windows</p>
+      <button class="copy" type="button" aria-describedby="windows" aria-live="polite" hidden>Copy</button>
+      <code>irm https://raw.githubusercontent.com/<wbr>Liteykin/typhon/main/<wbr>scripts/install.ps1 | iex</code>
     </div>
-    <div class="race">
-      <figure data-seconds="0.20">
-        <div class="eye"><img src="eye.svg" width="2000" height="2000" alt="The eye, as the compiled program prints it."></div>
-        <figcaption><strong><span class="time">0.20</span> s</strong> compiled with Typhon</figcaption>
+
+    <div class="example">
+      <figure>
+        <figcaption>app.py</figcaption>
+        <pre id="program">def count(text: <b>str</b>) -> <b>dict[str, int]</b>:
+    seen: <b>dict[str, int]</b> = {}
+    for word in text.split():
+        seen[word] = seen.get(word, 0) + 1
+    return seen
+
+
+words = count("to be or not to be")
+for word, times in words.items():
+    print(word, times)</pre>
       </figure>
-      <figure data-seconds="3.03">
-        <div class="eye"><img src="eye.svg" width="2000" height="2000" alt="The same eye, as CPython prints it."></div>
-        <figcaption><strong><span class="time">3.03</span> s</strong> on CPython 3.15</figcaption>
+      <figure>
+        <figcaption>Terminal</figcaption>
+        <pre id="output"><i>$</i> typhon build app.py
+app
+<i>$</i> ./app
+to 2
+be 2
+or 1
+not 1</pre>
       </figure>
     </div>
-  </section>
+  </div>
 
-  <section id="errors">
-    <div class="words">
-      <h2>What is certain to fail doesn’t start.</h2>
-      <p>Typhon follows the values through the whole program before it runs. What it can prove is an error now, and not
-        an exception next week.</p>
-    </div>
+  <section>
+    <h2>What it does</h2>
+    <div>
+      <h3>Fast</h3>
+      <p>Your program becomes machine code for your processor, so nothing has to interpret it while it runs.
+        <a href="#speed">Compared with Rust and CPython</a></p>
+      <h3>Finds mistakes before the program runs</h3>
+      <p><code>typhon check</code> finds wrong types, and also calls that are certain to fail. This one divides by zero,
+        because its list is empty:</p>
+      <pre id="message" role="region" aria-label="What Typhon says about average.py" tabindex="0"><i>$</i> typhon check average.py
+<b>error[E0402]</b>: this call always raises `ZeroDivisionError`
+  --> average.py:5:7
+   |
+ 2 |     return sum(numbers) / len(numbers)
+   |            <b>---------------------------</b> `len(numbers)` is 0 for this call
+...
+ 5 | print(average([]))
+   |       <b>^^^^^^^^^^^</b>
 
-    <div class="case">
-      <div class="words">
-        <h3>It looks into calls</h3>
-        <p>The function is fine, and so is the call. Only together they divide by zero.</p>
-      </div>
-      <pre role="region" aria-label="What Typhon says about average.py" tabindex="0" class="message"><b>error[E0402]</b>: this call always raises `ZeroDivisionError`
-<i class="place">  --> average.py:5:7
-   <span>|</span></i>
-<i> 2 <span>|</span></i>     return sum(numbers) / len(numbers)
-<i>   <span>|</span></i>            <u class="also" aria-hidden="true">---------------------------</u> `len(numbers)` is 0 for this call
-<i>...</i>
-<i> 5 <span>|</span></i> print(average([]))
-<i>   <span>|</span></i>       <u aria-hidden="true">^^^^^^^^^^^</u></pre>
+1 error in average.py</pre>
+      <h3>One file that needs no Python</h3>
+      <p><code>typhon build</code> makes a single file. It also runs on other computers of the same kind, without Python
+        and without Typhon. For <code>print("hello")</code>, the file is <span data-number="size">68 KB</span>.</p>
     </div>
-
-    <div class="case">
-      <div class="words">
-        <h3>It holds you to your types</h3>
-        <p>CPython runs this one, and hands on the text <code>'61'</code> where a number was promised.</p>
-      </div>
-      <pre role="region" aria-label="What Typhon says about wind.py" tabindex="0" class="message"><b>error[E0201]</b>: expected an `int`, found a `str`
-<i class="place">  --> wind.py:3:18
-   <span>|</span></i>
-<i> 1 <span>|</span></i> def read(line: str) -> tuple[str, int]:
-<i>   <span>|</span></i>                        <u class="also" aria-hidden="true">---------------</u> the return type is declared here
-<i> 2 <span>|</span></i>     name, wind = line.split(":")
-<i> 3 <span>|</span></i>     return name, wind
-<i>   <span>|</span></i>                  <u aria-hidden="true">^^^^</u> this is a `str`</pre>
-    </div>
-
-    <div class="case">
-      <div class="words">
-        <h3>It writes the types for you</h3>
-        <p>A script without types runs too, if Typhon finds all of them. <code>typhon check --fix</code> writes them
-          into the file.</p>
-      </div>
-      <pre role="region" aria-label="What Typhon says about untyped.py" tabindex="0" class="message change"><del>-def strongest(winds):</del>
-<ins>+def strongest(winds<mark>: dict[str, int]</mark>)<mark> -> int</mark>:</ins>
-     best = 0
-     for name in winds:
-         best = max(best, winds[name])
-     return best
- 
- 
-<del>-def names(winds, limit):</del>
-<ins>+def names(winds<mark>: dict[str, int]</mark>, limit<mark>: int</mark>)<mark> -> list[str]</mark>:</ins>
-     return [name for name, wind in winds.items() if wind > limit]</pre>
-    </div>
-  </section>
-
-  <section id="why">
-    <div class="words">
-      <h2>Ask what a line costs.</h2>
-      <p><code>typhon why</code> says how much machine code a line became, what is checked while it runs, and what is
-        slow. This is <code>report.py</code>. The bars are bytes, and the notes are its words.</p>
-    </div>
-    <table class="cost">
-      <caption class="hidden">What each line of report.py costs</caption>
-      <thead class="hidden"><tr><th scope="col">Line</th><th scope="col">Code</th><th scope="col">Bytes of machine code</th></tr></thead>
-      <tbody>
-          <tr><th scope="row">1</th><td><code>from dataclasses import dataclass</code></td><td></td></tr>
-          <tr><th scope="row">2</th><td><code></code></td><td></td></tr>
-          <tr><th scope="row">3</th><td><code></code></td><td></td></tr>
-          <tr><th scope="row">4</th><td><code>@dataclass</code></td><td></td></tr>
-          <tr><th scope="row">5</th><td><code>class Storm:</code></td><td></td></tr>
-          <tr><th scope="row">6</th><td><code>    name: str</code></td><td></td></tr>
-          <tr><th scope="row">7</th><td><code>    winds: list[int]</code></td><td></td></tr>
-          <tr><th scope="row">8</th><td><code></code></td><td></td></tr>
-          <tr><th scope="row">9</th><td><code></code></td><td></td></tr>
-          <tr><th scope="row">10</th><td><code>def load(path: str) -&gt; list[Storm]:</code></td><td></td></tr>
-          <tr><th scope="row">11</th><td><code>    storms: list[Storm] = []</code></td><td style="--bytes: 56"><b>56</b><span>slow: makes a list</span></td></tr>
-          <tr><th scope="row">12</th><td><code>    with open(path) as file:</code></td><td style="--bytes: 336"><b>336</b><span>slow: calls `open`</span></td></tr>
-          <tr><th scope="row">13</th><td><code>        for line in file:</code></td><td style="--bytes: 132"><b>132</b></td></tr>
-          <tr><th scope="row">14</th><td><code>            name, *winds = line.split(",")</code></td><td style="--bytes: 304"><b>304</b><span>checked: could fail: not enough values to unpack</span><span>slow: copies these items into a new list</span><span>slow: makes a list and a text for each part</span></td></tr>
-          <tr><th scope="row">15</th><td><code>            storms.append(Storm(name, [int(wind) for wind in winds]))</code></td><td style="--bytes: 232"><b>232</b><span>slow: makes a list</span></td></tr>
-          <tr><th scope="row">16</th><td><code>    return storms</code></td><td style="--bytes: 20"><b>20</b></td></tr>
-          <tr><th scope="row">17</th><td><code></code></td><td></td></tr>
-          <tr><th scope="row">18</th><td><code></code></td><td></td></tr>
-          <tr><th scope="row">19</th><td><code>def strongest(storms: list[Storm]) -&gt; str:</code></td><td></td></tr>
-          <tr><th scope="row">20</th><td><code>    best = 0</code></td><td></td></tr>
-          <tr><th scope="row">21</th><td><code>    name = "none"</code></td><td></td></tr>
-          <tr><th scope="row">22</th><td><code>    for storm in storms:</code></td><td style="--bytes: 84"><b>84</b></td></tr>
-          <tr><th scope="row">23</th><td><code>        for wind in storm.winds:</code></td><td style="--bytes: 56"><b>56</b></td></tr>
-          <tr><th scope="row">24</th><td><code>            if wind &gt; best:</code></td><td style="--bytes: 36"><b>36</b><span>nothing here is checked or slow</span></td></tr>
-          <tr><th scope="row">25</th><td><code>                best, name = wind, storm.name</code></td><td></td></tr>
-          <tr><th scope="row">26</th><td><code>    return name</code></td><td></td></tr>
-          <tr><th scope="row">27</th><td><code></code></td><td></td></tr>
-          <tr><th scope="row">28</th><td><code></code></td><td></td></tr>
-          <tr><th scope="row">29</th><td><code>print(strongest(load("storms.csv")))</code></td><td style="--bytes: 56"><b>56</b><span>slow: calls `load`</span></td></tr>
-      </tbody>
-    </table>
-    <dl class="proof">
-      <dt><code>load</code> can fail</dt>
-      <dd>ValueError, lines 12, 13, 14, 15<br>OSError, lines 12, 13</dd>
-      <dt><code>strongest</code> can fail</dt>
-      <dd>never, and that is proven</dd>
-    </dl>
-  </section>
-
-  <section id="file">
-    <div class="words">
-      <h2>This is a whole program.</h2>
-      <p>These are all 36,584 bytes of <code>print("hello")</code> on a Mac, wound up from the first in the middle to
-        the last at the rim. The bright part is its machine code, 3,064 bytes. Most of the rest is empty, because a Mac
-        loads files in blocks of 16 KB.</p>
-      <p>It needs no Python and nothing else to run. The large circle is the same program in Rust, with 302 KB.</p>
-    </div>
-    <div class="bytes" style="--size: 36584; --code: 1472; --end: 4536; --rust: 302000" data-parts="0 1472 4536 4984 16384 16456 32768"><canvas role="img" aria-label="Every byte of the file as a part of one line: dense in the middle, then nearly empty."></canvas><p class="told"></p></div>
   </section>
 
   <section id="speed">
-    <div class="words">
-      <h2>Measured against Rust.</h2>
-      <p>Twelve programs that each do a whole job, written once in Python and once in Rust. The line is Rust. Typhon
-        takes 1.22 times as long on average, and CPython 18 times, which is 15 times as long as Typhon. In the worst
-        case, Typhon takes 2.67 times as long as Rust.</p>
+    <div class="legend">
+      <h2>How fast it is</h2>
+      <p>A bar shows how many processor cycles a program takes with Typhon. The line is the same program written in Rust.
+        Shorter is faster.</p>
+      <p>Compared with CPython, Typhon is about <span data-number="python">15</span> times as fast. That is the average of
+        <span data-number="compared">12</span> programs, measured on <span data-number="where">an Apple M2 Pro</span>.</p>
+      <p><a href="https://github.com/Liteykin/typhon/blob/main/docs/performance.md">All programs, also the small ones, and
+        how they are measured</a></p>
     </div>
-    <table class="speed">
-      <caption><span class="key typhon">Typhon</span> <span class="key cpython">CPython</span> <span class="scale" aria-hidden="true"><i>Rust</i><i>2 ×</i><i>4 ×</i><i>8 ×</i><i>16 ×</i><i>32 ×</i><i>64 ×</i><i>128 ×</i></span></caption>
-      <thead><tr><th scope="col">Program</th><th scope="col">Typhon</th><th scope="col">Rust</th><th scope="col">CPython</th><th scope="col" class="hidden">Typhon / Rust</th><th scope="col" class="hidden">CPython / Rust</th></tr></thead>
-      <tbody>
-          <tr style="--typhon: -0.646; --cpython: 4.547">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/interpreter.py">interpreter</a></th>
-            <td>85.0 ms</td><td>133 ms</td><td>3.11 s</td><td class="typhon"><b>0.64</b></td><td class="cpython"><b>23</b></td>
-          </tr>
-          <tr style="--typhon: -0.300; --cpython: 6.344">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/rays.py">rays</a></th>
-            <td>24.7 ms</td><td>30.4 ms</td><td>2.47 s</td><td class="typhon"><b>0.81</b></td><td class="cpython"><b>81</b></td>
-          </tr>
-          <tr style="--typhon: -0.178; --cpython: 3.937">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/patterns.py">patterns</a></th>
-            <td>198 ms</td><td>224 ms</td><td>3.43 s</td><td class="typhon"><b>0.88</b></td><td class="cpython"><b>15</b></td>
-          </tr>
-          <tr style="--typhon: 0.115; --cpython: 3.573">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/routes.py">routes</a></th>
-            <td>234 ms</td><td>216 ms</td><td>2.57 s</td><td class="typhon"><b>1.08</b></td><td class="cpython"><b>12</b></td>
-          </tr>
-          <tr style="--typhon: 0.274; --cpython: 2.751">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/logs.py">logs</a></th>
-            <td>440 ms</td><td>364 ms</td><td>2.45 s</td><td class="typhon"><b>1.21</b></td><td class="cpython"><b>6.7</b></td>
-          </tr>
-          <tr style="--typhon: 0.311; --cpython: 3.525">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/markdown.py">markdown</a></th>
-            <td>263 ms</td><td>212 ms</td><td>2.44 s</td><td class="typhon"><b>1.24</b></td><td class="cpython"><b>12</b></td>
-          </tr>
-          <tr style="--typhon: 0.324; --cpython: 2.919">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/learning.py">learning</a></th>
-            <td>447 ms</td><td>357 ms</td><td>2.70 s</td><td class="typhon"><b>1.25</b></td><td class="cpython"><b>7.6</b></td>
-          </tr>
-          <tr style="--typhon: 0.355; --cpython: 4.269">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/orders.py">orders</a></th>
-            <td>142 ms</td><td>111 ms</td><td>2.14 s</td><td class="typhon"><b>1.28</b></td><td class="cpython"><b>19</b></td>
-          </tr>
-          <tr style="--typhon: 0.398; --cpython: 5.806">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/chess.py">chess</a></th>
-            <td>76.3 ms</td><td>57.9 ms</td><td>3.24 s</td><td class="typhon"><b>1.32</b></td><td class="cpython"><b>56</b></td>
-          </tr>
-          <tr style="--typhon: 0.554; --cpython: 5.176">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/packing.py">packing</a></th>
-            <td>106 ms</td><td>72.2 ms</td><td>2.61 s</td><td class="typhon"><b>1.47</b></td><td class="cpython"><b>36</b></td>
-          </tr>
-          <tr style="--typhon: 0.860; --cpython: 3.299">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/sheet.py">sheet</a></th>
-            <td>570 ms</td><td>314 ms</td><td>3.09 s</td><td class="typhon"><b>1.82</b></td><td class="cpython"><b>9.8</b></td>
-          </tr>
-          <tr style="--typhon: 1.418; --cpython: 4.322">
-            <th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/documents.py">documents</a></th>
-            <td>342 ms</td><td>128 ms</td><td>2.56 s</td><td class="typhon"><b>2.67</b></td><td class="cpython"><b>20</b></td>
-          </tr>
-      </tbody>
-    </table>
-    <p class="note">The averages are geometric means. Measured with Typhon 0.2.0 on an Apple M2 Pro. <a href="https://github.com/Liteykin/typhon/blob/main/docs/performance.md">All
-      78 programs, and how they are measured</a>. <a href="https://github.com/Liteykin/typhon/blob/metrics/speed.md">What
-      the last changes did</a>.</p>
+    <div>
+      <!-- programs -->
+      <h3>Programs written for this comparison</h3>
+      <p>Each does a whole job, such as playing chess, reading JSON or training a neural network.</p>
+      <p>On average, Typhon takes 1.6 times as many cycles as Rust, and 3.2 times
+        in the worst case.</p>
+      <table style="--rust: 0.312">
+        <thead><tr><th scope="col">Program</th><th scope="col"><span>Rust</span></th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/documents.py">documents</a></th><td style="--bar: 1.000">3.2</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/sheet.py">sheet</a></th><td style="--bar: 0.954">3.1</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/packing.py">packing</a></th><td style="--bar: 0.565">1.8</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/orders.py">orders</a></th><td style="--bar: 0.551">1.8</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/chess.py">chess</a></th><td style="--bar: 0.493">1.6</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/logs.py">logs</a></th><td style="--bar: 0.490">1.6</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/markdown.py">markdown</a></th><td style="--bar: 0.473">1.5</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/patterns.py">patterns</a></th><td style="--bar: 0.466">1.5</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/routes.py">routes</a></th><td style="--bar: 0.423">1.4</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/learning.py">learning</a></th><td style="--bar: 0.411">1.3</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/rays.py">rays</a></th><td style="--bar: 0.389">1.2</td></tr>
+          <tr><th scope="row"><a href="https://github.com/Liteykin/typhon/blob/main/tests/speed/large/interpreter.py">interpreter</a></th><td style="--bar: 0.225">0.7</td></tr>
+        </tbody>
+      </table>
+      <!-- end of the programs -->
+    </div>
   </section>
 
-  <section id="state">
-    <div class="words">
-      <h2>Where it stands.</h2>
-      <p>Not all of Python and its library is there yet. What is missing is usually an error before the program
-        runs. In some places the compiler still crashes, and a few programs give another answer than on CPython: <a
-        href="https://github.com/Liteykin/typhon/releases/tag/v0.2.0">the notes of 0.2.0</a> say what to look out for.</p>
+  <section>
+    <div>
+      <h2>How much of Python works</h2>
+      <p>Each part of Python 3.15 has a small program, and counts if Typhon prints exactly what CPython prints. A name in
+        a module counts if a program can import it. So this shows how much is there, and not that every detail is
+        right.</p>
+      <p><span data-number="programs">1,720</span> more test programs do the same with Typhon and on CPython.</p>
     </div>
-    <div class="sides">
-      <div>
-        <h3>Works in 0.2.0</h3>
-        <ul>
-          <li>All of the syntax, the built-in types with their methods, and the exceptions</li>
-          <li>55 % of the names in the standard library’s modules</li>
-          <li>Macs with Apple silicon, Linux and Windows on x86‑64 and ARM64</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Doesn’t work yet</h3>
-        <ul>
-          <li>Packages from PyPI</li>
-          <li>Many modules, such as <code>threading</code>, <code>multiprocessing</code>, <code>ssl</code> and <code>sqlite3</code></li>
-          <li>HTTP, such as <code>urllib.request</code> and <code>http.client</code>, and all network connections on Windows</li>
-          <li>Macs with Intel processors, and Alpine Linux</li>
-        </ul>
-      </div>
-    </div>
-    <p class="note"><a href="https://github.com/Liteykin/typhon/blob/main/docs/language.md">What is refused, and what
-      differs</a>. <a href="https://github.com/Liteykin/typhon/blob/main/docs/roadmap.md">What comes next</a>.</p>
-  </section>
-
-  <section id="install">
-    <h2>Install it with one line.</h2>
-    <h3 id="unix">macOS and Linux</h3>
-    <div class="command"><code>curl -fsSL https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.sh | sh</code><button class="copy" type="button" aria-describedby="unix" hidden>Copy</button></div>
-    <h3 id="windows">Windows, in PowerShell</h3>
-    <div class="command"><code>irm https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.ps1 | iex</code><button class="copy" type="button" aria-describedby="windows" hidden>Copy</button></div>
-    <p>This puts one file into <code>~/.local/bin</code>. It needs neither Python nor Rust. Only <code>typhon build</code>
-      needs something else: <code>clang</code> 18 or newer, or 17 or newer from Apple.
-      <a href="https://github.com/Liteykin/typhon/blob/main/docs/install.md">More about installing</a></p>
-    <dl class="commands">
-      <div><dt><code>typhon run app.py</code></dt><dd>Compiles in memory and runs</dd></div>
-      <div><dt><code>typhon build app.py</code></dt><dd>Makes one fast file to ship</dd></div>
-      <div><dt><code>typhon check app.py</code></dt><dd>Finds problems, and fixes them with <code>--fix</code></dd></div>
-      <div><dt><code>typhon why app.py:12</code></dt><dd>Says what a line costs</dd></div>
+    <dl class="parts">
+      <div><dt>Syntax</dt><dd data-number="Syntax" style="--bar: 1.000">105 of 105</dd></div>
+      <div><dt>Built-in functions and types</dt><dd data-number="Built-in functions and types" style="--bar: 1.000">76 of 76</dd></div>
+      <div><dt>Methods of built-in types</dt><dd data-number="Methods of built-in types" style="--bar: 1.000">242 of 242</dd></div>
+      <div><dt>Exceptions</dt><dd data-number="Exceptions" style="--bar: 1.000">71 of 71</dd></div>
+      <div><dt>Special methods</dt><dd data-number="Special methods" style="--bar: 1.000">99 of 99</dd></div>
+      <div><dt>Names in the library’s modules</dt><dd data-number="Names in modules" style="--bar: 0.551">3,735 of 6,780</dd></div>
+      <div><dt>Modules with all of their names</dt><dd data-number="Modules with all of their names" style="--bar: 0.402">111 of 276</dd></div>
     </dl>
+  </section>
+
+  <section>
+    <div>
+      <h2>What doesn’t work yet</h2>
+      <p>Typhon is young. What is missing is usually an error before the program runs. But in some places the compiler
+        still crashes, and a few programs give another answer than on CPython.
+        <a href="https://github.com/Liteykin/typhon/releases/latest">The notes of the newest version</a> say what to look
+        out for.</p>
+    </div>
+    <div>
+      <ul id="missing">
+        <li>Packages from PyPI</li>
+        <li>Many modules, such as <code>threading</code>, <code>multiprocessing</code>, <code>ssl</code> and
+          <code>sqlite3</code></li>
+        <li>HTTP, such as <code>urllib.request</code> and <code>http.client</code>, and all network connections on
+          Windows</li>
+        <li>Macs with Intel processors, and Alpine Linux</li>
+      </ul>
+      <p><a href="https://github.com/Liteykin/typhon/blob/main/docs/language.md">What is refused, and what differs</a><br>
+        <a href="https://github.com/Liteykin/typhon/blob/main/docs/roadmap.md">What comes next</a></p>
+    </div>
+  </section>
+
+  <section id="start">
+    <div>
+      <h2>Start</h2>
+      <p><a href="#install">Install Typhon</a> with the line at the top. It is one file, and needs neither Python nor Rust.
+        Only <code>typhon build</code> needs something else: <code>clang</code> 18 or newer, or 17 or newer from Apple.</p>
+    </div>
+    <div>
+      <dl class="commands">
+        <div><dt><code>typhon run app.py</code></dt><dd>Compiles in memory and runs</dd></div>
+        <div><dt><code>typhon build app.py</code></dt><dd>Makes one fast file to ship</dd></div>
+        <div><dt><code>typhon check app.py</code></dt><dd>Finds mistakes, and writes missing types with <code>--fix</code></dd></div>
+        <div><dt><code>typhon why app.py:12</code></dt><dd>Says what a line costs</dd></div>
+      </dl>
+      <nav aria-label="Documentation">
+        <a href="https://github.com/Liteykin/typhon/blob/main/docs/install.md">Installing</a>
+        <a href="https://github.com/Liteykin/typhon/blob/main/docs/language.md">Python in Typhon</a>
+        <a href="https://github.com/Liteykin/typhon/blob/main/docs/performance.md">Speed</a>
+        <a href="https://github.com/Liteykin/typhon/blob/main/docs/spec.md">The design</a>
+        <a href="https://github.com/Liteykin/typhon/blob/main/CONTRIBUTING.md">Contributing</a>
+      </nav>
+    </div>
   </section>
 </main>
 
 <footer>
-  <nav aria-label="Documentation">
-    <a href="https://github.com/Liteykin/typhon/blob/main/docs/language.md">Python in Typhon</a>
-    <a href="https://github.com/Liteykin/typhon/blob/main/docs/spec.md">The design</a>
-    <a href="https://github.com/Liteykin/typhon/blob/main/docs/performance.md">Speed</a>
-    <a href="https://github.com/Liteykin/typhon/blob/main/CONTRIBUTING.md">Contributing</a>
-  </nav>
   <p>Free under MIT or Apache 2.0</p>
+  <p><a href="https://github.com/Liteykin/typhon/tree/metrics">Numbers</a> of commit <span data-number="commit">37e3f04b</span>,
+    <span data-number="date">31 December 2026</span>, measured on <span data-number="system">ARM64 Linux</span></p>
 </footer>
 </body>
 </html>

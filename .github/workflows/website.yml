@@ -1,12 +1,16 @@
 name: Website
 
-# Publishes the folder `website` as it is.
+# Publishes the folder `website` with the newest numbers of the branch `metrics`, whenever one of them changes.
 on:
   push:
     branches: [main]
     paths:
       - .github/workflows/website.yml
       - website/**
+  workflow_run:
+    workflows: [Metrics]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -34,6 +38,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Fill in the newest numbers
+        run: |
+          mkdir "$RUNNER_TEMP/metrics"
+          git fetch --depth=1 origin metrics
+          git archive FETCH_HEAD metrics.json speed.json | tar --extract --directory="$RUNNER_TEMP/metrics"
+          python3 tests/support/website.py "$RUNNER_TEMP/metrics"
+          python3 tests/support/test_website.py
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: website
