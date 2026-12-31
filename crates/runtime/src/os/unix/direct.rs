@@ -3,6 +3,7 @@
 use super::processes::{addresses, execve};
 use super::records::LARGEST;
 use super::{MOST_AT_ONCE, Path, fail_with, last_error};
+use crate::late::late;
 use alloc::{ffi::CString, vec, vec::Vec};
 use core::ffi::{CStr, c_char, c_int, c_long, c_uint, c_void};
 use core::ptr;
@@ -14,6 +15,12 @@ type Device = i32;
 type Device = u64;
 
 unsafe extern "C" {
+    // The usual one leaves out all groups after the sixteenth.
+    #[cfg_attr(target_os = "macos", link_name = "getgroups$DARWIN_EXTSN")]
+    fn getgroups(count: c_int, groups: *mut c_uint) -> c_int;
+}
+
+late! {
     safe fn chroot(path: Path) -> c_int;
     safe fn fchdir(file: c_int) -> c_int;
     // The mode is a `u16` in some systems, which makes no difference here.
@@ -56,17 +63,16 @@ unsafe extern "C" {
     ) -> c_int;
     #[cfg(target_os = "linux")]
     safe fn sendfile(to: c_int, from: c_int, offset: &mut i64, size: usize) -> isize;
+}
+
+late! {
     #[cfg(target_os = "linux")]
     fn sched_getaffinity(process: c_int, size: usize, set: *mut c_void) -> c_int;
     #[cfg(target_os = "linux")]
     fn sched_setaffinity(process: c_int, size: usize, set: *const c_void) -> c_int;
-
     fn pread(file: c_int, bytes: *mut c_void, size: usize, offset: i64) -> isize;
     fn pwrite(file: c_int, bytes: *const c_void, size: usize, offset: i64) -> isize;
     fn setgroups(count: c_int, groups: *const c_uint) -> c_int;
-    // The usual one leaves out all groups after the sixteenth.
-    #[cfg_attr(target_os = "macos", link_name = "getgroups$DARWIN_EXTSN")]
-    fn getgroups(count: c_int, groups: *mut c_uint) -> c_int;
     fn getgrouplist(user: Path, group: c_int, groups: *mut c_uint, count: &mut c_int) -> c_int;
     fn confstr(name: c_int, to: *mut c_char, size: usize) -> usize;
     fn getloadavg(to: *mut f64, count: c_int) -> c_int;

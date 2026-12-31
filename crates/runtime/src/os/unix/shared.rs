@@ -1,12 +1,13 @@
 //! Files as memory, and memory that processes share.
 
 use super::{FROM_NO_FILE, mmap, munmap};
+use crate::late::late;
 use core::ffi::c_int;
 use core::ops::Range;
 use core::ptr::null_mut;
 use core::slice;
 
-unsafe extern "C" {
+late! {
     fn msync(at: *mut u8, size: usize, how: c_int) -> c_int;
     fn madvise(at: *mut u8, size: usize, what: c_int) -> c_int;
 }

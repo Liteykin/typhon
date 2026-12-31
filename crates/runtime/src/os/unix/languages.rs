@@ -1,6 +1,7 @@
 //! What a language and a country expect of texts, numbers and dates, as the system knows it.
 
 use super::text_at;
+use crate::late::late;
 use alloc::{string::String, vec, vec::Vec};
 use core::ffi::{CStr, c_char, c_int};
 use core::ptr;
@@ -12,10 +13,13 @@ struct Numbers {
     numbers: [c_char; 8],
 }
 
-unsafe extern "C" {
-    fn setlocale(category: c_int, name: *const c_char) -> *const c_char;
+late! {
     safe fn nl_langinfo(item: c_int) -> *const c_char;
     safe fn localeconv() -> &'static Numbers;
+}
+
+late! {
+    fn setlocale(category: c_int, name: *const c_char) -> *const c_char;
     fn wcscoll(one: *const u32, other: *const u32) -> c_int;
     fn wcsxfrm(to: *mut u32, from: *const u32, size: usize) -> usize;
 }

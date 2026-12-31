@@ -1,5 +1,6 @@
 //! Functions of the C library that don't need the system: mathematics, and searching bytes.
 
+use crate::late::late;
 #[cfg(any(windows, test))]
 use alloc::vec;
 use core::ffi::{c_int, c_void};
@@ -11,8 +12,17 @@ unsafe extern "C" {
     #[cfg(unix)]
     fn memmem(all: *const c_void, size: usize, part: *const c_void, part_size: usize) -> *const c_void;
 
-    // None of these accesses memory. LLVM knows some of them, and replaces them with an instruction
-    // if there is one.
+    // LLVM replaces these with an instruction if there is one.
+    pub safe fn floor(x: f64) -> f64;
+    pub safe fn fma(x: f64, y: f64, z: f64) -> f64;
+    pub safe fn round(x: f64) -> f64;
+    pub safe fn trunc(x: f64) -> f64;
+}
+
+late! {
+    #![cfg_attr(windows, link(name = "ucrtbase", kind = "raw-dylib"))]
+
+    // None of these accesses memory.
     pub safe fn acos(x: f64) -> f64;
     pub safe fn acosh(x: f64) -> f64;
     pub safe fn asin(x: f64) -> f64;
@@ -27,8 +37,6 @@ unsafe extern "C" {
     pub safe fn exp(x: f64) -> f64;
     pub safe fn exp2(x: f64) -> f64;
     pub safe fn expm1(x: f64) -> f64;
-    pub safe fn floor(x: f64) -> f64;
-    pub safe fn fma(x: f64, y: f64, z: f64) -> f64;
     pub safe fn fmod(x: f64, y: f64) -> f64;
     pub safe fn hypot(x: f64, y: f64) -> f64;
     pub safe fn ldexp(x: f64, power: c_int) -> f64;
@@ -38,12 +46,10 @@ unsafe extern "C" {
     pub safe fn log2(x: f64) -> f64;
     pub safe fn pow(x: f64, y: f64) -> f64;
     pub safe fn remainder(x: f64, y: f64) -> f64;
-    pub safe fn round(x: f64) -> f64;
     pub safe fn sin(x: f64) -> f64;
     pub safe fn sinh(x: f64) -> f64;
     pub safe fn tan(x: f64) -> f64;
     pub safe fn tanh(x: f64) -> f64;
-    pub safe fn trunc(x: f64) -> f64;
     safe fn cbrt(x: f64) -> f64;
 }
 
@@ -80,7 +86,7 @@ pub fn sine_and_cosine(x: f64) -> (f64, f64) {
         sine: f64,
         cosine: f64,
     }
-    unsafe extern "C" {
+    late! {
         safe fn __sincos_stret(x: f64) -> Pair;
     }
     let pair = __sincos_stret(x);

@@ -5,6 +5,7 @@
 //! expects. The others are called with slices here, so that a size is never wrong.
 
 use super::{Access, MOST_AT_ONCE, signals, write_all};
+use crate::late::late;
 use alloc::{format, string::String, vec, vec::Vec};
 use core::cell::Cell;
 use core::ffi::{CStr, c_char, c_int, c_ulong, c_void};
@@ -246,10 +247,6 @@ unsafe extern "C" {
     pub safe fn rmdir(path: Path) -> c_int;
     pub safe fn unlink(path: Path) -> c_int;
     pub safe fn chmod(path: Path, mode: c_int) -> c_int;
-    pub safe fn chown(path: Path, user: u32, group: u32) -> c_int;
-    pub safe fn lchown(path: Path, user: u32, group: u32) -> c_int;
-    pub safe fn mkfifo(path: Path, mode: c_int) -> c_int;
-    pub safe fn access(path: Path, mode: c_int) -> c_int;
     /// Moves a file. Another one with the new name is gone after that, unless the system refuses it.
     pub safe fn rename(from: Path, to: Path) -> c_int;
     /// The same, but the system never refuses it for that reason.
@@ -257,8 +254,6 @@ unsafe extern "C" {
     pub safe fn replace(from: Path, to: Path) -> c_int;
     #[link_name = "symlink"]
     safe fn make_link(from: Path, to: Path) -> c_int;
-    pub safe fn link(from: Path, to: Path) -> c_int;
-    safe fn utimensat(folder: c_int, path: Path, times: Option<&[Moment; 2]>, flags: c_int) -> c_int;
     fn readlink(path: Path, to: *mut u8, size: usize) -> isize;
     fn getcwd(to: *mut u8, size: usize) -> *const c_char;
     #[cfg_attr(all(target_os = "macos", target_arch = "x86_64"), link_name = "stat$INODE64")]
@@ -274,14 +269,7 @@ unsafe extern "C" {
     fn closedir(folder: NonNull<Handle>) -> c_int;
 
     safe fn clock_gettime(clock: c_int, moment: &mut Moment) -> c_int;
-    safe fn clock_getres(clock: c_int, moment: &mut Moment) -> c_int;
-    safe fn clock_settime(clock: c_int, moment: &Moment) -> c_int;
     safe fn nanosleep(wanted: &Moment, left: &mut Moment) -> c_int;
-    safe fn tzset();
-    safe fn localtime_r(seconds: &i64, date: &mut Date) -> *const Date;
-    safe fn gmtime_r(seconds: &i64, date: &mut Date) -> *const Date;
-    safe fn mktime(date: &mut Date) -> i64;
-    fn strftime(to: *mut u8, size: usize, format: Path, date: &Date) -> usize;
 
     safe fn getpid() -> c_int;
     safe fn sysconf(name: c_int) -> i64;
@@ -289,11 +277,30 @@ unsafe extern "C" {
     fn setenv(name: Path, value: Path, replaces: c_int) -> c_int;
     fn unsetenv(name: Path) -> c_int;
     fn getentropy(bytes: *mut u64, size: usize) -> c_int;
-    fn strerror(number: c_int) -> *const c_char;
     safe fn _exit(code: c_int) -> !;
     #[cfg_attr(target_os = "macos", link_name = "__error")]
     #[cfg_attr(target_os = "linux", link_name = "__errno_location")]
     safe fn errno() -> &'static Cell<c_int>;
+}
+
+late! {
+    pub safe fn chown(path: Path, user: u32, group: u32) -> c_int;
+    pub safe fn lchown(path: Path, user: u32, group: u32) -> c_int;
+    pub safe fn mkfifo(path: Path, mode: c_int) -> c_int;
+    pub safe fn access(path: Path, mode: c_int) -> c_int;
+    pub safe fn link(from: Path, to: Path) -> c_int;
+    safe fn clock_getres(clock: c_int, moment: &mut Moment) -> c_int;
+    safe fn clock_settime(clock: c_int, moment: &Moment) -> c_int;
+    safe fn tzset();
+    safe fn localtime_r(seconds: &i64, date: &mut Date) -> *const Date;
+    safe fn gmtime_r(seconds: &i64, date: &mut Date) -> *const Date;
+    safe fn mktime(date: &mut Date) -> i64;
+    safe fn utimensat(folder: c_int, path: Path, times: Option<&[Moment; 2]>, flags: c_int) -> c_int;
+}
+
+late! {
+    fn strftime(to: *mut u8, size: usize, format: Path, date: &Date) -> usize;
+    fn strerror(number: c_int) -> *const c_char;
 }
 
 /// The error number of the last system function that failed.
