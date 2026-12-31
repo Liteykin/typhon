@@ -711,6 +711,8 @@ impl Builder<'_, '_, '_> {
         let before = self.place;
         self.f.frames.push(Frame { function: self.program.shown(function), called: Some(before), untold: None });
         let place = std::mem::replace(&mut self.place.frame, self.f.frames.len() as u32 - 1);
+        // The next class of the object still needs what is after `**`, but no call in here.
+        let options = self.options.take();
         self.enter_params(function, args);
         let around = self.selves.len();
         self.enter_self(function, args);
@@ -725,6 +727,7 @@ impl Builder<'_, '_, '_> {
             self.body(function);
         }
         self.selves.truncate(around);
+        self.options = options;
         let made = if self.reachable { self.made(function) } else { None };
         self.place.frame = place;
         let mut returns = std::mem::replace(&mut self.scope, outer).returns.expect("set above");
