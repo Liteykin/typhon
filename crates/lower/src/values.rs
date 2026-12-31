@@ -355,11 +355,9 @@ impl Builder<'_, '_, '_> {
             }
             Expr::Attribute { object, name } => {
                 let value = self.attribute(object, name);
-                match (checked.ty(id), self.f.ty(value)) {
-                    // It can only ever be `None`, even if something else could be where it goes.
-                    (Ty::None, _) => return self.or_none(None),
-                    (Ty::Maybe(_), Type::Int) => return self.zero(self.program.ty(id)),
-                    _ => {}
+                // It can only ever be `None`, even if something else could be where it goes.
+                if checked.ty(id) == Ty::None || self.f.op(value) == Op::Null {
+                    return self.nothing();
                 }
                 if self.was_tested(id) {
                     self.not_none(value, self.none_again(id), "");

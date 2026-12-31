@@ -319,8 +319,12 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         if let Some((shape, index)) = self.settled(object, class, index) {
             return self.get_part(object, shape, index);
         }
+        let shape = self.program.shape_of_class(class);
+        if self.program.forms.is_nothing(Type::Ref(shape), index) {
+            return self.nothing();
+        }
         let place = self.program.place_in(class, index);
-        let ty = self.field_type(self.program.shape_of_class(class), index);
+        let ty = self.field_type(shape, index);
         let get = |b: &mut Self, at: u32| Some(b.emit(Op::Get(object, at), ty));
         self.by_class(class, object, place, get).expect("it has a value")
     }
@@ -372,6 +376,9 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
 
     /// The same for any object on the heap.
     pub fn get_part(&mut self, object: Val, shape: Shape, index: u32) -> Val {
+        if self.program.forms.is_nothing(Type::Ref(shape), index) {
+            return self.nothing();
+        }
         let what = self.what_field(shape, index);
         if let Some(value) = self.recall(object, what) {
             return value;

@@ -26,8 +26,8 @@ pub struct Forms {
     /// By the number of its shape.
     forms: Vec<Type>,
     pub layouts: Vec<Layout>,
-    /// Shapes with a part that is always `None`, and which one: the place in a tuple, 0 for the items
-    /// of a list or a set and for the keys of a dictionary, and 1 for its values.
+    /// Shapes with a part that is always `None`, and which one: the place in a class or a tuple, 0 for
+    /// the items of a list or a set and for the keys of a dictionary, and 1 for its values.
     nothings: HashSet<(u16, u32)>,
 }
 
@@ -44,10 +44,16 @@ impl Forms {
         };
         let forms = known.shapes().map(|ty| find.form(ty).0).collect();
         let methods = same_methods(tree, checked);
+        let parts = |ty: Ty| match ty {
+            Ty::Class(class) => known.classes[class as usize].fields.iter().map(|field| field.ty).collect(),
+            Ty::Dict(_) => known.entry(ty).map_or(vec![], |(key, value)| vec![Some(key), Some(value)]),
+            Ty::Tuple(_) if let Some(parts) = known.parts(ty) => parts.iter().copied().map(Some).collect(),
+            Ty::List(_) | Ty::Set(_) | Ty::Tuple(_) => vec![known.item(ty)],
+            _ => vec![],
+        };
         let nothings = (0..).zip(known.shapes()).flat_map(|(shape, ty)| {
-            let own = [known.item(ty), known.entry(ty).map(|entry| entry.1)];
-            let parts = own.into_iter().flatten().chain(known.parts(ty).unwrap_or_default().iter().copied());
-            (0..).zip(parts).filter(|part| part.1 == Ty::None).map(move |(index, _)| (shape, index))
+            let nothings = (0..).zip(parts(ty)).filter(|part| part.1 == Some(Ty::None));
+            nothings.map(move |(index, _)| (shape, index))
         });
         let mut all = Forms { forms, layouts: vec![], nothings: nothings.collect() };
         all.share_rows(checked);
