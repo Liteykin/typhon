@@ -79,9 +79,9 @@ comprehension over a temporary list, the last item goes one step earlier or late
 - **`except*` and groups** work, with classes of your own below them.
 - **Exceptions have all of their attributes:** `args`, notes, causes, contexts and tracebacks. `args` is a
   `tuple[str, ...]` if a program only gives texts to its exceptions, and a `tuple[Any, ...]` otherwise.
-- **The end of the stack.** A program that names `RecursionError` in an `except` counts its calls with Python's limit,
-  which makes every call slower. In others, functions can call each other some million times, and then the program ends
-  with a `RecursionError`. No `except Exception` catches that one.
+- **The end of the stack.** A program that names `RecursionError` in an `except` counts its calls with Python's limit, or
+  that of `sys.setrecursionlimit`, which makes every call slower. In others, functions can call each other some million
+  times whatever the limit is, and then the program ends with a `RecursionError`. No `except Exception` catches that one.
 - **The end of the memory.** A `MemoryError` can be caught for a list, a text or bytes of a size that no computer has.
 
 ## Async

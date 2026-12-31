@@ -12,6 +12,8 @@ use typhon_ir::*;
 
 /// What Python starts with.
 const LIMIT: i64 = 1000;
+/// How deep the code of the module is.
+const MODULE: i64 = 1;
 
 /// The numbers of the two variables.
 #[derive(Clone, Copy)]
@@ -51,7 +53,7 @@ impl Builder<'_, '_, '_> {
     /// Sets the two variables before the module does anything else.
     pub fn start_to_count(&mut self) {
         let Some(limits) = self.program.limits else { return };
-        for (variable, value) in [(limits.depth, 1), (limits.limit, LIMIT)] {
+        for (variable, value) in [(limits.depth, MODULE), (limits.limit, LIMIT)] {
             let value = self.int(value);
             self.add(Op::Store(variable, value), Type::Nothing);
         }
@@ -126,16 +128,18 @@ impl Builder<'_, '_, '_> {
         self.add(Op::Load(self.program.limits.expect("this asks for it").limit), Type::Int)
     }
 
+    /// Without the variables, nobody could see the new limit.
     pub fn set_recursion_limit(&mut self, limit: Val) {
-        let limits = self.program.limits.expect("this asks for it");
-        self.add(Op::Store(limits.limit, limit), Type::Nothing);
+        if let Some(limits) = self.program.limits {
+            self.add(Op::Store(limits.limit, limit), Type::Nothing);
+        }
     }
 
-    /// How deep the program is, or 0 if nobody counts.
+    /// How deep the program is, or as deep as the module if nobody counts.
     pub fn recursion_depth(&mut self) -> Val {
         match self.program.limits.filter(|limits| limits.counts) {
             Some(limits) => self.add(Op::Load(limits.depth), Type::Int),
-            None => self.int(0),
+            None => self.int(MODULE),
         }
     }
 }
