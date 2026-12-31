@@ -57,6 +57,9 @@ struct Loans<'f> {
     of: Vec<Hold>,
     /// Whether each object was made in this function.
     new: Vec<bool>,
+    /// The block of each value, and the jumps into each block.
+    home: Vec<u32>,
+    edges: Edges,
     /// The objects that each block needs from earlier blocks.
     needed: Vec<Vec<Val>>,
     /// Whether the function raises an exception itself, which it doesn't own afterwards.
@@ -101,7 +104,7 @@ impl<'f> Loans<'f> {
                 [a, b].into_iter().for_each(|v| new[f.owner(v).0 as usize] = false);
             }
         }
-        Loans { f, live, shapes, of: of.collect(), new, needed, throws }
+        Loans { f, live, shapes, of: of.collect(), new, home, edges, needed, throws }
     }
 
     /// Releasing one object can make another loan unsafe. That object then has to be owned, and so
@@ -261,9 +264,14 @@ impl<'f> Loans<'f> {
                 gone.add_all(&self.lost_with(v));
             }
             if let Op::Runtime(Routine::TextAdd | Routine::TextPush, _) = op
-                && let Some(&grown) = taken.first().filter(|grown| !after.all.contains(grown))
+                && let Some(&grown) = taken.first().filter(|u| self.is_owned(**u) && !after.all.contains(u))
+                && !after.picked.is_empty()
             {
-                found.extend(after.picked.iter().filter(|v| after.all.contains(v) && self.picks(**v, grown)));
+                let grown = self.origins(grown);
+                let is_it = |v: &&Val| {
+                    after.all.contains(v) && self.origins(**v).iter().any(|u| self.is_owned(*u) && grown.contains(u))
+                };
+                found.extend(after.picked.iter().filter(is_it));
             }
             after.find_unsafe(self, &gone, found);
             after.all.remove(&v);
@@ -276,10 +284,34 @@ impl<'f> Loans<'f> {
         after.find_unsafe(self, &gone, found);
     }
 
-    /// Whether `v` can be `other` itself, because a condition picked it.
-    fn picks(&self, v: Val, other: Val) -> bool {
-        let Op::Select(_, a, b) = self.f.op(v) else { return false };
-        [a, b].into_iter().map(|part| self.f.owner(part)).any(|part| part == other || self.picks(part, other))
+    /// The values that `v` can be itself, because a condition picked one of them or a jump passed it on.
+    /// For a loan, they end at the values that own the object. For a value that owns it, all of them had
+    /// that owner before.
+    fn origins(&self, v: Val) -> Vec<Val> {
+        let f = self.f;
+        let is_loan = !self.is_owned(v);
+        let mut all = vec![v];
+        let mut next = 0;
+        while let Some(&v) = all.get(next) {
+            next += 1;
+            let mut from = |part: Val| {
+                let part = f.owner(part);
+                if (is_loan || self.is_owned(part)) && !all.contains(&part) {
+                    all.push(part);
+                }
+            };
+            match f.op(v) {
+                _ if is_loan && self.is_owned(v) => {}
+                Op::Select(_, a, b) if is_loan => [a, b].into_iter().for_each(from),
+                Op::Param => {
+                    let home = Block(self.home[v.0 as usize]);
+                    let place = (v.0 - f.block(home).first) as usize;
+                    self.edges.of(home).for_each(|(_, args)| from(f.list(args)[place]));
+                }
+                _ => {}
+            }
+        }
+        all
     }
 
     /// Which of these objects are loans that end when objects with these shapes go away.
@@ -305,7 +337,7 @@ struct Needed {
     /// The loans among them by their shape, until one is found to be unsafe. Those that aren't in
     /// `all` any more don't count.
     loans: QuickMap<u32, Vec<Val>>,
-    /// The loans that a condition picked.
+    /// The loans of texts that a condition picked or a jump passed on.
     picked: Vec<Val>,
 }
 
@@ -319,7 +351,7 @@ impl Needed {
     fn add(&mut self, loans: &Loans, v: Val) {
         if self.all.insert(v) && loans.of[v.0 as usize] == Hold::Loan {
             self.loans.entry(loans.shape(v)).or_default().push(v);
-            if let Op::Select(..) = loans.f.op(v) {
+            if let (Type::Text, Op::Select(..) | Op::Param) = (loans.f.ty(v), loans.f.op(v)) {
                 self.picked.push(v);
             }
         }
