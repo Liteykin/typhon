@@ -268,9 +268,7 @@ impl<'f> Loans<'f> {
                 && !after.picked.is_empty()
             {
                 let grown = self.origins(grown);
-                let is_it = |v: &&Val| {
-                    after.all.contains(v) && self.origins(**v).iter().any(|u| self.is_owned(*u) && grown.contains(u))
-                };
+                let is_it = |v: &&Val| after.all.contains(v) && self.origins(**v).meets(&grown);
                 found.extend(after.picked.iter().filter(is_it));
             }
             after.find_unsafe(self, &gone, found);
@@ -287,17 +285,18 @@ impl<'f> Loans<'f> {
     /// The values that `v` can be itself, because a condition picked one of them or a jump passed it on.
     /// For a loan, they end at the values that own the object. For a value that owns it, all of them had
     /// that owner before.
-    fn origins(&self, v: Val) -> Vec<Val> {
+    fn origins(&self, v: Val) -> Set {
         let f = self.f;
         let is_loan = !self.is_owned(v);
-        let mut all = vec![v];
-        let mut next = 0;
-        while let Some(&v) = all.get(next) {
-            next += 1;
+        let mut all = Set::default();
+        all.insert(v.0);
+        let mut next = vec![v];
+        while let Some(v) = next.pop() {
             let mut from = |part: Val| {
                 let part = f.owner(part);
-                if (is_loan || self.is_owned(part)) && !all.contains(&part) {
-                    all.push(part);
+                if (is_loan || self.is_owned(part)) && !all.has(part.0) {
+                    all.insert(part.0);
+                    next.push(part);
                 }
             };
             match f.op(v) {
