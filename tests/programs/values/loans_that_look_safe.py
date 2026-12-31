@@ -38,6 +38,24 @@ class Above(Twice):
         self.node = Node(name + name)
 
 
+class Again:
+    def __init__(self, node: Node) -> None:
+        self.node = node
+
+
+class Repeats(Again):
+    """The `__init__` of its base sets the same attribute more than once."""
+
+    def __init__(self, node: Node) -> None:
+        super().__init__(node)
+        self.names: list[str] = []
+        for part in "fg":
+            before = self.node
+            super().__init__(Node(part))
+            after = Node("w")
+            self.names += [before.name, self.node.name, after.name]
+
+
 class Holder:
     def __init__(self) -> None:
         self.top = Node("a", Node("b", Node("c")))
@@ -65,7 +83,7 @@ def set_again() -> str:
     second = Above(node, node.name)
     first.node = second.node
     names += [node.name, label, first.label, second.label, first.node.name]
-    return " ".join(names)
+    return " ".join(names + Repeats(Node("h")).names)
 
 
 def through_two_places(holder: Holder) -> str:
