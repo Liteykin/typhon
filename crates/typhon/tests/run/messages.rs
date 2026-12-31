@@ -70,3 +70,37 @@ fn json_is_json() {
     let result = run(python().args(["-c", parse]).stdin(input));
     assert_eq!(result.code, Some(0), "{}", result.err);
 }
+
+/// The page about Typhon only calls something missing that a program really can't use, and has each
+/// module once.
+#[test]
+fn the_page_about_typhon_is_true() {
+    let page = run(typhon().arg("why"));
+    assert_eq!(page.code, Some(0), "{}", page.err);
+    let (there, rest) = page.out.split_once("- Not yet: ").expect("it says what is missing");
+    let missing = rest.split_once("\n\n").expect("something follows").0;
+    assert!(there.contains("- Classes with several bases"));
+    let missing = missing.split_once('.').expect("it is a sentence").0.replace(" and ", ", ");
+    let awaits =
+        |call: &str| format!("import asyncio\nasync def main() -> None:\n    await {call}\nasyncio.run(main())\n");
+    let programs = [
+        ("threads", awaits("asyncio.to_thread(print)")),
+        ("networks", awaits("asyncio.open_connection('localhost', 1)")),
+        ("processes in `asyncio`", awaits("asyncio.create_subprocess_exec('true')")),
+        ("metaclasses", "class Kind(type):\n    pass\nclass Thing(metaclass=Kind):\n    pass\n".into()),
+        ("all other modules", "import tkinter\n".into()),
+    ];
+    let named: Vec<&str> = missing.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
+    assert_eq!(named, programs.each_ref().map(|program| program.0));
+    for (name, text) in programs {
+        let file = Temporary::new("missing.py");
+        file.write(&text);
+        let found = run(typhon().arg("check").arg(&file.0));
+        assert!(found.code == Some(2) && found.err.contains("error[E0901]"), "{name}: {}", found.err);
+    }
+    let modules = there.split_once("rarely used parts:").expect("it lists them").1;
+    let mut modules: Vec<&str> = modules.split([',', '\n']).map(str::trim).filter(|name| !name.is_empty()).collect();
+    let all = modules.len();
+    modules.dedup();
+    assert_eq!(modules.len(), all, "a module is there twice");
+}
