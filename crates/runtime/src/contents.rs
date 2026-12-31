@@ -229,6 +229,8 @@ pub fn compare_long(cx: &mut Context, a: Place, b: Place, wanted: Wanted) -> Res
                 _ => true,
             };
             match (left.next(cx), right.next(cx)) {
+                // The entries of a dictionary were found by their keys, so those have been compared.
+                (Some(_), Some(_)) if left.shape().is_dict() && left.given() % 2 == 1 => {}
                 (Some(x), Some(y)) if are_same_ints(x, y) => {}
                 (Some(x), Some(y)) => {
                     (a, b) = (x, y);
