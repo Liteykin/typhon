@@ -84,6 +84,28 @@ def open_rings() -> int:
     return total
 
 
+def chains() -> int:
+    """Each ring but the first ends while the next one is read from it. Turning them around changes who has which."""
+    total, size = 0, 100
+    for i in range(ROUNDS // size):
+        ring: Ring | None = None
+        for number in range(size):
+            ring = Ring(i + number, ring)
+        turned: Ring | None = None
+        while ring is not None:
+            rest = ring.next
+            ring.next = turned
+            turned, ring = ring, rest
+        first = turned
+        while turned is not None:
+            total += turned.number - i
+            turned = turned.next
+            if turned is not None and turned.number % 2:
+                first = turned
+        total += first.number - i if first is not None else 0
+    return total
+
+
 def texts() -> int:
     total, last = 0, ""
     for i in range(ROUNDS):
@@ -100,5 +122,5 @@ def growth(work: Callable[[], int]) -> int:
     return (after - before) // (1_000_000 if sys.platform == "darwin" else 1000)
 
 
-for work in leaves, owners_of_others, shared, rings, open_rings, texts:
+for work in leaves, owners_of_others, shared, rings, open_rings, chains, texts:
     print(growth(work) < 8)

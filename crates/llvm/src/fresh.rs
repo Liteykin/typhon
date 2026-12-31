@@ -135,6 +135,15 @@ done:
         Some(format!("@drop{number}"))
     }
 
+    /// The header of an object of this type that is freed without the runtime when it loses an
+    /// owner.
+    pub fn header_of_last(&self, ty: Type) -> Option<i64> {
+        let Type::Ref(Shape(number)) = ty else { return None };
+        let shape = self.objects.shapes().get(number as usize)?;
+        let is_plain = !matches!(shape.layout, Layout::Text | Layout::Union(..));
+        (is_plain && shape.pieces().is_some()).then(|| header(number))
+    }
+
     /// The code that takes an object apart and gives its memory back.
     fn dead(&mut self, number: u16, pieces: usize) -> String {
         let mut code = format!("dead{number}:\n");

@@ -1218,6 +1218,9 @@ impl<'t, 'p> Translator<'t, 'p> {
                 self.line(format_args!("call {OWN} void {loser}(ptr {}){how}", args[0]));
                 self.leave_if_large(v);
             }
+            Routine::Keep if let Some((object, at)) = self.origin_that_ends(list[0]) => {
+                self.move_out(v, object, at, &args[0], self.f.can_be_code(list[0]));
+            }
             Routine::Keep | Routine::Drop => {
                 self.count_owner(v, which, &args[0], self.f.can_be_code(list[0]));
                 self.leave_if_large(v);
@@ -1248,6 +1251,38 @@ impl<'t, 'p> Translator<'t, 'p> {
                 self.leave_if_large(v);
             }
         }
+    }
+
+    /// The object that a value was read from right before this, and its place there, if that object
+    /// loses an owner right after this and could be freed without the runtime.
+    fn origin_that_ends(&mut self, value: Val) -> Option<(Val, u32)> {
+        let (f, next) = (self.f, Val(self.now.0 + 1));
+        let (Op::Get(object, at), Some(Op::Runtime(Routine::Drop, args))) = (f.op(value), f.ops.get(next.0 as usize))
+        else {
+            return None;
+        };
+        let is_next = value.0 + 1 == self.now.0 && f.list(*args)[0] == object && f.home(value) == f.home(next);
+        let is_plain = self.constants.header_of_last(f.ty(object)).is_some() && !self.program.acts_at_ends();
+        (is_next && is_plain).then_some((object, at))
+    }
+
+    /// Adds an owner to a value from an object that loses one next. If that was its last, the
+    /// object doesn't need the value any more, and gives up its own instead.
+    fn move_out(&mut self, v: Val, object: Val, at: u32, value: &str, can_be_code: bool) {
+        let (moves, stays, after) = (self.new_label("moves"), self.new_label("stays"), self.new_label("moved"));
+        let note = self.constants.memory_note(place::HEADER);
+        let last = self.constants.header_of_last(self.f.ty(object)).expect("it was there before");
+        let header = self.value(format_args!("load i64, ptr %v{}, !tbaa !{note}", object.0));
+        let is_last = self.value(format_args!("icmp eq i64 {header}, {last}"));
+        self.line(format_args!("br i1 {is_last}, label %{moves}, label %{stays}"));
+        self.start(moves);
+        let place = self.value(format_args!("getelementptr i8, ptr %v{}, i64 {at}", object.0));
+        self.line(format_args!("store ptr null, ptr {place}"));
+        self.line(format_args!("br label %{after}"));
+        self.start(stays);
+        self.count_owner(v, Routine::Keep, value, can_be_code);
+        self.line(format_args!("br label %{after}"));
+        self.start(after);
     }
 
     /// Assembly without any instructions. As far as LLVM knows, it needs the value and changes

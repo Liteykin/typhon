@@ -44,3 +44,25 @@ fn what_a_function_keeps_can_stay_a_value() {
     let visit = compiled(&compared, "visit");
     assert!(visit.contains("MapFindObject"), "{visit}");
 }
+
+#[test]
+fn what_leaves_its_place_is_not_counted() {
+    let nodes = "\
+class Node:
+    def __init__(self, next: Node | None) -> None:
+        self.next = next
+
+def replaced(node: Node, other: Node, next: Node) -> Node | None:
+    rest = node.next
+    node.next = next
+    return rest
+
+print(replaced(Node(Node(None)), Node(None), Node(None)) is None)
+";
+    // Only the new one gets an owner.
+    let owners = |program: &str| compiled(program, "replaced").matches("runtime Keep(").count();
+    assert_eq!(owners(nodes), 1, "{}", compiled(nodes, "replaced"));
+    // `other` can be the same object, and then another one is in its place by now.
+    let twice = nodes.replace("    node.next = next\n", "    other.next = next\n    node.next = next\n");
+    assert_eq!(owners(&twice), 3, "{}", compiled(&twice, "replaced"));
+}
