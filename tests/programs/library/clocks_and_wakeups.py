@@ -1,3 +1,4 @@
+# Only on Unix: it uses `fcntl`.
 """What `time` knows about its clocks, and files that get the numbers of signals."""
 
 import errno

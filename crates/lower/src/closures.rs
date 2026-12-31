@@ -10,7 +10,7 @@ use crate::{Constant, Program};
 use typhon_check::{Model, Ty, Use, Variable};
 use typhon_ir::layout::FIELDS;
 use typhon_ir::*;
-use typhon_syntax::{Arg, ClassKind, Expr, ExprId, Function as Code, Given, Name, Param, StmtKind, Sym};
+use typhon_syntax::{Arg, ClassKind, Expr, ExprId, Function as Code, Given, MethodKind, Name, Param, StmtKind, Sym};
 
 /// Where a variable lives.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -35,11 +35,22 @@ impl Program<'_, '_> {
         // It only calls what stands in the place of a value.
         let StmtKind::Return(Some(call)) = tree[code.body.0].kind else { return None };
         match tree[call] {
-            Expr::Method { args, .. } => match self.checked.ty(tree.args[args.start as usize].value) {
-                Ty::Class(of) => (!is_library(tree.classes[of as usize].file)).then_some("method"),
-                Ty::Type(_) | Ty::ClassOf(_) | Ty::BuiltIn(_) => None,
-                _ => Some("builtin_function_or_method"),
-            },
+            Expr::Method { name, args } => {
+                let of = self.checked.ty(tree.args[args.start as usize].value);
+                let class = match of {
+                    Ty::Class(class) | Ty::Type(class) | Ty::ClassOf(class) => class,
+                    Ty::BuiltIn(_) => return None,
+                    _ => return Some("builtin_function_or_method"),
+                };
+                let function = self.checked.known.classes[class as usize].method(name)?;
+                let code = &tree.functions[function as usize];
+                let has_object = match code.kind {
+                    MethodKind::Static => false,
+                    MethodKind::Class => true,
+                    MethodKind::Object | MethodKind::Property => matches!(of, Ty::Class(_)),
+                };
+                (!is_library(code.file)).then_some(if has_object { "method" } else { "function" })
+            }
             Expr::Call { callee, .. } => match self.checked.scope.get(callee) {
                 Use::Class(_) => Some("type"),
                 Use::Function(function) => (!is_library(tree.functions[function as usize].file)).then_some("function"),
@@ -72,6 +83,13 @@ impl Program<'_, '_> {
     /// The shape that all functions have in common, if there are any that are values.
     pub(crate) fn functions(&self) -> Option<Shape> {
         self.checked.known.shape(Ty::Function(0)).filter(|_| !self.checked.known.takers.is_empty()).map(Shape)
+    }
+
+    /// Whether objects with this type are used as functions somewhere.
+    pub(crate) fn is_called(&self, ty: Type) -> bool {
+        let known = &self.checked.known;
+        let mut takers = known.takers.iter().flatten().map(|&class| Ty::Class(class));
+        takers.any(|class| !known.is_function(class) && self.machine(Some(class)) == ty)
     }
 
     /// Whether a shape is the one of a function's objects.
@@ -275,6 +293,19 @@ impl Builder<'_, '_, '_> {
         }
     }
 
+    /// The shapes of all functions that can be anywhere, and of all objects that are used as one.
+    pub fn all_takers(&self, object: Val) -> Vec<u16> {
+        let known = &self.program.checked.known;
+        // Not every function goes through a type for functions.
+        let functions = (0..known.classes.len() as u16).filter(|&class| known.is_function(Ty::Class(class)));
+        let all = known.takers.iter().flatten().copied().chain(functions);
+        let made = all.filter(|&class| self.program.is_made(class));
+        let mut shapes: Vec<u16> = made.map(|class| self.program.shape_of_class(class).0).collect();
+        shapes.sort_unstable();
+        shapes.dedup();
+        self.possible(object, shapes)
+    }
+
     /// The shapes of the functions that can be in a place with this type.
     pub fn takers(&self, number: u16, object: Val) -> Vec<u16> {
         let takers = self.program.checked.known.takers[number as usize].iter();
@@ -294,7 +325,7 @@ impl Builder<'_, '_, '_> {
                 return Some(self.get(object, class as u16, index as u32));
             }
         }
-        Some(self.value(default))
+        Some(self.value_of_default(default))
     }
 
     /// `value(...)` for a function, or for an object that has `__call__`.

@@ -6,6 +6,7 @@
 use crate::calls::{clear_failure, noted};
 use crate::lists::List;
 use crate::objects::Ref;
+use crate::os::logs;
 use crate::os::records::{self, LARGEST};
 use crate::text::{self, Text};
 use crate::{Context, bytes};
@@ -42,4 +43,18 @@ pub fn someone(cx: &mut Context, what: i64, name: Text, number: i64) -> Ref {
         _ => records::all_groups().join("\n"),
     };
     text::new(cx, &[&found])
+}
+
+/// The log of the system: starts to use it, writes to it, stops, or sets which messages it takes.
+pub fn log(_: &mut Context, what: i64, first: i64, second: i64, text: Text) -> i64 {
+    let (first, second) = (first as c_int, second as c_int);
+    // The library has refused any other text.
+    let text = CString::new(text.str()).unwrap_or_default();
+    match what {
+        0 => logs::open(text, first, second),
+        1 => logs::write(first, &text),
+        2 => logs::closelog(),
+        _ => return logs::setlogmask(first).into(),
+    }
+    0
 }

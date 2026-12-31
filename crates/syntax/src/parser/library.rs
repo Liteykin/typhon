@@ -163,6 +163,7 @@ const OTHER_NAMES: &[(&str, &str)] = &[
     ("__reversed__()", "_reversed _Iterator _reversed_of"),
     ("fromkeys", "_dict_fromkeys"),
     ("UserDict", "_dict_of _update_by_keys"),
+    ("environ", "_dict_of _update_by_keys keys"),
     ("ChainMap", "_dict_of _update_by_keys"),
     ("Weak", "_dict_of _update_by_keys"),
     ("asdict", "_asdict_of_any"),
@@ -560,6 +561,17 @@ impl Parser<'_> {
             }
             at += 1;
         }
+        // Classes don't have what is only there on another system.
+        let elsewhere: Vec<(usize, &str, &str)> = (read.iter())
+            .flat_map(|&file| source.of_other_system(file).map(move |name| (file, name)))
+            .filter_map(|(file, name)| name.split_once('.').map(|(class, member)| (file, class, member)))
+            .collect();
+        let is_here = |part: &Part| match part.class {
+            Some(class) if !elsewhere.is_empty() => {
+                !elsewhere.contains(&(part.file, all[class].names[0], part.names[0]))
+            }
+            _ => true,
+        };
         // The methods of `bytes` wait until there can be some. Many files have them if the program wants that.
         let mut has_bytes = read[..first].contains(&Source::BYTES)
             || read.contains(&Source::IO) && own.clone().any(|file| opens_bytes(source.text_of(file)));
@@ -572,7 +584,7 @@ impl Parser<'_> {
             let mixed = bytes[0] as usize * 31 + bytes[bytes.len() - 1] as usize * 7 + bytes.len();
             (mixed / 64 % 64, 1u64 << (mixed % 64))
         };
-        for (index, part) in all.iter().enumerate() {
+        for (index, part) in all.iter().enumerate().filter(|(_, part)| is_here(part)) {
             // Everybody calls a method of `bytes` by another name.
             let methods = part.names.iter().filter(|_| part.file == Source::BYTES).filter_map(|name| method(name));
             for name in part.names.iter().copied().chain(methods.map(|(_, name)| name)) {
@@ -600,9 +612,11 @@ impl Parser<'_> {
         }
         let (mut is_read, mut early) = (vec![false; all.len()], vec![]);
         // Who imports `os` can say `os.path` too.
-        let module = |file: usize| &source.files()[file].module;
         let is_within = |inner: usize, outer: usize| {
-            module(inner).strip_prefix(module(outer).as_str()).is_some_and(|rest| rest.starts_with('.'))
+            source
+                .shown_module(inner)
+                .strip_prefix(source.shown_module(outer))
+                .is_some_and(|rest| rest.starts_with('.'))
         };
         let (direct, others) = read.split_at(first);
         let within = others.iter().filter(|&&inner| direct.iter().any(|&outer| is_within(inner, outer)));

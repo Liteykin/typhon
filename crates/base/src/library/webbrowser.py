@@ -1,4 +1,5 @@
 # Later: Chrome Chromium Edge Elinks Epiphany Konqueror MacOSXOSAScript Mozilla Opera UnixBrowser main parse_args register_X_browsers register_standard_browsers
+# Later on Windows: webbrowser
 # Shows a page in the browser of the user.
 import os
 import shlex

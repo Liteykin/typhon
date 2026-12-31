@@ -9,7 +9,7 @@ use crate::here::{Here, here};
 use crate::index::Index;
 use crate::known::{self, Made, made};
 use crate::late::{Late, late};
-use crate::module::{Constants, name};
+use crate::module::{Constants, OWN, PERSONALITY, RUNTIME, name};
 use crate::parts::{Private, private_lists};
 use crate::sums::{Sum, sums};
 use crate::trial::{MOST_ADDS, Trial, reached, trials};
@@ -179,7 +179,7 @@ impl<'t, 'p> Translator<'t, 'p> {
         let returns = f.returns.map_or("void", name);
         let _ = writeln!(
             text,
-            "; {}\ndefine internal fastcc {returns} @{}{}({}) {} personality ptr @__gcc_personality_v0 {{",
+            "; {}\ndefine internal {OWN} {returns} @{}{}({}) {} personality ptr @{PERSONALITY} {{",
             f.name,
             if self.is_wide() {
                 "w"
@@ -558,7 +558,7 @@ impl<'t, 'p> Translator<'t, 'p> {
         let (stop, fine) = (self.new_label("stop"), self.new_label("fine"));
         let site = self.constants.site(self.f, v, failure, message);
         self.line(format_args!("br i1 {test}, label %{stop}, label %{fine}, {NEVER}"));
-        let _ = writeln!(self.cold, "{stop}:\n  call void @typhon_stop(ptr {site})\n  unreachable");
+        let _ = writeln!(self.cold, "{stop}:\n  call {RUNTIME}void @typhon_stop(ptr {site})\n  unreachable");
         self.start(fine);
     }
 
@@ -573,7 +573,7 @@ impl<'t, 'p> Translator<'t, 'p> {
         let needs = exits.needs(exit);
         if needs.len() > MOST_TAKEN {
             let site = self.constants.site(self.f, Some(v), Some(Failure::TooBig), None);
-            let _ = writeln!(cold, "  call void @typhon_stop(ptr {site})\n  unreachable");
+            let _ = writeln!(cold, "  call {RUNTIME}void @typhon_stop(ptr {site})\n  unreachable");
         } else {
             for v in needs.iter().copied().filter(|v| self.is_growing(*v)).collect::<Vec<_>>() {
                 let after = self.new_label("known");
@@ -592,7 +592,7 @@ impl<'t, 'p> Translator<'t, 'p> {
             }
             let returns = self.f.returns.map_or("void", name);
             let result = if self.f.returns.is_some() { format!("%{leave}r = ") } else { String::new() };
-            let call = format!("tail call fastcc {returns} @w{}(i64 {})", self.function, exit.point());
+            let call = format!("tail call {OWN} {returns} @w{}(i64 {})", self.function, exit.point());
             let _ = writeln!(cold, "  {result}{call}");
             let value = if self.f.returns.is_some() { format!(" %{leave}r") } else { String::new() };
             let _ = writeln!(cold, "  ret {returns}{value}");
@@ -664,7 +664,7 @@ impl<'t, 'p> Translator<'t, 'p> {
             let _ = write!(list, ", ptr {}", self.constants.entries(self.f, v));
         }
         let returns = self.object_type(which, args).unwrap_or_else(|| name(which.returns()).into());
-        let target = format!("{returns} @typhon_{which:?}({list}){how}");
+        let target = format!("{RUNTIME}{returns} @typhon_{which:?}({list}){how}");
         let result = if which.returns() == Type::Nothing { String::new() } else { self.new_name() };
         let gives = if result.is_empty() { String::new() } else { format!("{result} = ") };
         if self.f.asks && which.asks() {
@@ -863,7 +863,7 @@ impl<'t, 'p> Translator<'t, 'p> {
                 let text = &f.texts[text as usize];
                 let args = [self.constants.bytes(text.as_bytes()), text.len().to_string()];
                 let result = self.value(format_args!(
-                    "call i64 @typhon_WordParse(ptr @typhon_context, i64 ptrtoint (ptr {} to i64), i64 {})",
+                    "call {RUNTIME}i64 @typhon_WordParse(ptr @typhon_context, i64 ptrtoint (ptr {} to i64), i64 {})",
                     args[0], args[1]
                 ));
                 self.same(v, &result);
@@ -948,7 +948,7 @@ impl<'t, 'p> Translator<'t, 'p> {
                 let text = &f.texts[text as usize];
                 let bytes = self.constants.bytes(text.as_bytes());
                 self.line(format_args!(
-                    "call void @typhon_PrintText(ptr @typhon_context, i64 ptrtoint (ptr {bytes} to i64), i64 {})",
+                    "call {RUNTIME}void @typhon_PrintText(ptr @typhon_context, i64 ptrtoint (ptr {bytes} to i64), i64 {})",
                     text.len()
                 ));
             }
@@ -1017,7 +1017,7 @@ impl<'t, 'p> Translator<'t, 'p> {
         let keep = if recursive { " noinline" } else { "" };
         self.passing_call(
             v,
-            format_args!("{result}invoke fastcc {} @{target}({args}){keep}", returns.map_or("void", name)),
+            format_args!("{result}invoke {OWN} {} @{target}({args}){keep}", returns.map_or("void", name)),
         );
     }
 

@@ -1,14 +1,14 @@
 # Later: PAX_NUMBER_FIELDS main TarFile.OPEN_METH TarFile.bz2open TarFile.chmod TarFile.extraction_filter TarFile.fileobject TarFile.gzopen TarFile.makedev TarFile.makedir TarFile.makefifo TarFile.makefile TarFile.makelink TarFile.makelink_with_filter TarFile.makeunknown TarFile.tarinfo TarFile.taropen TarFile.utime TarFile.xzopen TarFile.zstopen TarInfo.create_gnu_header TarInfo.create_pax_global_header TarInfo.create_pax_header TarInfo.create_ustar_header TarInfo.frombuf TarInfo.fromtarfile TarInfo.get_info TarInfo.sparse TarInfo.tarfile ExFileObject.detach ExFileObject.raw TarFile(copybufsize) TarFile(mtime) TarFile(tarinfo)
 # Archives in the format of tar, also packed ones.
-import grp
 import os
-import pwd
 import zlib
+from builtins.accounts import _give, _gives_files, _name_of_group, _name_of_user
 from builtins.bytes import _bytes_decode, _bytes_find, _str_encode
 from bz2 import BZ2Compressor, BZ2Decompressor, BZ2File
 from gzip import BadGzipFile, GzipFile
 from io import BufferedIOBase, _BufferedFile, _MadeFile, _opened, open as _open_file
 from lzma import LZMADecompressor, LZMAError, LZMAFile
+from os import _make_pipe
 from stat import filemode
 from time import localtime, time
 from typing import Callable, Iterable, Iterator, StrPath
@@ -719,25 +719,18 @@ class _Ahead(_MadeFile):
             self._data += more
         return self._data[:count]
 
-def _is_inside(path: str, folder: str) -> bool:
-    return path == folder or path.startswith(folder.rstrip("/") + "/")
-
-# A path without links. A part that doesn't exist is no problem, but any other one is.
-def _real(path: str) -> str:
-    try:
-        return os.path.realpath(path, strict=True)
-    except FileNotFoundError:
-        return os.path.realpath(path)
-
 def _filtered(member: TarInfo, dest_path: str, is_data: bool) -> TarInfo:
-    folder = _real(dest_path)
+    folder = os.path.realpath(dest_path, strict=os.path.ALLOW_MISSING)
     made = member._copy()
-    made.name = member.name.lstrip("/")
-    if ".." in made.name.split("/"):
+    made.name = member.name.lstrip("/" + os.sep)
+    if ".." in made.name.replace(os.sep, "/").split("/"):
         made.name = os.path.normpath(made.name)
-    target = _real(os.path.join(folder, made.name))
+    if os.path.isabs(made.name) or os.path.splitdrive(made.name)[0]:
+        raise AbsolutePathError(f"member {member.name!r} has an absolute path", member)
+    target = os.path.realpath(os.path.join(folder, made.name), strict=os.path.ALLOW_MISSING)
     # A link must not take the place of the folder itself.
-    if not _is_inside(target, folder) or target == folder and (member.islnk() or member.issym()):
+    is_folder = (member.islnk() or member.issym()) and os.path.normpath(made.name) == "."
+    if is_folder or os.path.commonpath([target, folder]) != folder:
         text = f"{member.name!r} would be extracted to {target!r}, which is outside the destination"
         raise OutsideDestinationError(text, member)
     if member._has_mode:
@@ -754,12 +747,12 @@ def _filtered(member: TarInfo, dest_path: str, is_data: bool) -> TarInfo:
         return made
     made._has_owner = False
     if member.islnk() or member.issym():
-        if member.linkname.startswith("/"):
-            raise AbsoluteLinkError(f"{member.name!r} is a link to an absolute path", member)
         made.linkname = os.path.normpath(member.linkname)
-        start = os.path.join(folder, os.path.dirname(made.name.rstrip("/"))) if member.issym() else folder
-        target = _real(os.path.join(start, made.linkname))
-        if not _is_inside(target, folder):
+        if os.path.isabs(made.linkname) or os.path.splitdrive(made.linkname)[0]:
+            raise AbsoluteLinkError(f"{member.name!r} is a link to an absolute path", member)
+        start = os.path.dirname(made.name.rstrip("/" + os.sep)) if member.issym() else ""
+        target = os.path.realpath(os.path.join(folder, start, made.linkname), strict=os.path.ALLOW_MISSING)
+        if os.path.commonpath([target, folder]) != folder:
             text = f"{member.name!r} would link to {target!r}, which is outside the destination"
             raise LinkOutsideDestinationError(text, member)
     return made
@@ -1120,7 +1113,8 @@ class TarFile:
         path = name or ""
         if fileobj is not None:
             path = _name_of(fileobj) or ""
-        entry = TarInfo((path if arcname is None else arcname).lstrip("/"))
+        inside = os.path.splitdrive(path if arcname is None else arcname)[1]
+        entry = TarInfo(inside.replace(os.sep, "/").lstrip("/"))
         if fileobj is not None:
             found = os.fstat(fileobj.fileno())
         else:
@@ -1139,18 +1133,12 @@ class TarFile:
                 self.inodes[inode] = entry.name
                 entry.size = found.st_size
         elif kind == 0o120000:
-            entry.linkname = os.readlink(path)
+            entry.linkname = os.readlink(path).replace(os.sep, "/")
         entry.mode = found.st_mode
         entry._owner = (found.st_uid, found.st_gid)
         entry.mtime = found.st_mtime
-        try:
-            entry.uname = pwd.getpwuid(found.st_uid).pw_name
-        except KeyError:
-            pass
-        try:
-            entry.gname = grp.getgrgid(found.st_gid).gr_name
-        except KeyError:
-            pass
+        entry.uname = _name_of_user(found.st_uid)
+        entry.gname = _name_of_group(found.st_gid)
         return entry
 
     def add(
@@ -1320,7 +1308,7 @@ class TarFile:
         self, entry: TarInfo, target: str, sets: bool, numeric_owner: bool,
         filter: Callable[[TarInfo, str], TarInfo | None], root: str,
     ) -> None:
-        target = target.rstrip("/")
+        target = target.rstrip("/").replace("/", os.sep)
         above = os.path.dirname(target)
         if above and not os.path.exists(above):
             os.makedirs(above, exist_ok=True)
@@ -1334,7 +1322,8 @@ class TarFile:
                 if not os.path.isdir(target):
                     raise
         elif entry.isfifo():
-            os.mkfifo(target)
+            if not _make_pipe(target):
+                raise ExtractError("fifo not supported by system")
         elif entry.islnk() or entry.issym():
             try:
                 is_made = self._made_link(entry, target)
@@ -1372,9 +1361,10 @@ class TarFile:
         if os.path.lexists(target):
             os.unlink(target)
         if entry.issym():
-            os.symlink(entry.linkname, target)
+            os.symlink(entry.linkname.replace("/", os.sep), target)
         else:
-            os.link(entry._target, target)
+            # A link to a link could lead somewhere else from its new place.
+            os.link(os.path.realpath(entry._target), target)
         return True
 
     # Takes out the file that a link leads to in the place of the link.
@@ -1408,24 +1398,12 @@ class TarFile:
         except OSError:
             raise ExtractError("could not change modification time") from None
 
-    # Only the administrator can give a file to somebody else.
     def chown(self, tarinfo: TarInfo, targetpath: str, numeric_owner: bool) -> None:
-        if os.geteuid() != 0 or not tarinfo._has_owner:
+        if not _gives_files() or not tarinfo._has_owner:
             return
-        uid, gid = tarinfo._owner
-        if not numeric_owner:
-            try:
-                if tarinfo.gname:
-                    gid = grp.getgrnam(tarinfo.gname).gr_gid
-            except KeyError:
-                pass
-            try:
-                if tarinfo.uname:
-                    uid = pwd.getpwnam(tarinfo.uname).pw_uid
-            except KeyError:
-                pass
+        names = ("", "") if numeric_owner else (tarinfo.uname, tarinfo.gname)
         try:
-            os.lchown(targetpath, uid, gid)
+            _give(targetpath, names[0], names[1], tarinfo._owner)
         except OSError:
             raise ExtractError("could not change owner") from None
 

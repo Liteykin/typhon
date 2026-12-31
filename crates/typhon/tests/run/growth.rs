@@ -47,6 +47,9 @@ print(int(measure(sys.argv[1:])[1].get('ran', 0)))
 ";
 
 fn instructions(command: &Command) -> u64 {
+    if cfg!(windows) {
+        return 0;
+    }
     let mut counted = python();
     counted.args(["-c", COUNT]).arg(command.get_program()).args(command.get_args());
     let done = run(counted.env("TYPHON_CACHE_DIR", "/dev/null"));
@@ -108,6 +111,8 @@ fn failures_share_what_they_release() {
 
 /// Every call can be a line of a traceback, and all of these are in the same line of the source. A
 /// finished program doesn't show whether its text is there once, because `clang` merges equal ones.
+/// What stands in for `clang` here is a script, which Windows doesn't start.
+#[cfg(unix)]
 #[test]
 fn calls_in_a_long_line_share_it() {
     let program = Temporary::new("long.py");

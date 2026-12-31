@@ -8,7 +8,7 @@ use crate::objects::{self, Ref};
 use crate::text;
 use crate::values::{Parts, Place, Value};
 use crate::word::Whole;
-use crate::{Context, bytes, exports, keys, maps};
+use crate::{Context, bytes, exports, keys, maps, os};
 use alloc::{vec, vec::Vec};
 use core::cmp::Ordering;
 use core::mem::discriminant;
@@ -148,14 +148,9 @@ fn enter<'p>(cx: &mut Context, open: &mut Vec<Parts<'p>>, place: Place<'p>) {
 
 /// `<Move object at 0x104f3a0>` or `<function move at 0x104f3a0>`
 fn write_address(cx: &mut Context, first: &str, second: &str, address: usize) {
-    for part in ["<", first, second, " at 0x"] {
+    for part in ["<", first, second, " at ", &os::shown_address(address), ">"] {
         cx.print_bytes(part.as_bytes());
     }
-    let digits = (usize::BITS - address.leading_zeros()).div_ceil(4).max(1);
-    for place in (0..digits).rev() {
-        cx.print_bytes(&[b"0123456789abcdef"[address >> (4 * place) & 15]]);
-    }
-    cx.print_bytes(b">");
 }
 
 pub fn equal(cx: &mut Context, a: Ref, b: Ref) -> i64 {

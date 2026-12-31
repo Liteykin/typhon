@@ -1,3 +1,4 @@
+# Only on Unix: there is no `locale` on Windows yet.
 """Calendars in the language of a locale."""
 import calendar
 from calendar import LocaleHTMLCalendar, LocaleTextCalendar

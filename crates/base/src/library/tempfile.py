@@ -3,6 +3,7 @@
 import os
 from io import BufferedIOBase, BufferedRandom, BufferedWriter, BytesIO, TextIOWrapper, FileOpenWith, UnsupportedOperation
 from io import _TextOver, _with_bytes, open
+from os import _DELETED, _FOR_BYTES, _OWN
 from shutil import rmtree
 from typing import Iterable, Literal, StrPath
 def FileDelete[F: (_TemporaryFileWrapper, _TemporaryBytes, _TemporaryWriter)](file: F, path: str, with_close: int) -> None: ...
@@ -13,6 +14,8 @@ template = "tmp"
 
 # How often a name can be taken already.
 TMP_MAX = 20
+
+_IS_WINDOWS = os.name == "nt"
 
 # The folder, once somebody asked for it.
 tempdir: str | None = None
@@ -34,11 +37,25 @@ def gettempdirb() -> bytes:
 
 def _usable_folder() -> str:
     named = [os.environ.get(name, "") for name in ("TMPDIR", "TEMP", "TMP")]
-    folders = [os.path.abspath(name) for name in [*named, "/tmp", "/var/tmp", "/usr/tmp", "."] if name]
+    usual = ["/tmp", "/var/tmp", "/usr/tmp"]
+    if _IS_WINDOWS:
+        usual = [os.path.expanduser("~\\AppData\\Local\\Temp"), os.path.expandvars("%SYSTEMROOT%\\Temp"),
+                 "c:\\temp", "c:\\tmp", "\\temp", "\\tmp"]
+    folders = [os.path.abspath(name) for name in [*named, *usual, "."] if name]
     for folder in folders:
-        if os.path.isdir(folder) and os.access(folder, os.W_OK | os.X_OK):
+        if _is_usable(folder):
             return folder
     raise FileNotFoundError(f"[Errno 2] No usable temporary directory found in {folders}")
+
+# Whether files can be made in a folder. Not every system knows that without trying it.
+def _is_usable(folder: str) -> bool:
+    try:
+        file, path = mkstemp(dir=folder)
+    except OSError:
+        return False
+    os.close(file)
+    os.unlink(path)
+    return True
 
 def _name_for(suffix: str | None, prefix: str | None, dir: StrPath | None) -> str:
     number = OsRandom()
@@ -64,10 +81,14 @@ def mktemp(suffix: str = "", prefix: str = "tmp", dir: StrPath | None = None) ->
     raise FileExistsError("[Errno 17] No usable temporary filename found")
 
 def mkstemp(suffix: str | None = None, prefix: str | None = None, dir: StrPath | None = None, text: bool = False) -> tuple[int, str]:
+    return _made(suffix, prefix, dir, 0 if text else _FOR_BYTES)
+
+def _made(suffix: str | None, prefix: str | None, dir: StrPath | None, flags: int) -> tuple[int, str]:
+    flags |= os.O_RDWR | os.O_CREAT | os.O_EXCL | _OWN
     for _ in range(TMP_MAX):
         path = _name_for(suffix, prefix, dir)
         try:
-            return os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o600), path
+            return os.open(path, flags, 0o600), path
         except FileExistsError:
             continue
     raise FileExistsError("[Errno 17] No usable temporary file name found")
@@ -180,6 +201,10 @@ def _only_bytes(encoding: str | None, errors: str | None, newline: str | None) -
     if encoding is not None or errors is not None or newline is not None:
         raise ValueError(f"binary mode doesn't take {given} argument")
 
+# Windows itself can delete a file as soon as nobody has it open.
+def _named(suffix: str | None, prefix: str | None, dir: StrPath | None, is_short: bool) -> tuple[int, str]:
+    return _made(suffix, prefix, dir, _FOR_BYTES | (_DELETED if is_short else 0))
+
 def NamedTemporaryFile(
     mode: Literal["wb", "bw", "ab", "ba", "xb", "bx"],
     buffering: int = -1,
@@ -194,7 +219,7 @@ def NamedTemporaryFile(
     delete_on_close: bool = True,
 ) -> _TemporaryWriter:
     _only_bytes(encoding, errors, newline)
-    handle, path = mkstemp(suffix, prefix, dir)
+    handle, path = _named(suffix, prefix, dir, delete and delete_on_close)
     file = _TemporaryWriter(handle, _kind(mode) + "b", path, delete and not delete_on_close)
     _with_bytes(file, mode.replace("b", ""), buffering)
     return _kept(file, delete)
@@ -216,7 +241,7 @@ def NamedTemporaryFile(
     delete_on_close: bool = True,
 ) -> _TemporaryBytes:
     _only_bytes(encoding, errors, newline)
-    handle, path = mkstemp(suffix, prefix, dir)
+    handle, path = _named(suffix, prefix, dir, delete and delete_on_close)
     file = _TemporaryBytes(handle, _kind(mode) + "b+", path, delete and not delete_on_close)
     _with_bytes(file, mode.replace("b", ""), buffering)
     return _kept(file, delete)
@@ -234,7 +259,7 @@ def NamedTemporaryFile(
     errors: str | None = None,
     delete_on_close: bool = True,
 ) -> _TemporaryFileWrapper:
-    handle, path = mkstemp(suffix, prefix, dir)
+    handle, path = _named(suffix, prefix, dir, delete and delete_on_close)
     file = _TemporaryFileWrapper(handle, mode, path, delete and not delete_on_close)
     try:
         file._number = FileOpenWith(file, f"\0{handle}", mode, buffering, encoding, errors, newline)
@@ -247,6 +272,7 @@ def NamedTemporaryFile(
         file.errors = errors
     return _kept(file, delete)
 
+# Only Windows needs a name for every file.
 def _nameless(suffix: str | None, prefix: str | None, dir: StrPath | None) -> int:
     handle, path = mkstemp(suffix, prefix, dir)
     os.unlink(path)
@@ -263,6 +289,8 @@ def TemporaryFile(
     *,
     errors: str | None = None,
 ) -> BufferedWriter:
+    if _IS_WINDOWS:
+        return NamedTemporaryFile(mode, buffering, encoding, newline, suffix, prefix, dir, errors=errors)
     _only_bytes(encoding, errors, newline)
     return open(_nameless(suffix, prefix, dir), mode, buffering)
 
@@ -280,6 +308,8 @@ def TemporaryFile(
     *,
     errors: str | None = None,
 ) -> BufferedRandom:
+    if _IS_WINDOWS:
+        return NamedTemporaryFile(mode, buffering, encoding, newline, suffix, prefix, dir, errors=errors)
     _only_bytes(encoding, errors, newline)
     return open(_nameless(suffix, prefix, dir), mode, buffering)
 
@@ -294,6 +324,8 @@ def TemporaryFile(
     *,
     errors: str | None = None,
 ) -> TextIOWrapper:
+    if _IS_WINDOWS:
+        return NamedTemporaryFile(mode, buffering, encoding, newline, suffix, prefix, dir, errors=errors)
     return open(_nameless(suffix, prefix, dir), mode, buffering, encoding, errors, newline)
 
 # How many bytes CPython decodes at a time.
@@ -320,11 +352,6 @@ class _SpooledText(_TextOver):
     def rollover(self) -> None:
         self._spooled.rollover()
 
-    # How many bytes somebody has read so far.
-    def _place(self) -> int:
-        RefuseLater(self._newline is not None or "\r" not in self._text, "`tell` between lines with a `\\r` is not supported yet")
-        return self._spooled.tell() - len(self._text[self._at:].encode(self.encoding, self.errors))
-
     def tell(self) -> int:
         self._check()
         return self._place()
@@ -349,6 +376,7 @@ class _SpooledText(_TextOver):
     def _forget(self) -> None:
         self._text = ""
         self._at = 0
+        self._is_changed = False
         self._start = -1
 
     def write(self, text: str) -> int:

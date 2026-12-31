@@ -3,8 +3,8 @@
 #
 #     scripts/package.sh target/release/typhon aarch64-apple-darwin dist
 #
-# `install.sh` relies on the names in here. They can't change, because every released Typhon has that
-# script inside of it for `typhon update`.
+# `install.sh` and `install.ps1` rely on the names in here. They can't change, because every released
+# Typhon has one of these scripts inside of it for `typhon update`.
 
 set -eu
 
@@ -18,9 +18,10 @@ for crate in $(sed -n 's/^name = "\(.*\)"/\1/p' Cargo.lock | grep -v '^typhon');
 done
 
 mkdir -p "$folder/$name"
-cp "$program" "$folder/$name/typhon"
+case $target in *-windows-*) file=typhon.exe ;; *) file=typhon ;; esac
+cp "$program" "$folder/$name/$file"
 cp README.md LICENSE-MIT LICENSE-APACHE "$notices" "$folder/$name"
 # Without this variable, `tar` on a Mac adds files with metadata.
-COPYFILE_DISABLE=1 tar -czf "$folder/$name.tar.gz" -C "$folder" "$name"
+COPYFILE_DISABLE=1 tar -czf - -C "$folder" "$name" >"$folder/$name.tar.gz"
 rm -r "${folder:?}/$name"
 echo "$folder/$name.tar.gz"

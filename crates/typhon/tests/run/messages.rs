@@ -67,6 +67,6 @@ fn json_is_json() {
     let file = Temporary::new("json");
     file.write(&all);
     let input = std::fs::File::open(&file.0).expect("it was just written");
-    let result = run(Command::new("python3").args(["-c", parse]).stdin(input));
+    let result = run(python().args(["-c", parse]).stdin(input));
     assert_eq!(result.code, Some(0), "{}", result.err);
 }

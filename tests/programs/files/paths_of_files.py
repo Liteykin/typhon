@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 start = Path.cwd()
-room = tempfile.mkdtemp()
+room = os.path.realpath(tempfile.mkdtemp())
 os.chdir(room)
 base = Path("tree")
 print(base.exists(), base.is_dir())

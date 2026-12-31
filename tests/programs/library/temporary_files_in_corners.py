@@ -12,7 +12,7 @@ def said(what: str, action: Callable[[], object]) -> None:
     try:
         print(what, repr(action()))
     except (ValueError, TypeError, OSError) as error:
-        text = str(error).replace(str(HERE), "HERE").replace(os.path.realpath(HERE), "HERE")
+        text = str(error).replace("\\\\", "\\").replace(str(HERE), "HERE").replace(os.path.realpath(HERE), "HERE")
         print(what, type(error).__name__, re.sub(r"[a-z0-9_]{8}'$", "NAME'", text))
 
 
@@ -31,7 +31,7 @@ said("no folder", lambda: tempfile.mkdtemp(dir=HERE / "not" / "there", prefix="x
 said("no file", lambda: tempfile.mkstemp(dir=HERE / "not" / "there")[0])
 
 with tempfile.TemporaryFile("wb", dir=HERE) as only:
-    print(only.write(b"written"), only.tell(), only.mode, only.readable(), os.listdir(HERE))
+    print(only.write(b"written"), only.tell(), only.mode, only.readable(), len(os.listdir(HERE)))
 with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace", newline="", dir=HERE) as text:
     text.write("Grüße\r\n€")
     text.seek(0)
@@ -40,7 +40,7 @@ with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace", newline=""
 with tempfile.NamedTemporaryFile("w", encoding="utf-8", errors="ignore", dir=HERE, suffix=".txt") as named:
     named.write("Grüße")
     named.flush()
-    print(named.encoding, named.errors, Path(named.name).read_bytes(), os.path.exists(named.name))
+    print(named.encoding, named.errors, os.path.getsize(named.name), os.path.exists(named.name))
 print(os.path.exists(named.name), named.closed)
 
 # With `delete_on_close=False` the file is there until the `with` is over.

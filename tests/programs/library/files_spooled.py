@@ -38,7 +38,7 @@ never = SpooledTemporaryFile()
 never.write(b"-" * 100000)
 print(never.tell(), never.mode)
 
-with SpooledTemporaryFile(8, "w+", encoding="utf-8") as text:
+with SpooledTemporaryFile(8, "w+", encoding="utf-8", newline="\n") as text:
     print(text.write("añb\n"), text.tell(), text.mode, text.encoding, text.errors)
     print(text.seek(0), text.read(2), text.tell(), text.read(1), text.tell())
     text.write("more\n")

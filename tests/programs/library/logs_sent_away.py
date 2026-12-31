@@ -1,3 +1,4 @@
+# Only on Unix: `SysLogHandler` needs sockets
 """Handlers that hand records to a queue or to the log of a system."""
 
 import logging

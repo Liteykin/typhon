@@ -1,5 +1,6 @@
 # Later: expat_CAPI XMLParserType.ElementDeclHandler XMLParserType.ExternalEntityParserCreate XMLParserType.GetInputContext XMLParserType.NotStandaloneHandler XMLParserType.UseForeignDTD XMLParserType.intern
 # Reads XML, and calls a function for each part of it.
+import os
 from builtins.expat import _Broken, _Entity, _Reader, _error_text
 from io import BufferedIOBase
 from pyexpat.errors import codes as _codes
@@ -140,6 +141,8 @@ class XMLParserType(_Reader):
 
     @buffer_size.setter
     def buffer_size(self, value: int) -> None:
+        if os.name == "nt" and not -2147483648 <= value <= 2147483647:
+            raise OverflowError("Python int too large to convert to C long")
         if value <= 0:
             raise ValueError("buffer_size must be greater than zero")
         if value > 2147483647:

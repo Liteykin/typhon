@@ -205,7 +205,6 @@ impl Parser<'_> {
         let text = match name {
             Sym::DUNDER_NAME => match &self.source.files()[file].module[..] {
                 "" => "__main__".into(),
-                "os.path" => "posixpath".into(),
                 module => module.into(),
             },
             Sym::DUNDER_FILE => self.source.full_path(file),

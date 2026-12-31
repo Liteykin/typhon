@@ -9,6 +9,8 @@ def StructReadFloat[B: (bytes, bytearray)](data: B, at: int, size: int, is_littl
 def StructWrite(to: bytearray, at: int, size: int, is_little: int, value: int) -> None: ...
 def StructWriteFloat(to: bytearray, at: int, size: int, is_little: int, value: float) -> int: ...
 
+def SysPlatform() -> str: ...
+
 # How many views there are of the bytes, after a change by some.
 def BytesViews(data: bytearray, by: int) -> int: ...
 
@@ -19,8 +21,11 @@ _NAMES = {
     "i": "signed integer", "I": "unsigned int",
 }
 
+# The bytes of a `long` in C.
+_LONG = 4 if SysPlatform() == "win32" else 8
+
 def _size_of(typecode: str) -> int:
-    return 1 if typecode in "bB" else 2 if typecode in "hHe" else 4 if typecode in "iIfw" else 8
+    return 1 if typecode in "bB" else 2 if typecode in "hHe" else 4 if typecode in "iIfw" else _LONG if typecode in "lL" else 8
 
 # Why an int doesn't fit.
 def _refuse(typecode: str, value: int) -> None:
@@ -29,9 +34,10 @@ def _refuse(typecode: str, value: int) -> None:
         raise OverflowError("can't convert negative int to unsigned" if is_negative else "int too big to convert")
     if typecode in "IL" and value < 0:
         raise OverflowError("can't convert negative value to unsigned int")
-    if typecode in "IL" and value >= 1 << 64:
+    most = 1 << 8 * _LONG - 1
+    if typecode in "IL" and value >= 2 * most:
         raise OverflowError("Python int too large to convert to C unsigned long")
-    if typecode in "lL" or typecode != "I" and not -1 << 63 <= value < 1 << 63:
+    if typecode in "lL" or typecode != "I" and not -most <= value < most:
         raise OverflowError("Python int too large to convert to C long")
     # CPython reads these as a larger number first.
     if typecode == "b" and not -1 << 15 <= value < 1 << 15:

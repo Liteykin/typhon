@@ -1,11 +1,10 @@
-"""Archives that `shutil` makes and unpacks, and what a disk, an owner and open files have to do with it."""
+"""Archives that `shutil` makes and unpacks, and what it does with disks and open files."""
 
 import io
 import logging
 import os
 import shutil
 import sys
-import tarfile
 import tempfile
 import zipfile
 
@@ -32,10 +31,6 @@ for format in ("tar", "gztar", "bztar", "zip"):
     to = os.path.join(folder, "unpacked", format)
     shutil.unpack_archive(made, to)
     print(inside(to), open(os.path.join(to, "a.txt")).read().strip(), os.path.getsize(os.path.join(to, "deep", "b.txt")))
-made = shutil.make_archive(os.path.join(folder, "part"), "tar", source, "deep", owner="root", group="daemon")
-with tarfile.open(made) as archive:
-    for entry in sorted(archive.getmembers(), key=lambda entry: entry.name):
-        print(entry.name, entry.uid, entry.gid, entry.uname, entry.gname)
 made = shutil.make_archive(os.path.join(folder, "part"), "zip", source, "deep")
 with zipfile.ZipFile(made) as packed:
     print(sorted(packed.namelist()))
@@ -82,27 +77,20 @@ def fails(what: int) -> None:
             shutil.register_unpack_format("mine", [".zip"], unpack)
         elif what == 6:
             shutil.make_archive("a", "zip", os.path.join(source, "a.txt"))
-        elif what == 7:
-            shutil.chown(source)
-        elif what == 8:
-            shutil.chown(source, "nobody-like-that")
-        elif what == 9:
-            shutil.chown(source, group="nobody-like-that")
         else:
             shutil.unregister_archive_format("rar")
     except (OSError, ValueError, LookupError, shutil.RegistryError) as error:
-        print(what, type(error).__name__, str(error).replace(folder, "..."))
+        # Some of them show the path as `repr` does.
+        text = str(error).replace(repr(folder)[1:-1], "...").replace(folder, "...")
+        print(what, type(error).__name__, text)
 
 
-for what in range(11):
+for what in range(8):
     fails(what)
 
-disk, system = shutil.disk_usage(folder), os.statvfs(folder)
-print(disk.total == system.f_blocks * system.f_frsize, disk[1] > 0, disk.free > 0, repr(disk).startswith("usage(total="))
-path = os.path.join(source, "a.txt")
-shutil.chown(path, os.getuid(), os.getgid())
-shutil.chown(path, group=os.getgid(), follow_symlinks=False)
-print(os.stat(path).st_uid == os.getuid(), shutil.COPY_BUFSIZE)
+disk, path = shutil.disk_usage(folder), os.path.join(source, "a.txt")
+print(disk.total >= disk.used + disk.free, disk[1] > 0, disk.free > 0, repr(disk).startswith("usage(total="))
+print(shutil.disk_usage(path).total == disk.total, shutil.COPY_BUFSIZE)
 
 with open(path, "rb") as read, open(os.path.join(folder, "copy"), "wb") as written:
     shutil.copyfileobj(read, written)

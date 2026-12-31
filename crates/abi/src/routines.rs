@@ -651,6 +651,8 @@ routines! {
     /// The names in a folder. If the number isn't 0, a letter for the type comes before each name.
     OsNames(Text, Int) -> Text Fails;
     OsLink(Text) -> Text Fails;
+    /// A path that Windows makes from another one. The number says which one.
+    OsWhole(Text, Int) -> Text Acts;
     OsAccess(Text, Int) -> Bool Fails;
     /// Copies the contents of a file.
     OsCopy(Text, Text) -> Nothing Fails;

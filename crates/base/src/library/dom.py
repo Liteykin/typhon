@@ -1721,7 +1721,8 @@ class _TreeReader(_Reader):
     def _ends_doctype(self) -> bool:
         subset, doctype = self._subset, self._document.doctype
         if subset is not None and doctype is not None:
-            doctype.internalSubset = "".join(subset).rpartition("]")[0]
+            inside = "".join(subset).rpartition("]")[0]
+            doctype.internalSubset = inside.replace("\r\n", "\n").replace("\r", "\n")
         self._subset = None
         return True
 

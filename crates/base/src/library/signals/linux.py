@@ -86,3 +86,8 @@ SIGRTMAX = Signals.SIGRTMAX
 # Names that only macOS has, which programs don't see here.
 SIGEMT = Signals.SIGSTKFLT
 SIGINFO = Signals.SIGPWR
+
+# Names that only Windows has, which programs don't see here.
+SIGBREAK = Signals.SIGINT
+CTRL_C_EVENT = Signals.SIGINT
+CTRL_BREAK_EVENT = Signals.SIGINT

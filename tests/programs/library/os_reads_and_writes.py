@@ -1,3 +1,4 @@
+# Only on Unix: `os` only has these ways to read and write there
 """Reading and writing at places, several parts at once, locks, and other things with open files."""
 
 import os

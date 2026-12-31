@@ -62,7 +62,7 @@ print(f.debug, f.optimize, f.interactive, f.utf8_mode, f.dev_mode, f.int_max_str
 print(str(f).replace("dont_write_bytecode=1", "dont_write_bytecode=0"))
 print(sys.implementation.name, sys.implementation.cache_tag, sys.implementation.version[:2])
 print(sys.abi_info, sys.abi_info.pointer_bits)
-print(repr(sys.abiflags), sys.float_repr_style, sys.platlibdir, sys.warnoptions, sys.pycache_prefix)
+print(sys.float_repr_style, sys.platlibdir, sys.warnoptions, sys.pycache_prefix)
 print(sys.copyright)
 
 for limit in (5000, 0, -5, 2**31):

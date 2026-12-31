@@ -190,7 +190,7 @@ def run(*command: str, program: str) -> subprocess.CompletedProcess[bytes]:
         path = Path(folder) / "program.py"
         path.write_text(program)
         # No program can open a page in the browser of whoever counts.
-        where = {**os.environ, "BROWSER": "true", "TYPHON_CACHE_DIR": "/dev/null"}
+        where = {**os.environ, "BROWSER": "true", "TYPHON_CACHE_DIR": os.devnull}
         return subprocess.run(
             [*command, path], cwd=folder, env=where, input=b"a line\n", capture_output=True, timeout=60
         )

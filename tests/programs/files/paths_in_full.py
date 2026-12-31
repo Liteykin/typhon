@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as folder:
     top = Path(folder)
 
     def short(of: Callable[[], object]) -> str:
-        return said(of).replace(folder, "")
+        return said(of).replace("\\\\", "\\").replace(folder, "")
 
     file, link, lost, below = top / "file", top / "link", top / "lost", top / "below" / "deep"
     file.touch()

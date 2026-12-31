@@ -314,8 +314,6 @@ struct Parser<'a> {
     updated: Vec<u32>,
     /// The type variable that `AnyStr` is: a place in [`Tree::type_vars`].
     any_str: Option<u16>,
-    /// What calls the functions for signals, if the program has any.
-    watcher: Option<Sym>,
     /// The code in texts that they run, by its number in the source, and the name of its function.
     timed: Vec<(usize, Sym)>,
     /// While that code is read.
@@ -559,7 +557,6 @@ impl<'a> Parser<'a> {
             dispatched: vec![],
             updated: vec![],
             any_str: None,
-            watcher: None,
             timed: vec![],
             in_timed: false,
             lazy: None,
@@ -664,6 +661,7 @@ impl<'a> Parser<'a> {
                 bases: vec![],
                 tests: None,
                 at_exit: None,
+                watcher: None,
                 params: vec![],
                 args: vec![],
                 items: vec![],
@@ -1780,7 +1778,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 let name = self.variable("the name of a variable")?;
                 if name.sym.is_shared() {
-                    return self.need_own(name.sym);
+                    return self.need_own(name);
                 }
                 self.close(id, StmtKind::Global(name));
                 if !self.is(Kind::Comma) {
@@ -2087,8 +2085,9 @@ impl<'a> Parser<'a> {
         let lo = self.tok.lo;
         let mut parts = self.names()?;
         only_one_rest(&parts)?;
-        if let [(Target::Name(name), _)] = parts[..]
-            && self.last == self.tree.name_span(name).hi
+        // With a comma after it, the one name takes something apart.
+        if let [(Target::Name(name), span)] = parts[..]
+            && self.last == span.hi
         {
             return Ok((name, vec![]));
         }

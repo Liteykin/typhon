@@ -1,15 +1,19 @@
 //! Files as memory, and memory that processes share.
 
-use super::{MAP_ANONYMOUS, PROT_READ, PROT_WRITE, mmap, munmap};
-use core::ffi::{c_int, c_void};
+use super::{FROM_NO_FILE, mmap, munmap};
+use core::ffi::c_int;
 use core::ops::Range;
 use core::ptr::null_mut;
 use core::slice;
 
 unsafe extern "C" {
-    fn msync(at: *mut c_void, size: usize, how: c_int) -> c_int;
-    fn madvise(at: *mut c_void, size: usize, what: c_int) -> c_int;
+    fn msync(at: *mut u8, size: usize, how: c_int) -> c_int;
+    fn madvise(at: *mut u8, size: usize, what: c_int) -> c_int;
 }
+
+/// What a program can ask for.
+const READ: c_int = 1;
+const WRITE: c_int = 2;
 
 /// What a program can't ask for: a place where something else can be.
 const FIXED: c_int = 0x10;
@@ -24,10 +28,10 @@ pub struct Shared {
 impl Shared {
     /// A part of a file, or empty memory if its number is -1. Returns `None` after a failure.
     pub fn new(size: usize, allow: c_int, flags: c_int, file: c_int, offset: i64) -> Option<Shared> {
-        let flags = flags & !FIXED | if file < 0 { MAP_ANONYMOUS } else { 0 };
+        let flags = flags & !FIXED | if file < 0 { FROM_NO_FILE } else { 0 };
         // SAFETY: a new mapping doesn't touch any existing memory.
-        let start = unsafe { mmap(null_mut(), size, allow | PROT_READ, flags, file, offset) };
-        (start as isize != -1).then(|| Shared { start: start.cast(), size, is_writable: allow & PROT_WRITE != 0 })
+        let start = unsafe { mmap(null_mut(), size, allow | READ, flags, file, offset) };
+        (start as isize != -1).then(|| Shared { start, size, is_writable: allow & WRITE != 0 })
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -46,20 +50,20 @@ impl Shared {
     pub fn save(&self, range: Range<usize>, how: c_int) -> c_int {
         let part = &self.bytes()[range];
         // SAFETY: the part is inside of this.
-        unsafe { msync(part.as_ptr().cast_mut().cast(), part.len(), how) }
+        unsafe { msync(part.as_ptr().cast_mut(), part.len(), how) }
     }
 
     /// Tells the system what happens next to a part. Returns a negative number after a failure.
     pub fn advise(&mut self, range: Range<usize>, what: c_int) -> c_int {
         let part = &self.bytes()[range];
         // SAFETY: the part is inside of this, and nobody else has a reference to it.
-        unsafe { madvise(part.as_ptr().cast_mut().cast(), part.len(), what) }
+        unsafe { madvise(part.as_ptr().cast_mut(), part.len(), what) }
     }
 }
 
 impl Drop for Shared {
     fn drop(&mut self) {
         // SAFETY: the mapping was made in `new`, and nothing refers to it any more.
-        unsafe { munmap(self.start.cast(), self.size) };
+        unsafe { munmap(self.start, self.size) };
     }
 }

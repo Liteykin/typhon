@@ -1,3 +1,4 @@
+# Only on Unix: `os` only knows these numbers there
 """What the system says about itself, its processes and their users."""
 
 import os

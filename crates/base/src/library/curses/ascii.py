@@ -1,3 +1,4 @@
+# Unix: curses.ascii
 # The characters of ASCII, by their names.
 NUL = 0
 SOH = 1

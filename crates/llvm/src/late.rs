@@ -12,6 +12,7 @@
 //! never proves anything about an index.
 
 use crate::function::Translator;
+use crate::module::RUNTIME;
 use crate::trial::{is_harmless, way_out};
 use std::fmt::Write;
 use typhon_ir::{Binary, Block, Exits, Function, Op, Type, Unary, Val};
@@ -106,7 +107,7 @@ impl Translator<'_, '_> {
             self.cold,
             "{label}:\n  %has{header} = load i1, ptr %failed{header}\n  \
              br i1 %has{header}, label %{stop}, label %{to}, !prof !0\n\
-             {stop}:\n  call void @typhon_stop(ptr {site})\n  unreachable"
+             {stop}:\n  call {RUNTIME}void @typhon_stop(ptr {site})\n  unreachable"
         );
     }
 }

@@ -1,4 +1,5 @@
 # Later: traceback.tb_lasti frame.f_back frame.f_builtins frame.f_globals frame.f_lasti frame.f_lineno frame.f_locals frame.f_trace frame.clear code.co_argcount code.co_code code.co_consts code.co_firstlineno code.co_flags code.co_names code.co_qualname code.co_varnames
+# Windows: OSError.winerror
 # The exceptions that Python has built in. A program that mentions one starts with this code.
 from typing import Any, Self
 
@@ -276,8 +277,8 @@ class UnboundLocalError(NameError): pass
 def RefuseLater(allowed: bool, text: str) -> None: ...
 
 class OSError(Exception):
-    # The system says "[Errno 2] No such file or directory: 'path'". Of what a program raises
-    # itself, none of this is known.
+    # The system says "[Errno 2] No such file or directory: 'path'", or "[WinError 2] ..." with a
+    # number of Windows. Of what a program raises itself, none of this is known.
     @property
     def errno(self) -> int | None:
         number, is_known, _ = (self._args or "").partition(", ")
@@ -286,17 +287,25 @@ class OSError(Exception):
     @property
     def strerror(self) -> str | None:
         _, is_known, text = (self._args or "").partition(", ")
-        return text[1:-1] if is_known else None
+        return _quoted_at(text, 0)[0] if is_known else None
+
+    @property
+    def winerror(self) -> int | None:
+        start, _, rest = self._text.partition(" ")
+        return int(rest.partition("]")[0]) if start == "[WinError" and self._args else None
 
     @property
     def filename(self) -> str | None:
-        size = len(self._args or "")
-        if size == 0 or len(self._text) < size + 7:
+        what = self.strerror
+        if what is None:
             return None
         # After the number and the text comes a path as `repr` shows it, and maybe another one.
-        is_text = self._text[size + 7] in "'\""
+        start = self._text.find("] ") + len(what) + 4
+        if start >= len(self._text):
+            return None
+        is_text = self._text[start] in "'\""
         RefuseLater(is_text, "the `filename` of an error is only supported yet if it is a `str`")
-        return _quoted_at(self._text, size + 7)[0]
+        return _quoted_at(self._text, start)[0]
 
 # The text that `repr` shows at a place, and where that ends.
 def _quoted_at(shown: str, start: int) -> tuple[str, int]:

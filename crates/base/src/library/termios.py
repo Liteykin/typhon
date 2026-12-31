@@ -1,3 +1,4 @@
+# Unix: termios
 # macOS: ALTWERASE B14400 B28800 B7200 B76800 CCAR_OFLOW CCTS_OFLOW CDSR_OFLOW CDTR_IFLOW CIGNORE CRTS_IFLOW MDMBUF NL2 NL3 NOKERNINFO ONOEOT OXTABS TCSASOFT TIOCGSIZE TIOCSSIZE VDSUSP VSTATUS
 # What a terminal does with what somebody types, and how it shows text. The numbers are those of the system.
 import sys

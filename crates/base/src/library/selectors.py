@@ -1,4 +1,5 @@
 # Later: EpollSelector DevpollSelector
+# Later on Windows: selectors
 # Waits for one of many files, with the way of the system that suits best.
 import sys
 from builtins.system import _failure, _goes_on

@@ -1,3 +1,4 @@
+# Only on Unix: Windows doesn't open folders like files.
 """Files that are opened by their number, and how they are cut off."""
 
 import os

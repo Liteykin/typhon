@@ -2,7 +2,7 @@
 import pathlib
 import re
 from io import TextIOWrapper, _text_wrapper
-from os.path import dirname, join, relpath
+from posixpath import dirname, join, relpath
 from typing import Iterator, Literal, StrPath, final
 from zipfile import ZipExtFile, ZipFile, _ZipWriteFile
 def RefuseLater(allowed: bool, text: str) -> None: ...
@@ -73,8 +73,8 @@ class Path:
         self._check(False)
         return self.root.open(self.at, "w", pwd)
 
-    def _base(self) -> pathlib.PurePosixPath:
-        return pathlib.PurePosixPath(self.at if self.at else str(self.filename))
+    def _base(self) -> pathlib.PurePath:
+        return pathlib.PurePosixPath(self.at) if self.at else self.filename
 
     @property
     def name(self) -> str:

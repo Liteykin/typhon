@@ -253,7 +253,7 @@ impl<'a> Parser<'a> {
     /// Notes that the file has this name for others, if it isn't inside of anything.
     pub(super) fn give(&mut self, name: Name) -> Result<()> {
         if name.sym.is_shared() && self.is_outside() {
-            return self.need_own(name.sym);
+            return self.need_own(name);
         }
         self.offer(name.sym, Given::Variable);
         Ok(())
@@ -274,8 +274,17 @@ impl<'a> Parser<'a> {
     /// Starts again, now that this file is known to have something of its own under a name
     /// that means something else everywhere else.
     #[cold]
-    pub(super) fn need_own(&mut self, name: Sym) -> Result<()> {
-        self.needs = Some(Need::Own(self.file, name));
+    pub(super) fn need_own(&mut self, name: Name) -> Result<()> {
+        let rest = &self.source.padded()[name.at as usize..];
+        let written = rest.split(|c: char| c != '_' && !c.is_alphanumeric()).next().unwrap_or_default();
+        let original = self.tree.name(name);
+        if written != original {
+            // An import gave it this name, which it keeps if the file has something else under the original.
+            let what = format!("a new meaning for `{written}`, which is `{original}`, is");
+            let problem = Diagnostic::unsupported(&what, Span::new(name.at, name.at + written.len() as u32));
+            return Err(Box::new(problem.help("give it another name")));
+        }
+        self.needs = Some(Need::Own(self.file, name.sym));
         fail("this file has a name of its own for this", self.span(), "")
     }
 
@@ -399,7 +408,7 @@ impl<'a> Parser<'a> {
         // These files say what Python has everywhere.
         if sym.is_shared() && !matches!(self.file, Source::PRELUDE..=Source::BYTES) {
             if !self.in_library {
-                self.need_own(sym)?;
+                self.need_own(Name { sym, ..name })?;
             }
             sym = self.own(self.file, sym);
         }
@@ -526,10 +535,15 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// Whether Python only has this name of a file, or all of the file, on another system.
+    fn is_of_other_system(&self, file: usize, name: &str) -> bool {
+        Source::is_library(file) && self.source.of_other_system(file).any(|other| other == name)
+    }
+
     #[cold]
     fn not_in(&self, file: usize, name: Name) -> Box<Diagnostic> {
-        let (text, module) = (self.tree.name(name), &self.source.files()[file].module);
-        let module = if file == Source::MAIN { MAIN } else { module };
+        let text = self.tree.name(name);
+        let module = if file == Source::MAIN { MAIN } else { self.source.shown_module(file) };
         let span = self.tree.name_span(name);
         let names = &self.files[file];
         if names.progress != Progress::Done {
@@ -541,17 +555,17 @@ impl<'a> Parser<'a> {
         }
         const OF_ALL: [&str; 7] =
             ["__builtins__", "__class__", "__dict__", "__loader__", "__package__", "__path__", "__spec__"];
-        if self.source.is_later(file, text) || OF_ALL.contains(&text) || Detail::in_text(text).is_some() {
+        let problem = Diagnostic::new("E0303", format!("the module `{module}` has no `{text}`"), span, "");
+        let is_later = self.source.is_later(file, text);
+        if self.is_of_other_system(file, text) || !is_later && self.source.is_elsewhere(file, text) {
+            return Box::new(only_elsewhere(problem));
+        }
+        if is_later || OF_ALL.contains(&text) || Detail::in_text(text).is_some() {
             return self.later(&format!("`{module}.{text}` is"), module, name);
         }
-        let mut problem = Diagnostic::new("E0303", format!("the module `{module}` has no `{text}`"), span, "");
         let whole = format!("{module}.{text}");
         if !self.is_read(&whole) {
             return Box::new(problem.help(format!("Python only has it after `import {whole}`")));
-        }
-        if Source::is_library(file) && self.source.of_other_system(file).any(|other| other == text) {
-            problem.notes.push("Python only has it on another system".into());
-            return Box::new(problem);
         }
         // Of the library, only what somebody mentions is here.
         let known = if Source::is_library(file) { library::names(self.source, file) } else { vec![] };
@@ -818,6 +832,13 @@ impl<'a> Parser<'a> {
                 return unsupported("importing what is built in is", span);
             }
             if Source::is_library(file) {
+                if !self.in_library && self.is_of_other_system(file, &path[..end]) {
+                    let title = format!("there is no module `{}`", &path[..end]);
+                    return Err(Box::new(only_elsewhere(Diagnostic::new("E0305", title, span, ""))));
+                }
+                if !self.in_library && self.source.is_later(file, &path[..end]) {
+                    return unsupported(&format!("the module `{path}` is"), span);
+                }
                 if !self.in_library {
                     self.imported.push(file);
                 }
@@ -1008,6 +1029,12 @@ impl<'a> Parser<'a> {
             _ => Ok(()),
         }
     }
+}
+
+#[cold]
+fn only_elsewhere(mut problem: Diagnostic) -> Diagnostic {
+    problem.notes.push("Python only has it on another system".into());
+    problem
 }
 
 #[cold]

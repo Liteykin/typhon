@@ -13,6 +13,7 @@ use crate::values::{Place, Value};
 use crate::{Context, hooks, pretty, traceback};
 use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
 use core::cell::Cell;
+use core::ffi::c_long;
 use core::mem::offset_of;
 use typhon_abi::layout::{EXIT, exception, exceptions_of};
 use typhon_abi::near::{ONLY_SHOWN, closest, instead};
@@ -86,7 +87,7 @@ pub struct Told {
     /// handled.
     pub is_cause: bool,
     /// The exit status if this is a `SystemExit`. The message is printed before, if there is one.
-    pub status: Option<u8>,
+    pub status: Option<i32>,
     /// What an `ExceptionGroup` contains, each with what led to it.
     pub inner: Vec<Vec<Told>>,
 }
@@ -196,11 +197,6 @@ fn kind_of(cx: &mut Context, failure: Failure) -> Kind {
     Kind(shape)
 }
 
-/// The number in a message of the system, and the rest.
-fn system_error(message: &str) -> Option<(&str, &str)> {
-    message.strip_prefix("[Errno ")?.split_once("] ")
-}
-
 /// The object for a failure of the runtime.
 fn object_for(cx: &mut Context, failure: Failure) -> Exception {
     let given = cx.take_message();
@@ -216,9 +212,12 @@ fn object_for(cx: &mut Context, failure: Failure) -> Exception {
         _ if message.is_empty() && given.is_none() => text::empty(),
         // Python keeps the number and its meaning in `args`, and the path in another attribute.
         _ if failure.is_about_files()
-            && let Some((number, _)) = system_error(message) =>
+            && let Some(number) = os::number_in(message) =>
         {
-            text::new(cx, &[number, ", '", &os::explain(number.parse().unwrap_or(0)), "'"])
+            // A number of Windows is in there as well, unless there is a path.
+            let is_whole = number < 0 && message == os::describe(number);
+            let more = if is_whole { format!(", None, {}, None", -number) } else { String::new() };
+            text::new(cx, &[&format!("{}, '{}'{more}", os::meaning(number), os::explain(number))])
         }
         _ => Ref::NONE,
     };
@@ -607,15 +606,49 @@ pub fn line(cx: &mut Context, error: Exception) -> Ref {
 
 /// Describes an exception and those that led to it. With `ends`, it ends the program.
 pub fn about(cx: &mut Context, last: Exception, ends: bool) -> Vec<Told> {
-    chain(cx, last, ends, &mut vec![], 0)
+    let (mut found, mut seen, mut open) = (vec![Found::new(cx, last, ends, false, 0)], vec![last], vec![0]);
+    // This is the order in which Python looks at them. What led to an exception is only shown once,
+    // but a group always shows what it has.
+    while let Some(at) = open.pop() {
+        let Found { error, ends, depth, .. } = found[at];
+        let start = error.start();
+        let unseen = |part| Exception::in_part(part).filter(|error| !seen.contains(error));
+        let cause = unseen(&start.cause);
+        let context = if start.is_quiet.get() { None } else { unseen(&start.context) };
+        if let Some(before) = cause.or(context) {
+            seen.push(before);
+            open.push(found.len());
+            found[at].before = Some(found.len());
+            found.push(Found::new(cx, before, ends, cause.is_some(), depth));
+        }
+        for error in core::mem::take(&mut found[at].group) {
+            seen.push(error);
+            open.push(found.len());
+            let inner = found.len();
+            // Nobody sees what is deeper, but Python looks at it too.
+            if depth < traceback::DEPTH {
+                found[at].inner.push(inner);
+            }
+            found.push(Found::new(cx, error, false, false, depth + 1));
+        }
+    }
+    chain(&mut found, 0)
 }
 
-/// Those in `seen` are somewhere in the traceback already. `depth` is the number of groups around
-/// these exceptions.
-fn chain(cx: &mut Context, last: Exception, ends: bool, seen: &mut Vec<Exception>, depth: usize) -> Vec<Told> {
-    let (mut told, mut groups, mut is_cause, mut next) = (vec![], vec![], false, Some(last));
-    while let Some(error) = next {
-        seen.push(error);
+/// An exception somewhere in a traceback. The numbers are places in the list of all of them.
+struct Found {
+    error: Exception,
+    ends: bool,
+    /// The number of groups around it.
+    depth: usize,
+    told: Option<Told>,
+    before: Option<usize>,
+    group: Vec<Exception>,
+    inner: Vec<usize>,
+}
+
+impl Found {
+    fn new(cx: &mut Context, error: Exception, ends: bool, is_cause: bool, depth: usize) -> Found {
         let Layout::Class { name, shown, .. } = &cx.shapes()[error.0.shape_number()].layout else {
             unreachable!("every exception has a class")
         };
@@ -630,39 +663,43 @@ fn chain(cx: &mut Context, last: Exception, ends: bool, seen: &mut Vec<Exception
             false => (None, message_of(cx, error)),
         };
         let notes = notes_of(cx, error);
-        told.push(Told { kind, message, notes, places, is_cause, status, inner: vec![] });
-        let inner = group.map_or(vec![], |place| error.inner(cx, place));
-        seen.extend(&inner);
-        groups.push(inner);
-        let is_new = |error: &Exception| !seen.contains(error);
-        let cause = Exception::in_part(&start.cause).filter(is_new);
-        is_cause = cause.is_some();
-        let context = if start.is_quiet.get() { None } else { Exception::in_part(&start.context).filter(is_new) };
-        next = cause.or(context);
+        let group = group.map_or(vec![], |place| error.inner(cx, place));
+        let mut told = Told { kind, message, notes, places, is_cause, status, inner: vec![] };
+        if depth >= traceback::DEPTH && !group.is_empty() {
+            // It is shown as a group, without what is in there.
+            told.inner.push(vec![]);
+        }
+        Found { error, ends, depth, told: Some(told), before: None, group, inner: vec![] }
     }
-    // This is the order in which Python looks at them, and each is only shown once.
-    for (told, inner) in told.iter_mut().zip(groups).rev() {
-        told.inner = match depth {
-            // Nobody sees what is in there.
-            traceback::DEPTH.. => inner.iter().take(1).map(|_| vec![]).collect(),
-            _ => inner.into_iter().rev().map(|error| chain(cx, error, false, seen, depth + 1)).collect(),
-        };
-        told.inner.reverse();
+}
+
+/// An exception with those that led to it, the first one first.
+fn chain(found: &mut [Found], last: usize) -> Vec<Told> {
+    let (mut all, mut next) = (vec![], Some(last));
+    while let Some(at) = next {
+        let mut told = found[at].told.take().expect("each has one place");
+        for inner in core::mem::take(&mut found[at].inner) {
+            told.inner.push(chain(found, inner));
+        }
+        all.push(told);
+        next = found[at].before;
     }
-    told.reverse();
-    told
+    all.reverse();
+    all
 }
 
 /// The exit status for a `SystemExit`, or a message to print.
-fn status_of(exit: &Start) -> (Option<u8>, String) {
+fn status_of(exit: &Start) -> (Option<i32>, String) {
     let (text, args) = (exit.text.get(), exit.args.get());
     let args = if args.object().is_none() { None } else { Some(args.str()) };
     let status = match args {
         Some("" | "None" | "False") => Some(0),
         Some("True") => Some(1),
         Some(number) if number.trim_start_matches('-').bytes().all(|b| b.is_ascii_digit()) => {
-            // The system only gets the lowest byte.
-            Some(number.parse::<i64>().unwrap_or(-1) as u8)
+            // Both types are the same on Windows.
+            #[allow(clippy::unnecessary_cast)]
+            let status = number.parse::<c_long>().unwrap_or(-1) as i32;
+            Some(status)
         }
         _ => None,
     };

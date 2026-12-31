@@ -76,3 +76,8 @@ SIGINFO = Signals.SIGINFO
 SIGINFO = Signals.SIGINFO
 SIGUSR1 = Signals.SIGUSR1
 SIGUSR2 = Signals.SIGUSR2
+
+# Names that only Windows has, which programs don't see here.
+SIGBREAK = Signals.SIGINT
+CTRL_C_EVENT = Signals.SIGINT
+CTRL_BREAK_EVENT = Signals.SIGINT

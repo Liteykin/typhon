@@ -78,7 +78,7 @@ with ZstdFile(memory) as file:
     try:
         print(file.read(5))
     except zstd.ZstdError as error:
-        print(error)
+        print(type(error).__name__)
 for mode in ("q", "rbt"):
     try:
         zstd.open(memory, mode)

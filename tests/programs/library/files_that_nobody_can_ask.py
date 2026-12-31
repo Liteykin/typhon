@@ -1,3 +1,4 @@
+# Only on Unix: it uses `fcntl`, `resource` and `termios`.
 """Numbers of files that can't be right, and more of them than the system takes at once."""
 
 import fcntl

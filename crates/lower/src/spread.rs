@@ -39,7 +39,7 @@ impl Builder<'_, '_, '_> {
                         b.fit(item, ty)
                     };
                     self.either(is_there, item, |b| {
-                        let default = default.map(|default| b.value(default));
+                        let default = default.map(|default| b.value_of_default(default));
                         let value = b.left_out(params, first + index, None, default);
                         b.fit(value, ty)
                     })

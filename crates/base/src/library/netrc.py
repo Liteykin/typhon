@@ -1,5 +1,6 @@
 # The names and passwords for other computers in `~/.netrc`.
 import os
+from builtins.accounts import _own_number
 from io import open
 
 class NetrcParseError(Exception):
@@ -124,9 +125,12 @@ class netrc:
         return "".join(parts)
 
 def _check_owner(path: str) -> None:
+    user = _own_number()
+    if user is None:
+        return
     about = os.stat(path)
-    if about.st_uid != os.getuid():
-        raise NetrcParseError(f"~/.netrc file owner (uid {about.st_uid}) does not match current user (uid {os.getuid()})")
+    if about.st_uid != user:
+        raise NetrcParseError(f"~/.netrc file owner (uid {about.st_uid}) does not match current user (uid {user})")
     if about.st_mode & 0o077:
         raise NetrcParseError(
             "~/.netrc access too permissive: access permissions must restrict access to only the owner")

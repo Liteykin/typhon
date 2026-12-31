@@ -1,22 +1,23 @@
 # Names that fit a pattern as a shell has it. Such a pattern becomes a list of pieces: `*`, or
 # something for one letter, which is `[` and all pairs of a first and a last letter that fit, or
 # `!` and those that don't.
+from os.path import normcase
 from re import escape
 from typing import Iterable
 
 def fnmatch(name: str, pat: str) -> bool:
-    return _fits(name, _pieces(pat))
+    return _fits(normcase(name), _pieces(normcase(pat)))
 
 def fnmatchcase(name: str, pat: str) -> bool:
     return _fits(name, _pieces(pat))
 
 def filter(names: Iterable[str], pat: str) -> list[str]:
-    pieces = _pieces(pat)
-    return [name for name in names if _fits(name, pieces)]
+    pieces = _pieces(normcase(pat))
+    return [name for name in names if _fits(normcase(name), pieces)]
 
 def filterfalse(names: Iterable[str], pat: str) -> list[str]:
-    pieces = _pieces(pat)
-    return [name for name in names if not _fits(name, pieces)]
+    pieces = _pieces(normcase(pat))
+    return [name for name in names if not _fits(normcase(name), pieces)]
 
 def _pieces(pattern: str) -> list[str]:
     pieces: list[str] = []

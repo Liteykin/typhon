@@ -51,9 +51,9 @@ class Point:
 
 
 with read_before("5") as number:
-    print(number, int(sys.argv[0][:1]))
+    print(number, int(sys.argv[0][:0]))
 with read_inside("6") as number:
-    print(number, int(sys.argv[0][:1]))
+    print(number, int(sys.argv[0][:0]))
 show("nowhere" + sys.argv[0], 3)
 print(add_all([1, 2]))
 prices: dict[tuple[str, int], int] = {("a", 1): 5}

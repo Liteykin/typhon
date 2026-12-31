@@ -60,7 +60,7 @@ pub struct Halt {
 
 impl Halt {
     /// The message and the exit status, if the program ended itself with `SystemExit`.
-    pub fn exit(&self) -> Option<(&str, u8)> {
+    pub fn exit(&self) -> Option<(&str, i32)> {
         let is_object = matches!(self.failure, Failure::Raised | Failure::Passed);
         let last = self.told.last().filter(|_| is_object && !self.is_held)?;
         Some((&last.message, last.status?))
@@ -113,8 +113,8 @@ impl Program {
         arguments: Vec<String>,
         wider: impl Fn(&Program) -> Program + Sync,
         show: impl Fn(Vec<Told>) -> String + Sync,
-        report: impl Fn(&Halt) -> u8,
-    ) -> u8 {
+        report: impl Fn(&Halt) -> i32,
+    ) -> i32 {
         let mut machine = Machine::new(self.tables.globals as usize, &self.tables.layouts);
         machine.set_arguments(arguments);
         let address = |function: u32| {
@@ -184,13 +184,8 @@ impl Program {
             let back = if cfg!(target_arch = "aarch64") { Some(stop.link) } else { machine.read(stop.stack) };
             points.extend(back.and_then(caller));
         }
-        // Each frame starts with the address of the frame above it and the return address.
-        let mut frame = stop.frame;
-        while let (Some(above), Some(back)) = (machine.read(frame), machine.read(frame + 8)) {
-            // The return address can be in a routine that called a method of the program.
-            points.extend(caller(back));
-            frame = above;
-        }
+        // One can also be in a routine that called a method of the program.
+        points.extend(machine.callers(stop.frame).into_iter().filter_map(caller));
         let Stop { message, told, is_held, last_line, .. } = stop;
         Halt { failure, message, points, told, is_held, last_line }
     }

@@ -930,8 +930,10 @@ impl<'t> Checker<'t, '_> {
         if let Expr::Item { object, index } = self.tree[place] {
             self.check_part(self.out.types[object.index()], index, value);
         }
-        if self.fit(value, wanted, because) {
-            self.changed(place, wanted, self.of_several(value, found));
+        // A call can still say what a `lambda` takes. If there is none, the end of this look decides.
+        let is_open = wanted == Ty::Unknown && matches!(found, Ty::Lambda(_));
+        if is_open || self.fit(value, wanted, because) {
+            self.changed(place, wanted, self.in_its_place(value, found));
             if let Expr::Item { object, index } = self.tree[place]
                 && let Ty::Union(_) = self.out.types[object.index()]
                 && wanted != Ty::Unknown
@@ -1095,8 +1097,7 @@ impl<'t> Checker<'t, '_> {
         let Expr::Attribute { object, name } = self.tree[place] else { return };
         let Ty::Class(class) = self.out.types[object.index()] else { return };
         let is_there = self.out.known.classes[class as usize].member(name).is_some();
-        let is_asked =
-            [&self.out.gets, &self.out.sets, &self.out.notes].into_iter().any(|all| all.contains_key(&place));
+        let is_asked = self.out.gets.contains_key(&place) && self.out.sets.contains_key(&place);
         if !is_there && !is_asked && self.out.types[place.index()] != Ty::Unknown {
             let what = format!("`{}=` for an attribute of several classes is", op.symbol());
             let problem = Diagnostic::unsupported(&what, self.tree.span(place));

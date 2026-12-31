@@ -1,0 +1,103 @@
+--- a/tests/typing/classes/open_attributes.py
++++ b/tests/typing/classes/open_attributes.py
+@@ -7,18 +7,18 @@
+ 
+ class Words:
+     def __init__(self) -> None:
+-        self.counts = defaultdict(int)
+-        self.weights = defaultdict(float)
+-        self.zeros = defaultdict(lambda: 0)
+-        self.places = defaultdict(list)
+-        self.lengths = defaultdict(set)
+-        self.pairs = defaultdict(lambda: defaultdict(int))
+-        self.letters = Counter()
+-        self.last = deque(maxlen=2)
+-        self.first = OrderedDict()
+-        self.seen = set()
+-        self.jobs = queue.Queue()
+-        self.later = queue.PriorityQueue()
++        self.counts: defaultdict[str, int] = defaultdict(int)
++        self.weights: defaultdict[str, float] = defaultdict(float)
++        self.zeros: defaultdict[int, int] = defaultdict(lambda: 0)
++        self.places: defaultdict[str, list[int]] = defaultdict(list)
++        self.lengths: defaultdict[int, set[str]] = defaultdict(set)
++        self.pairs: defaultdict[str, defaultdict[str, int]] = defaultdict(lambda: defaultdict(int))
++        self.letters: Counter[str] = Counter()
++        self.last: deque[str] = deque(maxlen=2)
++        self.first: OrderedDict[str, int] = OrderedDict()
++        self.seen: set[int] = set()
++        self.jobs: queue.Queue[str] = queue.Queue()
++        self.later: queue.PriorityQueue[tuple[int, str]] = queue.PriorityQueue()
+ 
+     def add(self, word: str, place: int) -> None:
+         self.counts[word] += 1
+@@ -49,7 +49,7 @@
+         self.start()
+ 
+     def start(self) -> None:
+-        self.all = defaultdict(int)
++        self.all: defaultdict[str, int] = defaultdict(int)
+ 
+ 
+ class Below(Counts):
+@@ -66,9 +66,9 @@
+ 
+ class Line:
+     def __init__(self, first: str) -> None:
+-        self.waiting = deque()
++        self.waiting: deque[str] = deque()
+         self.waiting.append(first)
+-        self.done = deque()
++        self.done: deque[int] = deque()
+ 
+     def next(self) -> str:
+         return self.waiting.popleft()
+@@ -85,8 +85,8 @@
+ 
+ class Passed:
+     def __init__(self) -> None:
+-        self.counts = defaultdict(int)
+-        self.names = deque()
++        self.counts: defaultdict[str, int] = defaultdict(int)
++        self.names: deque[str] = deque()
+ 
+     def longest(self) -> str:
+         return longest(self.counts)
+@@ -107,10 +107,10 @@
+ 
+ 
+ class Tree:
+-    leaves = OrderedDict()
++    leaves: OrderedDict[str, int] = OrderedDict()
+ 
+     def __init__(self) -> None:
+-        self.known = WeakValueDictionary()
++        self.known: WeakValueDictionary[str, Leaf] = WeakValueDictionary()
+ 
+     def add(self, leaf: Leaf) -> None:
+         self.known[leaf.name] = leaf
+@@ -121,7 +121,7 @@
+ tree = Tree()
+ tree.add(leaf)
+ print(tree.known["oak"].name, Tree.leaves)
+-JOBS = queue.LifoQueue()
++JOBS: queue.LifoQueue[float] = queue.LifoQueue()
+ JOBS.put(1.5)
+ print(JOBS.get() * 2)
+ 
+@@ -151,10 +151,10 @@
+ 
+ class Swaps:
+     def __init__(self) -> None:
+-        self.counts = Swapped(int)
+-        self.groups = Swapped(list)
+-        self.turned = Turned(int)
+-        self.table = SwappedTable()
++        self.counts: Swapped[str, int] = Swapped(int)
++        self.groups: Swapped[str, list[int]] = Swapped(list)
++        self.turned: Turned[int, str] = Turned(int)
++        self.table: SwappedTable[str, float] = SwappedTable()
+ 
+     def add(self, word: str) -> None:
+         self.counts[word] += 1
+

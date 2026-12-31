@@ -89,6 +89,12 @@ impl Tree<'_> {
         let is_library = Source::is_library(class.file as usize);
         let own = self.shared[class.shared.range()].iter().find(|shared| shared.name.sym == what.sym());
         match (what, own.map(|own| self[own.value])) {
+            // The module for the system isn't called the same on all of them.
+            (Detail::Module, Some(Expr::Str(text)))
+                if cfg!(windows) && is_library && &*self.texts[text as usize] == "posix" =>
+            {
+                Fact::Text("nt".into())
+            }
             (Detail::Module | Detail::Doc, Some(Expr::Str(text))) if is_library || !self.is_put(what.sym()) => {
                 Fact::Text(self.texts[text as usize].to_string())
             }

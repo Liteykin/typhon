@@ -1,7 +1,7 @@
 # Later: FrameType.f_back FrameType.f_builtins FrameType.f_code FrameType.f_globals FrameType.f_lasti FrameType.f_lineno FrameType.f_locals FrameType.f_trace FrameType.clear
 # Calls of the system for the other modules here, with the right exception for each failure.
 from errno import EAGAIN, EALREADY, ECONNABORTED, ECONNREFUSED, ECONNRESET, EINPROGRESS, ESHUTDOWN, ETIMEDOUT
-from io import TextIOWrapper, _error
+from io import TextIOWrapper
 
 def LastFailure() -> int: ...
 def SystemCall(what: int, first: int, second: int) -> int: ...
@@ -21,11 +21,17 @@ _KILL = 4
 _KILL_GROUP = 5
 _WAIT = 6
 
-# What a number for a failure means as an exception. `about` comes after its text.
+# What a number for a failure means as an exception. `about` comes after its text. Those of Windows
+# itself are below 0, and each of them stands for one of C.
 def _failure(number: int, about: str = "", other_text: str = "") -> OSError:
     text = other_text or SystemText(0, number)
-    message = f"[Errno {number}] {text}" + (f": {about}" if about else "")
-    error = _error(number, text)
+    shown = f"[Errno {number}] {text}" if number >= 0 else f"[WinError {-number}] {text}"
+    message = shown + (f": {about}" if about else "")
+    # Without a path, a number of Windows is one of the arguments.
+    more = f", None, {-number}, None" if number < 0 and not about else ""
+    if number < 0:
+        number = SystemCall(39, number, 0)
+    error = OSError(message)
     if number == 1 or number == 13:
         error = PermissionError(message)
     elif number == 2:
@@ -46,9 +52,7 @@ def _failure(number: int, about: str = "", other_text: str = "") -> OSError:
         error = BrokenPipeError(message)
     elif number > 34 or number == EAGAIN:
         error = _failure_of_system(number, message)
-    elif about:
-        error = OSError(message)
-    error._args = f"{number}, {text!r}"
+    error._args = f"{number}, {text!r}{more}"
     return error
 
 # Those whose numbers aren't the same everywhere.
@@ -63,7 +67,7 @@ def _failure_of_system(number: int, message: str) -> OSError:
         return ConnectionAbortedError(message)
     if number == ESHUTDOWN:
         return BrokenPipeError(message)
-    if number == ETIMEDOUT:
+    if number == ETIMEDOUT or number == 138:
         return TimeoutError(message)
     return OSError(message)
 
@@ -90,8 +94,9 @@ def _call(what: int, first: int = 0, second: int = 0) -> int:
             raise _failure(LastFailure())
     return result
 
-def _pipe() -> tuple[int, int]:
-    files = _call(_PIPE)
+# Makes a pipe. Only Windows asks how much it has to hold, where 0 stands for as much as usual.
+def _pipe(room: int = 0) -> tuple[int, int]:
+    files = _call(_PIPE, room)
     return files % 4294967296, files // 4294967296
 
 def _read_part(file: int, size: int) -> bytes:
@@ -128,6 +133,11 @@ def _number_of_file(file: int | TextIOWrapper) -> int:
     if file < 0:
         raise ValueError(f"file descriptor cannot be a negative integer ({file})")
     return file
+
+# The name of this computer. Windows says nothing else here.
+def _own_name() -> str:
+    found = SystemText(4, 0).split("\0")
+    return found[1] if len(found) > 1 else found[0]
 
 # The bytes of a record of the system, after it read or changed something.
 def _record(what: int, first: int, second: int = 0, data: bytes = b"") -> bytes:

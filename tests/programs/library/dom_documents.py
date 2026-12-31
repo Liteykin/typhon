@@ -99,6 +99,7 @@ for text in (
     "<!DOCTYPE a [<!ENTITY e '<b>1</b>2'>]><a>&e;</a>", "<!DOCTYPE a [ ]><a/>", "<!DOCTYPE a [] ><a/>",
     "<!DOCTYPE a [\n <!-- c --> <?p i?>\n<!ENTITY % p '<!ENTITY z \"1\">'> %p; <!ATTLIST a b CDATA 'x'> ]><a>&z;</a>",
     '<!DOCTYPE a PUBLIC "a  b" "x&#65;"><a/>', "<!DOCTYPE a SYSTEM 'a\"b'><a/>", "<a xml:lang='e'>\r\n\t</a>",
+    "<!DOCTYPE a [\r\n<!ENTITY e 'x\ry'>\r]><a>&e;</a>",
 ):
     show(lambda: minidom.parseString(text).toxml())
     show(lambda: minidom.parseString(text).documentElement.childNodes.length)

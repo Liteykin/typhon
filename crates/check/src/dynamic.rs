@@ -11,7 +11,7 @@ use crate::walk::Checker;
 use crate::{DictMethod, Format, Kind, ListMethod, SetMethod, TextMethod, Ty, Types};
 use typhon_base::{Diagnostic, Source};
 use typhon_syntax::{
-    Arg, BinaryOp, Builtin, CompareOp, Expr, ExprId, Filler, Function, List, Side, StmtKind, Sym, Tree, UnaryOp,
+    Arg, BinaryOp, Builtin, CompareOp, Detail, Expr, ExprId, Filler, Function, List, Side, StmtKind, Sym, Tree, UnaryOp,
 };
 
 /// A value that somebody takes for something else than its type says.
@@ -594,7 +594,7 @@ impl Checker<'_, '_> {
             return Some(self.becomes_call(id, "_any_joined", None));
         }
         let item = self.items(texts);
-        self.out.known.is_any(item).then(|| self.becomes_call(id, "_any_join", None))
+        self.out.known.is_any(item).then(|| self.becomes_call(id, "_any_method_join", None))
     }
 
     /// Takes an `Any` for one of the types that have what is needed.
@@ -645,6 +645,13 @@ impl Checker<'_, '_> {
             // What such an object has is only called if nothing else can be meant.
             Need::Member(_, true) if !fitting.is_empty() && !hooked.is_empty() => name = "_unsure_attribute",
             _ => fitting.extend(hooked),
+        }
+        if let Need::Member(member, _) = need
+            && name == "_no_attribute"
+            && self.tree.symbols.name(member) == "__wrapped__"
+            && self.tree.functions.iter().any(|code| code.remarks.renamed[Detail::Name as usize].is_some())
+        {
+            name = "_unsure_wrapped";
         }
         if need == Need::Items && self.is_inside(id) {
             // `only_plain` says no to these where the program asks for it.
@@ -783,7 +790,8 @@ impl Checker<'_, '_> {
             return None;
         }
         let whole = self.whatever(Sym::ANY);
-        let helper = format!("_any_{}", self.tree.symbols.name(name));
+        // Their names have a beginning of their own, as `sum` or `format` can also be a method.
+        let helper = format!("_any_method_{}", self.tree.symbols.name(name));
         let is_one = args.iter().all(|arg| arg.name.is_none()) && self.find_helper(&helper).is_some();
         let has_own = |ty: &Ty| matches!(ty, Ty::Class(_) | Ty::Set(_)) && self.gives(*ty, Need::Member(name, true));
         if is_one && !self.out.known.alternatives(whole).iter().any(has_own) {

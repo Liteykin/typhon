@@ -16,7 +16,8 @@ const STOPS: [(Sym, &str); 2] =
 impl Builder<'_, '_, '_> {
     /// Something around the code of a function that waits for these, if one can come out of it.
     pub(crate) fn wait_for_stops(&mut self, function: u32) -> bool {
-        if !self.program.checked.stops.has(function) {
+        // If nothing catches anything, nobody calls this function.
+        if !self.program.checked.stops.has(function) || !self.program.catches() {
             return false;
         }
         let code = &self.program.tree.functions[function as usize];

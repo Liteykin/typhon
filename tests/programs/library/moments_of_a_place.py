@@ -1,3 +1,4 @@
+# Only on Unix: Windows doesn't change the time zone of a program that runs.
 """Moments by the clock of a place that turns it twice a year, also those that it shows twice or never."""
 
 import os

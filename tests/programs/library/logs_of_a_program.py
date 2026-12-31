@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 import tempfile
+from collections import Counter
 
 out = io.StringIO()
 handler = logging.StreamHandler(out)
@@ -17,6 +18,9 @@ log.propagate = False
 child.info("from %s to %s", 1, "b")
 middle.debug({"a": 1})
 log.warning("%(a)s and %(b)d", {"a": 1, "b": 2})
+log.warning("ages %s", {1: 2})
+log.warning("counts %s and %s", Counter("a"), {"b": 1})
+log.warning("counts %s", Counter("a"))
 print(out.getvalue())
 print(handler, logging.getLogger(), logging.NullHandler(), log, log.handlers == [handler])
 

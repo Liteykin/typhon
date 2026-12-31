@@ -6,12 +6,9 @@ import re
 import sys
 import tarfile
 import tempfile
-import time
 from tarfile import GNU_FORMAT, PAX_FORMAT, USTAR_FORMAT, TarFile, TarInfo
 from typing import Callable
 
-os.environ["TZ"] = "UTC"
-time.tzset()
 n = len(sys.argv)
 
 
@@ -146,7 +143,7 @@ with tempfile.TemporaryDirectory() as folder:
                 found = filter(info, "dest")
                 print(found.name, found.linkname, found.mode if found.isreg() else "", end="; ")
             except tarfile.FilterError as error:
-                print(type(error).__name__, str(error).replace(root, "ROOT"), error.tarinfo.name)
+                print(type(error).__name__, str(error).replace(repr(root)[1:-1], "ROOT"), error.tarinfo.name)
     os.umask(0o022)
     os.makedirs("src/sub/deep")
     for name, text in (("src/f", "12"), ("src/sub/g", "345"), ("src/sub/deep/h", "6" * 600)):
@@ -172,7 +169,7 @@ with tempfile.TemporaryDirectory() as folder:
         print(tar.getnames(), said(lambda: tar.add("nofile")), tar.name == os.path.join(root, "t.tar.gz"))
         with open("src/sub/g", "rb") as source:
             info = tar.gettarinfo(arcname="z", fileobj=source)
-            print(info.name, info.size, info.mtime, oct(info.mode), info.type, info.uid == os.getuid())
+            print(info.name, info.size, info.mtime, oct(info.mode), info.type, info.uid == os.stat(".").st_uid)
     with tarfile.open("t.tar.gz") as tar:
         for info in tar:
             print(info.name, info.size, info.type, oct(info.mode), info.linkname)
@@ -205,6 +202,6 @@ with tempfile.TemporaryDirectory() as folder:
         tar.addfile(entry("ok"))
     for level in (0, 1, 2):
         with tarfile.open(fileobj=io.BytesIO(bad.getvalue()), errorlevel=level) as tar:
-            print(level, said(lambda: tar.extractall("bad")).replace(root, "ROOT"), sorted(os.listdir("bad")))
+            print(level, said(lambda: tar.extractall("bad")).replace(repr(root)[1:-1], "ROOT"), sorted(os.listdir("bad")))
             print(said(lambda: tar.extract("lost", "bad")), os.path.exists("evil"))
     os.chdir("/")

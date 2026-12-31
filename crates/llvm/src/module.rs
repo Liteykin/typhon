@@ -47,19 +47,30 @@ number:
 }
 ";
 
+/// On x86-64, Windows has a convention of its own, where a function keeps ten registers for floats.
+/// Programs use that of the other systems there too, like the runtime.
+const IS_UNUSUAL: bool = cfg!(all(windows, target_arch = "x86_64"));
+
+/// How the functions of a program call each other.
+pub const OWN: &str = if IS_UNUSUAL { "x86_64_sysvcc" } else { "fastcc" };
+
+/// How they call those of the runtime, and the other way around. A space follows if there is a word.
+pub const RUNTIME: &str = if IS_UNUSUAL { "x86_64_sysvcc " } else { "" };
+
+/// The function that would handle exceptions. It never runs, because the runtime reads the tables
+/// itself. See `places.rs` of the runtime.
+pub const PERSONALITY: &str = if cfg!(windows) { "typhon_personality" } else { "__gcc_personality_v0" };
+
 /// The parts that are the same in every program.
-///
-/// The personality function handles exceptions in C. It never runs here, because the runtime reads
-/// the tables itself. See `places.rs` of the runtime.
 const START: &str = "\
 @typhon_context = external global i8
 @typhon_letters = external constant i8
 
-declare void @typhon_start(ptr, ptr, i64)
-declare void @typhon_start_without_objects(ptr)
-declare void @typhon_stop(ptr) cold noreturn
-declare void @typhon_hook(i64, i64, ptr)
-declare i32 @__gcc_personality_v0(...)
+declare @RUNTIME void @typhon_start(ptr, ptr, i64)
+declare @RUNTIME void @typhon_start_without_objects(ptr)
+declare @RUNTIME void @typhon_stop(ptr) cold noreturn
+declare @RUNTIME void @typhon_hook(i64, i64, ptr)
+declare i32 @PERSONALITY(...)
 declare void @llvm.trap() cold noreturn nounwind
 declare i64 @llvm.read_register.i64(metadata)
 declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
@@ -79,21 +90,23 @@ declare double @llvm.sqrt.f64(double)
 declare i64 @llvm.vector.reduce.or.v2i64(<2 x i64>)
 
 define i32 @main() {
-  call void @START
+  call @RUNTIME void @START
   ret i32 0
 }
 
-define internal void @start() #0 {
-@HOOKS  call fastcc void @MODULE()
+define internal @RUNTIME void @start() #0 {
+@HOOKS  call @OWN void @MODULE()
   ret void
 }
 
 ";
 
-/// Attributes for frames that can be followed, for branches that are never taken, and for those
-/// that almost always are.
+/// What makes it possible to follow the calls on the stack. Windows has tables for that. It also
+/// uses the memory right below the stack.
+const FOLLOWED: &str = if cfg!(windows) { "uwtable noredzone" } else { "\"frame-pointer\"=\"all\"" };
+
+/// Notes for branches that are never taken, and for those that almost always are.
 const END: &str = "\
-attributes #0 = { \"frame-pointer\"=\"all\" }
 !0 = !{!\"branch_weights\", i32 1, i32 1048575}
 !1 = !{!\"branch_weights\", i32 1048575, i32 1}
 !3 = !{!\"llvm.loop.unroll.disable\"}
@@ -157,6 +170,7 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
         size => format!("@typhon_start(ptr @start, ptr {}, i64 {size})", constants.bytes(&layouts)),
     };
     let mut out = START.replace("@MODULE", &format!("@f{}", program.module())).replace("@START", &start);
+    out = out.replace("@RUNTIME ", RUNTIME).replace("@OWN", OWN).replace("@PERSONALITY", &format!("@{PERSONALITY}"));
     out = out.replace("@HOOKS", &hooks(program, &outlook, &mut functions));
     if doubts() {
         out += DOUBTS;
@@ -184,7 +198,7 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
         let returns = format!("{}{}", if is_new { "noalias " } else { "" }, name(routine.returns()));
         let _ = writeln!(
             out,
-            "declare {returns} @typhon_{routine:?}(ptr{params}){}{pure}",
+            "declare {RUNTIME}{returns} @typhon_{routine:?}(ptr{params}){}{pure}",
             if asks { "" } else { " nounwind" }
         );
     }
@@ -193,7 +207,7 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
     }
     let register = if cfg!(target_arch = "aarch64") { "sp" } else { "rsp" };
     out = out + "\n" + &constants.out + "\n" + &functions + END;
-    let _ = writeln!(out, "!2 = !{{!\"{register}\"}}");
+    let _ = writeln!(out, "attributes #0 = {{ {FOLLOWED} }}\n!2 = !{{!\"{register}\"}}");
     for (index, note) in constants.notes.iter().enumerate() {
         let number = FIRST_NOTE + 2 * index;
         let _ = match *note {
@@ -223,7 +237,7 @@ fn hooks(program: &typhon_lower::Program, outlook: &Outlook, functions: &mut Str
         let returns = name(returns);
         let _ = write!(
             functions,
-            "define internal i64 @h{number}(ptr %a, ptr %b) #0 {{\n{}  %answer = call fastcc {returns} \
+            "define internal {RUNTIME}i64 @h{number}(ptr %a, ptr %b) #0 {{\n{}  %answer = call {OWN} {returns} \
              @f{number}({args})\n  %result = {result}\n  ret i64 %result\n}}\n\n",
             if outlook.looks[number as usize] {
                 careful_hook(number, returns, &signature.params, result)
@@ -232,7 +246,11 @@ fn hooks(program: &typhon_lower::Program, outlook: &Outlook, functions: &mut Str
             },
         );
         for shape in &hooked.shapes {
-            let _ = writeln!(calls, "  call void @typhon_hook(i64 {shape}, i64 {}, ptr @h{number})", hooked.hook as u8);
+            let _ = writeln!(
+                calls,
+                "  call {RUNTIME}void @typhon_hook(i64 {shape}, i64 {}, ptr @h{number})",
+                hooked.hook as u8
+            );
         }
     }
     calls
@@ -250,7 +268,7 @@ fn careful_hook(number: u32, returns: &str, params: &[Type], result: &str) -> St
         let _ = writeln!(code, "  store ptr {param}, ptr {}", taken(index));
     }
     code + &format!(
-        "  %other = call fastcc {returns} @w{number}(i64 {})\n  %found = {result}\n  ret i64 %found\nfast:\n",
+        "  %other = call {OWN} {returns} @w{number}(i64 {})\n  %found = {result}\n  ret i64 %found\nfast:\n",
         typhon_ir::START
     )
 }

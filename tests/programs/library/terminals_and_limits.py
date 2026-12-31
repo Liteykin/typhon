@@ -1,3 +1,4 @@
+# Only on Unix: it uses `fcntl`, `termios` and `resource`.
 import fcntl
 import grp
 import os

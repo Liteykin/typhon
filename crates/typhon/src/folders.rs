@@ -5,6 +5,7 @@
 //! variables that get such a value in one place.
 
 use std::fs;
+use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf, is_separator};
 use typhon_base::Source;
 
 /// One `sys.path.insert(0, folder)` or `sys.path.append(folder)`.
@@ -129,7 +130,7 @@ fn change(text: &str, file: &str, list: usize) -> Option<(Option<usize>, String)
         reader.at += 1;
     }
     reader.expect(')')?;
-    Some((index, if folder.starts_with('/') { folder } else { below(&current()?, folder.trim_start_matches("./")) }))
+    Some((index, entry(&folder)?))
 }
 
 /// Where the block ends that a line with this level of indentation is in.
@@ -145,54 +146,80 @@ fn end_of_block(text: &str, from: usize, level: usize) -> usize {
     lo
 }
 
-fn current() -> Option<String> {
-    Some(std::env::current_dir().ok()?.to_str()?.to_string())
+/// A folder in `sys.path` as Python's imports see it, which only change its start.
+fn entry(folder: &str) -> Option<String> {
+    let folder = if cfg!(windows) { folder.trim_start_matches(r".\") } else { folder };
+    let whole = whole(folder.trim_start_matches("./"))?;
+    Some(match whole.split_once(":/") {
+        Some((drive, rest)) if cfg!(windows) && drive.len() == 1 => format!(r"{drive}:\{rest}"),
+        _ => whole,
+    })
+}
+
+/// A path from the root on.
+fn whole(path: &str) -> Option<String> {
+    let path = Path::new(path);
+    // Windows has a current folder for each drive.
+    let has_drive = matches!(path.components().next(), Some(Component::Prefix(_)));
+    let whole = if has_drive && !path.has_root() {
+        std::path::absolute(path)
+    } else {
+        std::env::current_dir().map(|folder| folder.join(path))
+    };
+    Some(whole.ok()?.to_str()?.to_string())
 }
 
 /// `os.path.join`
 fn below(folder: &str, name: &str) -> String {
-    if name.starts_with('/') || folder.is_empty() {
-        return name.to_string();
-    }
-    format!("{folder}{}{name}", if folder.ends_with('/') { "" } else { "/" })
+    text_of(&Path::new(folder).join(name))
+}
+
+/// All paths here are made of text.
+fn text_of(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
 }
 
 /// `os.path.normpath`
 fn normal(path: &str) -> String {
-    let is_whole = path.starts_with('/');
-    let mut parts: Vec<&str> = vec![];
-    for part in path.split('/').filter(|part| !matches!(*part, "" | ".")) {
-        match parts.last() {
-            Some(&last) if part == ".." && last != ".." => drop(parts.pop()),
-            None if part == ".." && is_whole => {}
-            _ => parts.push(part),
+    let mut all = PathBuf::new();
+    for part in Path::new(path).components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir if all.file_name().is_some() => drop(all.pop()),
+            Component::ParentDir if all.has_root() => {}
+            part => all.push(part),
         }
     }
-    let all = format!("{}{}", if is_whole { "/" } else { "" }, parts.join("/"));
-    if all.is_empty() { ".".into() } else { all }
+    if all.as_os_str().is_empty() { ".".into() } else { text_of(&all) }
 }
 
 /// `os.path.dirname`
 fn folder_of(path: &str) -> String {
-    let head = &path[..path.rfind('/').map_or(0, |at| at + 1)];
-    let short = head.trim_end_matches('/');
-    if short.is_empty() { head } else { short }.to_string()
+    let is_start = |part: &Component| matches!(part, Component::Prefix(_) | Component::RootDir);
+    let start: usize = Path::new(path).components().take_while(is_start).map(|part| part.as_os_str().len()).sum();
+    let head = &path[start..path.rfind(is_separator).map_or(start, |at| start.max(at + 1))];
+    let short = head.trim_end_matches(is_separator);
+    path[..start].to_string() + if short.is_empty() { head } else { short }
 }
 
 /// `os.path.realpath`
 fn real(path: &str) -> Option<String> {
-    let whole = normal(&below(&current()?, path));
-    match fs::canonicalize(below(&current()?, path)) {
-        Ok(path) => Some(path.to_str()?.to_string()),
-        Err(_) => Some(whole),
-    }
+    let whole = whole(path)?;
+    let Ok(found) = fs::canonicalize(&whole) else { return Some(normal(&whole)) };
+    Some(text_of(&usual(found)))
+}
+
+/// A path as programs write it. Windows itself returns whole ones with a start that many of them
+/// don't know.
+pub fn usual(path: PathBuf) -> PathBuf {
+    let Some(rest) = path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) else { return path };
+    rest.strip_prefix(r"UNC\").map_or_else(|| rest.into(), |rest| format!(r"\\{rest}").into())
 }
 
 /// `Path(text)`
 fn path(text: &str) -> Value {
-    let parts: Vec<&str> = text.split('/').filter(|part| !matches!(*part, "" | ".")).collect();
-    let all = format!("{}{}", if text.starts_with('/') { "/" } else { "" }, parts.join("/"));
-    Value { text: if all.is_empty() { ".".into() } else { all }, is_path: true }
+    let all: PathBuf = Path::new(text).components().filter(|part| *part != Component::CurDir).collect();
+    Value { text: if all.as_os_str().is_empty() { ".".into() } else { text_of(&all) }, is_path: true }
 }
 
 /// `path.parent`
@@ -335,8 +362,8 @@ impl<'a> Reader<'a> {
                 let args = self.arguments()?;
                 match (name, &args[..]) {
                     ("resolve", []) => real(&value.text).map(|text| path(&text)),
-                    ("absolute", []) => Some(path(&below(&current()?, &value.text))),
-                    ("as_posix", []) => Some(Value { text: value.text.clone(), is_path: false }),
+                    ("absolute", []) => Some(path(&whole(&value.text)?)),
+                    ("as_posix", []) => Some(Value { text: value.text.replace(MAIN_SEPARATOR, "/"), is_path: false }),
                     ("joinpath", _) => Some(path(&join(&value.text, &args))),
                     _ => None,
                 }
@@ -393,12 +420,12 @@ fn join(first: &str, others: &[Value]) -> String {
 fn call(name: &str, args: &[Value]) -> Option<Value> {
     let text = match (name, args) {
         ("Path", _) => return Some(path(&join("", args))),
-        ("getcwd", []) => current()?,
+        ("getcwd", []) => std::env::current_dir().ok()?.to_str()?.to_string(),
         ("join", [first, others @ ..]) => join(&first.text, others),
         ("str" | "fspath", [one]) => one.text.clone(),
         ("dirname", [one]) => folder_of(&one.text),
         ("normpath", [one]) => normal(&one.text),
-        ("abspath", [one]) => normal(&below(&current()?, &one.text)),
+        ("abspath", [one]) => normal(&whole(&one.text)?),
         ("realpath", [one]) => real(&one.text)?,
         _ => return None,
     };
@@ -417,6 +444,23 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
+    fn folders_of_drives_are_known() {
+        for (line, wanted) in [
+            ("sys.path.insert(0, 'C:/a/b')", Some(r"C:\a/b")),
+            ("sys.path.insert(0, os.path.join('C:/a', '..', 'b'))", Some(r"C:\a\..\b")),
+            ("sys.path.insert(0, os.path.abspath('C:/a/./b/../c'))", Some(r"C:\a\c")),
+            ("sys.path.insert(0, os.path.dirname('C:/a'))", Some(r"C:\")),
+            ("sys.path.insert(0, str(Path('C:/a/b').parents[1]))", Some(r"C:\")),
+            ("sys.path.insert(0, os.path.join('C:/a', '/b'))", Some(r"C:\b")),
+            ("sys.path.insert(0, Path('C:/a/b/').as_posix())", Some(r"C:\a/b")),
+        ] {
+            assert_eq!(folder(line).as_deref(), wanted, "{line}");
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
     fn folders_are_known() {
         for (line, wanted) in [
             ("sys.path.insert(0, '/a/b')", "/a/b"),

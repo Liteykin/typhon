@@ -1,3 +1,4 @@
+# Only on Unix: only there a program can become another one
 """Programs that `os` starts in all of its ways, and the variables that they get."""
 
 import os
@@ -68,6 +69,7 @@ show(os.posix_spawn("/bin/sh", ["sh", "-c", say], variables))
 reads, writes = os.pipe()
 actions = [(os.POSIX_SPAWN_DUP2, writes, 1), (os.POSIX_SPAWN_CLOSE, reads)]
 show(os.posix_spawnp("sh", ["sh", "-c", "echo piped"], variables, file_actions=actions))
+show(os.posix_spawn("/bin/sh", ["sh", "-c", 'test "$PATH" && echo all'], os.environ))
 print(os.read(reads, 100))
 flush()
 show(os.posix_spawn("/bin/cat", ["cat"], variables, file_actions=[(os.POSIX_SPAWN_OPEN, 0, "/dev/null", os.O_RDONLY, 0)]))

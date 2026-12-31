@@ -1,3 +1,4 @@
+# Only on Unix: it needs a terminal of its own.
 """Examples and tests on a terminal, where the results have colours.
 
 >>> 1 + 1

@@ -45,13 +45,20 @@ $ typhon run points.py
 
 ## Install
 
+On a Mac with Apple silicon, or on Linux with x86-64 or ARM64:
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.sh | sh
 ```
 
-One file for Macs with Apple silicon, and for Linux on x86-64 or ARM64. It needs neither Python nor Rust. Only
-`typhon build` needs something else, a `clang` on your computer. [More about installing](docs/install.md), also from
-source.
+On Windows with x86-64 or ARM64, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.ps1 | iex
+```
+
+It is one file, and needs neither Python nor Rust. Only `typhon build` needs something else, a `clang` on your computer.
+[More about installing](docs/install.md), also from source.
 
 ## Use
 

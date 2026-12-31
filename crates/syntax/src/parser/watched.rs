@@ -6,7 +6,7 @@ use super::*;
 impl Parser<'_> {
     /// Looks for the function that calls those for signals.
     pub(super) fn find_watcher(&mut self) {
-        self.watcher = self.hidden_function("signal", "_run_handlers");
+        self.tree.watcher = self.hidden_function("signal", "_run_handlers");
     }
 
     fn hidden_function(&mut self, module: &str, name: &'static str) -> Option<Sym> {
@@ -26,7 +26,7 @@ impl Parser<'_> {
     /// Looks for signals, at a place that a program comes by again and again.
     pub(super) fn watch(&mut self) {
         if !self.in_library
-            && let Some(watcher) = self.watcher
+            && let Some(watcher) = self.tree.watcher
         {
             self.call_hidden(watcher);
         }
@@ -34,7 +34,7 @@ impl Parser<'_> {
 
     /// The same before a `return` with a call in it, as functions have that call themselves.
     pub(super) fn watch_return(&mut self) {
-        if self.watcher.is_some() && !self.in_library {
+        if self.tree.watcher.is_some() && !self.in_library {
             let (_, start) = self.source.line_at(self.tok.lo);
             if self.source.line_text(start).contains('(') {
                 self.watch();

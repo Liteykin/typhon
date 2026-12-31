@@ -61,8 +61,9 @@ def crc32_combine(crc1: int, crc2: int, len2: int, /) -> int:
 def _check_size(size: int) -> None:
     if size < 0:
         raise ValueError("len2 must be non-negative")
-    if size > 9223372036854775807:
-        raise OverflowError("Python int too large to convert to C ssize_t")
+    is_windows = SysPlatform() == "win32"
+    if size >= 1 << (31 if is_windows else 63):
+        raise OverflowError(f"Python int too large to convert to C {'long' if is_windows else 'ssize_t'}")
 
 # The product of two polynomials modulo the one of the checksum, with the highest power in the lowest bit.
 def _product(first: int, second: int) -> int:

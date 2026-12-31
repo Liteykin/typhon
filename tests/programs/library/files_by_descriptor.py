@@ -1,3 +1,4 @@
+# Only on Unix: Windows doesn't open folders like files, and doesn't delete open files.
 """`open` with descriptors, `FileIO`, and what cuts files off or changes how they are read."""
 
 from collections.abc import Callable

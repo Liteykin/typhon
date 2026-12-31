@@ -208,6 +208,10 @@ impl Builder<'_, '_, '_> {
         if !is && !matches!(op, CompareOp::IsNot | CompareOp::Ne) {
             return None;
         }
+        // The objects for classes are compared like all others.
+        if [left, right].iter().any(|&id| checked.known.is_held(checked.ty(id))) {
+            return None;
+        }
         let of = |id: ExprId| match self.program.tree[id] {
             Expr::Call { callee: Sym::TYPE, args } => Some(self.program.tree.args[args.start as usize].value),
             _ => None,
@@ -269,9 +273,11 @@ impl Builder<'_, '_, '_> {
         let no = Constant::Bool(false);
         let value = self.value(id);
         let wanted = checked.ty(class);
-        // A `bool` is an `int` for `isinstance`, but that isn't its class.
+        // For `isinstance`, a `bool` is an `int` and the member of a `StrEnum` is a `str`, but those
+        // aren't their classes. No object of a class has a built-in one.
         let is_one = |ty: Ty, builtin: Builtin| {
-            checked.known.is_built_in(ty, builtin) && (ty, builtin) != (Ty::Bool, Builtin::Int)
+            let is_other = matches!(ty, Ty::Class(_)) || (ty, builtin) == (Ty::Bool, Builtin::Int);
+            !is_other && checked.known.is_built_in(ty, builtin)
         };
         if self.is_union(value) {
             return match wanted {

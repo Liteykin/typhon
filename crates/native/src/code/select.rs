@@ -13,7 +13,7 @@ use std::marker::PhantomData;
 use typhon_ir::layout::MOST_TAKEN;
 use typhon_ir::{Binary, Block, End, Exits, Failure, Function, List, Numbers, Op, Order, Part, Range, Ranges};
 use typhon_ir::{Routine, Slot, Type, Unary, Val, WIDE, layout};
-use typhon_runtime::{EXTRA, FAILED, GLOBALS, LARGE, TAKEN, WHOLES};
+use typhon_runtime::{EXTRA, FAILED, FAULTS_NEED_STACK, GLOBALS, LARGE, TAKEN, WHOLES};
 
 /// Which version of a function to compile.
 #[derive(Clone, Copy)]
@@ -669,6 +669,7 @@ impl<'t, M: Machine> Selector<'t, M> {
     }
 
     fn emit_call(&mut self, call: Call) {
+        self.out.needs_stack |= FAULTS_NEED_STACK && !matches!(call.callee, Callee::Routine(_));
         self.out.calls.push(call);
         self.emit(Code::Call(self.out.calls.len() as u32 - 1), call.result, [NONE; 4], 0);
     }

@@ -1,3 +1,4 @@
+# Only on Unix: Windows starts a browser in another way.
 """Pages for the browser, which is a harmless command here."""
 
 import os

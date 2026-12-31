@@ -2,7 +2,7 @@
 # All files whose paths fit a pattern.
 from fnmatch import _fits, _pieces, _translate
 from os import OsNames
-from os.path import isdir, join, lexists, split
+from os.path import altsep, isdir, join, lexists, normcase, sep, split, splitdrive
 from re import escape as _escaped
 from typing import Iterator, Sequence, StrPath
 
@@ -23,7 +23,8 @@ def has_magic(s: str) -> bool:
     return "*" in s or "?" in s or "[" in s
 
 def escape(pathname: str) -> str:
-    return "".join(["[" + letter + "]" if letter in "*?[" else letter for letter in pathname])
+    drive, rest = splitdrive(pathname)
+    return drive + "".join(["[" + letter + "]" if letter in "*?[" else letter for letter in rest])
 
 def _join(folder: str, name: str) -> str:
     return join(folder, name) if folder and name else folder or name
@@ -38,8 +39,12 @@ def _found(path: str, root: str, recursive: bool, hidden: bool) -> Iterator[str]
     # The parts from the first one with something like a `*` on, the last one first.
     names: list[str] = []
     while has_magic(path):
-        path, name = split(path)
+        folder, name = split(path)
         names.append(name)
+        # A drive can have a `?` too.
+        if folder == path:
+            break
+        path = folder
     folders = [path]
     for name in reversed(names[1:]):
         folders = [path for folder in folders for path in _fitting(folder, name, root, recursive, True, hidden)]
@@ -58,9 +63,9 @@ def _fitting(folder: str, name: str, root: str, recursive: bool, only_folders: b
             yield join(folder, path)
             todo += [join(path, inside) for inside in reversed(_names(_join(here, path), only_folders, hidden))]
     elif has_magic(name):
-        pieces = _pieces(name)
+        pieces = _pieces(normcase(name))
         for other in _names(here, only_folders, hidden or name[0] == "."):
-            if _fits(other, pieces):
+            if _fits(normcase(other), pieces):
                 yield join(folder, other)
     elif lexists(_join(here, name)) if name else isdir(here):
         yield join(folder, name)
@@ -77,7 +82,7 @@ def _names(folder: str, only_folders: bool, hidden: bool) -> list[str]:
 # A regular expression for a pattern. `seps` are the letters between the parts of a path.
 def translate(pat: str, *, recursive: bool = False, include_hidden: bool = False,
               seps: Sequence[str] | None = None) -> str:
-    letters = list(seps) if seps else ["/"]
+    letters = list(seps) if seps else [sep] if altsep is None else [sep, altsep]
     escaped = "".join([_escaped(letter) for letter in letters])
     any_sep = f"[{escaped}]" if len(letters) > 1 else escaped
     other = f"[^{escaped}]"

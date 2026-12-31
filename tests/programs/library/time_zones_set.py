@@ -1,3 +1,4 @@
+# Only on Unix: Windows has no `tzset`.
 """The local time zone, when a program sets it."""
 
 import datetime

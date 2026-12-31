@@ -447,7 +447,7 @@ impl Function {
         }
     }
 
-    /// Whether an object can be a part of the code, where its owners aren't counted.
+    /// Whether an object can be a text, which can be a part of the code, where its owners aren't counted.
     pub fn can_be_code(&self, object: Val) -> bool {
         matches!(self.ty(object), Type::Text | Type::Object) || self.is_mixed(self.ty(object))
     }

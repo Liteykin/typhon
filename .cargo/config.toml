@@ -1,3 +1,15 @@
-# Tracebacks follow the frames of the runtime. On macOS, all code has them.
-[target.'cfg(not(target_os = "macos"))']
+# Tracebacks follow the frames of the runtime. On macOS, all code has them, and Windows has tables.
+[target.'cfg(target_os = "linux")']
 rustflags = ["-Cforce-frame-pointers=yes"]
+
+# The compiler needs as much stack as on the other systems. Its file only needs what Windows has: the C
+# library is a part of the system, and what Visual Studio adds to it is in the file. Like all code on
+# Windows, it doesn't use the memory right below its stack.
+[target.'cfg(windows)']
+rustflags = [
+    "-Ctarget-feature=+crt-static",
+    "-Clink-arg=/NODEFAULTLIB:libucrt.lib",
+    "-Clink-arg=/DEFAULTLIB:ucrt.lib",
+    "-Clink-arg=/STACK:8388608",
+    "-Cno-redzone=yes",
+]

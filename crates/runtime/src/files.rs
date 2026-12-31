@@ -11,7 +11,7 @@ use crate::os;
 use crate::room::Room;
 use crate::text::{self, Text};
 use crate::texts::quoted;
-use crate::{Context, bytes, context, exports};
+use crate::{Context, bytes, context, exports, hooks};
 use alloc::{boxed::Box, ffi::CString, format, string::String, vec, vec::Vec};
 use core::cell::Cell;
 use core::ffi::{CStr, c_int};
@@ -80,14 +80,13 @@ struct File {
     ready: usize,
     raw: usize,
     taken: usize,
-    /// The size of the last chunk in bytes, and where its text starts.
-    last: (usize, usize),
+    last: Chunk,
     /// The number of bytes for each character in the chunk before `seek`.
     each: f64,
     /// Whether the bytes from `raw` start with a `\r` that was read, but may be the first half of a
     /// line end.
     keeps: bool,
-    /// Whether the text is different from its bytes.
+    /// Whether the text may have other places than its bytes.
     is_changed: bool,
     undecoded: Undecoded,
     /// Whether the start of the file wasn't read yet, where a byte order mark can be.
@@ -101,6 +100,21 @@ struct File {
     /// The path to delete in the end, and whether `close` is the end. Otherwise it is there until
     /// the object is gone.
     passing: Option<Box<(CString, bool)>>,
+}
+
+/// The part of a file that was read last.
+#[derive(Default)]
+struct Chunk {
+    /// How many bytes it has.
+    size: usize,
+    /// Where its text starts.
+    start: usize,
+    /// How many bytes of its first character were in the chunk before.
+    left: usize,
+    /// Whether the chunk before ends with a `\r`, which may be the first half of a line end.
+    is_after_return: bool,
+    /// Whether CPython still knows it, so that it can find a place in it.
+    is_known: bool,
 }
 
 /// What ends a line, by the program's `newline` argument.
@@ -137,7 +151,7 @@ impl Problem {
     #[cold]
     pub fn of_system(path: Option<&str>) -> Problem {
         let number = os::last_error();
-        let failure = match number {
+        let failure = match os::meaning(number) {
             os::NOT_FOUND => Failure::FileMissing,
             os::EXISTS => Failure::FileIsThere,
             os::FORBIDDEN | os::NOT_ALLOWED => Failure::FileForbidden,
@@ -147,16 +161,22 @@ impl Problem {
             _ => Failure::FileFailed,
         };
         let about = path.map_or(String::new(), |path| format!(": {path}"));
-        Problem(failure, Some(format!("[Errno {number}] {}{about}", os::explain(number))))
+        Problem(failure, Some(os::describe(number) + &about))
     }
 
     pub fn value(message: impl Into<String>) -> Problem {
         Problem(Failure::WrongMode, Some(message.into()))
     }
+
+    /// Whether a signal came before the file had something to read.
+    fn is_signal(&self) -> bool {
+        matches!(self, Problem(Failure::FileFailed, None))
+    }
 }
 
 impl File {
     fn new(handle: c_int, owner: Ref, [reads, writes]: [bool; 2]) -> File {
+        os::use_bytes(handle);
         File {
             handle,
             owner,
@@ -173,7 +193,7 @@ impl File {
             ready: 0,
             raw: 0,
             taken: 0,
-            last: (0, 0),
+            last: Chunk::default(),
             each: 0.0,
             keeps: false,
             is_changed: false,
@@ -194,17 +214,24 @@ impl File {
             _ => return Err(Problem::value("Python int too large to convert to C int")),
         };
         let is_missing = os::lseek(handle, 0, os::FROM_HERE) < 0 && os::last_error() == os::BAD_FILE;
+        if is_missing {
+            os::fail_with(os::NO_FILE);
+        }
         if is_missing || os::read_to(handle, &mut Room::new(&mut [])) < 0 && os::last_error() == os::IS_FOLDER {
             return Err(Problem::of_system((!is_missing).then(|| format!("{number}")).as_deref()));
         }
         Ok(File::new(handle, owner, use_))
     }
 
-    /// Reads once, with room for this many more bytes. Returns how many were read.
+    /// Reads once, with room for this many more bytes. Returns how many were read. If the program
+    /// has to look at a signal first, the reading starts again after that.
     fn read_more(&mut self, room: usize) -> Result<usize> {
         self.flush()?;
-        let count = os::read_more(self.handle, &mut self.input, room);
-        usize::try_from(count).map_err(|_| Problem::of_system(None))
+        let count = os::read_more(self.handle, &mut self.input, room, os::read_unless_signal);
+        usize::try_from(count).map_err(|_| match os::was_interrupted() {
+            true => Failure::FileFailed.into(),
+            false => Problem::of_system(None),
+        })
     }
 
     /// Takes a chunk of the size that CPython would read, and turns it into text. Returns `false`
@@ -217,17 +244,12 @@ impl File {
             self.taken -= self.raw - self.ready + self.seen;
             self.ready -= self.seen;
             (self.seen, self.raw) = (0, self.ready);
-            while self.input.len() - self.taken < size {
-                let is_all = self.read_more(size.max(CHUNK))? == 0;
-                if is_all || !self.has_places {
-                    break;
-                }
-            }
+            self.read_more(size.max(CHUNK))?;
         }
         let from = self.taken;
         self.taken = self.input.len().min(from + size);
         self.decode(from, self.taken == from)?;
-        Ok(self.taken > from || self.ready > self.last.1)
+        Ok(self.taken > from || self.ready > self.last.start)
     }
 
     /// Gets this many bytes ready, or all that are left. Returns how many there are.
@@ -263,13 +285,19 @@ impl File {
     /// chunk starts at `from`.
     fn decode(&mut self, from: usize, is_end: bool) -> Result<()> {
         self.is_changed &= self.seen < self.ready;
-        self.last = (self.taken - from, self.ready);
+        self.last = Chunk {
+            size: self.taken - from,
+            start: self.ready,
+            left: from - self.raw - self.keeps as usize,
+            is_after_return: self.keeps,
+            is_known: true,
+        };
         if self.is_new && self.has_mark {
             const MARK: &[u8] = "\u{FEFF}".as_bytes();
             let new = &self.input[self.raw..self.taken];
             if new.starts_with(MARK) {
                 self.raw += MARK.len();
-                self.last.0 = self.taken - self.raw;
+                self.last.size = self.taken - self.raw;
             } else if MARK.starts_with(new) {
                 // CPython accepts a mark that is cut off by the end of the file.
                 self.raw = if is_end { self.taken } else { self.raw };
@@ -288,6 +316,7 @@ impl File {
         let has_ends = matches!(self.lines, Lines::Any | Lines::Kept) && find_byte(new, b'\r').is_some();
         // A `\n` can come after it.
         self.keeps = has_ends && !is_end && new.ends_with(b"\r");
+        self.is_changed |= has_ends;
         size -= self.keeps as usize;
         if has_ends && self.lines == Lines::Any {
             self.translate(size);
@@ -317,7 +346,6 @@ impl File {
                 from += 1 + self.input[from + 1..end].starts_with(b"\n") as usize;
             }
         }
-        self.is_changed = true;
     }
 
     /// Replaces or skips all new bytes that aren't UTF-8. Returns the size of the text.
@@ -440,11 +468,11 @@ impl File {
 
     /// The number of bytes for each character in the last chunk.
     fn bytes_of_character(&self) -> f64 {
-        let (bytes, start) = self.last;
+        let Chunk { size, start, .. } = self.last;
         match text::characters(self.text(start..self.ready)) {
-            _ if bytes == 0 => self.each,
+            _ if size == 0 => self.each,
             0 => 0.0,
-            count => bytes as f64 / count as f64,
+            count => size as f64 / count as f64,
         }
     }
 
@@ -482,13 +510,18 @@ impl File {
         if self.has_mark && self.output.is_empty() && self.place() == 0 {
             self.output.extend("\u{FEFF}".as_bytes());
         }
-        match self.lines {
-            Lines::Only(end) if end != "\n" => self.output.extend(text.replace('\n', end).as_bytes()),
-            _ if text.len() >= CHUNK => {
+        let end = match self.lines {
+            Lines::Any => os::LINE_END,
+            Lines::Kept => "\n",
+            Lines::Only(end) => end,
+        };
+        match end {
+            "\n" if text.len() >= CHUNK => {
                 self.flush()?;
                 return self.write_now(text.as_bytes());
             }
-            _ => self.output.extend_from_slice(text.as_bytes()),
+            "\n" => self.output.extend_from_slice(text.as_bytes()),
+            _ => self.output.extend(text.replace('\n', end).as_bytes()),
         }
         if self.output.len() >= CHUNK || self.by_line && text.contains('\n') {
             self.flush()?;
@@ -530,15 +563,73 @@ impl File {
             return Err(Problem(Failure::FileFailed, Some("telling position disabled by next() call".into())));
         }
         self.flush()?;
-        if self.seen < self.ready && self.is_changed {
-            return Err(Failure::PlaceUnknown.into());
-        }
         let place = self.place();
         if place < 0 {
             let message = "underlying stream is not seekable";
             return Err(Problem(Failure::NotWritable, Some(message.into())));
         }
+        if self.keeps || self.seen < self.ready && self.is_changed {
+            return self.place_in_chunk(place).ok_or(Failure::PlaceUnknown.into());
+        }
         Ok(place - (self.input.len() - self.raw + self.ready - self.seen) as i64)
+    }
+
+    /// The place in the file after what the program has seen, by reading the last chunk again.
+    ///
+    /// Between the two halves of a line end, CPython returns a number that has more than the place.
+    /// It can also do that after the first half. So this looks for the place in the same way, and
+    /// returns nothing then.
+    fn place_in_chunk(&self, place: i64) -> Option<i64> {
+        let Chunk { size, start, left, is_after_return, is_known } = self.last;
+        let count = text::characters(self.text(start..self.seen.max(start)));
+        if !is_known || self.has_mark || self.seen < start {
+            return None;
+        }
+        let from = place - (self.input.len() - self.taken + size + left) as i64;
+        let bytes = self.bytes_again(from, size + left, place)?;
+        let text = match str::from_utf8(&bytes) {
+            Ok(text) => text,
+            Err(problem) if is_start(&bytes[problem.valid_up_to()..]) => {
+                str::from_utf8(&bytes[..problem.valid_up_to()]).unwrap_or_default()
+            }
+            Err(_) => return None,
+        };
+        let mut reader = Reader { count: 0, has_return: is_after_return, joins: self.lines == Lines::Any };
+        // It starts about where the place has to be, and goes back until it isn't too far.
+        let guess = (self.bytes_of_character() * count as f64) as usize;
+        let (mut at, mut back) = (guess.min(size), 1);
+        while at > 0 {
+            let whole = text.floor_char_boundary(at);
+            let mut near = Reader { ..reader };
+            near.read(&text[..whole]);
+            if near.count > count {
+                (at, back) = (at.saturating_sub(back), back * 2);
+            } else if whole < at {
+                (at, back) = (whole, 1);
+            } else {
+                (at, reader) = (whole, near);
+                break;
+            }
+        }
+        let mut rest = text[at..].chars();
+        while reader.count < count {
+            reader.take(rest.next()?);
+        }
+        let is_clean = reader.count == count && !reader.has_return;
+        is_clean.then(|| from + (text.len() - rest.as_str().len()) as i64)
+    }
+
+    /// Reads a part of the file again, and goes back to `place`.
+    fn bytes_again(&self, from: i64, size: usize, place: i64) -> Option<Vec<u8>> {
+        let mut bytes = Vec::with_capacity(size);
+        os::lseek(self.handle, from, os::FROM_START);
+        let mut left = size;
+        while left > 0 && os::read_more(self.handle, &mut bytes, left, os::read_to) > 0 {
+            left = size.saturating_sub(bytes.len());
+        }
+        os::lseek(self.handle, place, os::FROM_START);
+        bytes.truncate(size);
+        (bytes.len() == size).then_some(bytes)
     }
 
     fn go_to(&mut self, offset: i64, whence: c_int) -> Result<i64> {
@@ -549,7 +640,7 @@ impl File {
         }
         self.each = self.bytes_of_character();
         self.input.clear();
-        (self.seen, self.ready, self.raw, self.taken, self.last) = (0, 0, 0, 0, (0, 0));
+        (self.seen, self.ready, self.raw, self.taken, self.last) = (0, 0, 0, 0, Chunk::default());
         (self.keeps, self.is_changed, self.in_loop, self.is_new) = (false, false, false, place == 0);
         Ok(place)
     }
@@ -620,7 +711,7 @@ impl File {
         let place = os::lseek(self.handle, -((self.input.len() - known) as i64), os::FROM_HERE);
         self.input.truncate(known);
         let size = size.unwrap_or(place);
-        if os::again(|| os::processes::ftruncate(self.handle, size) as isize) < 0 {
+        if os::again(|| os::cut(self.handle, size) as isize) < 0 {
             return Err(Problem::of_system(None));
         }
         Ok(size)
@@ -652,7 +743,7 @@ impl File {
 
 /// Deletes a file, unless somebody else did.
 fn delete(path: &CStr) -> Result<()> {
-    if os::unlink(path.into()) < 0 && os::last_error() != os::NOT_FOUND {
+    if os::unlink(path.into()) < 0 && os::meaning(os::last_error()) != os::NOT_FOUND {
         return Err(Problem::of_system(Some(&format!("'{}'", path.to_string_lossy()))));
     }
     Ok(())
@@ -663,6 +754,27 @@ fn delete(path: &CStr) -> Result<()> {
 fn is_start(bytes: &[u8]) -> bool {
     let is_open = str::from_utf8(bytes).is_err_and(|problem| problem.error_len().is_none());
     is_open || matches!(bytes, [0xED, 0xA0..=0xBF])
+}
+
+/// Counts the characters that a program sees of a text.
+struct Reader {
+    count: usize,
+    /// Whether the last one is a `\r` that isn't counted yet, because a `\n` may follow.
+    has_return: bool,
+    /// Whether both halves of a line end are one character.
+    joins: bool,
+}
+
+impl Reader {
+    fn take(&mut self, character: char) {
+        let ends_line = character == '\n' && self.has_return && self.joins;
+        self.count += (self.has_return && !ends_line) as usize + (character != '\r') as usize;
+        self.has_return = character == '\r';
+    }
+
+    fn read(&mut self, text: &str) {
+        text.chars().for_each(|character| self.take(character));
+    }
 }
 
 /// The number of bytes that this many characters take, or the size of the whole text.
@@ -697,7 +809,8 @@ impl Context {
             let standard = |(handle, use_)| File::new(handle, Ref::NONE, use_);
             let mut all: Vec<File> =
                 [(0, [true, false]), (1, [false, true]), (2, [false, true])].into_iter().map(standard).collect();
-            all[INPUT as usize].lines = Lines::Only("\n");
+            // Only where lines usually end with something else, the program gets `\n` for each end.
+            all[INPUT as usize].lines = if os::LINE_END == "\n" { Lines::Only("\n") } else { Lines::Any };
             all[ERRORS as usize].by_line = true;
             Box::new(Files { all, arguments: vec![], finish, gone, errors: vec![] })
         })
@@ -708,28 +821,39 @@ impl Context {
         self.files().arguments = arguments;
     }
 
-    /// Runs `code` with an open file, and passes on its failure.
-    fn with_file<T: Default>(&mut self, number: i64, code: impl FnOnce(&mut File) -> Result<T>) -> T {
+    /// Runs `code` with an open file, and passes on its failure. It runs again after a signal, and
+    /// finds in the file what was read before.
+    fn with_file<T: Default>(&mut self, number: i64, mut code: impl FnMut(&mut File) -> Result<T>) -> T {
         let number = match number {
             OUTER_ERRORS.. => ERRORS,
             OUTER.. => OUTPUT,
             _ => number,
         };
-        let file = usize::try_from(number).ok().and_then(|number| self.files().all.get_mut(number));
-        let result = match file {
-            Some(file) if file.handle >= 0 => code(file),
-            _ if number == LEFT => Err(Problem(
-                Failure::NotYet,
-                Some("using a redirected output after its `with` is not supported yet".into()),
-            )),
-            _ => Err(Failure::FileClosed.into()),
-        };
-        result.unwrap_or_else(|problem| {
-            if problem.0 == Failure::NotUtf8 {
-                self.keep_undecoded(number as usize);
+        loop {
+            let file = usize::try_from(number).ok().and_then(|number| self.files().all.get_mut(number));
+            let result = match file {
+                Some(file) if file.handle >= 0 => code(file),
+                _ if number == LEFT => Err(Problem(
+                    Failure::NotYet,
+                    Some("using a redirected output after its `with` is not supported yet".into()),
+                )),
+                _ => Err(Failure::FileClosed.into()),
+            };
+            match result {
+                Ok(value) => return value,
+                Err(problem) if problem.is_signal() && hooks::tell_signal(self) => {
+                    if self.failure().is_some() {
+                        return T::default();
+                    }
+                }
+                Err(problem) => {
+                    if problem.0 == Failure::NotUtf8 {
+                        self.keep_undecoded(number as usize);
+                    }
+                    return self.fail_as(problem);
+                }
             }
-            self.fail_as(problem)
-        })
+        }
     }
 
     /// Notes the `args` of the exception for bytes that aren't UTF-8.
@@ -750,7 +874,7 @@ impl Context {
     }
 
     /// Reads from a file, and returns a text.
-    fn text_from(&mut self, number: i64, find: impl FnOnce(&mut File) -> Result<Range<usize>>) -> Ref {
+    fn text_from(&mut self, number: i64, mut find: impl FnMut(&mut File) -> Result<Range<usize>>) -> Ref {
         if number == INPUT {
             // The output may contain a question that the input answers.
             self.flush_early();
@@ -793,7 +917,7 @@ pub fn open(cx: &mut Context, owner: Ref, path: Text, mode: Text) -> i64 {
         if let Some(Ok(number)) = path.str().strip_prefix('\0').map(str::parse) {
             return File::of_number(number, owner, use_);
         }
-        let Ok(name) = CString::new(path.str()) else { return Err(Problem::value("embedded null byte")) };
+        let Ok(name) = CString::new(path.str()) else { return Err(Problem::value(os::HAS_ZERO)) };
         let handle = os::open_file(&name, flags, 0o666);
         // The system only reports that it is a folder when it is read.
         if handle >= 0 && use_[0] && os::read_to(handle, &mut Room::new(&mut [])) < 0 {
@@ -1076,7 +1200,7 @@ pub fn peek(cx: &mut Context, file: Stream) -> Ref {
 }
 
 /// Makes a `bytes` from what `find` gets ready.
-fn bytes_from(cx: &mut Context, file: Stream, find: impl FnOnce(&mut File) -> Result<usize>) -> Ref {
+fn bytes_from(cx: &mut Context, file: Stream, mut find: impl FnMut(&mut File) -> Result<usize>) -> Ref {
     let number = file.number();
     if number == INPUT {
         cx.flush_early();
@@ -1126,7 +1250,9 @@ pub fn flush(cx: &mut Context, file: Stream) {
     }
     cx.with_file(file.number(), |file| {
         // In a loop, CPython then returns the position after the chunk, which is useless.
-        file.is_changed |= file.in_loop;
+        if file.in_loop {
+            (file.is_changed, file.last.is_known) = (true, false);
+        }
         file.in_loop = false;
         file.flush()
     });
@@ -1178,13 +1304,15 @@ pub fn change(cx: &mut Context, file: Stream, encoding: Text, errors: Text, line
         if given(encoding).is_none() && given(errors).is_none() && lines == Some("?") {
             return Ok(());
         }
-        if file.reads && (!file.input.is_empty() || file.last.0 > 0) {
+        if file.reads && (!file.input.is_empty() || file.last.size > 0) {
             let message = "It is not possible to set the encoding or newline of stream after the first read";
             return Err(Problem(Failure::NotReadable, Some(message.into())));
         }
         match lines {
             Some("?") => {}
-            Some(end) if is_output && end.contains('\r') => return Err(Failure::OtherEncoding.into()),
+            Some(end) if is_output && (end.contains('\r') || os::LINE_END != "\n") => {
+                return Err(Failure::OtherEncoding.into());
+            }
             end => file.set_lines(end)?,
         }
         if let Some(encoding) = given(encoding) {
@@ -1203,8 +1331,9 @@ pub fn cut(cx: &mut Context, file: Stream, size: i64) -> i64 {
 /// Deletes a file as soon as it is closed or, without `with_close`, once its object is gone.
 pub fn delete_later(cx: &mut Context, file: Stream, path: Text, with_close: i64) {
     let path = CString::new(path.str()).expect("a file has this name");
+    let mut passing = Some(Box::new((path, with_close != 0)));
     cx.with_file(file.number(), |file| {
-        file.passing = Some(Box::new((path, with_close != 0)));
+        file.passing = passing.take();
         Ok(())
     });
 }
@@ -1226,7 +1355,7 @@ pub fn is_terminal(cx: &mut Context, file: Stream) -> i64 {
 }
 
 /// Runs `code` with a file. The message for a closed one has no full stop here, as in CPython.
-fn with_open(cx: &mut Context, file: Stream, code: impl FnOnce(&mut File) -> i64) -> i64 {
+fn with_open(cx: &mut Context, file: Stream, code: impl Fn(&mut File) -> i64) -> i64 {
     if file.number() < 0 {
         return cx.fail_as(Problem::value("I/O operation on closed file"));
     }
@@ -1247,7 +1376,7 @@ pub fn argument(cx: &mut Context, index: i64) -> Ref {
 }
 
 pub fn platform(cx: &mut Context) -> Ref {
-    text::new(cx, &[if cfg!(target_os = "macos") { "darwin" } else { "linux" }])
+    text::new(cx, &[os::NAME])
 }
 
 pub fn tell(cx: &mut Context, file: Stream) -> i64 {

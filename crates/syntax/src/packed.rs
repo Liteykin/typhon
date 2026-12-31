@@ -135,7 +135,8 @@ impl Item {
             'b' | 'B' => number(1),
             'h' | 'H' => number(2),
             'i' | 'I' => number(4),
-            'l' | 'L' => number(if is_native { 8 } else { 4 }),
+            // This is a `long` in C, which is smaller on Windows.
+            'l' | 'L' => number(if is_native && !cfg!(windows) { 8 } else { 4 }),
             'q' | 'Q' => number(8),
             'n' | 'N' if is_native => number(8),
             'e' => real(2),
@@ -484,11 +485,12 @@ mod tests {
     #[test]
     fn sizes() {
         let native = [("bi", 8), ("ib", 5), ("b0i", 4), ("bhilqdnN", 48), ("x5s2p", 8), ("2e3f", 16), ("c?", 2)];
-        let more = [("bxi", 8), ("bq", 16), ("?d", 16), ("3xh", 6), ("i0q", 8), ("", 0), ("0s3s", 3), ("bl", 16)];
+        let more = [("bxi", 8), ("bq", 16), ("?d", 16), ("3xh", 6), ("i0q", 8), ("", 0), ("0s3s", 3)];
         for (format, wanted) in native.into_iter().chain(more) {
             assert_eq!(size(format), wanted, "{format}");
             assert_eq!(size(&format!("@{format}")), wanted, "{format}");
         }
+        assert_eq!(size("bl"), if cfg!(windows) { 8 } else { 16 });
         for (format, wanted) in [("<bhilqd", 27), (">2I", 8), ("!4sH 2x", 8), ("=bl", 5), ("<100s", 100)] {
             assert_eq!(size(format), wanted, "{format}");
         }

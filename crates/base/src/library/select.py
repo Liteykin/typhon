@@ -1,4 +1,5 @@
 # Later: epoll kevent kqueue EPOLLERR EPOLLET EPOLLHUP EPOLLIN EPOLLONESHOT EPOLLOUT EPOLLPRI EPOLLRDHUP
+# Later on Windows: select
 # Which of many files are ready.
 import sys
 from builtins.system import _failure, _goes_on, _poll

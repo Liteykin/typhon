@@ -1,6 +1,7 @@
 # Later: CompleteDirs LZMACompressor PyZipFile main ZipInfo.FileHeader ZipExtFile(close_fileobj) ZipExtFile(fileobj) ZipExtFile(mode) ZipExtFile(pwd) ZipExtFile(zipinfo) read(n) readline(limit) seek(offset)
 # Archives in the format of ZIP.
 import os
+import posixpath
 import sys
 import zlib
 from binascii import crc32
@@ -81,7 +82,7 @@ class ZipInfo:
         self, filename: str = "NoName", date_time: tuple[int, int, int, int, int, int] = (1980, 1, 1, 0, 0, 0)
     ) -> None:
         self.orig_filename = filename
-        self.filename = filename.split("\0")[0]
+        self.filename = filename.split("\0")[0].replace(os.sep, "/")
         self.date_time = date_time
         if date_time[0] < 1980:
             raise ValueError("ZIP does not support timestamps before 1980")
@@ -89,7 +90,7 @@ class ZipInfo:
         self.compress_level: int | None = None
         self.comment = b""
         self.extra = b""
-        self.create_system = 3
+        self.create_system = 0 if os.name == "nt" else 3
         self.create_version = DEFAULT_VERSION
         self.extract_version = DEFAULT_VERSION
         self.reserved = 0
@@ -133,7 +134,7 @@ class ZipInfo:
         elif not strict_timestamps and year > 2107:
             moment = (2107, 12, 31, 23, 59, 59)
         is_folder = os.path.isdir(filename)
-        name = os.path.normpath(filename if arcname is None else arcname).lstrip("/")
+        name = os.path.normpath(os.path.splitdrive(filename if arcname is None else arcname)[1]).lstrip("/" + os.sep)
         made = ZipInfo(name + "/" if is_folder else name, moment)
         made.external_attr = (found.st_mode & 0xFFFF) << 16
         if is_folder:
@@ -737,10 +738,10 @@ class ZipFile:
         if not self._names or self.mode != "r":
             names = {info.filename: True for info in self.filelist}
             for name in list(names):
-                folder = os.path.dirname(name.rstrip("/"))
+                folder = posixpath.dirname(name.rstrip("/"))
                 while folder.rstrip("/"):
                     names.setdefault(folder + "/", True)
-                    folder = os.path.dirname(folder)
+                    folder = posixpath.dirname(folder)
             self._names = names
         return self._names
 
@@ -852,8 +853,14 @@ class ZipFile:
     def extract(self, member: str | ZipInfo, path: StrPath | None = None, pwd: bytes | None = None) -> str:
         info = member if isinstance(member, ZipInfo) else self.getinfo(member)
         # The names can't lead out of the folder.
-        parts = [part for part in info.filename.split("/") if part not in ("", ".", "..")]
-        target = os.path.normpath(os.path.join(os.getcwd() if path is None else path, "/".join(parts)))
+        _, _, name = os.path.splitroot(info.filename.replace("/", os.sep))
+        parts = [part for part in name.split(os.sep) if part not in ("", ".", "..")]
+        if os.name == "nt":
+            letters = ["".join(["_" if letter in ':<>|"?*' else letter for letter in part]) for part in parts]
+            parts = [part.rstrip(" .") for part in letters if part.rstrip(" .")]
+        if not parts and not info.is_dir():
+            raise ValueError("Empty filename.")
+        target = os.path.normpath(os.path.join(os.getcwd() if path is None else path, os.sep.join(parts)))
         folder = os.path.dirname(target)
         if folder and not os.path.exists(folder):
             os.makedirs(folder, exist_ok=True)

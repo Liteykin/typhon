@@ -1,0 +1,7 @@
+error[E0901]: what Python knows about this class or function is not supported yet
+  --> tests/errors/functions/kinds_of_methods_of_python.py:8:7
+   |
+ 8 | print(type(Wrong("a").add_note).__name__)
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+1 error in tests/errors/functions/kinds_of_methods_of_python.py

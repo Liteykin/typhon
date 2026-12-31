@@ -6,11 +6,11 @@ error[E0305]: there is no module `_typeshed`
    |
 help: this needs the file `_typeshed.py` or `_typeshed/__init__.py` next to the program
 
-error[E0901]: `curses.window` is not supported yet
-  --> tests/errors/imports/imports_at_odd_places.py:6:20
+error[E0901]: `gc.get_objects` is not supported yet
+  --> tests/errors/imports/imports_at_odd_places.py:6:16
    |
- 6 | from curses import window
-   |                    ^^^^^^
+ 6 | from gc import get_objects
+   |                ^^^^^^^^^^^
 
 error[E0305]: there is no module `prelude`
   --> tests/errors/imports/imports_at_odd_places.py:8:8

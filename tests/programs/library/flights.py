@@ -1,3 +1,4 @@
+# Only on Unix: there is no `webbrowser` on Windows yet.
 """`antigravity`, with a browser that prints the page. It opens where the program imports it, and once."""
 import os
 import sys

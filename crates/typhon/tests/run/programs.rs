@@ -1,6 +1,7 @@
 //! Compares the behavior of programs with CPython.
 
 use std::fs::File;
+use std::process::Stdio;
 
 use super::*;
 
@@ -65,7 +66,7 @@ const ALONE: &[&str] = &[
 fn one_part_of_a_module_is_enough() {
     let files: Vec<Temporary> = (0..ALONE.len()).map(|at| Temporary::new(&format!("alone-{at}.py"))).collect();
     for (file, program) in files.iter().zip(ALONE) {
-        file.write(program);
+        file.write(&if cfg!(windows) { program.replace("/dev/null", "NUL") } else { program.to_string() });
     }
     each(files.iter().map(|file| file.0.clone()).collect(), |file| {
         let (ours, theirs) = (run_typhon("run", file), run_python(file));
@@ -101,8 +102,8 @@ fn failures_match_python() {
 fn files_match_python() {
     // Runs a program in an empty folder. Returns what it did, and the files that it made.
     let outcome = |file: &Path, mode: &str| {
-        let (root, folder) = (std::fs::canonicalize(ROOT).expect("it exists"), Temporary::new(mode));
-        let (file, built) = (root.join(file), Temporary::new(&format!("{mode}-program")));
+        let (file, folder) = (full(file), Temporary::new(mode));
+        let built = Temporary::program(&format!("{mode}-program"));
         std::fs::create_dir(&folder.0).expect("it is new");
         let (mut python, mut typhon) = (python(), typhon());
         let command = match mode {
@@ -113,8 +114,8 @@ fn files_match_python() {
                 &mut program(&built.0)
             }
         };
-        let input = File::open(file.with_extension("in")).or(File::open("/dev/null"));
-        command.arg(root.join("tests/files/data")).args(["b c", "--json"]).stdin(input.expect("one of them is there"));
+        let input = File::open(file.with_extension("in")).map_or_else(|_| Stdio::null(), Stdio::from);
+        command.arg(full("tests/files/data".as_ref())).args(["b c", "--json"]).stdin(input);
         let result = command.current_dir(&folder.0).output().expect("the program starts");
         let mut made: Vec<(PathBuf, Vec<u8>)> = std::fs::read_dir(&folder.0)
             .expect("the folder exists")
@@ -149,7 +150,7 @@ fn tests_report_like_python() {
     };
     each(files("tests/unittest"), |file| {
         // A program that was built only knows the full paths of its files.
-        let file = &std::fs::canonicalize(ROOT).expect("it exists").join(file);
+        let file = &full(file);
         let built = Temporary::of("unittest", file);
         build(file, &built.0);
         for way in ways {
@@ -187,16 +188,17 @@ fn options_for_warnings_match_python() {
 #[test]
 fn other_folders_have_modules() {
     let file = "tests/folders/app/tools/main.py";
-    let outcome = |folders: &str, program: &mut Command| run(program.arg(file).env("PYTHONPATH", folders));
-    for folders in ["tests/folders:tests/folders/other:tests/folders/shared", "tests/folders:tests/folders/other"] {
+    let outcome = |folders: &[&str], program: &mut Command| {
+        run(program.arg(file).env("PYTHONPATH", std::env::join_paths(folders).expect("they are usual names")))
+    };
+    let folders = ["tests/folders", "tests/folders/other", "tests/folders/shared"];
+    for folders in [&folders[..], &folders[..2]] {
         let ours = outcome(folders, typhon().arg("run"));
         let theirs = outcome(folders, &mut python());
         assert_eq!((&ours.out, ours.code == Some(0)), (&theirs.out, theirs.code == Some(0)), "{file}: {}", ours.err);
     }
-    let found = outcome("", typhon().arg("check"));
-    assert!(
-        found.err.contains("/tests/folders`, where Python and Typhon look if `PYTHONPATH` has that"),
-        "{}",
-        found.err
-    );
+    let found = outcome(&[], typhon().arg("check"));
+    let hint =
+        format!("{}`, where Python and Typhon look if `PYTHONPATH` has that", full(folders[0].as_ref()).display());
+    assert!(found.err.contains(&hint), "{}", found.err);
 }

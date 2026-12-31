@@ -1,3 +1,4 @@
+# Only on Unix: Windows doesn't open such a file a second time.
 """Files that are only there for a while, and what deletes them."""
 
 import os

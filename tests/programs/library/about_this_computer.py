@@ -22,7 +22,10 @@ if sys.platform == "darwin":
 
 for name in ("LOGNAME", "USER", "LNAME", "USERNAME"):
     os.environ.pop(name, None)
-print(getpass.getuser() == getpass.getuser())
+try:
+    print(getpass.getuser() == getpass.getuser())
+except OSError as error:
+    print(error)
 os.environ["USERNAME"] = "last"
 print(getpass.getuser())
 os.environ["LOGNAME"] = "first"

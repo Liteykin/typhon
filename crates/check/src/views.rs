@@ -180,9 +180,7 @@ impl Checker<'_, '_> {
         let found = match self.out.types[value.index()] {
             each @ Ty::Each(_) => each,
             _ => match self.value(value) {
-                ty if view == View::Entries && (self.is_frozen_dict(ty) || self.is_attributes(ty)) => {
-                    self.dict_or_like(value)
-                }
+                ty if view == View::Entries && self.is_shown_as_dict(param, ty) => self.dict_or_like(value),
                 ty => ty,
             },
         };
@@ -290,6 +288,20 @@ impl Checker<'_, '_> {
         }
         self.need(value, Need::Items);
         self.out.types[value.index()]
+    }
+
+    /// Whether a function that only looks at a mapping gets a dictionary instead of this object.
+    fn is_shown_as_dict(&self, param: &Param, ty: Ty) -> bool {
+        let is_environment = |ty: Ty| {
+            let name = self.out.known.class_number(ty).map(|class| self.tree.classes[class as usize].name);
+            name.is_some_and(|name| {
+                self.tree.name(name) == "_Environ" && self.source.is_built_in(self.tree.name_span(name))
+            })
+        };
+        // The functions of a program can take `os.environ` itself.
+        self.is_frozen_dict(ty)
+            || self.is_attributes(ty)
+            || self.source.is_built_in(self.tree.name_span(param.name)) && is_environment(ty)
     }
 
     /// Whether this is a `frozendict`, or a `MappingProxyType`, which has the dictionary of

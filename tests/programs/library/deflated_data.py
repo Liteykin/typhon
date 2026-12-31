@@ -1,3 +1,4 @@
+# Only on Unix: Python uses another library on Windows, which finds other ways to say the same.
 import zlib
 from collections.abc import Callable
 

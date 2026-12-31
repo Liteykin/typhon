@@ -1122,6 +1122,8 @@ pub struct Tree<'a> {
     pub tests: Option<u32>,
     /// The last statement of the program, if that runs even after an exception.
     pub at_exit: Option<StmtId>,
+    /// What calls the functions for signals, if the program has any.
+    pub watcher: Option<Sym>,
     pub params: Vec<Param>,
     pub args: Vec<Arg>,
     pub items: Vec<ExprId>,

@@ -1,22 +1,21 @@
 # Later: ExecError register_archive_format register_unpack_format(extra_args) rmtree(onerror) rmtree(dir_fd) chown(dir_fd)
-# What a shell can do with files.
+# Later on Windows: chown
+# What a shell can do with files. The files in the folder `shutil` have what differs between systems.
 import os
 import sys
 from collections.abc import Callable
 from fnmatch import fnmatch
 from io import Reader, Writer
 from os.path import basename, exists, isdir, islink, join, realpath, samefile
-from typing import NamedTuple, Never, Protocol, StrPath
+from typing import NamedTuple, Protocol, StrPath
 from builtins.system import _failure
 from builtins.archives import ReadError, RegistryError, make_archive, unpack_archive  # if named
 from builtins.archives import get_archive_formats, unregister_archive_format  # if named
 from builtins.archives import get_unpack_formats, register_unpack_format, unregister_unpack_format  # if named
-def OsChange(path: str, what: int, mode: int) -> None: ...
 def OsCopy(source: str, target: str) -> None: ...
 def RefuseLater(allowed: bool, text: str) -> None: ...
-def SystemUser(what: int, name: str, number: int) -> str: ...
 
-COPY_BUFSIZE = 262144
+COPY_BUFSIZE = 1048576 if os.name == "nt" else 262144
 
 class Error(OSError): pass
 class SameFileError(Error): pass
@@ -159,80 +158,18 @@ def _copy_tree(src: str, dst: StrPath, symlinks: bool, ignore: Callable[[str, li
 # What a program wants to do about a problem: it gets the function that failed, its path and the error.
 type _OnTreeError = Callable[[Callable[[str], object], str, BaseException], object]
 
-class _Failed:
-    # Opening a folder isn't something that can be done again with only its path.
-    @staticmethod
-    def open(path: str) -> Never:
-        raise TypeError("open() missing required argument 'flags' (pos 2)")
-
 def rmtree[P](path: P, ignore_errors: bool = False) -> None:
     _remove_tree(path, repr(path), None, ignore_errors)
 
 def rmtree(path: str, ignore_errors: bool = False, *, onexc: _OnTreeError | None) -> None:
     _remove_tree(path, repr(path), onexc, ignore_errors)
 
-def _remove_tree(top: StrPath, shown: str, onexc: _OnTreeError | None, ignore_errors: bool) -> None:
-    def fail(function: Callable[[str], object], path: str, error: OSError, name: str | None = None) -> None:
-        if ignore_errors:
-            return
-        about = name if name is not None else shown if path == top else repr(path)
-        error = _failure(error.errno or 0, about) if error.errno else OSError(f"[Errno None] None: {about}")
-        if onexc is None:
-            raise error from None
-        onexc(function, path, error)
-
-    try:
-        if islink(top) and exists(top):
-            fail(islink, top, OSError())
-            return
-        os.lstat(top)
-    except OSError as error:
-        fail(os.lstat, top, error)
-        return
-    # Folders, and whether what is in them is still there.
-    left = [(top, True)]
-    while left:
-        path, is_full = left.pop()
-        if not is_full:
-            try:
-                OsChange(path, 2, 0)
-            except OSError as error:
-                if path == top or error.errno != 2:
-                    fail(os.rmdir, path, error)
-            continue
-        try:
-            entries = list(os.scandir(path))
-        except OSError as error:
-            if error.errno == 20:
-                left.append((path, False))
-                fail(os.scandir, path, error)
-            elif path == top or error.errno != 2:
-                fail(_Failed.open, path, error)
-            continue
-        left.append((path, False))
-        for entry in entries:
-            if entry.is_dir(follow_symlinks=False):
-                left.append((entry.path, True))
-                continue
-            try:
-                OsChange(entry.path, 4, 0)
-            except FileNotFoundError:
-                pass
-            except OSError as error:
-                # What this raises is a problem of the folder too.
-                try:
-                    fail(os.unlink, entry.path, error, repr(entry.name))
-                except OSError as again:
-                    if path == top or again.errno != 2:
-                        fail(os.scandir, path, again)
-                    break
-
 def move[D](src: StrPath, dst: D, copy_function: Callable[[str, str], object] = copy2) -> D | str:
     if not isdir(dst):
         _move(src, dst, dst, copy_function)
         return dst
     RefuseLater(not _is_same(src, dst) or islink(src), "moving a folder to where it is is not supported yet")
-    path = join(dst, basename(src.rstrip("/")))
+    path = join(dst, basename(src.rstrip("/" + os.sep)))
     if exists(path):
         raise Error(f"Destination path '{path}' already exists")
     _move(src, path, dst, copy_function)
@@ -246,7 +183,7 @@ def _move(src: str, path: StrPath, dst: StrPath, copy_function: Callable[[str, s
             os.symlink(os.readlink(src), path)
             os.unlink(src)
         elif isdir(src):
-            if (realpath(dst).rstrip("/") + "/").startswith(realpath(src).rstrip("/") + "/"):
+            if (realpath(dst).rstrip(os.sep) + os.sep).startswith(realpath(src).rstrip(os.sep) + os.sep):
                 raise Error(f"Cannot move a directory '{src}' into itself '{dst}'.")
             if sys.platform == "darwin" and not os.access(src, os.W_OK) and os.listdir(src):
                 raise PermissionError(f"Cannot move the non-empty directory '{src}': "
@@ -263,12 +200,16 @@ def which(cmd: StrPath, mode: int = 1, path: StrPath | None = None) -> str | Non
         folders = [folder]
     else:
         if path is None:
-            path = os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin" if sys.platform == "darwin" else "/bin:/usr/bin")
-        folders = path.split(":") if path else []
+            path = os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin" if sys.platform == "darwin" else os.defpath)
+        folders = path.split(os.pathsep) if path else []
+        if folders and _looks_here(mode):
+            folders.insert(0, os.curdir)
+    names = _commands(name, mode)
     for folder in folders:
-        file = join(folder, name)
-        if exists(file) and os.access(file, mode) and not isdir(file):
-            return file
+        for name in names:
+            file = join(folder, name)
+            if exists(file) and os.access(file, mode) and not isdir(file):
+                return file
     return None
 
 class _ntuple_diskusage(NamedTuple):
@@ -278,27 +219,6 @@ class _ntuple_diskusage(NamedTuple):
 
     def __repr__(self) -> str:
         return f"usage(total={self.total}, used={self.used}, free={self.free})"
-
-def disk_usage(path: StrPath) -> _ntuple_diskusage:
-    disk = os.statvfs(path)
-    size = disk.f_frsize
-    return _ntuple_diskusage(disk.f_blocks * size, (disk.f_blocks - disk.f_bfree) * size, disk.f_bavail * size)
-
-# The number of a user or a group, which `what` tells apart.
-def _number_of(owner: str | int | None, what: int, kind: str) -> int:
-    if owner is None:
-        return -1
-    if isinstance(owner, int):
-        return owner
-    found = SystemUser(what, owner, 0)
-    if not found:
-        raise LookupError(f"no such {kind}: {owner!r}")
-    return int(found.split("\0")[2])
-
-def chown(path: StrPath, user: str | int | None = None, group: str | int | None = None, *, follow_symlinks: bool = True) -> None:
-    if user is None and group is None:
-        raise ValueError("user and/or group must be set")
-    os.chown(path, _number_of(user, 0, "user"), _number_of(group, 3, "group"), follow_symlinks=follow_symlinks)
 
 def _size_in(name: str) -> int:
     try:

@@ -9,6 +9,31 @@ def _same(x: Any) -> Any:
 def _name(x: Any) -> str:
     return type(x).__name__
 
+# What most messages call the type of a value. They add the module to those that Python has in C.
+def _shown(x: Any) -> str:
+    in_c = (
+        " _asyncio.Future _asyncio.Task _bz2.BZ2Compressor _bz2.BZ2Decompressor _contextvars.Context"
+        " _contextvars.ContextVar _contextvars.Token _hashlib.HASH _io.BufferedRWPair _io.BufferedRandom"
+        " _io.BufferedReader _io.BufferedWriter _io.BytesIO _io.FileIO _io.IncrementalNewlineDecoder _io.StringIO"
+        " _io.TextIOWrapper _lzma.LZMADecompressor _queue.SimpleQueue _struct.Struct array.array"
+        " collections.OrderedDict collections.defaultdict collections.deque datetime.IsoCalendarDate datetime.date"
+        " datetime.datetime datetime.time datetime.timedelta datetime.timezone datetime.tzinfo decimal.Context"
+        " decimal.Decimal functools._PlaceholderType functools.partial grp.struct_group itertools.count"
+        " itertools.cycle itertools.repeat os.stat_result os.statvfs_result os.terminal_size posix.DirEntry"
+        " posix.times_result posix.uname_result posix.waitid_result pwd.struct_passwd pyexpat.xmlparser re.Match"
+        " re.Pattern resource.struct_rusage select.poll string.templatelib.Interpolation"
+        " string.templatelib.Template time.struct_time types.SimpleNamespace unicodedata.Segment unicodedata.UCD"
+        " weakref.CallableProxyType weakref.ProxyType weakref.ReferenceType zlib.Compress zlib.Decompress"
+        " zoneinfo.ZoneInfo "
+    )
+    whole = f"{type(x).__module__}.{_name(x)}"
+    return whole if f" {whole} " in in_c else _name(x)
+
+# What the others call it, which add the module to all types but those of `builtins` and `__main__`.
+def _shown_whole(x: Any) -> str:
+    module, name = type(x).__module__, type(x).__qualname__
+    return name if module in ("builtins", "__main__") else f"{module}.{name}"
+
 def RefuseLater(allowed: bool, text: str) -> None: ...
 
 # Python could have an answer for these, and nothing here has.
@@ -21,7 +46,7 @@ def _refuse_later(x: Any) -> None:
 def _no_operator(op: str, a: Any, b: Any) -> Never:
     _refuse_later(a)
     _refuse_later(b)
-    raise TypeError(f"unsupported operand type(s) for {op}: '{_name(a)}' and '{_name(b)}'")
+    raise TypeError(f"unsupported operand type(s) for {op}: '{_shown(a)}' and '{_shown(b)}'")
 
 def _any__add__(a: Any, b: Any) -> Any:
     if (own := a.__add__(b)) is not None or (own := b.__radd__(a)) is not None:
@@ -35,17 +60,17 @@ def _sum(a: Any, b: Any, op: str) -> Any:
     elif isinstance(a, str):
         if isinstance(b, str):
             return a + b
-        raise TypeError(f'can only concatenate str (not "{_name(b)}") to str')
+        raise TypeError(f'can only concatenate str (not "{_shown(b)}") to str')
     elif isinstance(a, list):
         if isinstance(b, list):
             both: list[Any] = [*a, *b]
             return both
-        raise TypeError(f'can only concatenate list (not "{_name(b)}") to list')
+        raise TypeError(f'can only concatenate list (not "{_shown(b)}") to list')
     elif isinstance(a, tuple):
         if isinstance(b, tuple):
             parts: list[Any] = [*a, *b]
             return tuple(parts)
-        raise TypeError(f'can only concatenate tuple (not "{_name(b)}") to tuple')
+        raise TypeError(f'can only concatenate tuple (not "{_shown(b)}") to tuple')
     _no_operator(op, a, b)
 
 def _any__iadd__(a: Any, b: Any) -> Any:
@@ -54,7 +79,7 @@ def _any__iadd__(a: Any, b: Any) -> Any:
     if (own := a.__add__(b)) is not None or (own := b.__radd__(a)) is not None:
         return own
     if isinstance(a, list):
-        _any_extend(a, b)
+        _any_method_extend(a, b)
         return a
     return _sum(a, b, "+=")
 
@@ -86,11 +111,11 @@ def _product(a: Any, b: Any, op: str) -> Any:
     if isinstance(a, (str, list, tuple)):
         if isinstance(b, int):
             return _repeated(a, int(b))
-        raise TypeError(f"can't multiply sequence by non-int of type '{_name(b)}'")
+        raise TypeError(f"can't multiply sequence by non-int of type '{_shown(b)}'")
     if isinstance(b, (str, list, tuple)):
         if isinstance(a, int):
             return _repeated(b, int(a))
-        raise TypeError(f"can't multiply sequence by non-int of type '{_name(a)}'")
+        raise TypeError(f"can't multiply sequence by non-int of type '{_shown(a)}'")
     _no_operator(op, a, b)
 
 def _repeated(whole: Any, count: int) -> Any:
@@ -146,28 +171,35 @@ def _whole_quotient(a: Any, b: Any, op: str) -> Any:
     _no_operator(op, a, b)
 
 def _any__mod__(a: Any, b: Any) -> Any:
-    if (own := a.__mod__(b)) is not None or (own := b.__rmod__(a)) is not None:
+    if (own := a.__mod__(b)) is not None:
         return own
     return _remainder(a, b, "%")
 
 def _any__imod__(a: Any, b: Any) -> Any:
     if (own := a.__imod__(b)) is not None:
         return own
-    if (own := a.__mod__(b)) is not None or (own := b.__rmod__(a)) is not None:
+    if (own := a.__mod__(b)) is not None:
         return own
     return _remainder(a, b, "%=")
 
 def _remainder(a: Any, b: Any, op: str) -> Any:
+    if isinstance(a, str):
+        return _filled_or_asked(a, b)
+    if (own := b.__rmod__(a)) is not None:
+        return own
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         return a % b
-    if isinstance(a, str):
-        return _filled(a, b)
     _no_operator(op, a, b)
 
+# A text fills in every value. It asks only those first whose class is based on `str`.
+def _filled_or_asked(template: Any, values: Any) -> Any:
+    is_text = isinstance(values, str)
+    if is_text and (own := values.__rmod__(template)) is not None:
+        return own
+    return _filled(cast(str, template), values)
+
 def _any_format(template: str, values: Any) -> str:
-    if (own := values.__rmod__(template)) is not None:
-        return cast(str, own)
-    return _filled(template, values)
+    return cast(str, _filled_or_asked(template, values))
 
 # `template % (value, value)`
 def _any_format_all(template: str, *values: Any) -> str:
@@ -202,7 +234,7 @@ def _filled(template: str, values: Any, in_bytes: Callable[[str, Any, str], str]
         has_key = template[at:at + 1] == "("
         if has_key:
             if not isinstance(values, (dict, list)):
-                raise TypeError(f"format requires a mapping, not {_name(values)}")
+                raise TypeError(f"format requires a mapping, not {_shown_whole(values)}")
             at, depth = at + 1, 1
             while depth > 0:
                 if at == size:
@@ -236,7 +268,7 @@ def _filled(template: str, values: Any, in_bytes: Callable[[str, Any, str], str]
                 wanted = given[used]
                 used, at = used + 1, at + 1
                 if not isinstance(wanted, int):
-                    raise TypeError(f"{about}: * requires int, not {_name(wanted)}")
+                    raise TypeError(f"{about}: * requires int, not {_shown_whole(wanted)}")
                 amount = int(wanted)
                 if not is_width and amount > 2147483647:
                     raise OverflowError(f"{about}: too big for precision")
@@ -304,7 +336,7 @@ def _in_bytes(kind: str, x: Any, about: str) -> str:
     if isinstance(x, _HasBytes) and (letters := _letters_of(x.__bytes__())) is not None:
         return letters
     wants = "%b requires a bytes-like object, or an object that implements __bytes__"
-    raise TypeError(f"{about}: {wants}, not {_name(x)}")
+    raise TypeError(f"{about}: {wants}, not {_shown_whole(x)}")
 
 def _byte_of(x: Any, about: str) -> str:
     if isinstance(x, int):
@@ -313,7 +345,7 @@ def _byte_of(x: Any, about: str) -> str:
         return chr(int(x))
     wants = f"{about}: %c requires an integer in range(256) or a single byte, not"
     if (letters := _letters_of(x)) is None:
-        raise TypeError(f"{wants} {_name(x)}")
+        raise TypeError(f"{wants} {_shown_whole(x)}")
     if len(letters) != 1:
         raise TypeError(f"{wants} a {_name(x)} object of length {len(letters)}")
     return letters
@@ -331,15 +363,16 @@ def _filled_in(x: Any, kind: str, flags: str, width: int, precision: int, about:
                 raise OverflowError(f"{about}: %c argument not in range(0x110000)")
             text = chr(int(x))
         elif not isinstance(x, str):
-            raise TypeError(f"{wants} {_name(x)}")
+            raise TypeError(f"{wants} {_shown_whole(x)}")
         elif len(x) != 1:
             raise TypeError(f"{wants} a string of length {len(x)}")
         else:
             text = x
     elif kind in "diuoxX":
         if not isinstance(x, (int, float)) or isinstance(x, float) and kind not in "diu":
+            _refuse_number(x)
             wants = "a real number" if kind in "diu" else "an integer"
-            raise TypeError(f"{about}: %{kind} requires {wants}, not {_name(x)}")
+            raise TypeError(f"{about}: %{kind} requires {wants}, not {_shown_whole(x)}")
         whole = int(x)
         text = f"{whole:o}" if kind == "o" else f"{whole:x}" if kind == "x" else f"{whole:X}" if kind == "X" else f"{whole}"
         sign, text = ("-", text[1:]) if whole < 0 else ("", text)
@@ -347,7 +380,8 @@ def _filled_in(x: Any, kind: str, flags: str, width: int, precision: int, about:
         is_number = True
     else:
         if not isinstance(x, (int, float)):
-            raise TypeError(f"{about}: %{kind} requires a real number, not {_name(x)}")
+            _refuse_number(x)
+            raise TypeError(f"{about}: %{kind} requires a real number, not {_shown_whole(x)}")
         text = _written(float(x), kind, 6 if precision < 0 else precision, "#" in flags)
         sign, text = ("-", text[1:]) if text[0] == "-" else ("", text)
         is_number = True
@@ -520,7 +554,7 @@ def _formatted(x: Any, how: str) -> str:
         return _Spec(x, how, ">").whole(int(x))
     if isinstance(x, float):
         return _Spec(x, how, ">").real(float(x))
-    raise TypeError(f"unsupported format string passed to {_name(x)}.__format__")
+    raise TypeError(f"unsupported format string passed to {_shown(x)}.__format__")
 
 def _formatted_str(x: Any, how: str) -> str:
     return _formatted(str(x), how)
@@ -768,10 +802,10 @@ def _any__ior__(a: Any, b: Any) -> Any:
         return own
     if isinstance(a, dict):
         if isinstance(b, dict):
-            _any_update(a, b)
+            _any_method_update(a, b)
             return a
         if not isinstance(b, (str, list, tuple)):
-            raise TypeError(f"'{_name(b)}' object is not iterable")
+            raise TypeError(f"'{_shown(b)}' object is not iterable")
         for place, each in enumerate(b):
             pair = _same(each)
             if not isinstance(pair, (str, list, tuple, dict)):
@@ -879,7 +913,7 @@ def _to_tens(x: int, digits: int) -> int:
 def _any__round__(x: Any) -> int:
     if isinstance(x, (int, float)):
         return round(x)
-    raise TypeError(f"type {_name(x)} doesn't define __round__ method")
+    raise TypeError(f"type {_shown(x)} doesn't define __round__ method")
 
 def _any__round__(x: Any, digits: Any) -> Any:
     if digits is None:
@@ -888,12 +922,12 @@ def _any__round__(x: Any, digits: Any) -> Any:
         return round(x, _whole(digits))
     if isinstance(x, int):
         return _to_tens(int(x), _whole(digits))
-    raise TypeError(f"type {_name(x)} doesn't define __round__ method")
+    raise TypeError(f"type {_shown(x)} doesn't define __round__ method")
 
 def _whole(x: Any) -> int:
     if isinstance(x, int):
         return int(x)
-    raise TypeError(f"'{_name(x)}' object cannot be interpreted as an integer")
+    raise TypeError(f"'{_shown(x)}' object cannot be interpreted as an integer")
 
 def _any__lt__(a: Any, b: Any) -> bool:
     if (own := a.__lt__(b)) is not None or (own := b.__gt__(a)) is not None:
@@ -943,13 +977,13 @@ def _in_order(a: Any, b: Any, op: str) -> bool:
         return left < right if op == "<" else left <= right if op == "<=" else left > right if op == ">" else left >= right
     _refuse_later(a)
     _refuse_later(b)
-    raise TypeError(f"'{op}' not supported between instances of '{_name(a)}' and '{_name(b)}'")
+    raise TypeError(f"'{op}' not supported between instances of '{_shown(a)}' and '{_shown(b)}'")
 
 def _any__contains__(item: Any, whole: Any) -> bool:
     if isinstance(whole, str):
         if isinstance(item, str):
             return item in whole
-        raise TypeError(f"'in <string>' requires string as left operand, not {_name(item)}")
+        raise TypeError(f"'in <string>' requires string as left operand, not {_shown(item)}")
     if isinstance(whole, (dict, set)):
         if isinstance(item, (list, dict)) and _name(whole) in ("set", "frozenset"):
             _not_an_element(item)
@@ -962,10 +996,10 @@ def _any__contains__(item: Any, whole: Any) -> bool:
     return cast(bool, whole.__contains__(item))
 
 def _not_a_key(key: Any) -> Never:
-    raise TypeError(f"cannot use '{_name(key)}' as a dict key (unhashable type: '{_name(key)}')")
+    raise TypeError(f"cannot use '{_shown_whole(key)}' as a dict key (unhashable type: '{_shown(key)}')")
 
 def _not_an_element(key: Any) -> Never:
-    raise TypeError(f"cannot use '{_name(key)}' as a set element (unhashable type: '{_name(key)}')")
+    raise TypeError(f"cannot use '{_shown_whole(key)}' as a set element (unhashable type: '{_shown(key)}')")
 
 def _refuse_slice(key: Any) -> None:
     RefuseLater(_name(key) != "slice", "a `slice` as an index of an `Any` is not supported yet")
@@ -977,12 +1011,12 @@ def _any__getitem__(whole: Any, key: Any) -> Any:
         if isinstance(key, int):
             return whole[int(key)]
         _refuse_slice(key)
-        raise TypeError(f"{_name(whole)} indices must be integers or slices, not {_name(key)}")
+        raise TypeError(f"{_name(whole)} indices must be integers or slices, not {_shown(key)}")
     if isinstance(whole, str):
         if isinstance(key, int):
             return whole[int(key)]
         _refuse_slice(key)
-        raise TypeError(f"string indices must be integers, not '{_name(key)}'")
+        raise TypeError(f"string indices must be integers, not '{_shown(key)}'")
     return whole.__getitem__(key)
 
 class _Slice:
@@ -999,7 +1033,7 @@ def _any_slice(whole: Any, start: Any, stop: Any, step: Any) -> Any:
         # It could be a key, but nothing here has one like that.
         for part in (start, stop, step):
             if isinstance(part, (list, dict)):
-                raise TypeError(f"cannot use 'slice' as a dict key (unhashable type: '{_name(part)}')")
+                raise TypeError(f"cannot use 'slice' as a dict key (unhashable type: '{_shown(part)}')")
         raise KeyError(_Slice(start, stop, step))
     kind = _name(whole)
     has_no_items = kind in ("int", "float", "bool", "NoneType", "function")
@@ -1017,7 +1051,7 @@ def _any__setitem__(whole: Any, key: Any, value: Any) -> None:
     elif isinstance(whole, list):
         if not isinstance(key, int):
             _refuse_slice(key)
-            raise TypeError(f"list indices must be integers or slices, not {_name(key)}")
+            raise TypeError(f"list indices must be integers or slices, not {_shown(key)}")
         whole[int(key)] = value
     else:
         whole.__setitem__(key, value)
@@ -1028,7 +1062,7 @@ def _any__delitem__(whole: Any, key: Any) -> None:
     elif isinstance(whole, list):
         if not isinstance(key, int):
             _refuse_slice(key)
-            raise TypeError(f"list indices must be integers or slices, not {_name(key)}")
+            raise TypeError(f"list indices must be integers or slices, not {_shown(key)}")
         del whole[int(key)]
     elif isinstance(whole, (str, tuple)) and isinstance(key, int):
         raise TypeError(f"'{_name(whole)}' object doesn't support item deletion")
@@ -1082,31 +1116,31 @@ def _any_sum(items: Iterable[Any], start: Any = 0) -> Any:
 def _end_of_sum(high: float, lost: float) -> float:
     return high + lost if lost != 0.0 and lost - lost == 0.0 else high
 
-def _any_join(between: str, items: Iterable[Any]) -> str:
+def _any_method_join(between: str, items: Iterable[Any]) -> str:
     texts: list[str] = []
     odd: str | None = None
     for item in items:
         if isinstance(item, str):
             texts.append(item)
         elif odd is None:
-            odd = f"sequence item {len(texts)}: expected str instance, {_name(item)} found"
+            odd = f"sequence item {len(texts)}: expected str instance, {_shown(item)} found"
     if odd is not None:
         raise TypeError(odd)
     return between.join(texts)
 
 def _any_joined(between: str, items: Any) -> str:
     if isinstance(items, (str, list, tuple, dict)):
-        return _any_join(between, items)
+        return _any_method_join(between, items)
     raise TypeError("can only join an iterable")
 
-def _any_pop(x: Any) -> Any:
+def _any_method_pop(x: Any) -> Any:
     if isinstance(x, list):
-        return _any_pop(x, -1)
+        return _any_method_pop(x, -1)
     if isinstance(x, dict):
         raise TypeError("pop expected at least 1 argument, got 0")
     _no_attribute(x, "pop")
 
-def _any_pop(x: Any, key: Any) -> Any:
+def _any_method_pop(x: Any, key: Any) -> Any:
     if isinstance(x, list):
         place = _whole(key)
         if len(x) == 0:
@@ -1124,7 +1158,7 @@ def _any_pop(x: Any, key: Any) -> Any:
         return found
     _no_attribute(x, "pop")
 
-def _any_pop(x: Any, key: Any, default: Any) -> Any:
+def _any_method_pop(x: Any, key: Any, default: Any) -> Any:
     if isinstance(x, dict):
         if len(x) == 0 or key not in x:
             return default
@@ -1135,7 +1169,7 @@ def _any_pop(x: Any, key: Any, default: Any) -> Any:
         raise TypeError("pop expected at most 1 argument, got 2")
     _no_attribute(x, "pop")
 
-def _any_popitem(x: Any) -> Any:
+def _any_method_popitem(x: Any) -> Any:
     if isinstance(x, dict):
         for each in reversed(list(x)):
             key = _same(each)
@@ -1145,17 +1179,17 @@ def _any_popitem(x: Any) -> Any:
         raise KeyError("popitem(): dictionary is empty")
     _no_attribute(x, "popitem")
 
-def _any_setdefault(x: Any, key: Any) -> Any:
-    return _any_setdefault(x, key, None)
+def _any_method_setdefault(x: Any, key: Any) -> Any:
+    return _any_method_setdefault(x, key, None)
 
-def _any_setdefault(x: Any, key: Any, default: Any) -> Any:
+def _any_method_setdefault(x: Any, key: Any, default: Any) -> Any:
     if isinstance(x, dict):
         if key not in x:
             _any__setitem__(x, key, default)
         return x[key]
     _no_attribute(x, "setdefault")
 
-def _any_update(x: Any, more: Any) -> None:
+def _any_method_update(x: Any, more: Any) -> None:
     if not isinstance(x, dict):
         _no_attribute(x, "update")
     RefuseLater(isinstance(more, dict), "`update` with anything but a dictionary is not supported yet for an `Any`")
@@ -1164,19 +1198,19 @@ def _any_update(x: Any, more: Any) -> None:
             key = _same(each)
             _any__setitem__(x, key, more[key])
 
-def _any_append(x: Any, item: Any) -> None:
+def _any_method_append(x: Any, item: Any) -> None:
     if isinstance(x, list):
         x.append(item)
     else:
         _no_attribute(x, "append")
 
-def _any_extend(x: Any, items: Any) -> None:
+def _any_method_extend(x: Any, items: Any) -> None:
     if not isinstance(x, list):
         _no_attribute(x, "extend")
     for item in list(items):
-        _any_append(x, item)
+        _any_method_append(x, item)
 
-def _any_insert(x: Any, place: Any, item: Any) -> None:
+def _any_method_insert(x: Any, place: Any, item: Any) -> None:
     if isinstance(x, list):
         at = _whole(place)
         at = max(at + len(x), 0) if at < 0 else min(at, len(x))
@@ -1187,7 +1221,7 @@ def _any_insert(x: Any, place: Any, item: Any) -> None:
     else:
         _no_attribute(x, "insert")
 
-def _any_remove(x: Any, item: Any) -> None:
+def _any_method_remove(x: Any, item: Any) -> None:
     if isinstance(x, list):
         for place, each in enumerate(x):
             if each == item:
@@ -1196,7 +1230,7 @@ def _any_remove(x: Any, item: Any) -> None:
         raise ValueError("list.remove(x): x not in list")
     _no_attribute(x, "remove")
 
-def _any_reverse(x: Any) -> None:
+def _any_method_reverse(x: Any) -> None:
     if isinstance(x, list):
         for low in range(len(x) // 2):
             high = len(x) - 1 - low
@@ -1204,15 +1238,15 @@ def _any_reverse(x: Any) -> None:
     else:
         _no_attribute(x, "reverse")
 
-def _any_get(x: Any, key: Any) -> Any:
-    return _any_get(x, key, None)
+def _any_method_get(x: Any, key: Any) -> Any:
+    return _any_method_get(x, key, None)
 
-def _any_get(x: Any, key: Any, default: Any) -> Any:
+def _any_method_get(x: Any, key: Any, default: Any) -> Any:
     if isinstance(x, dict):
         return x[key] if key in x else default
     _no_attribute(x, "get")
 
-def _any_copy(x: Any) -> Any:
+def _any_method_copy(x: Any) -> Any:
     if isinstance(x, list):
         same: list[Any] = [*x]
         return same
@@ -1220,7 +1254,7 @@ def _any_copy(x: Any) -> Any:
         return _as_dict(x, "copy")
     _no_attribute(x, "copy")
 
-def _any_clear(x: Any) -> None:
+def _any_method_clear(x: Any) -> None:
     if isinstance(x, list):
         while len(x) > 0:
             del x[-1]
@@ -1230,7 +1264,7 @@ def _any_clear(x: Any) -> None:
     else:
         _no_attribute(x, "clear")
 
-def _any_index(x: Any, item: Any) -> int:
+def _any_method_index(x: Any, item: Any) -> int:
     if isinstance(x, str):
         if isinstance(item, str):
             return x.index(item)
@@ -1243,9 +1277,9 @@ def _any_index(x: Any, item: Any) -> int:
     _no_attribute(x, "index")
 
 def _name_or_none(x: Any) -> str:
-    return "None" if x is None else _name(x)
+    return "None" if x is None else _shown(x)
 
-def _any_count(x: Any, item: Any) -> int:
+def _any_method_count(x: Any, item: Any) -> int:
     if isinstance(x, str):
         if isinstance(item, str):
             return x.count(item)
@@ -1282,7 +1316,13 @@ def _no_format(x: Any, parts: str) -> Never:
                 raise ValueError("Sign not allowed with integer format specifier 'c'")
             raise ValueError("Alternate form (#) not allowed with integer format specifier 'c'")
         raise ValueError(f"Unknown format code '{kind}' for object of type '{_name(x)}'")
-    raise TypeError(f"unsupported format string passed to {_name(x)}.__format__")
+    # Its class could have a `__format__`, or be based on one that does.
+    RefuseLater(_is_simple(x) or isinstance(x, (tuple, dict)), "a format for an object in an `Any` is not supported yet")
+    raise TypeError(f"unsupported format string passed to {_shown(x)}.__format__")
+
+# Python asks these numbers for a format or a `float`, and nothing here does.
+def _refuse_number(x: Any) -> None:
+    RefuseLater(_name(x) not in ("Decimal", "Fraction"), "a format for this number in an `Any` is not supported yet")
 
 def _as_dict(x: Any, name: str) -> dict[str, Any]:
     if isinstance(x, dict):
@@ -1299,7 +1339,7 @@ def _any_mapping(x: Any) -> dict[str, Any]:
     if isinstance(x, _Entries):
         return _any_dict(x._as_any())
     RefuseLater(_is_simple(x), "`**` with this value of an `Any` is not supported yet")
-    raise TypeError(f"'{_name(x)}' object is not a mapping")
+    raise TypeError(f"'{_shown_whole(x)}' object is not a mapping")
 
 # `isinstance` with this asks for the classes that are below `dict` in Python, and not here.
 class _Entries:
@@ -1312,7 +1352,7 @@ def _any_dict(x: Any) -> dict[str, Any]:
     if isinstance(x, _Entries):
         return _any_dict(x._as_any())
     RefuseLater(_is_simple(x) and not isinstance(x, (str, list)), "`dict` of an `Any` that isn't one is not supported yet")
-    raise TypeError(f"'{_name(x)}' object is not iterable")
+    raise TypeError(f"'{_shown(x)}' object is not iterable")
 
 # Whether it is neither an object of an own class nor something that only looks like that here.
 def _is_simple(x: Any) -> bool:
@@ -1320,11 +1360,11 @@ def _is_simple(x: Any) -> bool:
 
 def _no_items(x: Any) -> Never:
     _refuse_later(x)
-    raise TypeError(f"'{_name(x)}' object is not iterable")
+    raise TypeError(f"'{_shown(x)}' object is not iterable")
 
 def _no_parts(x: Any) -> Never:
     _refuse_later(x)
-    raise TypeError(f"cannot unpack non-iterable {_name(x)} object")
+    raise TypeError(f"cannot unpack non-iterable {_shown(x)} object")
 
 def _no_exception(x: Any) -> Never:
     RefuseLater(_name(x) != "type", "raising a class that is an `Any` is not supported yet")
@@ -1336,19 +1376,39 @@ def _no_cause(x: Any) -> Never:
 
 def _no_length(x: Any) -> Never:
     _refuse_later(x)
-    raise TypeError(f"object of type '{_name(x)}' has no len()")
+    raise TypeError(f"object of type '{_shown(x)}' has no len()")
 
 def _no_attribute(x: Any, name: str) -> Never:
     if name[:2] == "__":
         _no_special(x, name)
-    _refuse_known(_name(x), name)
-    raise AttributeError(f"'{_name(x)}' object has no attribute '{name}'")
+    _refuse_known(x, name)
+    # A method asks its function, which is what the message names.
+    kind = "function" if _name(x) == "method" else _shown(x)
+    raise AttributeError(f"'{kind}' object has no attribute '{name}'")
 
 # The same if some class with a `__getattr__` could be meant, too.
 def _unsure_attribute(x: Any, name: str) -> Never:
     built_in = ("NoneType", "bool", "int", "float", "complex", "str", "bytes", "bytearray", "list", "tuple", "dict", "set", "frozenset")
     RefuseLater(_name(x) in built_in, "an attribute that `__getattr__` may give for an `Any` is not supported yet")
     _no_attribute(x, name)
+
+# The same for `__wrapped__` in a program with `@wraps`, as nothing tells such a function from the others.
+def _unsure_wrapped(x: Any, name: str) -> Never:
+    is_function = _name(x) in ("function", "method")
+    RefuseLater(not is_function, "`__wrapped__` of a function that is an `Any` is not supported yet")
+    _no_attribute(x, name)
+
+# What every object has.
+_OF_OBJECTS = (
+    "__class__", "__delattr__", "__dir__", "__doc__", "__eq__", "__format__", "__ge__", "__getattribute__",
+    "__getstate__", "__gt__", "__hash__", "__init__", "__init_subclass__", "__le__", "__lt__", "__ne__", "__new__",
+    "__reduce__", "__reduce_ex__", "__repr__", "__setattr__", "__sizeof__", "__str__", "__subclasshook__",
+)
+
+_OF_FUNCTIONS = (
+    "__annotate__", "__annotations__", "__builtins__", "__call__", "__closure__", "__code__", "__defaults__", "__dict__",
+    "__get__", "__globals__", "__kwdefaults__", "__module__", "__name__", "__qualname__", "__type_params__",
+)
 
 _METHODS_OF_BYTES = (
     "capitalize", "center", "count", "decode", "endswith", "expandtabs", "find", "fromhex", "hex", "index", "isalnum",
@@ -1357,9 +1417,9 @@ _METHODS_OF_BYTES = (
     "rsplit", "rstrip", "split", "splitlines", "startswith", "strip", "swapcase", "title", "translate", "upper", "zfill",
 )
 
-# These have such a method in Python, so an `AttributeError` would be wrong.
-def _refuse_known(kind: str, name: str) -> None:
-    match kind:
+# These have such an attribute in Python, so an `AttributeError` would be wrong.
+def _refuse_known(x: Any, name: str) -> None:
+    match _name(x):
         case "type":
             there = True
         case "dict":
@@ -1374,12 +1434,22 @@ def _refuse_known(kind: str, name: str) -> None:
             there = name in ("real", "imag", "conjugate", "hex", "fromhex", "is_integer", "as_integer_ratio")
         case "bytes" | "bytearray":
             there = name in _METHODS_OF_BYTES
-        case _:
+        case "function":
+            there = name in _OF_FUNCTIONS
+        case "method":
+            there = name in _OF_FUNCTIONS or name in ("__func__", "__self__")
+        case "builtin_function_or_method":
+            there = name in ("__call__", "__module__", "__name__", "__qualname__", "__self__", "__text_signature__")
+        case "str" | "tuple" | "NoneType":
             there = False
-    RefuseLater(not there, "this attribute of a value that is an `Any` is not supported yet")
+        case _:
+            # An object knows the module of its class, except for some of those that Python has in C.
+            lacks = ("_contextvars.", "collections.OrderedDict", "datetime.", "string.", "types.", "weakref.")
+            there = name == "__module__" and type(x).__module__ != "builtins" and not _shown(x).startswith(lacks)
+    RefuseLater(not there and name not in _OF_OBJECTS, "this attribute of a value that is an `Any` is not supported yet")
 
 def _no_special(x: Any, name: str) -> None:
-    kind = _name(x)
+    kind = _shown(x)
     _refuse_later(x)
     match name:
         case "__neg__":

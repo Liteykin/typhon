@@ -1,3 +1,4 @@
+# Only on Unix: there is no `mmap` on Windows yet.
 """`mmap`: files as memory, and memory without a file."""
 import mmap
 import os

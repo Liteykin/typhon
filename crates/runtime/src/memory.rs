@@ -1,8 +1,7 @@
 //! Memory straight from the system: for compiled code, and for the program's stack.
 
-use crate::os::*;
+use crate::os::{self, Access};
 use core::ops::Range;
-use core::ptr::null_mut;
 
 /// The largest page size of the supported systems.
 pub const PAGE: usize = 1 << 14;
@@ -16,12 +15,19 @@ pub struct Mapping {
 impl Mapping {
     /// Zeroed memory. It only takes up space where it is touched.
     pub fn new(size: usize) -> Mapping {
+        Mapping::with(size, Access::Change)
+    }
+
+    /// The same, but nothing may be done with it yet.
+    pub fn reserved(size: usize) -> Mapping {
+        Mapping::with(size, Access::Nothing)
+    }
+
+    fn with(size: usize, access: Access) -> Mapping {
         let size = size.next_multiple_of(PAGE).max(PAGE);
-        let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
-        // SAFETY: a new mapping doesn't touch any existing memory.
-        let start = unsafe { mmap(null_mut(), size, PROT_READ | PROT_WRITE, flags, -1, 0) };
-        assert!(start as isize != -1, "the system has no memory left");
-        Mapping { start: start.cast(), size }
+        let start = os::new_memory(size, access);
+        assert!(!start.is_null(), "the system has no memory left");
+        Mapping { start, size }
     }
 
     pub fn range(&self) -> Range<usize> {
@@ -39,19 +45,19 @@ impl Mapping {
         range
     }
 
-    /// Changes what may be done with the first `size` bytes.
-    pub fn protect(&self, size: usize, allow: i32) {
-        assert!(size <= self.size);
-        // SAFETY: the range is inside of this mapping, and only `self` knows its address.
-        let result = unsafe { mprotect(self.start.cast(), size, allow) };
-        assert!(result == 0, "the system refused to change the memory's protection");
+    /// Changes what may be done with a part of it.
+    pub fn allow(&self, part: Range<usize>, access: Access) {
+        assert!(part.start <= part.end && part.end <= self.size);
+        // SAFETY: the part is inside of this mapping, and only `self` knows its address.
+        let is_done = unsafe { os::allow(self.start.add(part.start), part.len(), access) };
+        assert!(is_done, "the system refused to change the memory's protection");
     }
 }
 
 impl Drop for Mapping {
     fn drop(&mut self) {
         // SAFETY: the mapping was made in `new`, and nothing refers to it any more.
-        unsafe { munmap(self.start.cast(), self.size) };
+        unsafe { os::free_memory(self.start, self.size) };
     }
 }
 
@@ -72,8 +78,8 @@ impl Code {
         let memory = Mapping::new(size);
         // SAFETY: the mapping is new, zeroed and at least `size` bytes long.
         fill(unsafe { core::slice::from_raw_parts_mut(memory.start(), size) });
-        memory.protect(memory.size, PROT_READ | PROT_EXEC);
-        publish_code(memory.start(), size);
+        memory.allow(0..memory.size, Access::Run);
+        os::publish_code(memory.start(), size);
         Code { memory, size }
     }
 

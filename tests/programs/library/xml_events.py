@@ -131,7 +131,7 @@ parser.Parse("yy</a>", True)
 for size in (0, -1, 2**40):
     try:
         parser.buffer_size = size
-    except ValueError as error:
+    except (ValueError, OverflowError) as error:
         print(error)
 
 print("== other things about parsers")

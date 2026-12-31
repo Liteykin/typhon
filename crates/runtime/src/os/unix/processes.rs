@@ -1,7 +1,11 @@
 //! Processes, and what they have: files, groups, a user and a terminal.
 
-use super::signals::ignore_broken_pipes;
-use super::{NO_FOLDER, NOT_FOUND, Path, again, chdir, close, last_error, leave, read, sysconf, text_at, write_once};
+use super::triggers::ignore_broken_pipes;
+use super::{
+    NO_FOLDER, NOT_FOUND, Path, chdir, close, fail_with, last_error, leave, read, sysconf, text_at, variables,
+    write_once,
+};
+use crate::os::again;
 use alloc::{ffi::CString, string::String, vec::Vec};
 use core::ffi::{CStr, c_char, c_int, c_uint};
 use core::ptr;
@@ -12,7 +16,6 @@ mod system {
     pub const DUPLICATE: i32 = 67;
     /// The size of each part of what `uname` says.
     pub const PART: usize = 256;
-    pub const BUSY: i32 = 35;
     /// `sysconf` for the number of files that a process can have.
     pub const MOST_FILES: i32 = 5;
 }
@@ -21,11 +24,8 @@ mod system {
 mod system {
     pub const DUPLICATE: i32 = 1030;
     pub const PART: usize = 65;
-    pub const BUSY: i32 = 11;
     pub const MOST_FILES: i32 = 4;
 }
-
-pub use system::BUSY;
 
 const SET_FLAGS: c_int = 2;
 const CLOSE_ON_EXEC: c_int = 1;
@@ -45,7 +45,6 @@ unsafe extern "C" {
     pub safe fn setsid() -> c_int;
     pub safe fn umask(mode: c_int) -> c_int;
     pub safe fn fsync(file: c_int) -> c_int;
-    pub safe fn ftruncate(file: c_int, size: i64) -> c_int;
     pub safe fn nice(more: c_int) -> c_int;
     pub safe fn tcsendbreak(file: c_int, duration: c_int) -> c_int;
     pub safe fn tcdrain(file: c_int) -> c_int;
@@ -144,18 +143,64 @@ pub fn about_system() -> [String; 5] {
     })
 }
 
+/// What can fail: the program itself, its folder, or something before that.
+const NO_PROGRAM: c_int = -1;
+const NO_PLACE: c_int = -2;
+const NOT_READY: c_int = -3;
+
 /// A program to start.
-pub struct Program {
+struct Program {
     /// Where it may be.
-    pub paths: Vec<CString>,
-    pub arguments: Vec<CString>,
-    /// Where it starts, or an empty text for the folder of this program.
-    pub folder: CString,
-    pub environment: Vec<CString>,
-    /// The files for its input, output and errors, whether it only gets those, whether it starts a
-    /// session, the group of processes or -1, the mode for files or -1, and whether signals act as
-    /// usual.
-    pub wanted: [c_int; 8],
+    paths: Vec<CString>,
+    arguments: Vec<CString>,
+    /// Where it starts, if that is another folder than that of this program.
+    folder: Option<CString>,
+    environment: Vec<CString>,
+    /// The files for its input, output and errors, whether it only gets those and some others,
+    /// whether it starts a session, the group of processes or -1, the mode for files or -1, and
+    /// whether signals act as usual.
+    wanted: [c_int; 8],
+    /// The other files that it gets.
+    passed: Vec<c_int>,
+}
+
+/// Starts a program that is at the first of these paths where one can run. There is a zero between
+/// the parts of each text. [`Program`] says what the first eight numbers are, and after them come
+/// the other files that it gets.
+///
+/// Returns the number of the process or what failed.
+pub fn start(paths: &str, arguments: &str, folder: Option<&str>, environment: Option<&str>, numbers: &[i64]) -> i64 {
+    let numbers: Vec<c_int> = numbers.iter().map(|&number| number as c_int).collect();
+    let (wanted, passed) = numbers.split_first_chunk().expect("the library gives all of them");
+    let program = Program {
+        paths: texts(paths),
+        arguments: texts(arguments),
+        folder: folder.map(|folder| CString::new(folder).unwrap_or_default()),
+        environment: environment_of(environment),
+        wanted: *wanted,
+        passed: passed.to_vec(),
+    };
+    match program.start() {
+        Ok(process) => process.into(),
+        Err([how, why]) => {
+            fail_with(why);
+            how.into()
+        }
+    }
+}
+
+/// The texts between the zeros in this one.
+pub fn texts(text: &str) -> Vec<CString> {
+    text.split('\0').filter_map(|part| CString::new(part).ok()).collect()
+}
+
+/// The variables for another program, which are those of this one if it gets no others.
+pub fn environment_of(own: Option<&str>) -> Vec<CString> {
+    match own {
+        Some("") => Vec::new(),
+        Some(own) => texts(own),
+        None => variables().into_iter().filter_map(|variable| CString::new(variable).ok()).collect(),
+    }
 }
 
 /// The addresses of some texts, with a null pointer after the last one.
@@ -164,11 +209,11 @@ pub fn addresses(all: &[CString]) -> Vec<*const c_char> {
 }
 
 impl Program {
-    /// Returns the number of the process. If it can't start, the first number is -1, or -2 for a
-    /// folder that isn't there, and the second one says why.
-    pub fn start(&self) -> Result<c_int, [c_int; 2]> {
+    /// Returns the number of the process. If it can't start, the first number says what failed, and
+    /// the second one why.
+    fn start(&self) -> Result<c_int, [c_int; 2]> {
         // It says why the program can't start. Otherwise it closes when the program starts.
-        let Some([reads, writes]) = new_pipe() else { return Err([-1, last_error()]) };
+        let Some([reads, writes]) = new_pipe() else { return Err([NOT_READY, last_error()]) };
         let (arguments, environment) = (addresses(&self.arguments), addresses(&self.environment));
         let process = fork();
         if process == 0 {
@@ -188,7 +233,7 @@ impl Program {
         };
         close(reads);
         if process < 0 {
-            return Err([-1, failure]);
+            return Err([NOT_READY, failure]);
         }
         if count <= 0 {
             return Ok(process);
@@ -222,11 +267,13 @@ impl Program {
             if file == place {
                 set_flags(place, 0);
             } else if file >= 0 && dup2(file, place) < 0 {
-                return failed(-1);
+                return failed(NOT_READY);
             }
         }
-        if !self.folder.is_empty() && chdir(self.folder.as_c_str().into()) < 0 {
-            return failed(-2);
+        if let Some(folder) = &self.folder
+            && chdir(folder.as_c_str().into()) < 0
+        {
+            return failed(NO_PLACE);
         }
         if mode >= 0 {
             umask(mode);
@@ -238,11 +285,17 @@ impl Program {
             setsid();
         }
         if group >= 0 && setpgid(0, group) < 0 {
-            return failed(-1);
+            return failed(NOT_READY);
+        }
+        for &file in self.passed.iter().filter(|&&file| file != answers) {
+            if set_flags(file, 0) < 0 {
+                return failed(NOT_READY);
+            }
         }
         if only_those > 0 {
             let most = sysconf(system::MOST_FILES).clamp(256, 1 << 16) as c_int;
-            (3..most).filter(|&file| file != answers).for_each(|file| _ = close(file));
+            let is_kept = |file: &c_int| *file == answers || self.passed.contains(file);
+            (3..most).filter(|file| !is_kept(file)).for_each(|file| _ = close(file));
         }
         let mut reason = 0;
         for path in &self.paths {
@@ -253,6 +306,6 @@ impl Program {
                 reason = failure;
             }
         }
-        [-1, if reason == 0 { last_error() } else { reason }]
+        [NO_PROGRAM, if reason == 0 { last_error() } else { reason }]
     }
 }

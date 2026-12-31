@@ -587,12 +587,41 @@ impl Checker<'_, '_> {
             && self.can_decline_some(own)
     }
 
+    /// The types of both sides of an operator. Where a method of one side takes an `object`, nothing
+    /// stays open in the other one, such as the `None` in `(1, None)`, as for any other argument.
+    pub(crate) fn settle_sides(&mut self, [(left, l), (right, r)]: [(ExprId, Ty); 2], names: &[Sym]) -> (Ty, Ty) {
+        let l = if self.has_open_method(r, names) { self.settle_side(left, l) } else { l };
+        let r = if self.has_open_method(l, names) { self.settle_side(right, r) } else { r };
+        (l, r)
+    }
+
+    fn settle_side(&mut self, id: ExprId, ty: Ty) -> Ty {
+        if ty == Ty::Unknown || self.out.known.is_complete(ty) { ty } else { self.settle(id) }
+    }
+
+    /// Whether one of these methods of a class takes an `object` or an `Any`.
+    fn has_open_method(&self, ty: Ty, names: &[Sym]) -> bool {
+        let Ty::Class(class) = self.out.known.sure(ty) else { return false };
+        let (tree, known) = (self.tree, &self.out.known);
+        let mut methods = known
+            .family(class)
+            .flat_map(|class| names.iter().filter_map(move |&name| known.classes[class as usize].method(name)));
+        methods.any(|function| {
+            let ty = tree.params(&tree.functions[function as usize]).get(1).and_then(|param| param.ty);
+            ty.is_some_and(|ty| matches!(tree[ty], Expr::Name(Sym::OBJECT | Sym::ANY)))
+        })
+    }
+
     /// `left op right` for objects.
     pub(crate) fn special_operation(&mut self, id: ExprId, op: BinaryOp, l: Ty, r: Ty) -> Option<Ty> {
         if !matches!(l, Ty::Class(_)) && !matches!(r, Ty::Class(_)) {
             return None;
         }
         let names = (Sym::binary(op, Side::Left), Sym::binary(op, Side::Right));
+        let (l, r) = match self.tree[id] {
+            Expr::Binary(_, left, right) => self.settle_sides([(left, l), (right, r)], &[names.0, names.1]),
+            _ => (l, r),
+        };
         let (special, ty) = self.either(id, (l, r), names)?;
         self.note_built_in(id, special, [l, r]);
         self.out.specials.insert(Place::Whole(id), special);
@@ -605,7 +634,10 @@ impl Checker<'_, '_> {
             return Some(ty);
         }
         let name = Sym::binary(op, Side::Both);
-        let r = self.operand_of_change(op, l, right, r);
+        let mut r = self.operand_of_change(op, l, right, r);
+        if self.has_open_method(l, &[name, Sym::binary(op, Side::Left)]) {
+            r = self.settle_side(right, r);
+        }
         let (special, ty) = match self.accepts(right, l, name, r) {
             Some((class, function, name)) => (Special::new(class, name), self.result_of(function, class)),
             None if matches!(l, Ty::Class(_)) || matches!(r, Ty::Class(_)) => {

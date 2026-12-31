@@ -9,6 +9,7 @@ use crate::json::Unfinished;
 use crate::large::Larges;
 use crate::memos::Memo;
 use crate::objects::{self, Objects, Ref};
+#[cfg(unix)]
 use crate::os::shared::Shared;
 use crate::slots::Slots;
 use crate::text::{Outer, Text, Texts};
@@ -89,6 +90,7 @@ pub struct Context {
     /// JSON that isn't written completely.
     pub(crate) unfinished: Option<Box<Unfinished>>,
     pub(crate) memos: Option<Box<Slots<Memo>>>,
+    #[cfg(unix)]
     pub(crate) shared: Option<Box<Slots<Shared>>>,
     size: usize,
     /// The size of the output that a flush of CPython's text layer would leave alone, because it
@@ -177,6 +179,7 @@ impl Context {
             tries: None,
             unfinished: None,
             memos: None,
+            #[cfg(unix)]
             shared: None,
             size: 0,
             seed: 0,
@@ -197,6 +200,7 @@ impl Context {
 
     /// All that there is to prepare for a program without objects.
     pub(crate) fn prepare_output(&mut self) {
+        (0..3).for_each(os::use_bytes);
         self.interactive = os::is_terminal(1);
     }
 
@@ -389,7 +393,7 @@ impl Context {
         if let Some(kept) = &mut outer.kept {
             kept.append(&mut outer.waiting);
         } else if bytes.is_empty() || outer.waiting.len() > BUFFER || !is_early && bytes.contains(&b'\n') {
-            if !os::write_all(1, &outer.waiting) {
+            if !write_output(&outer.waiting, outer.settled) {
                 os::leave(1);
             }
             outer.waiting.clear();
@@ -556,8 +560,8 @@ impl Context {
         self.flush();
         if let Some(texts) = self.known_texts() {
             texts.kept = None;
-            if let Some(Outer { kept: None, waiting, .. }) = texts.outer.first() {
-                os::write_all(1, waiting);
+            if let Some(Outer { kept: None, waiting, settled }) = texts.outer.first() {
+                write_output(waiting, *settled);
             }
         }
         if let Some(finish) = self.files.as_ref().map(|files| files.finish) {
@@ -580,7 +584,7 @@ impl Context {
             (self.size, self.settled) = (0, 0);
             return;
         }
-        if !os::write_all(1, &self.buffer[..self.size]) {
+        if !write_output(&self.buffer[..self.size], self.settled) {
             // The reader has closed the pipe, for example after `| head`.
             os::leave(1);
         }
@@ -591,6 +595,16 @@ impl Context {
 /// Says what a traceback ends with from here on.
 pub(crate) fn set_last_line(cx: &mut Context, line: Text) {
     cx.last_line = Some(line);
+}
+
+/// Writes output that starts with raw bytes, up to `settled`. Returns whether that worked.
+fn write_output(output: &[u8], settled: usize) -> bool {
+    if cfg!(unix) {
+        // Text is written like bytes here, so both go out at once.
+        return os::write_all(1, output);
+    }
+    let (raw, text) = output.split_at(if settled == UNKNOWN { 0 } else { settled });
+    os::write_all(1, raw) && os::write_text(1, text)
 }
 
 /// Starts to keep the output of a docstring's example instead of writing it.

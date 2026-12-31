@@ -1127,6 +1127,11 @@ impl Builder<'_, '_, '_> {
             return if op == CompareOp::Eq { equal } else { self.not(equal) };
         }
         if let CompareOp::Eq | CompareOp::Ne = op
+            && self.are_unlike(left, right)
+        {
+            return self.constant(Constant::Bool(op == CompareOp::Ne));
+        }
+        if let CompareOp::Eq | CompareOp::Ne = op
             && let Some(equal) = self.equal_to_row(left, right).or_else(|| self.equal_to_row(right, left))
         {
             return if op == CompareOp::Eq { equal } else { self.not(equal) };
@@ -1148,7 +1153,7 @@ impl Builder<'_, '_, '_> {
         if let Some(positive) = positive
             && (self.is_union(left) || self.is_union(right))
         {
-            let equal = self.equal_unions(positive, left, right);
+            let equal = self.equal_unions(positive, left, right, false);
             return if op == positive { equal } else { self.not(equal) };
         }
         let is_value = |v| matches!(self.f.ty(v), Type::Value(_));

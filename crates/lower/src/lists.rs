@@ -1930,6 +1930,24 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         self.routine(Routine::SumEnd, &end[..2], Type::Float)
     }
 
+    /// Whether a whole number has room in a `long` of C, if that has fewer bits than ours. After a
+    /// start or an item without room, CPython doesn't keep track of what rounding loses.
+    fn is_long(&mut self, number: Val) -> Option<Val> {
+        if !cfg!(windows) {
+            return None;
+        }
+        let (least, most) = (self.int(i32::MIN.into()), self.int(i32::MAX.into()));
+        let (low, high) = (self.compare_ints(Order::Ge, number, least), self.compare_ints(Order::Le, number, most));
+        Some(self.emit(Op::Binary(Binary::And, low, high), Type::Bool))
+    }
+
+    /// Adds what rounding has lost to a sum, unless CPython doesn't keep track of that.
+    fn end_of_sum(&mut self, sum: Val, lost: Val, keeps_track: Option<Val>) -> Val {
+        let nothing = self.constant(crate::Constant::Float(0.0));
+        let lost = keeps_track.map_or(lost, |keeps| self.emit(Op::Select(keeps, lost, nothing), Type::Float));
+        self.routine(Routine::SumEnd, &[sum, lost], Type::Float)
+    }
+
     /// One more item of a sum of floats. Keeps track of what rounding loses, as Python does.
     fn add_float(&mut self, sum: Val, lost: Val, item: Val) -> [Val; 2] {
         let float = |b: &mut Self, op, x, y| b.emit(Op::Binary(op, x, y), Type::Float);
@@ -1954,9 +1972,15 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             Some(start) => whole = self.widen(start),
             None => {}
         }
-        let first = [whole, sum, nothing, is_float];
+        // A start that is a `bool` isn't a number for CPython here.
+        let is_number = start.is_none_or(|start| self.f.ty(start) != Type::Bool);
+        let keeps_track =
+            if is_number { self.is_long(whole) } else { Some(self.constant(crate::Constant::Bool(false))) };
+        let first: Vec<Val> = [whole, sum, nothing, is_float].into_iter().chain(keeps_track).collect();
         let end = self.go_over(source, &first, &Mutations::default(), &mut |b, item, _, state| {
-            let &[whole, sum, lost, was_float] = state else { unreachable!("it starts with four") };
+            let &[whole, sum, lost, was_float, ref keeps_track @ ..] = state else {
+                unreachable!("it starts with four")
+            };
             let found = b.tag(item);
             let types = b.choices(b.f.ty(item)).expect("it is a union");
             let (mut own, mut value, mut is_float) = (b.int(0), nothing, b.constant(crate::Constant::Bool(false)));
@@ -1982,15 +2006,24 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             let [next, next_lost] = b.add_float(sum, lost, value);
             let next = b.emit(Op::Select(was_float, next, first), Type::Float);
             let next_lost = b.emit(Op::Select(was_float, next_lost, lost), Type::Float);
-            vec![next_whole, next, next_lost, b.emit(Op::Binary(Binary::Or, was_float, is_float), Type::Bool)]
+            let is_float = b.emit(Op::Binary(Binary::Or, was_float, is_float), Type::Bool);
+            let mut next = vec![next_whole, next, next_lost, is_float];
+            for &so_far in keeps_track {
+                next.push(match b.is_long(own) {
+                    Some(is_long) => b.emit(Op::Binary(Binary::And, so_far, is_long), Type::Bool),
+                    None => so_far,
+                });
+            }
+            next
         });
+        let keeps_track = end.get(4).copied();
         if !matches!(wanted, Type::Value(_)) {
             // The items are an `int` or a `bool`, or it starts with a `float`.
             let is_whole = wanted == Type::Int;
-            return if is_whole { end[0] } else { self.routine(Routine::SumEnd, &end[1..3], Type::Float) };
+            return if is_whole { end[0] } else { self.end_of_sum(end[1], end[2], keeps_track) };
         }
         let as_float = |b: &mut Self| {
-            let sum = b.routine(Routine::SumEnd, &end[1..3], Type::Float);
+            let sum = b.end_of_sum(end[1], end[2], keeps_track);
             b.fit(sum, wanted)
         };
         self.either(end[3], as_float, |b| b.fit(end[0], wanted))

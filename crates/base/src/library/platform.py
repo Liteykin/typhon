@@ -8,6 +8,7 @@ from typing import Iterator, NamedTuple
 def RefuseLater(allowed: bool, text: str) -> None: ...
 
 _IS_MAC = sys.platform == "darwin"
+_IS_WINDOWS = sys.platform == "win32"
 
 class uname_result:
     def __init__(self, system: str, node: str, release: str, version: str, machine: str) -> None:
@@ -46,6 +47,9 @@ class uname_result:
         )
 
 def uname() -> uname_result:
+    if _IS_WINDOWS:
+        release, version, _, _ = win32_ver()
+        return uname_result("Windows", SystemText(4, 0), release, version, SystemText(5, 0))
     system, node, release, version, machine = SystemText(4, 0).split("\0")
     return uname_result(system, node, release, version, machine)
 
@@ -67,6 +71,8 @@ def machine() -> str:
 def processor() -> str:
     if _IS_MAC:
         return "arm" if uname().machine == "arm64" else "i386"
+    if _IS_WINDOWS:
+        return SystemText(8, 0)
     try:
         name = subprocess.check_output(["uname", "-p"], stderr=subprocess.DEVNULL, text=True).strip()
     except (OSError, subprocess.CalledProcessError):
@@ -76,6 +82,8 @@ def processor() -> str:
 # What is given for the parts only counts if nothing is known about the program.
 def architecture(executable: str | None = None, bits: str = "", linkage: str = "") -> tuple[str, str]:
     if executable is None:
+        if _IS_WINDOWS:
+            return bits or "64bit", "WindowsPE"
         return "64bit", "Mach-O" if _IS_MAC else "ELF"
     RefuseLater(not executable, "asking for the architecture of another program is not supported yet")
     return bits or "64bit", linkage
@@ -91,13 +99,26 @@ def mac_ver(
     return found, ("", "", ""), uname().machine
 
 def libc_ver(executable: str | None = None, lib: str = "", version: str = "", chunksize: int = 16384) -> tuple[str, str]:
-    RefuseLater(_IS_MAC and executable is None, "asking for the C library is not supported on this system yet")
+    RefuseLater(sys.platform != "linux" and executable is None, "asking for the C library is not supported on this system yet")
     return lib, version
 
+# The first build of each version of Windows that people know by another name.
+_CLIENTS = ((22000, "11"), (0, "10"))
+_SERVERS = ((26100, "2025Server"), (20348, "2022Server"), (17763, "2019Server"), (0, "2016Server"))
+
 def win32_ver(release: str = "", version: str = "", csd: str = "", ptype: str = "") -> tuple[str, str, str, str]:
-    return release, version, csd, ptype
+    if not _IS_WINDOWS:
+        return release, version, csd, ptype
+    found = sys.getwindowsversion()
+    RefuseLater((found.major, found.minor) == (10, 0), "this version of Windows is not supported yet")
+    release = [name for first, name in (_CLIENTS if found.product_type == 1 else _SERVERS) if first <= found.build][0]
+    pack = f"SP{found.service_pack_major}" + (f".{found.service_pack_minor}" if found.service_pack_minor else "")
+    return release, f"10.0.{found.build}", pack, SystemText(6, 0)
 
 def platform(aliased: bool = False, terse: bool = False) -> str:
+    if _IS_WINDOWS:
+        release, version, pack, _ = win32_ver()
+        return f"Windows-{release}" if terse else f"Windows-{release}-{version}-{pack}"
     RefuseLater(_IS_MAC, "the name of the whole platform is not supported on this system yet")
     parts = ["macOS", mac_ver()[0]]
     if not terse:
@@ -155,10 +176,10 @@ def ios_ver(system: str = "", release: str = "", model: str = "", is_simulator: 
     return IOSVersionInfo(system, release, model, is_simulator)
 
 def win32_edition() -> str | None:
-    return None
+    return SystemText(7, 0) or None if _IS_WINDOWS else None
 
 def win32_is_iot() -> bool:
-    return False
+    return win32_edition() in ("IoTUAP", "NanoServer", "WindowsCoreHeadless", "IoTEdgeOS")
 
 # The names that some systems are sold under.
 def system_alias(system: str, release: str, version: str) -> tuple[str, str, str]:

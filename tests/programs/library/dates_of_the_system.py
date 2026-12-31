@@ -1,3 +1,4 @@
+# Only on Unix: it uses `clock_gettime`, and formats that Windows refuses.
 """Dates and times as the system's own functions tell them, also in a time zone that the program sets."""
 
 import calendar

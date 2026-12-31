@@ -1,3 +1,4 @@
+# Only on Unix: there is no `locale` on Windows yet.
 """Amounts of money in languages that put signs and names in rare places, and what is wrong with a language."""
 
 import locale

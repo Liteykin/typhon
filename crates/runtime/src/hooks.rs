@@ -26,7 +26,7 @@ pub struct Answerer {
     pub address: usize,
     /// Finds its wide version, which has to answer while objects have large numbers. `None` if that
     /// makes no difference, or if the function tests that itself.
-    pub find_wide: Option<extern "C" fn(&mut Context, usize) -> usize>,
+    pub find_wide: Option<fn(&mut Context, usize) -> usize>,
 }
 
 /// Asks the class of a shape about one or two objects, if it has a method for that.
@@ -85,7 +85,7 @@ unsafe extern "C" fn call(context: *mut Context, object: usize, other: usize, fu
 /// `function` must be the address of an answer to this kind of question.
 #[cfg(target_arch = "x86_64")]
 #[unsafe(naked)]
-unsafe extern "C" fn call(context: *mut Context, object: usize, other: usize, function: usize) -> i64 {
+unsafe extern "sysv64" fn call(context: *mut Context, object: usize, other: usize, function: usize) -> i64 {
     naked_asm!(
         "push rbp",
         "mov rbp, rsp",
@@ -225,6 +225,11 @@ pub fn can_be_weak(cx: &Context, object: Ref) -> bool {
 /// Asks for what the variables of the modules have, once the program ends.
 pub fn tell_last(cx: &mut Context) {
     ask(cx, (0, Hook::Last), [None, None]);
+}
+
+/// Lets the program look at the signals that have come. Returns `false` if it has nothing for them.
+pub fn tell_signal(cx: &mut Context) -> bool {
+    ask(cx, (0, Hook::Signal), [None, None]).is_some()
 }
 
 /// The plain value that a member of an enum or a named tuple stands for.

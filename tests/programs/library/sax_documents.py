@@ -193,7 +193,8 @@ def sources() -> None:
     attempt(lambda: xml.sax.parse("nosuch.xml", Shows()))
     attempt(lambda: xml.sax.parse("", Shows()))
     attempt(lambda: xml.sax.parse(xmlreader.InputSource(), Shows()))
-    with tempfile.TemporaryDirectory() as folder:
+    # CPython leaves files open after an error, and then Windows keeps their folder.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         os.chdir(folder)
         with open("some.xml", "w") as file:
             file.write("<a>\n<b></a>")

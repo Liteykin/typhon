@@ -1,13 +1,13 @@
-# Later: MimeTypes.read_windows_registry
 # What kind of data a file has, by the end of its name.
 import os
 import posixpath
 from io import TextIOWrapper, open
-from typing import Iterable
+from typing import Callable, Iterable
 from urllib.parse import urlparse
 from warnings import _deprecated_here
 
-knownfiles = [
+# Anybody may make files with such names on Windows.
+knownfiles: list[str] = [] if os.name == "nt" else [
     "/etc/mime.types",
     "/etc/httpd/mime.types",
     "/etc/httpd/conf/mime.types",
@@ -70,6 +70,8 @@ _TYPES = (
     "mpe=video/mpeg mpg=video/mpeg ogv=video/ogg mov=video/quicktime qt=video/quicktime webm=video/webm "
     "avi=video/vnd.avi m4v=video/x-m4v wmv=video/x-ms-wmv movie=video/x-sgi-movie"
 )
+
+def SystemText(what: int, number: int) -> str: ...
 
 def _default_types() -> dict[str, str]:
     return {"." + end: kind for end, _, kind in [row.partition("=") for row in _TYPES.split()]}
@@ -141,7 +143,9 @@ class MimeTypes:
         if parts.scheme == "data":
             return self._of_data(parts.path)
         # A single letter is the name of a disk.
-        return self.guess_file_type(parts.path if len(parts.scheme) > 1 else url, strict=strict)
+        if len(parts.scheme) < 2:
+            return self.guess_file_type(url, strict=strict)
+        return self._of_name(parts.path, strict, posixpath.splitext)
 
     # The type stands before the data, and is plain text if nothing is said.
     def _of_data(self, rest: str) -> tuple[str | None, str | None]:
@@ -152,12 +156,17 @@ class MimeTypes:
         return kind if "/" in kind and "=" not in kind else "text/plain", None
 
     def guess_file_type(self, path: str, *, strict: bool = True) -> tuple[str | None, str | None]:
-        base, end = posixpath.splitext(path)
+        return self._of_name(os.path.splitdrive(path)[1], strict, os.path.splitext)
+
+    def _of_name(
+        self, path: str, strict: bool, splitext: Callable[[str], tuple[str, str]],
+    ) -> tuple[str | None, str | None]:
+        base, end = splitext(path)
         while end.lower() in self.suffix_map:
-            base, end = posixpath.splitext(base + self.suffix_map[end.lower()])
+            base, end = splitext(base + self.suffix_map[end.lower()])
         encoding = self.encodings_map.get(end)
         if encoding is not None:
-            end = posixpath.splitext(base)[1]
+            end = splitext(base)[1]
         end = end.lower()
         kind = self.types_map[1].get(end)
         if kind is None and not strict:
@@ -174,6 +183,13 @@ class MimeTypes:
     def guess_extension(self, type: str, strict: bool = True) -> str | None:
         found = self.guess_all_extensions(type, strict)
         return found[0] if found else None
+
+    # What Windows knows about the names of files. Other systems have nothing like that.
+    def read_windows_registry(self, strict: bool = True) -> None:
+        if os.name == "nt":
+            found = SystemText(12, 0).split("\0")
+            for end, kind in zip(found[::2], found[1::2]):
+                self._add(kind, end, strict)
 
     def read(self, filename: str, strict: bool = True) -> None:
         with open(filename, encoding="utf-8") as file:
@@ -197,6 +213,7 @@ def init(files: list[str] | None = None) -> None:
     names = files or []
     if files is None or not _own:
         _own[:] = [MimeTypes()]
+        _own[0].read_windows_registry()
         names = knownfiles + names
     known = _own[0]
     for name in names:

@@ -14,6 +14,13 @@ const DATA: &str = "__annotate_func__ __annotations_cache__ __dataclass_fields__
 const GENERIC: &str = "__class_getitem__ __orig_bases__ __parameters__ __type_params__";
 const ABSTRACT: &str = "__abstractmethods__ __slots__ _abc_impl";
 
+/// What a failure of the system has.
+const OF_SYSTEM: &str = if cfg!(windows) {
+    "characters_written errno filename filename2 strerror winerror"
+} else {
+    "characters_written errno filename filename2 strerror"
+};
+
 /// The exceptions that have more than all others.
 const ERRORS: [(&str, &str); 14] = [
     ("AttributeError", "name obj"),
@@ -22,7 +29,7 @@ const ERRORS: [(&str, &str); 14] = [
     ("ImportCycleError", "msg name name_from path"),
     ("ImportError", "msg name name_from path"),
     ("NameError", "name"),
-    ("OSError", "characters_written errno filename filename2 strerror"),
+    ("OSError", OF_SYSTEM),
     ("StopIteration", "value"),
     ("SyntaxError", "_metadata end_lineno end_offset filename lineno msg offset print_file_and_line text"),
     ("SystemExit", "code"),

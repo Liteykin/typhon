@@ -1,24 +1,29 @@
 # Paths as Windows has them. Where a function needs a system, it asks the one that is there.
-from os.path import _environ, abspath as _abspath
-from os.path import commonprefix
-from os.path import exists
-from os.path import getatime
-from os.path import getctime
-from os.path import getmtime
-from os.path import getsize
-from os.path import isdevdrive
-from os.path import isdir
-from os.path import isfile
-from os.path import isjunction
-from os.path import islink
-from os.path import lexists
-from os.path import samefile
-from os.path import sameopenfile
-from os.path import samestat
-from os.path import ALLOW_MISSING
-from os.path import ALL_BUT_LAST
-from os.path import _Strict
+from builtins.environ import environ as _environ
+from builtins.system import _failure
+from genericpath import commonprefix
+from genericpath import exists
+from genericpath import getatime
+from genericpath import getctime
+from genericpath import getmtime
+from genericpath import getsize
+from genericpath import isdir
+from genericpath import isfile
+from genericpath import isjunction
+from genericpath import islink
+from genericpath import lexists
+from genericpath import samefile
+from genericpath import sameopenfile
+from genericpath import samestat
+from genericpath import ALLOW_MISSING
+from genericpath import ALL_BUT_LAST
+from genericpath import _Strict
 from typing import Iterable, StrPath
+def LastFailure() -> int: ...
+def OsHere() -> str: ...
+def OsLink(path: str) -> str: ...
+def OsWhole(path: str, what: int) -> str: ...
+def SysPlatform() -> str: ...
 def RefuseLater(allowed: bool, text: str) -> None: ...
 
 curdir = "."
@@ -31,21 +36,47 @@ defpath = ".;C:\\bin"
 devnull = "nul"
 supports_unicode_filenames = True
 
+_is_here = SysPlatform() == "win32"
+
+# What `OsWhole` makes of a path, or nothing after a failure.
+_FULL = 0
+_FINAL = 1
+_DISK = 2
+_LAST_NAME = 3
+_DEV_DRIVE = 5
+_SMALL = 4
+
 def normcase(s: StrPath, /) -> str:
-    return s.replace("/", "\\").lower()
+    path = s.replace("/", "\\")
+    if _is_here and not path.isascii():
+        return "\0".join([OsWhole(part, _SMALL) for part in path.split("\0")])
+    return path.lower()
 
 # A drive is a letter with a colon, or the first two names after two separators.
 def splitroot(p: StrPath, /) -> tuple[str, str, str]:
-    path = p.replace("/", "\\")
-    size = 0
+    size = _drive_size(p)
+    root = size + 1 if p[size:size + 1] in ("\\", "/") else size
+    return p[:size], p[size:root], p[root:]
+
+# What `pathlib` asks for: the path without parts that say nothing, and where the drive ends.
+def _cleaned(path: str) -> str:
+    drive, root, rest = splitroot(path.replace("/", "\\"))
+    if not root and drive.startswith("\\") and not drive.endswith("\\"):
+        words = drive.split("\\")
+        if len(words) == 6 or len(words) == 4 and words[2] not in "?.":
+            root = "\\"
+    parts = [part for part in rest.split("\\") if part and part != "."]
+    if not drive and not root and parts and _drive_size(parts[0]):
+        parts.insert(0, ".")
+    return drive + root + "\\".join(parts) or "."
+
+def _drive_size(path: str) -> int:
+    path = path.replace("/", "\\")
     if path.startswith("\\\\"):
         server = path.find("\\", 8 if path[:8].upper() == "\\\\?\\UNC\\" else 2)
         share = path.find("\\", server + 1) if server >= 0 else -1
-        size = share if share >= 0 else len(p)
-    elif path[1:2] == ":" and path[0] != "\\":
-        size = 2
-    root = size + 1 if path[size:size + 1] == "\\" else size
-    return p[:size], p[size:root], p[root:]
+        return share if share >= 0 else len(path)
+    return 2 if path[1:2] == ":" and path[0] != "\\" else 0
 
 def splitdrive(p: StrPath, /) -> tuple[str, str]:
     drive, root, rest = splitroot(p)
@@ -109,10 +140,109 @@ def normpath(path: StrPath) -> str:
     return drive + root + "\\".join(parts) or "."
 
 def abspath(path: StrPath) -> str:
-    return normpath(path if isabs(path) else join(_abspath("."), path))
+    if _is_here and "\0" not in path and (full := OsWhole(normpath(path), _FULL)):
+        return full
+    if isabs(path):
+        return normpath(path)
+    drive, root, rest = splitroot(path)
+    if not _is_here or not drive and not root:
+        return normpath(join(OsHere(), path))
+    start = "" if "\0" in drive else OsWhole(drive + root, _FULL)
+    return normpath(join(start, rest) if start else drive + "\\" + rest)
+
+# The failures after which the rest of a path stays as it is written.
+_ENDS_LINKS = (1, 2, 3, 5, 21, 32, 50, 67, 87, 4390, 4392, 4393)
+_ENDS_PATHS = (1, 2, 3, 5, 21, 32, 50, 53, 65, 67, 87, 123, 161, 1005, 1920, 1921)
+_IS_CLOSED = (1, 5, 32, 50, 87, 1920, 1921)
+_NOT_FOUND = (2, 3, 15, 18, 53, 67, 161, 206)
+
+# Whether the last failure, which was for this path, is one of these. Unless any of them is fine,
+# those that don't say that there is no such file are exceptions.
+def _is_known(path: str, known: tuple[int, ...], is_any_fine: bool) -> bool:
+    number = -LastFailure()
+    if not is_any_fine and number not in _NOT_FOUND:
+        raise _failure(-number, repr(path))
+    return number in known
+
+# Where a link leads after all others, or `None` if nobody can say that.
+def _end_of(path: str, is_any_fine: bool) -> str | None:
+    seen: set[str] = set()
+    while normcase(path) not in seen:
+        seen.add(normcase(path))
+        try:
+            target = OsLink(path)
+        except OSError:
+            return path if _is_known(path, _ENDS_LINKS, is_any_fine) else None
+        except ValueError:
+            return path
+        if not isabs(target):
+            # Only for links it is known where such a path starts.
+            if not islink(path):
+                return path
+            folder = dirname(path)
+            final = OsWhole(folder, _FINAL)
+            if not final and not _is_known(folder, _ENDS_LINKS, is_any_fine):
+                return None
+            target = normpath(join(final or folder, target))
+        path = target
+    return path
+
+def _with(path: str, rest: str) -> str:
+    return path + rest if path.endswith("\\") or not rest else path + "\\" + rest
+
+# The path of as much as there is, and then what isn't there.
+def _final_start(path: str, is_any_fine: bool) -> str:
+    rest = ""
+    while path:
+        final = OsWhole(path, _FINAL)
+        if final:
+            return _with(final, rest)
+        number = LastFailure()
+        if not _is_known(path, _ENDS_PATHS, is_any_fine):
+            raise _failure(number, repr(path))
+        target = _end_of(path, is_any_fine)
+        if target is not None and target != path:
+            return _with(target, rest)
+        # The folder knows the name of a file that can't be opened.
+        name = OsWhole(path, _LAST_NAME) if -number in _IS_CLOSED else ""
+        path, written = split(path)
+        name = name or written
+        if path and not name:
+            return path + rest
+        rest = _with(name, rest)
+    return rest
 
 def realpath(path: StrPath, /, *, strict: bool | _Strict = False) -> str:
-    return abspath(path)
+    path = normpath(path)
+    if not _is_here:
+        return abspath(path)
+    if normcase(path) == "nul":
+        return "\\\\.\\NUL"
+    is_long = path.startswith("\\\\?\\")
+    if not is_long and not isabs(path):
+        path = abspath(path)
+    if "\0" in path:
+        if strict is not False:
+            raise OSError("_getfinalpathname: embedded null character in path")
+        return normpath(path)
+    final, number = OsWhole(path, _FINAL), 0
+    if not final:
+        number = LastFailure()
+        is_lost = strict is ALL_BUT_LAST and not isdir(dirname(path))
+        if strict is True or strict is not False and (is_lost or -number not in _NOT_FOUND):
+            raise _failure(number, repr(path))
+        final = _final_start(path, strict is False)
+    if is_long or not final.startswith("\\\\?\\"):
+        return final
+    if final.startswith("\\\\?\\UNC\\"):
+        short = "\\\\" + final[8:]
+    elif final[5:7] == ":\\":
+        short = final[4:]
+    else:
+        return final
+    # It has to lead to the same file, or to none for the same reason.
+    same = OsWhole(short, _FINAL)
+    return short if same == final or not same and LastFailure() == number else final
 
 def relpath(path: StrPath, start: StrPath | None = None) -> str:
     if not path:
@@ -154,7 +284,22 @@ def ismount(path: StrPath) -> bool:
     drive, root, rest = splitroot(abspath(path))
     if drive and drive[0] in "\\/":
         return not rest
-    return root != "" and not rest
+    if root and not rest:
+        return True
+    if not _is_here:
+        return False
+    if "\0" in path:
+        raise ValueError("_getvolumepathname: embedded null character in path")
+    whole = abspath(path)
+    disk = OsWhole(whole, _DISK)
+    if not disk:
+        raise _failure(LastFailure(), repr(whole))
+    return whole.rstrip("\\/").casefold() == disk.rstrip("\\/").casefold()
+
+def isdevdrive(path: StrPath) -> bool:
+    if "\0" in path:
+        raise ValueError("_path_isdevdrive: embedded null character in path")
+    return _is_here and OsWhole(abspath(path), _DEV_DRIVE) != ""
 
 _NUMBERS = "123456789\xb9\xb2\xb3"
 
@@ -177,12 +322,12 @@ def expanduser(path: StrPath) -> str:
     while end < len(path) and path[end] not in "\\/":
         end += 1
     user, rest = path[1:end], path[end:]
-    if "USERPROFILE" in _environ:
-        home = _environ["USERPROFILE"]
-    elif "HOMEPATH" in _environ:
-        home = join(_environ.get("HOMEDRIVE", ""), _environ["HOMEPATH"])
-    else:
-        return path
+    home = _environ.get("USERPROFILE")
+    if home is None:
+        place = _environ.get("HOMEPATH")
+        if place is None:
+            return path
+        home = join(_environ.get("HOMEDRIVE", ""), place)
     if user:
         own = _environ.get("USERNAME")
         if user != own:

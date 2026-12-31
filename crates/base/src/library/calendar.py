@@ -1,4 +1,5 @@
 # Later: main January February
+# Later on Windows: LocaleHTMLCalendar LocaleTextCalendar different_locale
 # Calendars as numbers, as text and as HTML.
 from builtins.moments import _DAYS, _MONTHS, _SHORT_DAYS, _SHORT_MONTHS
 from time import struct_time

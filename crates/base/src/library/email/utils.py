@@ -2,8 +2,8 @@
 import datetime
 import os
 import random
-from socket import gethostname as _own_name
 import time
+from builtins.system import _own_name
 from collections.abc import Iterable
 from email.charset import Charset
 from typing import Any

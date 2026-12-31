@@ -1,3 +1,4 @@
+# Only on Unix: it uses `grp` and `pwd`, and Windows has no pipes among its files.
 """What paths do with files: kinds, owners, copies, moves and addresses."""
 import grp
 import os

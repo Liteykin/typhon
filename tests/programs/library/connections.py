@@ -1,3 +1,4 @@
+# Only on Unix: there are no sockets on Windows yet.
 """Connections inside of this computer."""
 
 import errno

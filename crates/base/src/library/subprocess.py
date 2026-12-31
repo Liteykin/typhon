@@ -1,21 +1,45 @@
-# Later: list2cmdline_windows Popen.universal_newlines Popen.text_mode Popen.encoding Popen.errors Popen.pipesize Popen(creationflags) Popen(extra_groups) Popen(group) Popen(startupinfo) Popen(user)
+# Windows: ABOVE_NORMAL_PRIORITY_CLASS BELOW_NORMAL_PRIORITY_CLASS CREATE_BREAKAWAY_FROM_JOB CREATE_DEFAULT_ERROR_MODE CREATE_NEW_CONSOLE CREATE_NEW_PROCESS_GROUP CREATE_NO_WINDOW DETACHED_PROCESS HIGH_PRIORITY_CLASS IDLE_PRIORITY_CLASS NORMAL_PRIORITY_CLASS REALTIME_PRIORITY_CLASS STARTF_FORCEOFFFEEDBACK STARTF_FORCEONFEEDBACK STARTF_USESHOWWINDOW STARTF_USESTDHANDLES STARTUPINFO STD_ERROR_HANDLE STD_INPUT_HANDLE STD_OUTPUT_HANDLE SW_HIDE
+# Later on Windows: Handle STARTUPINFO.hStdError STARTUPINFO.hStdInput STARTUPINFO.hStdOutput STARTUPINFO.lpAttributeList
+# Later: list2cmdline_windows Popen.universal_newlines Popen.text_mode Popen.encoding Popen.errors Popen.pipesize Popen(extra_groups) Popen(group) Popen(user)
 # Starts other programs.
 import os
 import time
-from builtins.system import _call, _exit_code, _failure, _pipe, _poll, _read_part, _write_part
-from errno import EAGAIN
+from builtins.programs import _KILL, _launched, _number_of, _result_of, _send
+from builtins.system import _call, _pipe, _poll, _read_part, _write_part
+from errno import EAGAIN, EINVAL, ENOSPC
 from io import TextIOWrapper, _BufferedFile, open
-from os.path import _environment
 from typing import Any, Callable, Iterable, Literal, Mapping, Protocol, Sequence
 
-def LastFailure() -> int: ...
-def ProcessStart(paths: str, arguments: str, folder: str, environment: str, numbers: str) -> int: ...
 def RefuseLater(allowed: bool, text: str) -> None: ...
 def SystemText(what: int, number: int) -> str: ...
 
 PIPE = -1
 STDOUT = -2
 DEVNULL = -3
+CREATE_NEW_CONSOLE = 0x10
+CREATE_NEW_PROCESS_GROUP = 0x200
+CREATE_NO_WINDOW = 0x8000000
+CREATE_DEFAULT_ERROR_MODE = 0x4000000
+CREATE_BREAKAWAY_FROM_JOB = 0x1000000
+DETACHED_PROCESS = 0x8
+ABOVE_NORMAL_PRIORITY_CLASS = 0x8000
+BELOW_NORMAL_PRIORITY_CLASS = 0x4000
+HIGH_PRIORITY_CLASS = 0x80
+IDLE_PRIORITY_CLASS = 0x40
+NORMAL_PRIORITY_CLASS = 0x20
+REALTIME_PRIORITY_CLASS = 0x100
+STARTF_USESTDHANDLES = 0x100
+STARTF_USESHOWWINDOW = 0x1
+STARTF_FORCEONFEEDBACK = 0x40
+STARTF_FORCEOFFFEEDBACK = 0x80
+STD_INPUT_HANDLE = 0xFFFFFFF6
+STD_OUTPUT_HANDLE = 0xFFFFFFF5
+STD_ERROR_HANDLE = 0xFFFFFFF4
+SW_HIDE = 0
+
+_IS_WINDOWS = os.name == "nt"
+# How much a pipe holds.
+_ROOM = 65536
 
 class _Path(Protocol):
     def __fspath__(self) -> str: ...
@@ -44,7 +68,7 @@ class CalledProcessError(SubprocessError):
         return f"Command {self.cmd!r} returned non-zero exit status {self.returncode}."
 
 class TimeoutExpired(SubprocessError):
-    def __init__(self, cmd: object, timeout: float, output: Any = None, stderr: Any = None) -> None:
+    def __init__(self, cmd: object, timeout: int | float, output: Any = None, stderr: Any = None) -> None:
         super().__init__(cmd, timeout)
         self.cmd = cmd
         self.timeout = timeout
@@ -57,6 +81,15 @@ class TimeoutExpired(SubprocessError):
 
     def __str__(self) -> str:
         return f"Command '{self.cmd}' timed out after {self.timeout} seconds"
+
+# How Windows starts a program, and how it shows its window.
+class STARTUPINFO:
+    def __init__(self, *, dwFlags: int = 0, wShowWindow: int = 0) -> None:
+        self.dwFlags = dwFlags
+        self.wShowWindow = wShowWindow
+
+    def copy(self) -> STARTUPINFO:
+        return STARTUPINFO(dwFlags=self.dwFlags, wShowWindow=self.wShowWindow)
 
 _SIGNALS = (
     " SIGHUP SIGINT SIGQUIT SIGILL SIGTRAP SIGABRT SIGEMT SIGFPE SIGKILL SIGBUS SIGSEGV SIGSYS SIGPIPE SIGALRM SIGTERM "
@@ -95,7 +128,12 @@ class _Letters:
         return data.decode(self._encoding, self._errors).replace("\r\n", "\n").replace("\r", "\n")
 
     def encode(self, text: str) -> bytes:
-        return text.encode(self._encoding, self._errors)
+        return (text.replace("\n", "\r\n") if _IS_WINDOWS else text).encode(self._encoding, self._errors)
+
+    # How many letters this was made of.
+    def count(self, data: bytes) -> int:
+        text = data.decode(self._encoding, "replace")
+        return len(text) - (text.count("\r\n") if _IS_WINDOWS else 0)
 
 # The same for a program that only decides while it runs whether it wants text.
 def _to_either(letters: _Letters | None) -> Callable[[bytes], str | bytes]:
@@ -266,7 +304,7 @@ class _Pipe[T]:
         self._out.extend(out)
         if len(self._out) > 8192 or self._bufsize == 1 and self._letters is not None and b"\n" in out:
             self.flush()
-        return len(out) if self._letters is None else len(out.decode(self._letters._encoding, "replace"))
+        return len(out) if self._letters is None else self._letters.count(out)
 
     def writelines(self, lines: Iterable[T]) -> None:
         for line in lines:
@@ -331,6 +369,7 @@ class Popen[T]:
         self._letters = _letters
         self.args: object = ""
         self.pid = 0
+        self._process = 0
         self.returncode: int | None = None
         self._in: _Pipe[T] | None = None
         self._out: _Pipe[T] | None = None
@@ -345,30 +384,27 @@ class Popen[T]:
     stdin: int | TextIOWrapper | _BufferedFile | None = None, stdout: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
         umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
     ) -> None:
         self.args = args
         words = _words(args)
-        if shell:
-            words = [_word(executable) if executable is not None else "/bin/sh", "-c", *words]
-        if not words:
-            raise IndexError("list index out of range")
-        program = words[0] if executable is None else _word(executable)
-        for word in [*words, program]:
-            if "\0" in word:
-                raise ValueError("embedded null byte")
-        paths = [program]
-        if not os.path.dirname(program):
-            paths = [os.path.join(folder, program) for folder in os.get_exec_path(None if env is None else dict(env))]
-        environment = _environment()
-        if env is not None:
-            for name in env:
-                if "=" in name or not name:
-                    raise ValueError("illegal environment variable name")
-            environment = "=" + "\0".join([f"{name}={env[name]}" for name in env])
-        folder = "" if cwd is None else _word(cwd)
+        if _IS_WINDOWS:
+            RefuseLater(not pass_fds, "`pass_fds` is not supported on Windows")
+            if not isinstance(args, str):
+                if shell and not isinstance(args, (list, tuple)):
+                    raise TypeError("path-like args is not allowed when shell is true")
+                words = [list2cmdline(words)]
+            info = STARTUPINFO() if startupinfo is None else startupinfo
+            wishes = [creationflags, info.dwFlags, info.wShowWindow]
+        else:
+            if creationflags != 0:
+                raise ValueError("creationflags is only supported on Windows platforms")
+            if any([file < 0 for file in pass_fds]):
+                raise ValueError("bad value(s) in fds_to_keep")
+            group = -1 if process_group is None else process_group
+            wishes = [int(start_new_session), group, umask, int(restore_signals), *pass_fds]
         # The ends that go to the other program, and those that stay here.
         ends = [-1, -1, -1]
         own = [-1, -1, -1]
@@ -380,12 +416,12 @@ class Popen[T]:
                 if not isinstance(file, int):
                     ends[place] = file.fileno()
                 elif file == PIPE:
-                    reads, writes = _pipe()
+                    reads, writes = _pipe(_ROOM)
                     ends[place] = reads if place == 0 else writes
                     own[place] = writes if place == 0 else reads
                     to_close.append(ends[place])
                 elif file == DEVNULL:
-                    ends[place] = os.open("/dev/null", os.O_RDWR)
+                    ends[place] = os.open(os.devnull, os.O_RDWR)
                     to_close.append(ends[place])
                 elif file == STDOUT and place == 2:
                     ends[place] = ends[1] if ends[1] >= 0 else 1
@@ -393,14 +429,8 @@ class Popen[T]:
                     raise ValueError("STDOUT can only be used for stderr")
                 else:
                     ends[place] = file
-            numbers = [
-                *ends, int(close_fds or bool(pass_fds)), int(start_new_session),
-                -1 if process_group is None else process_group, umask, int(restore_signals), *pass_fds
-            ]
-            process = ProcessStart(
-                "\0".join(paths), "\0".join(words), folder, environment, " ".join([str(number) for number in numbers])
-            )
-            failure = LastFailure()
+            program, folder = "" if executable is None else _word(executable), None if cwd is None else _word(cwd)
+            self._process = _launched(words, program, shell, folder, None if env is None else dict(env), ends, close_fds or bool(pass_fds), wishes)
         except BaseException:
             for file in own:
                 if file >= 0:
@@ -409,12 +439,7 @@ class Popen[T]:
         finally:
             for file in to_close:
                 _call(0, file)
-        if process < 0:
-            for file in own:
-                if file >= 0:
-                    _call(0, file)
-            raise _failure(failure, repr(folder if process == -2 else program))
-        self.pid = process
+        self.pid = _number_of(self._process)
         if own[0] >= 0:
             self._in = _Pipe(own[0], self._to, self._from, self._letters, bufsize, True)
         if own[1] >= 0:
@@ -462,33 +487,22 @@ class Popen[T]:
 
     def poll(self) -> int | None:
         if self.returncode is None:
-            self._ask(1)
+            self.returncode = _result_of(self._process, False)
         return self.returncode
 
-    # Asks the system whether the program has ended, or waits for that.
-    def _ask(self, options: int) -> None:
-        try:
-            found = _call(6, self.pid, options)
-        except ChildProcessError:
-            self.returncode = 0
-            return
-        if found // 4294967296 == self.pid:
-            self.returncode = _exit_code(found % 4294967296)
-
-    def wait(self, timeout: float | None = None) -> int:
+    def wait(self, timeout: int | float | None = None) -> int:
         if self.returncode is None:
             if timeout is None:
-                self._ask(0)
+                self.returncode = _result_of(self._process, True)
             else:
                 self._wait_until(time.monotonic() + timeout, timeout)
         code = self.returncode
         return 0 if code is None else code
 
-    def _wait_until(self, end: float, timeout: float) -> None:
+    def _wait_until(self, end: float, timeout: int | float) -> None:
         pause = 0.0005
         while True:
-            self._ask(1)
-            if self.returncode is not None:
+            if self.poll() is not None:
                 return
             left = end - time.monotonic()
             if left <= 0:
@@ -498,19 +512,16 @@ class Popen[T]:
 
     def send_signal(self, sig: int) -> None:
         if self.poll() is None:
-            try:
-                _call(4, self.pid, sig)
-            except ProcessLookupError:
-                pass
+            _send(self._process, sig)
 
     def terminate(self) -> None:
         self.send_signal(15)
 
     def kill(self) -> None:
-        self.send_signal(9)
+        self.send_signal(_KILL)
 
     def communicate(
-        self, input: T | None = None, timeout: float | None = None, _place: str = __place__
+        self, input: T | None = None, timeout: int | float | None = None, _place: str = __place__
     ) -> tuple[T, Any]:
         self._exchange_all(None if input is None else self._from(input), timeout)
         out = self._output(0)
@@ -524,7 +535,7 @@ class Popen[T]:
     def _output(self, place: int) -> T | None:
         return self._to(b"".join(self._parts[place])) if (self._out, self._err)[place] is not None else None
 
-    def _exchange_all(self, input: bytes | None, timeout: float | None) -> None:
+    def _exchange_all(self, input: bytes | None, timeout: int | float | None) -> None:
         end = None if timeout is None else time.monotonic() + timeout
         if input is not None:
             if self._input is not None:
@@ -552,7 +563,7 @@ class Popen[T]:
                 pass
 
     # Sends what is there to send while it reads all that comes.
-    def _exchange(self, end: float | None, timeout: float) -> None:
+    def _exchange(self, end: float | None, timeout: int | float) -> None:
         while True:
             sends = self._in
             out = self._out
@@ -583,6 +594,8 @@ class Popen[T]:
                         pipe.close()
 
     def _so_far(self) -> tuple[bytes | None, bytes | None]:
+        if _IS_WINDOWS:
+            return None, None
         out, err = b"".join(self._parts[0]), b"".join(self._parts[1])
         return out or None, err or None
 
@@ -594,7 +607,12 @@ class Popen[T]:
             if self._sent < len(data):
                 # So much always fits when there is room at all.
                 self._sent += _write_part(file, data[self._sent:self._sent + 512])
-        except BrokenPipeError:
+        except OSError as error:
+            # Windows says so if there is too little room, or if the program doesn't read any more.
+            if error.errno == ENOSPC:
+                return
+            if not isinstance(error, BrokenPipeError) and not (_IS_WINDOWS and error.errno == EINVAL):
+                raise
             self._sent = len(data)
         if self._sent >= len(data):
             self._close_input()
@@ -606,7 +624,7 @@ def Popen(
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, *,
     text: Literal[True], universal_newlines: bool | None = None, encoding: str | None = None,
     errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> Popen[str]:
@@ -614,7 +632,7 @@ def Popen(
     process: Popen[str] = Popen(letters.decode, letters.encode, letters)
     process._start(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, restore_signals,
-        start_new_session, pass_fds, umask, pipesize, process_group
+        start_new_session, pass_fds, startupinfo, creationflags, umask, pipesize, process_group
     )
     return process
 
@@ -625,7 +643,7 @@ def Popen(
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, *,
     text: bool | None = None, universal_newlines: bool | None = None, encoding: str,
     errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> Popen[str]:
@@ -633,7 +651,7 @@ def Popen(
     process: Popen[str] = Popen(letters.decode, letters.encode, letters)
     process._start(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, restore_signals,
-        start_new_session, pass_fds, umask, pipesize, process_group
+        start_new_session, pass_fds, startupinfo, creationflags, umask, pipesize, process_group
     )
     return process
 
@@ -644,7 +662,7 @@ def Popen(
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, *,
     text: bool | None = None, universal_newlines: Literal[True], encoding: str | None = None,
     errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> Popen[str]:
@@ -652,7 +670,7 @@ def Popen(
     process: Popen[str] = Popen(letters.decode, letters.encode, letters)
     process._start(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, restore_signals,
-        start_new_session, pass_fds, umask, pipesize, process_group
+        start_new_session, pass_fds, startupinfo, creationflags, umask, pipesize, process_group
     )
     return process
 
@@ -663,7 +681,7 @@ def Popen(
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, *,
     text: bool | None = None, universal_newlines: bool | None = None, encoding: str | None = None,
     errors: str, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> Popen[str]:
@@ -671,7 +689,7 @@ def Popen(
     process: Popen[str] = Popen(letters.decode, letters.encode, letters)
     process._start(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, restore_signals,
-        start_new_session, pass_fds, umask, pipesize, process_group
+        start_new_session, pass_fds, startupinfo, creationflags, umask, pipesize, process_group
     )
     return process
 
@@ -682,14 +700,14 @@ def Popen(
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, *,
     text: Literal[False] | None = None, universal_newlines: Literal[False] | None = None,
     encoding: Literal[None] = None, errors: Literal[None] = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> Popen[bytes]:
     process: Popen[bytes] = Popen(_same, _same, None)
     process._start(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, restore_signals,
-        start_new_session, pass_fds, umask, pipesize, process_group
+        start_new_session, pass_fds, startupinfo, creationflags, umask, pipesize, process_group
     )
     return process
 
@@ -700,7 +718,7 @@ def Popen(
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, *,
     text: bool | None = None, universal_newlines: bool | None = None,
     encoding: str | None = None, errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> Popen[str | bytes]:
@@ -710,18 +728,18 @@ def Popen(
     process: Popen[str | bytes] = Popen(_to_either(letters), _from_either(letters), letters)
     process._start(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, restore_signals,
-        start_new_session, pass_fds, umask, pipesize, process_group
+        start_new_session, pass_fds, startupinfo, creationflags, umask, pipesize, process_group
     )
     return process
 
 def run(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: str | None = None,
-    capture_output: bool = False, timeout: float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
+    capture_output: bool = False, timeout: int | float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None, stdout: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: Literal[True], universal_newlines: bool | None = None, encoding: str | None = None,
     errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> CompletedProcess[str]:
@@ -736,7 +754,7 @@ def run(
         stderr = PIPE
     process = Popen(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, text=True, encoding=encoding, errors=errors, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[str](args, process.wait(), process._output(0), process._output(1))
@@ -746,12 +764,12 @@ def run(
 
 def run(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: str | None = None,
-    capture_output: bool = False, timeout: float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
+    capture_output: bool = False, timeout: int | float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None, stdout: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: bool | None = None, universal_newlines: bool | None = None, encoding: str,
     errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> CompletedProcess[str]:
@@ -766,7 +784,7 @@ def run(
         stderr = PIPE
     process = Popen(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, text=True, encoding=encoding, errors=errors, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[str](args, process.wait(), process._output(0), process._output(1))
@@ -776,12 +794,12 @@ def run(
 
 def run(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: str | None = None,
-    capture_output: bool = False, timeout: float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
+    capture_output: bool = False, timeout: int | float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None, stdout: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: bool | None = None, universal_newlines: Literal[True], encoding: str | None = None,
     errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> CompletedProcess[str]:
@@ -796,7 +814,7 @@ def run(
         stderr = PIPE
     process = Popen(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, text=True, encoding=encoding, errors=errors, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[str](args, process.wait(), process._output(0), process._output(1))
@@ -806,12 +824,12 @@ def run(
 
 def run(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: str | None = None,
-    capture_output: bool = False, timeout: float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
+    capture_output: bool = False, timeout: int | float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None, stdout: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: bool | None = None, universal_newlines: bool | None = None, encoding: str | None = None,
     errors: str, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> CompletedProcess[str]:
@@ -826,7 +844,7 @@ def run(
         stderr = PIPE
     process = Popen(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, text=True, encoding=encoding, errors=errors, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[str](args, process.wait(), process._output(0), process._output(1))
@@ -836,12 +854,12 @@ def run(
 
 def run(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: bytes | None = None,
-    capture_output: bool = False, timeout: float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
+    capture_output: bool = False, timeout: int | float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None, stdout: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: Literal[False] | None = None, universal_newlines: Literal[False] | None = None,
     encoding: Literal[None] = None, errors: Literal[None] = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> CompletedProcess[bytes]:
@@ -856,7 +874,7 @@ def run(
         stderr = PIPE
     process = Popen(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[bytes](args, process.wait(), process._output(0), process._output(1))
@@ -866,12 +884,12 @@ def run(
 
 def run(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: str | bytes | None = None,
-    capture_output: bool = False, timeout: float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
+    capture_output: bool = False, timeout: int | float | None = None, check: bool = False, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None, stdout: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: bool | None = None, universal_newlines: bool | None = None,
     encoding: str | None = None, errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> CompletedProcess[str | bytes]:
@@ -887,7 +905,7 @@ def run(
     process = Popen(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, text=text, universal_newlines=universal_newlines,
         encoding=encoding, errors=errors, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[str | bytes](args, process.wait(), process._output(0), process._output(1))
@@ -895,10 +913,17 @@ def run(
         done.check_returncode()
     return done
 
-def _finish[T](process: Popen[T], data: bytes | None, timeout: float | None) -> None:
+def _finish[T](process: Popen[T], data: bytes | None, timeout: int | float | None) -> None:
     with process:
         try:
             process._exchange_all(data, timeout)
+        except TimeoutExpired as error:
+            process.kill()
+            if _IS_WINDOWS:
+                process._exchange_all(None, None)
+                error.output, error.stderr = process._output(0), process._output(1)
+            process.wait()
+            raise
         except BaseException:
             process.kill()
             process.wait()
@@ -906,12 +931,12 @@ def _finish[T](process: Popen[T], data: bytes | None, timeout: float | None) -> 
 
 def check_output(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: str | None = None,
-    timeout: float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
+    timeout: int | float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: Literal[True], universal_newlines: bool | None = None, encoding: str | None = None,
     errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> str:
@@ -921,7 +946,7 @@ def check_output(
         stdin = PIPE
     process = Popen(
         args, bufsize, executable, stdin, PIPE, stderr, None, close_fds, shell, cwd, env, text=True, encoding=encoding, errors=errors, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[str](args, process.wait(), process._output(0), process._output(1))
@@ -930,12 +955,12 @@ def check_output(
 
 def check_output(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: str | None = None,
-    timeout: float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
+    timeout: int | float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: bool | None = None, universal_newlines: bool | None = None, encoding: str,
     errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> str:
@@ -945,7 +970,7 @@ def check_output(
         stdin = PIPE
     process = Popen(
         args, bufsize, executable, stdin, PIPE, stderr, None, close_fds, shell, cwd, env, text=True, encoding=encoding, errors=errors, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[str](args, process.wait(), process._output(0), process._output(1))
@@ -954,12 +979,12 @@ def check_output(
 
 def check_output(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: str | None = None,
-    timeout: float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
+    timeout: int | float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: bool | None = None, universal_newlines: Literal[True], encoding: str | None = None,
     errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> str:
@@ -969,7 +994,7 @@ def check_output(
         stdin = PIPE
     process = Popen(
         args, bufsize, executable, stdin, PIPE, stderr, None, close_fds, shell, cwd, env, text=True, encoding=encoding, errors=errors, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[str](args, process.wait(), process._output(0), process._output(1))
@@ -978,12 +1003,12 @@ def check_output(
 
 def check_output(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: str | None = None,
-    timeout: float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
+    timeout: int | float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: bool | None = None, universal_newlines: bool | None = None, encoding: str | None = None,
     errors: str, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> str:
@@ -993,7 +1018,7 @@ def check_output(
         stdin = PIPE
     process = Popen(
         args, bufsize, executable, stdin, PIPE, stderr, None, close_fds, shell, cwd, env, text=True, encoding=encoding, errors=errors, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[str](args, process.wait(), process._output(0), process._output(1))
@@ -1002,12 +1027,12 @@ def check_output(
 
 def check_output(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: bytes | None = None,
-    timeout: float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
+    timeout: int | float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: Literal[False] | None = None, universal_newlines: Literal[False] | None = None,
     encoding: Literal[None] = None, errors: Literal[None] = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> bytes:
@@ -1017,7 +1042,7 @@ def check_output(
         stdin = PIPE
     process = Popen(
         args, bufsize, executable, stdin, PIPE, stderr, None, close_fds, shell, cwd, env, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[bytes](args, process.wait(), process._output(0), process._output(1))
@@ -1026,12 +1051,12 @@ def check_output(
 
 def check_output(
     args: str | _Path | list[str] | list[_Path] | list[str | _Path] | tuple[str, ...], *, input: str | bytes | None = None,
-    timeout: float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
+    timeout: int | float | None = None, bufsize: int = -1, executable: str | _Path | None = None,
     stdin: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, text: bool | None = None, universal_newlines: bool | None = None,
     encoding: str | None = None, errors: str | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> str | bytes:
@@ -1042,7 +1067,7 @@ def check_output(
     process = Popen(
         args, bufsize, executable, stdin, PIPE, stderr, None, close_fds, shell, cwd, env, text=text, universal_newlines=universal_newlines,
         encoding=encoding, errors=errors, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     _finish(process, None if input is None else process._from(input), timeout)
     done = CompletedProcess[str | bytes](args, process.wait(), process._output(0), process._output(1))
@@ -1054,14 +1079,14 @@ def call(
     stdin: int | TextIOWrapper | _BufferedFile | None = None, stdout: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, *,
-    timeout: float | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    timeout: int | float | None = None, restore_signals: bool = True,
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> int:
     process = Popen(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, restore_signals=restore_signals,
-        start_new_session=start_new_session, pass_fds=pass_fds, umask=umask, pipesize=pipesize, process_group=process_group
+        start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask, pipesize=pipesize, process_group=process_group
     )
     with process:
         try:
@@ -1076,14 +1101,14 @@ def check_call(
     stdin: int | TextIOWrapper | _BufferedFile | None = None, stdout: int | TextIOWrapper | _BufferedFile | None = None,
     stderr: int | TextIOWrapper | _BufferedFile | None = None, preexec_fn: Literal[None] = None, close_fds: bool = True,
     shell: bool = False, cwd: str | _Path | None = None, env: Mapping[str, str] | None = None, *,
-    timeout: float | None = None, restore_signals: bool = True,
-    start_new_session: bool = False, pass_fds: Sequence[int] = (),
+    timeout: int | float | None = None, restore_signals: bool = True,
+    start_new_session: bool = False, pass_fds: Sequence[int] = (), startupinfo: STARTUPINFO | None = None, creationflags: int = 0,
     umask: int = -1, pipesize: int = -1,
     process_group: int | None = None
 ) -> int:
     code = call(
         args, bufsize, executable, stdin, stdout, stderr, None, close_fds, shell, cwd, env, timeout=timeout,
-        restore_signals=restore_signals, start_new_session=start_new_session, pass_fds=pass_fds, umask=umask,
+        restore_signals=restore_signals, start_new_session=start_new_session, pass_fds=pass_fds, startupinfo=startupinfo, creationflags=creationflags, umask=umask,
         pipesize=pipesize, process_group=process_group
     )
     if code != 0:

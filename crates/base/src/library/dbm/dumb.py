@@ -79,7 +79,7 @@ class _DumbDatabase:
         else:
             for line in lines:
                 if line:
-                    key, place = _entry(line)
+                    key, place = _entry(line.removesuffix("\r"))
                     self._index[key] = place
 
     def _write(self, name: str, data: bytes) -> None:
@@ -88,7 +88,7 @@ class _DumbDatabase:
             file.write(data)
 
     def _line(self, key: bytes) -> bytes:
-        return _str_encode(f"{_bytes_decode(key, 'latin-1')!r}, {self._index[key]!r}\n", "latin-1")
+        return _str_encode(f"{_bytes_decode(key, 'latin-1')!r}, {self._index[key]!r}{os.linesep}", "latin-1")
 
     def _needs_open(self) -> None:
         if not self._is_open:

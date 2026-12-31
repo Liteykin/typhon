@@ -1,14 +1,17 @@
 # Later: datetime_CAPI date.__init_subclass__ time.__init_subclass__ datetime.__init_subclass__
 # Dates and times.
+import sys
 from math import floor, frexp, modf
 from builtins.moments import _FORMATS
-from builtins.moments import _check_day, _day_with, _first_monday, _found_in, _number_in_week, _number_of, struct_time
+from builtins.moments import _ahead_of_utc, _check_day, _check_format, _check_moment, _day_with, _first_monday
+from builtins.moments import _found_in, _number_in_week, _number_of, struct_time
 from typing import ClassVar, NamedTuple, final
 from warnings import _deprecated_here
 def RefuseLater(allowed: bool, text: str) -> None: ...
 def TimeOf(clock: int) -> int: ...
-def TimeOffset(seconds: int) -> int: ...
 def TimeText(format: str, seconds: int, is_local: int) -> str: ...
+
+_IS_WINDOWS = sys.platform == "win32"
 
 MINYEAR = 1
 MAXYEAR = 9999
@@ -299,7 +302,7 @@ class date:
     @staticmethod
     def today() -> date:
         now = TimeOf(0) // 1_000_000_000
-        return date.fromordinal((now + TimeOffset(now)) // 86400 + 719163)
+        return date.fromordinal((now + _ahead_of_utc(now)) // 86400 + 719163)
 
     @staticmethod
     def fromtimestamp(timestamp: float) -> date:
@@ -411,9 +414,6 @@ class date:
     def __sub__(self, other: timedelta) -> date:
         return self + timedelta(-other.days)
 
-date.min = date(1, 1, 1)
-date.max = date(9999, 12, 31)
-date.resolution = timedelta(1)
 
 def _order_of(other: date, sign: str) -> int:
     if isinstance(other, datetime):
@@ -520,9 +520,6 @@ class time:
     def __ge__(self, other: time) -> bool:
         return self._order_with(other) >= other._order()
 
-time.min = time(0, 0)
-time.max = time(23, 59, 59, 999_999)
-time.resolution = timedelta(0, 0, 1)
 
 def _shown_time(hour: int, minute: int, second: int, microsecond: int, timespec: str) -> str:
     match timespec:
@@ -683,7 +680,7 @@ class datetime(date):
         utc = self.replace(tzinfo=None) - offset
         if tz is None:
             seconds = utc._seconds()
-            tz = timezone(timedelta(0, TimeOffset(seconds)), TimeText("%Z", seconds, 1))
+            tz = timezone(timedelta(0, _ahead_of_utc(seconds)), TimeText("%Z", seconds, 1))
         return tz.fromutc(utc.replace(tzinfo=tz))
 
     def isoformat(self, sep: str = "T", timespec: str = "auto") -> str:
@@ -796,6 +793,13 @@ class datetime(date):
     def __sub__(self, other: timedelta) -> datetime:
         return self + -other
 
+# Making one can fail, and what shows that error can compare all of these classes.
+date.min = date(1, 1, 1)
+date.max = date(9999, 12, 31)
+date.resolution = timedelta(1)
+time.min = time(0, 0)
+time.max = time(23, 59, 59, 999_999)
+time.resolution = timedelta(0, 0, 1)
 datetime.min = datetime(1, 1, 1)
 datetime.max = datetime(9999, 12, 31, 23, 59, 59, 999_999)
 datetime.resolution = timedelta(0, 0, 1)
@@ -807,33 +811,34 @@ def _tuple_of(day: date, second: int, summer: int) -> struct_time:
 
 # The moment some seconds after 1970 started in UTC, by the clock of a zone or of this place.
 def _at(seconds: int, microsecond: int, zone: tzinfo | None) -> datetime:
-    RefuseLater(abs(seconds) < 1 << 55, "a timestamp as large as this is not supported yet")
     seconds += microsecond // 1_000_000
-    offset = TimeOffset(seconds) if zone is None else 0
+    _check_moment(seconds, zone is None)
+    RefuseLater(abs(seconds) < 1 << 55, "a timestamp as large as this is not supported yet")
+    offset = 0 if zone is not None else _ahead_of_utc(seconds)
     number, rest = divmod(seconds + offset, 86400)
     year, month, day = _day_with(number + 719163)
     # Whether the clock showed the same less than a day ago.
     fold = 0
     if zone is None:
-        turned = TimeOffset(seconds - 86400) - offset
-        fold = int(turned > 0 and TimeOffset(seconds - turned) == offset + turned)
+        turned = _ahead_of_utc(seconds - 86400) - offset
+        fold = int(turned > 0 and _ahead_of_utc(seconds - turned) == offset + turned)
     found = datetime(year, month, day, rest // 3600, rest // 60 % 60, rest % 60, microsecond % 1_000_000, zone, fold=fold)
     return found if zone is None else zone.fromutc(found)
 
 # The seconds in UTC when the clock of this place shows these.
 def _local_seconds(shown: int, fold: int) -> int:
-    first = TimeOffset(shown)
+    first = _ahead_of_utc(shown)
     one = shown - first
-    second = TimeOffset(one)
+    second = _ahead_of_utc(one)
     if second == first:
         # The clock can show the same twice.
-        second = TimeOffset(one + (86400 if fold else -86400))
+        second = _ahead_of_utc(one + (86400 if fold else -86400))
         if second == first:
             return one
     other = shown - second
-    if TimeOffset(other) == second:
+    if _ahead_of_utc(other) == second:
         return other
-    if TimeOffset(one) == first:
+    if _ahead_of_utc(one) == first:
         return one
     return min(one, other) if fold else max(one, other)
 
@@ -871,7 +876,10 @@ def _shown(format: str, year: int, seconds: int, microsecond: int, offset: timed
             RefuseLater(letter != "s", "`%s` in `strftime` is not supported yet")
             letter = "%" + letter
         out.append(letter)
-    return TimeText("".join(out) + format[at:], seconds, 0)
+    whole = "".join(out) + format[at:]
+    if _IS_WINDOWS:
+        _check_format(whole)
+    return TimeText(whole, seconds, 0)
 
 # Two digits of a text, or -1.
 def _two(text: str, at: int) -> int:

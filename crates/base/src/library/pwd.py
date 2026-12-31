@@ -1,3 +1,4 @@
+# Unix: pwd
 # The users of this computer.
 from typing import NamedTuple
 from builtins.system import SystemUser
