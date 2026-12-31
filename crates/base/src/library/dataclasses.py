@@ -58,7 +58,7 @@ def asdict(obj: Any, *, dict_factory: Callable[[list[tuple[str, Any]]], Any]) ->
     return _any_as_dict(obj, dict_factory)
 
 def _asdict[T, R](value: T) -> R:
-    return Converted(value, _asdict, _asdict_list, _asdict_row, _asdict_map, deepcopy)
+    return Converted(value, _asdict, _asdict_list, _asdict_row, _asdict_map, deepcopy, _asdict_in_any)
 
 def _asdict_list[T, R](value: list[T]) -> list[R]:
     return [_asdict(item) for item in value]
@@ -77,7 +77,7 @@ def astuple(obj: Any, *, tuple_factory: Callable[[list[Any]], Any]) -> Any:
     return _any_as_tuple(obj, tuple_factory)
 
 def _astuple[T, R](value: T) -> R:
-    return Converted(value, _astuple, _astuple_list, _astuple_row, _astuple_map, deepcopy)
+    return Converted(value, _astuple, _astuple_list, _astuple_row, _astuple_map, deepcopy, _astuple_in_any)
 
 def _astuple_list[T, R](value: list[T]) -> list[R]:
     return [_astuple(item) for item in value]
@@ -103,6 +103,9 @@ def _asdict_of_any(obj: Any) -> Any:
     _needs_data(obj, "asdict")
     return _any_as_dict(obj, None)
 
+def _asdict_in_any(value: Any) -> Any:
+    return _any_as_dict(value, None)
+
 def _any_as_dict(value: Any, factory: Callable[[list[tuple[str, Any]]], Any] | None) -> Any:
     found: dict[str, Any] = {}
     if _data_in(value, found):
@@ -113,6 +116,9 @@ def _any_as_dict(value: Any, factory: Callable[[list[tuple[str, Any]]], Any] | N
 def _astuple_of_any(obj: Any) -> Any:
     _needs_data(obj, "astuple")
     return _any_as_tuple(obj, None)
+
+def _astuple_in_any(value: Any) -> Any:
+    return _any_as_tuple(value, None)
 
 def _any_as_tuple(value: Any, factory: Callable[[list[Any]], Any] | None) -> Any:
     found: dict[str, Any] = {}

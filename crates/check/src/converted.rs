@@ -40,6 +40,7 @@ const LIST: usize = 2;
 const ROW: usize = 3;
 const MAP: usize = 4;
 const COPY: usize = 5;
+const ANY: usize = 6;
 
 /// Why a type has no counterpart.
 enum Problem {
@@ -266,6 +267,8 @@ impl Checker<'_, '_> {
     /// `open` are the classes around this type.
     fn converted(&mut self, ty: Ty, is_dict: bool, open: &mut Vec<u16>) -> Result<Ty, Problem> {
         Ok(match ty {
+            // What is in there is only known while the program runs, and so is what it becomes.
+            _ if self.out.known.anything(ty).is_some() => ty,
             Ty::Maybe(_) => {
                 let ty = self.converted(self.out.known.sure(ty), is_dict, open)?;
                 self.out.known.maybe(ty)
@@ -382,6 +385,7 @@ impl Checker<'_, '_> {
         let made = match ty {
             Ty::Unknown => return true,
             Ty::Int | Ty::Float | Ty::Bool | Ty::Str | Ty::None => Made::Same,
+            _ if known.anything(ty).is_some() => Made::Call(ANY),
             _ if !self.is_taken_apart(ty) => Made::Call(COPY),
             Ty::Maybe(_) => Made::Maybe,
             Ty::List(_) => Made::Call(if known.is_row(ty) { ROW } else { LIST }),
