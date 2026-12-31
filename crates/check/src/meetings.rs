@@ -63,8 +63,9 @@ impl Checker<'_, '_> {
         {
             open.push((x, y, true));
         }
+        // An `__eq__` gets an object as what it is, but what is inside of two can meet.
         let plain = [a, b].map(|ty| self.plain_type(ty));
-        if plain != [a, b] {
+        if plain != [a, b] && !plain.iter().any(|ty| matches!(ty, Ty::Class(_))) {
             open.push((plain[0], plain[1], is_inside));
         }
         if let (Ty::Class(x), Ty::Class(y)) = (a, b)
