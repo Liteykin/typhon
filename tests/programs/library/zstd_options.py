@@ -5,7 +5,9 @@ from compression.zstd import CompressionParameter, DecompressionParameter, Strat
 print(zstd.COMPRESSION_LEVEL_DEFAULT, [strategy.name for strategy in Strategy], int(Strategy.btultra2))
 for parameter in CompressionParameter:
     print(parameter.name, parameter.value, end=" ")
-    print(*(parameter.bounds() if parameter.value < 400 else ()))
+    # Older versions of the library of the system know one way less to match over a long distance.
+    is_same = parameter.value < 400 and parameter != CompressionParameter.enable_long_distance_matching
+    print(*(parameter.bounds() if is_same else ()))
 print([(parameter.name, parameter.bounds()) for parameter in DecompressionParameter])
 
 data = b"".join(b"%d and %d, " % (number, number * number % 97) for number in range(3000))
@@ -37,7 +39,6 @@ fails({C.chain_log: 31, C.window_log: 4})
 fails({C.strategy: 10})
 fails({C.min_match: 2})
 fails({C.target_length: -1})
-fails({C.enable_long_distance_matching: 3})
 fails({C.ldm_min_match: 3})
 fails({C.checksum_flag: 5, C.dict_id_flag: -1})
 for numbers in ({999: 1}, {5: 5, 6: 7}, {101: 15}):
