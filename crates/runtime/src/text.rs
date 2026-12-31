@@ -174,6 +174,16 @@ fn others_after(bytes: &[u8], width: usize) -> usize {
     (at / width).max(1)
 }
 
+/// How many characters with this number of bytes the bytes end with, as far as anyone looks. This
+/// stays out of the way of those who go forwards.
+#[inline(never)]
+fn alike_before(bytes: &[u8], width: usize) -> usize {
+    if width == 1 {
+        return letters_before(bytes);
+    }
+    bytes.rchunks_exact(width).take(NEIGHBOURS / width).take_while(|bytes| width_of(bytes[0]) == width).count()
+}
+
 /// What the runtime keeps for programs with text.
 #[derive(Default)]
 pub struct Texts {
@@ -282,17 +292,15 @@ impl Text {
         let byte = if near.0 == place { near.1 } else { self.next_to(near.1, near.0, place) };
         let rest = &bytes[byte..];
         let width = width_of(rest[0]);
+        let before = if place < near.0 { alike_before(&bytes[..byte], width) } else { 0 };
         let has_more = width > 1 && rest.get(width).is_some_and(|next| !next.is_ascii());
-        let (first, start, count, width) = if has_more {
-            // Whoever goes backwards has just been at all that follow.
-            let is_before = run.text == self.address() && run.first == place + 1 && run.width == width;
-            (place, byte, if is_before { run.count + 1 } else { others_after(rest, width) }, width)
+        let (first, start, count, width) = if before > 0 {
+            (place - before, byte - before * width, before + 1, width)
+        } else if has_more {
+            (place, byte, others_after(rest, width), width)
         } else if width > 1 {
             // The letters after a single other character are worth more than the character.
             (place + 1, byte + width, letters_after(&rest[width..]), 1)
-        } else if place < near.0 {
-            let before = letters_before(&bytes[..byte]);
-            (place - before, byte - before, before + 1, 1)
         } else {
             (place, byte, letters_after(rest), 1)
         };
