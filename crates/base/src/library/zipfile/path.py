@@ -73,8 +73,8 @@ class Path:
         self._check(False)
         return self.root.open(self.at, "w", pwd)
 
-    def _base(self) -> pathlib.PurePosixPath:
-        return pathlib.PurePosixPath(self.at if self.at else str(self.filename))
+    def _base(self) -> pathlib.PurePath:
+        return pathlib.PurePosixPath(self.at) if self.at else self.filename
 
     @property
     def name(self) -> str:
