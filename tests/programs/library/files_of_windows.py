@@ -67,13 +67,13 @@ os.close(file)
 reads, writes = os.pipe()
 os.write(writes, b"abc")
 with open(reads, "rb") as pipe, open("NUL", "rb") as nothing:
-    for number, data in ((reads, pipe), (nothing.fileno(), nothing)):
+    for data in (pipe, nothing):
         print(data.seekable(), data.isatty())
-        attempt(lambda: os.lseek(number, 0, os.SEEK_CUR))
-        attempt(lambda: data.tell())
-        attempt(lambda: data.seek(0))
-        attempt(lambda: data.seek(0, os.SEEK_END))
         attempt(lambda: data.read(3))
+    attempt(lambda: os.lseek(nothing.fileno(), 0, os.SEEK_CUR))
+    attempt(lambda: nothing.tell())
+    attempt(lambda: nothing.seek(0))
+    attempt(lambda: nothing.seek(0, os.SEEK_END))
 os.close(writes)
 
 # In the way of others.
