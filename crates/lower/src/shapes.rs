@@ -8,7 +8,9 @@ use typhon_base::{Graph, Set};
 use typhon_check::{
     Cast, Checked, Class, DictMethod, Kind, ListMethod, Place, Plain, SetMethod, Start, Ty, Types, Use, Variable,
 };
-use typhon_ir::{Layout, Shape, Type, layout::FIELDS, layout::exception};
+use typhon_ir::{
+    ANY_PLACE, FIRST_PLACE, Layout, Loss, Shape, Type, VARIABLES, layout, layout::FIELDS, layout::exception,
+};
 use typhon_syntax::{BinaryOp, Builtin, ClassKind, Expr, ExprId, MethodKind, StmtId, StmtKind, Sym, Tree};
 
 /// Which attribute of an exception has the places that it came by. Only the runtime looks at that
@@ -21,7 +23,8 @@ pub struct Effects {
     /// The shapes of the objects that it may take out of an attribute or a list.
     pub releases: Set,
     /// The attributes that it may set, and the kinds of lists that may get longer or
-    /// shorter, or get other items (see [`ITEMS`]), by their number.
+    /// shorter, or get other items (see [`ITEMS`]), by their number. Whatever it releases comes from
+    /// one of these places, from [`VARIABLES`], or from [`ANY_PLACE`].
     pub changes: Set,
     /// Lists with a name that may change like that, and what is in `changes` for them.
     pub named: Vec<(Sym, u32)>,
@@ -66,7 +69,7 @@ pub struct Objects {
 impl Objects {
     pub fn new(tree: &Tree, checked: &Checked, forms: &Forms, groups: &[Vec<u32>]) -> Objects {
         let layouts = &forms.layouts;
-        let mut next: u32 = 0;
+        let mut next = FIRST_PLACE;
         let known = &checked.known;
         let mut numbers: Vec<u32> = vec![];
         // A list of objects can be read as a list of what they are based on, or of functions. So
@@ -90,7 +93,7 @@ impl Objects {
             }
             let class = shape.checked_sub(1).filter(|&class| class < known.classes.len()).map(|class| class as u16);
             if class.is_some_and(|class| known.root(class) != class) {
-                numbers.push(0);
+                numbers.push(ANY_PLACE);
                 continue;
             }
             let count = |class: u16| known.classes[class as usize].fields.len();
@@ -129,9 +132,10 @@ impl Objects {
             });
             all.effects = own.chain([Effects::default()]).collect();
             for &(generator, class) in &checked.kept_generators {
-                // Going on with one changes how far it is.
+                // Going on with one changes how far it is, and takes back what it kept.
                 let state = all.number(1 + class, crate::kept::STATE);
                 all.effects[generator as usize].changes.insert(state);
+                all.effects[generator as usize].changes.insert(ANY_PLACE);
             }
             with_calls(&mut all.effects, groups, &checked.calls);
         }
@@ -148,11 +152,11 @@ impl Objects {
     pub fn reach(&self, checked: &Checked, layouts: &[Layout]) -> typhon_ir::Shapes {
         let ((reach, circles), known) = (reach(checked, layouts), &checked.known);
         let all = |found: &Effects| {
-            let mut all = Set::default();
-            found.releases.iter().for_each(|shape| all.add_all(&reach[shape as usize]));
-            all
+            let mut shapes = Set::default();
+            found.releases.iter().for_each(|shape| shapes.add_all(&reach[shape as usize]));
+            Loss { shapes, places: found.changes.clone() }
         };
-        let releases = self.effects.iter().map(all).collect();
+        let losses = self.effects.iter().map(all).collect();
         let asked = all(&self.asked);
         let raised = Ty::Class(Types::EXCEPTION);
         let raised = checked.known.is_exception(0).then(|| checked.known.shape(raised)).flatten();
@@ -171,13 +175,33 @@ impl Objects {
             functions(checked).into_iter().for_each(|shape| all.insert(shape.into()));
             kinds.insert(layouts.len() as u32 - 1, all);
         }
-        typhon_ir::Shapes { reach, circles, releases, asked, raised, kinds }
+        let places = (0..).zip(layouts).map(|(shape, layout)| self.places(checked, layouts, shape, layout)).collect();
+        typhon_ir::Shapes { reach, circles, losses, asked, raised, places, kinds, acts: false }
+    }
+
+    /// The numbers of everything in an object that can have another object. See
+    /// [`typhon_ir::Shapes::places`].
+    fn places(&self, checked: &Checked, layouts: &[Layout], shape: u16, layout: &Layout) -> Vec<u32> {
+        let known = &checked.known;
+        let class = shape.checked_sub(1).filter(|&class| (class as usize) < known.classes.len());
+        if class.is_some_and(|class| known.is_exception(class) || known.is_spread(class)) {
+            return vec![];
+        }
+        match layout {
+            Layout::List(_) => vec![self.number(shape, 0), self.number(shape, ITEMS)],
+            Layout::Row(_) | Layout::Dict(..) | Layout::Set(_) => vec![self.number(shape, 0)],
+            _ => {
+                let width = |ty: Type| layout::width(layouts, ty) as usize;
+                let of = |(index, ty)| std::iter::repeat_n(self.number(shape, index), width(ty));
+                (0..).zip(layout.fields()).flat_map(of).collect()
+            }
+        }
     }
 
     /// The numbers of everything that can change.
     pub fn all(&self) -> Set {
         let mut all = Set::default();
-        (0..self.count).for_each(|number| all.insert(number));
+        (ANY_PLACE..self.count).for_each(|number| all.insert(number));
         all
     }
 
@@ -229,12 +253,17 @@ impl Objects {
             known.implementations(tree, class, name).into_iter().for_each(|function| each_call(found, function));
         };
         // A class and all below it are one kind of object.
+        let shape_of = |ty: Ty| match ty {
+            Ty::Class(class) => Some(known.root_shape(class)),
+            ty => known.shape(ty),
+        };
         let release = |found: &mut Effects, ty: Option<Ty>| {
-            let shape = match ty {
-                Some(Ty::Class(class)) => Some(known.root_shape(class)),
-                ty => ty.and_then(|ty| known.shape(ty)),
-            };
-            shape.inspect(|&shape| found.releases.insert(shape.into()));
+            _ = ty.and_then(shape_of).inspect(|&shape| found.releases.insert(shape.into()));
+        };
+        // The same for one from a place that isn't a part of an object with a known number.
+        let release_from = |found: &mut Effects, place: u32, ty: Option<Ty>| {
+            release(found, ty);
+            _ = ty.and_then(shape_of).inspect(|_| found.changes.insert(place));
         };
         let change = |found: &mut Effects, name: Option<Sym>, list: Ty, what: u32| {
             let number = known.shape(list).map(|shape| self.number(shape, what));
@@ -427,7 +456,7 @@ impl Objects {
                             init.inspect(|&function| each_call(found, function));
                             if name == Sym::DUNDER_INIT && class.init.is_none() {
                                 // It sets the attributes right there.
-                                class.fields.iter().for_each(|f| release(found, f.ty));
+                                class.fields.iter().for_each(|f| release_from(found, ANY_PLACE, f.ty));
                                 class.method(Sym::POST_INIT).inspect(|&function| each_call(found, function));
                             }
                         }
@@ -481,7 +510,7 @@ impl Objects {
             if let StmtKind::Global(name) = tree[StmtId(at)].kind
                 && let Use::Global(number) = checked.scope.get(name.sym)
             {
-                release(found, checked.module[number as usize].ty);
+                release_from(found, VARIABLES, checked.module[number as usize].ty);
                 continue;
             }
             found.raises |= tree[StmtId(at)].kind.can_raise();
@@ -551,7 +580,11 @@ impl Objects {
                 continue;
             }
             if !matches!(tree[place], Expr::Attribute { .. }) {
-                release(found, Some(checked.ty(place)));
+                let is_known = |object: ExprId| matches!(checked.ty(object), Ty::List(_) | Ty::Dict(_));
+                match tree[place] {
+                    Expr::Item { object, .. } if is_known(object) => release(found, Some(checked.ty(place))),
+                    _ => release_from(found, ANY_PLACE, Some(checked.ty(place))),
+                }
             }
             if let Expr::Attribute { object, name } = tree[place] {
                 let (shape, class) = (known.shape(checked.ty(object)), known.class_number(checked.ty(object)));
@@ -563,6 +596,9 @@ impl Objects {
                 }
                 if index != Some(TRACE) || !class.is_some_and(|class| known.is_exception(class)) {
                     release(found, Some(checked.ty(place)));
+                }
+                if shape.is_none() || index.is_none() {
+                    release_from(found, ANY_PLACE, Some(checked.ty(place)));
                 }
                 if let (Some(shape), Some(index)) = (shape, index) {
                     let index = index as u32;

@@ -94,3 +94,29 @@ print(turned(Node(1, None)) is None)
     assert!(own.contains(" @new") && !own.contains("@typhon_New("), "{own}");
     assert!(own.contains(" @drop"), "{own}");
 }
+
+#[test]
+fn only_owners_of_places_matter_to_loans() {
+    let words = "\
+def longest(words: list[str]) -> int:
+    best = 0
+    for word in words:
+        shown = \"<\" + word
+        best = max(best, len(shown) + len(word))
+    return best
+
+def first(words: list[str]) -> str:
+    word = words[0]
+    gone = words.pop(0)
+    print(len(gone))
+    return \"<\" + word
+
+print(longest([\"a\", \"bcd\"]), first([\"a\" * len(\"abc\")]))
+";
+    // A text that was made here goes away in each round, but no word does.
+    let longest = compiled(words, "longest");
+    assert!(longest.contains("runtime Drop(") && !longest.contains("runtime Keep("), "{longest}");
+    // The word leaves the list, and the text goes away while the word is still needed.
+    let first = compiled(words, "first");
+    assert!(first.contains("runtime Keep("), "{first}");
+}

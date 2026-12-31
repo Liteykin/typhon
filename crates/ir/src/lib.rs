@@ -29,7 +29,7 @@ pub use hash::Numbers;
 pub use live::{Exit, Exits, exits, live};
 pub use pause::{FINISHED, RUNNING, cut};
 pub use ranges::{Fact, Range, Ranges, choose_loops, endless_ranges, ranges, ranges_given};
-pub use refs::{Shapes, own_objects};
+pub use refs::{ANY_PLACE, FIRST_PLACE, Loss, Shapes, VARIABLES, own_objects};
 pub use split::{first_parts, split, split_types};
 pub use tables::write_out;
 pub use typhon_abi::{

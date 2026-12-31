@@ -274,7 +274,7 @@ Typhon only does what LLVM can't, because it needs to know Python's rules.
 | **Inline** | Merges small functions into their callers, and unrolls short recursive ones |
 | **Values** | Finds tuples and small classes that don't have to be objects, also if a function inside of another one uses them |
 | **Ranges** | Proves that numbers fit, indexes exist, and divisors aren't zero, for ints and floats |
-| **Loans** | Finds out who owns each object. Most uses only borrow, so they count nothing |
+| **Loans** | Finds out who owns each object. Most uses only borrow, so they count nothing, as long as nothing can take the object from the place that owns it. For `tree.root.name` those are the attributes `root` and `name` and whatever has the tree |
 | **Objects** | Gives a new object the memory of one that went away, and takes it back later. A few instructions do that, and nobody has to be called |
 | **Trial loops** | Tests all limits of a loop once before it, and runs a version without tests if they hold |
 | **Sums** | Adds up many items at once. Overflows and failed tests of items only leave a mark, and then the loop runs again with all of its tests |
