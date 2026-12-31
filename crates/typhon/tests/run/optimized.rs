@@ -3,9 +3,9 @@
 
 use super::*;
 
-/// The middle form of a function, by its name.
+/// The middle form of a function, by its name. The file has it too, because tests run at the same time.
 fn compiled(program: &str, function: &str) -> String {
-    let file = Temporary::new("optimized.py");
+    let file = Temporary::new(&format!("optimized-{function}.py"));
     file.write(program);
     let all = run(typhon().args(["build", "--emit", "ir"]).arg(&file.0));
     assert_eq!(all.code, Some(0), "{}", all.err);
