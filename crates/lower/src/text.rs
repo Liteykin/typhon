@@ -56,7 +56,8 @@ impl Builder<'_, '_, '_> {
         self.emit(Op::Runtime(routine, args), ty)
     }
 
-    fn nothing(&mut self) -> Val {
+    /// `None` as a value of its own.
+    pub fn nothing(&mut self) -> Val {
         self.emit(Op::Null, Type::Text)
     }
 
