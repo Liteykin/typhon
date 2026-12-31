@@ -182,11 +182,11 @@ pub fn close(file: c_int) -> c_int {
     by_library(_close(file))
 }
 
-/// Moves the place in a file. Only those on a disk have one.
+/// Moves the place in a file. Pipes and consoles have none, but `NUL` does.
 pub fn lseek(file: c_int, offset: i64, whence: c_int) -> i64 {
     match handle_of(file) {
         None => fail_with(BAD_FILE).into(),
-        Some(handle) if GetFileType(handle) != ON_DISK => fail_with(NO_PLACES).into(),
+        Some(handle) if GetFileType(handle) == PIPE || console::of(file).is_some() => fail_with(NO_PLACES).into(),
         Some(_) => by_library(_lseeki64(file, offset, whence)),
     }
 }
