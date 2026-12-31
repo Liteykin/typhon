@@ -568,9 +568,20 @@ impl<'t> Checker<'t, '_> {
     }
 
     /// The type of a value that has found its place. Before that, the first one stands for all of
-    /// several functions, as in `a if test else b`.
-    pub(crate) fn of_several(&self, value: ExprId, found: Ty) -> Ty {
-        if self.out.known.is_function(found) { self.out.types[value.index()] } else { found }
+    /// several functions, as in `a if test else b`, and a `[1]` doesn't know yet that it is a
+    /// `list[Any]`.
+    pub(crate) fn in_its_place(&self, value: ExprId, found: Ty) -> Ty {
+        let (known, now) = (&self.out.known, self.out.types[value.index()]);
+        if known.is_function(found) {
+            return now;
+        }
+        if known.kind(found).is_none() && !known.is_tuple(found) {
+            return found;
+        }
+        // `a if test else []` only has the type of its place, but both sides can say more.
+        let Expr::IfElse { then, other, .. } = self.tree[value] else { return now };
+        let [one, two] = [then, other].map(|side| self.in_its_place(side, self.out.types[side.index()]));
+        if one == two { one } else { now }
     }
 
     /// Gives a `lambda` the types that its place has for it. Returns whether that works.

@@ -1630,7 +1630,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             match self.type_of_name(target.sym) {
                 Some(declared) => {
                     _ = self.adopt(value, declared);
-                    ty = self.of_several(value, ty);
+                    ty = self.in_its_place(value, ty);
                 }
                 None => ty = self.unmix(ty),
             }
@@ -1791,13 +1791,14 @@ impl<'t, 'a> Checker<'t, 'a> {
                 self.check_literals(value, ty, "declared here");
             }
             self.flow.set(number, self.after());
-            self.learn(target.sym, declared, self.of_several(value, found));
+            self.learn(target.sym, declared, found, Some(value));
             self.note_pattern(target.sym, value);
         }
     }
 
     /// Updates what is known after a variable got a new value.
-    fn learn(&mut self, name: Sym, declared: Ty, found: Ty) {
+    fn learn(&mut self, name: Sym, declared: Ty, found: Ty, value: Option<ExprId>) {
+        let found = value.map_or(found, |value| self.in_its_place(value, found));
         self.forget_variable(name);
         if let Some(class) = self.learned(declared, found) {
             self.know_variable(name, class);
@@ -1935,7 +1936,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         let first = self.tree.name_span(variable.name());
         if self.clues.is_some() {
             self.set_untyped_outer(number, ty, value, self.tree.name_span(name));
-            return self.learn(name.sym, known, ty);
+            return self.learn(name.sym, known, ty, value);
         }
         match value {
             Some(value) => _ = self.fit(value, known, Some((first, "this decides its type"))),
@@ -1947,7 +1948,7 @@ impl<'t, 'a> Checker<'t, 'a> {
                 self.report(problem.also(first, "this decides its type"));
             }
         }
-        self.learn(name.sym, known, ty);
+        self.learn(name.sym, known, ty, value);
     }
 
     /// Records that a variable is set to a value of this type.
@@ -1960,7 +1961,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         self.flow.set(number, self.after());
         if self.clues.is_some() {
             let declared = self.set_untyped(name, number, ty, value);
-            return self.learn(name.sym, declared, ty);
+            return self.learn(name.sym, declared, ty, value);
         }
         let either = self.lessons.either.get(&(self.current, name.sym)).copied();
         let variable = &mut self.variables[number as usize];
@@ -1982,7 +1983,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         }
         let declared = self.variables[number as usize].ty.unwrap_or(ty);
         if !declared.is_number() {
-            self.learn(name.sym, declared, ty);
+            self.learn(name.sym, declared, ty, value);
         }
     }
 

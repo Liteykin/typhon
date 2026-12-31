@@ -933,7 +933,7 @@ impl<'t> Checker<'t, '_> {
         // A call can still say what a `lambda` takes. If there is none, the end of this look decides.
         let is_open = wanted == Ty::Unknown && matches!(found, Ty::Lambda(_));
         if is_open || self.fit(value, wanted, because) {
-            self.changed(place, wanted, self.of_several(value, found));
+            self.changed(place, wanted, self.in_its_place(value, found));
             if let Expr::Item { object, index } = self.tree[place]
                 && let Ty::Union(_) = self.out.types[object.index()]
                 && wanted != Ty::Unknown
