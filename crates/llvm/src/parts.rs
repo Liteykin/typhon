@@ -26,7 +26,6 @@ const PARTS: [(Part, &str, &str); 3] =
     [(Part::Items, "items", "ptr"), (Part::Length, "length", "i64"), (Part::Room, "room", "i64")];
 
 /// What an operation means for a list.
-#[derive(PartialEq)]
 enum Use {
     /// It doesn't use the list, or only reads it.
     None,
@@ -137,8 +136,8 @@ impl Translator<'_, '_> {
         self.only_ours.contains(&list) && self.private.iter().any(|p| p.list == list && p.is_lazy)
     }
 
-    /// Writes back the lengths that an operation could read. A list that it shares can be another one
-    /// before the operation is over, so it is given up here.
+    /// Writes back the lengths that an operation could read. A list that it shares or ends is given up
+    /// before it: other code can change the length, and nothing may write the old one after that.
     pub fn write_lengths_for(&mut self, v: Val) {
         for list in self.only_ours.clone() {
             let used = use_of(self.f, self.f.op(v), list);

@@ -42,14 +42,12 @@ def last(count: int) -> list[int]:
 
 
 def fails(count: int, by: int) -> list[int]:
-    numbers = [number for number in range(count)]
-    size = len(numbers)
-    if by > 5:
-        print(numbers)
-    fresh = [size]
+    numbers = [number for number in range(count) if number != by]
     try:
-        fresh.append(size // by)
+        fresh = [count // by]
+        print(numbers)
     except ZeroDivisionError:
+        fresh = [len(numbers)]
         fresh.append(-1)
     return fresh
 
