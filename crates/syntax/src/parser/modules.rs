@@ -253,7 +253,7 @@ impl<'a> Parser<'a> {
     /// Notes that the file has this name for others, if it isn't inside of anything.
     pub(super) fn give(&mut self, name: Name) -> Result<()> {
         if name.sym.is_shared() && self.is_outside() {
-            return self.need_own(name.sym);
+            return self.need_own(name);
         }
         self.offer(name.sym, Given::Variable);
         Ok(())
@@ -274,8 +274,17 @@ impl<'a> Parser<'a> {
     /// Starts again, now that this file is known to have something of its own under a name
     /// that means something else everywhere else.
     #[cold]
-    pub(super) fn need_own(&mut self, name: Sym) -> Result<()> {
-        self.needs = Some(Need::Own(self.file, name));
+    pub(super) fn need_own(&mut self, name: Name) -> Result<()> {
+        let rest = &self.source.padded()[name.at as usize..];
+        let written = rest.split(|c: char| c != '_' && !c.is_alphanumeric()).next().unwrap_or_default();
+        let original = self.tree.name(name);
+        if written != original {
+            // An import gave it this name, which it keeps if the file has something else under the original.
+            let what = format!("a new meaning for `{written}`, which is `{original}`, is");
+            let problem = Diagnostic::unsupported(&what, Span::new(name.at, name.at + written.len() as u32));
+            return Err(Box::new(problem.help("give it another name")));
+        }
+        self.needs = Some(Need::Own(self.file, name.sym));
         fail("this file has a name of its own for this", self.span(), "")
     }
 
@@ -399,7 +408,7 @@ impl<'a> Parser<'a> {
         // These files say what Python has everywhere.
         if sym.is_shared() && !matches!(self.file, Source::PRELUDE..=Source::BYTES) {
             if !self.in_library {
-                self.need_own(sym)?;
+                self.need_own(Name { sym, ..name })?;
             }
             sym = self.own(self.file, sym);
         }

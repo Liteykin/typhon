@@ -183,6 +183,7 @@ pub struct Outside {
     in_text: bool,
     open: usize,
     limit: usize,
+    problem: Option<Box<Diagnostic>>,
 }
 
 impl<'a> Lexer<'a> {
@@ -383,14 +384,17 @@ impl<'a> Lexer<'a> {
             in_text: std::mem::replace(&mut self.in_text, false),
             open: self.open.len(),
             limit: std::mem::replace(&mut self.limit, hi as usize),
+            problem: self.problem.take(),
         };
         self.open.push(lo);
         outside
     }
 
+    /// Goes back to where [`Lexer::enter`] was called. What was wrong in there has been told, or it
+    /// is after the end of what was read.
     pub fn leave(&mut self, to: Outside) {
         (self.at, self.line_start, self.dedents) = (to.at, to.line_start, to.dedents);
-        (self.in_text, self.limit) = (to.in_text, to.limit);
+        (self.in_text, self.limit, self.problem) = (to.in_text, to.limit, to.problem);
         self.open.truncate(to.open);
     }
 
@@ -441,6 +445,11 @@ impl<'a> Lexer<'a> {
         self.open.clear();
         self.formats.clear();
         self.problem = None;
+    }
+
+    /// Whether a mistake is the reason for this token, which can also be one after the last word.
+    pub fn is_after_mistake(&self, token: Token) -> bool {
+        self.problem.is_some() && (token.kind == Kind::Error || token.lo as usize >= self.end)
     }
 
     fn never_closed(&self, at: u32) -> Box<Diagnostic> {
@@ -561,7 +570,7 @@ impl<'a> Lexer<'a> {
     #[cold]
     fn stop(&mut self, problem: Box<Diagnostic>) -> Token {
         let token = self.token(Kind::Error, self.at);
-        self.at = self.end;
+        (self.at, self.in_text) = (self.end, false);
         // The first problem is the one that matters.
         self.problem.get_or_insert(problem);
         token
@@ -734,15 +743,18 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    /// The end of the file closes the last line and every block.
+    /// The end of the file closes the last line and every block. A mistake ends it too, and is only
+    /// told once, so that everybody who reads on gets to the end.
     fn finish(&mut self) -> Token {
         self.at = self.end;
-        if let Some(format) = self.formats.last() {
-            return self.fail(NEVER_CLOSED, format.quote_at, format.quote_at + 1, "starts here");
-        }
-        if let Some(&at) = self.open.last() {
-            let problem = self.never_closed(at);
-            return self.stop(problem);
+        if self.problem.is_none() {
+            if let Some(format) = self.formats.last() {
+                return self.fail(NEVER_CLOSED, format.quote_at, format.quote_at + 1, "starts here");
+            }
+            if let Some(&at) = self.open.last() {
+                let problem = self.never_closed(at);
+                return self.stop(problem);
+            }
         }
         if !self.line_start {
             self.line_start = true;
