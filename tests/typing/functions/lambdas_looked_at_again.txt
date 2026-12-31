@@ -1,0 +1,13 @@
+--- a/tests/typing/functions/lambdas_looked_at_again.py
++++ b/tests/typing/functions/lambdas_looked_at_again.py
+@@ -1,7 +1,9 @@
+ """A function without a type gets a type parameter, and the last function has the names of variables."""
+ 
++from collections.abc import Callable
+ 
+-def attempt(name: str, what) -> None:
++
++def attempt[T](name: str, what: Callable[[], T]) -> None:
+     print(name, what())
+ 
+ 
