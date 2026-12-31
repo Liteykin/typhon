@@ -79,7 +79,7 @@ def _any__iadd__(a: Any, b: Any) -> Any:
     if (own := a.__add__(b)) is not None or (own := b.__radd__(a)) is not None:
         return own
     if isinstance(a, list):
-        _any_extend(a, b)
+        _any_method_extend(a, b)
         return a
     return _sum(a, b, "+=")
 
@@ -802,7 +802,7 @@ def _any__ior__(a: Any, b: Any) -> Any:
         return own
     if isinstance(a, dict):
         if isinstance(b, dict):
-            _any_update(a, b)
+            _any_method_update(a, b)
             return a
         if not isinstance(b, (str, list, tuple)):
             raise TypeError(f"'{_shown(b)}' object is not iterable")
@@ -1116,7 +1116,7 @@ def _any_sum(items: Iterable[Any], start: Any = 0) -> Any:
 def _end_of_sum(high: float, lost: float) -> float:
     return high + lost if lost != 0.0 and lost - lost == 0.0 else high
 
-def _any_join(between: str, items: Iterable[Any]) -> str:
+def _any_method_join(between: str, items: Iterable[Any]) -> str:
     texts: list[str] = []
     odd: str | None = None
     for item in items:
@@ -1130,17 +1130,17 @@ def _any_join(between: str, items: Iterable[Any]) -> str:
 
 def _any_joined(between: str, items: Any) -> str:
     if isinstance(items, (str, list, tuple, dict)):
-        return _any_join(between, items)
+        return _any_method_join(between, items)
     raise TypeError("can only join an iterable")
 
-def _any_pop(x: Any) -> Any:
+def _any_method_pop(x: Any) -> Any:
     if isinstance(x, list):
-        return _any_pop(x, -1)
+        return _any_method_pop(x, -1)
     if isinstance(x, dict):
         raise TypeError("pop expected at least 1 argument, got 0")
     _no_attribute(x, "pop")
 
-def _any_pop(x: Any, key: Any) -> Any:
+def _any_method_pop(x: Any, key: Any) -> Any:
     if isinstance(x, list):
         place = _whole(key)
         if len(x) == 0:
@@ -1158,7 +1158,7 @@ def _any_pop(x: Any, key: Any) -> Any:
         return found
     _no_attribute(x, "pop")
 
-def _any_pop(x: Any, key: Any, default: Any) -> Any:
+def _any_method_pop(x: Any, key: Any, default: Any) -> Any:
     if isinstance(x, dict):
         if len(x) == 0 or key not in x:
             return default
@@ -1169,7 +1169,7 @@ def _any_pop(x: Any, key: Any, default: Any) -> Any:
         raise TypeError("pop expected at most 1 argument, got 2")
     _no_attribute(x, "pop")
 
-def _any_popitem(x: Any) -> Any:
+def _any_method_popitem(x: Any) -> Any:
     if isinstance(x, dict):
         for each in reversed(list(x)):
             key = _same(each)
@@ -1179,17 +1179,17 @@ def _any_popitem(x: Any) -> Any:
         raise KeyError("popitem(): dictionary is empty")
     _no_attribute(x, "popitem")
 
-def _any_setdefault(x: Any, key: Any) -> Any:
-    return _any_setdefault(x, key, None)
+def _any_method_setdefault(x: Any, key: Any) -> Any:
+    return _any_method_setdefault(x, key, None)
 
-def _any_setdefault(x: Any, key: Any, default: Any) -> Any:
+def _any_method_setdefault(x: Any, key: Any, default: Any) -> Any:
     if isinstance(x, dict):
         if key not in x:
             _any__setitem__(x, key, default)
         return x[key]
     _no_attribute(x, "setdefault")
 
-def _any_update(x: Any, more: Any) -> None:
+def _any_method_update(x: Any, more: Any) -> None:
     if not isinstance(x, dict):
         _no_attribute(x, "update")
     RefuseLater(isinstance(more, dict), "`update` with anything but a dictionary is not supported yet for an `Any`")
@@ -1198,19 +1198,19 @@ def _any_update(x: Any, more: Any) -> None:
             key = _same(each)
             _any__setitem__(x, key, more[key])
 
-def _any_append(x: Any, item: Any) -> None:
+def _any_method_append(x: Any, item: Any) -> None:
     if isinstance(x, list):
         x.append(item)
     else:
         _no_attribute(x, "append")
 
-def _any_extend(x: Any, items: Any) -> None:
+def _any_method_extend(x: Any, items: Any) -> None:
     if not isinstance(x, list):
         _no_attribute(x, "extend")
     for item in list(items):
-        _any_append(x, item)
+        _any_method_append(x, item)
 
-def _any_insert(x: Any, place: Any, item: Any) -> None:
+def _any_method_insert(x: Any, place: Any, item: Any) -> None:
     if isinstance(x, list):
         at = _whole(place)
         at = max(at + len(x), 0) if at < 0 else min(at, len(x))
@@ -1221,7 +1221,7 @@ def _any_insert(x: Any, place: Any, item: Any) -> None:
     else:
         _no_attribute(x, "insert")
 
-def _any_remove(x: Any, item: Any) -> None:
+def _any_method_remove(x: Any, item: Any) -> None:
     if isinstance(x, list):
         for place, each in enumerate(x):
             if each == item:
@@ -1230,7 +1230,7 @@ def _any_remove(x: Any, item: Any) -> None:
         raise ValueError("list.remove(x): x not in list")
     _no_attribute(x, "remove")
 
-def _any_reverse(x: Any) -> None:
+def _any_method_reverse(x: Any) -> None:
     if isinstance(x, list):
         for low in range(len(x) // 2):
             high = len(x) - 1 - low
@@ -1238,15 +1238,15 @@ def _any_reverse(x: Any) -> None:
     else:
         _no_attribute(x, "reverse")
 
-def _any_get(x: Any, key: Any) -> Any:
-    return _any_get(x, key, None)
+def _any_method_get(x: Any, key: Any) -> Any:
+    return _any_method_get(x, key, None)
 
-def _any_get(x: Any, key: Any, default: Any) -> Any:
+def _any_method_get(x: Any, key: Any, default: Any) -> Any:
     if isinstance(x, dict):
         return x[key] if key in x else default
     _no_attribute(x, "get")
 
-def _any_copy(x: Any) -> Any:
+def _any_method_copy(x: Any) -> Any:
     if isinstance(x, list):
         same: list[Any] = [*x]
         return same
@@ -1254,7 +1254,7 @@ def _any_copy(x: Any) -> Any:
         return _as_dict(x, "copy")
     _no_attribute(x, "copy")
 
-def _any_clear(x: Any) -> None:
+def _any_method_clear(x: Any) -> None:
     if isinstance(x, list):
         while len(x) > 0:
             del x[-1]
@@ -1264,7 +1264,7 @@ def _any_clear(x: Any) -> None:
     else:
         _no_attribute(x, "clear")
 
-def _any_index(x: Any, item: Any) -> int:
+def _any_method_index(x: Any, item: Any) -> int:
     if isinstance(x, str):
         if isinstance(item, str):
             return x.index(item)
@@ -1279,7 +1279,7 @@ def _any_index(x: Any, item: Any) -> int:
 def _name_or_none(x: Any) -> str:
     return "None" if x is None else _shown(x)
 
-def _any_count(x: Any, item: Any) -> int:
+def _any_method_count(x: Any, item: Any) -> int:
     if isinstance(x, str):
         if isinstance(item, str):
             return x.count(item)

@@ -594,7 +594,7 @@ impl Checker<'_, '_> {
             return Some(self.becomes_call(id, "_any_joined", None));
         }
         let item = self.items(texts);
-        self.out.known.is_any(item).then(|| self.becomes_call(id, "_any_join", None))
+        self.out.known.is_any(item).then(|| self.becomes_call(id, "_any_method_join", None))
     }
 
     /// Takes an `Any` for one of the types that have what is needed.
@@ -790,7 +790,8 @@ impl Checker<'_, '_> {
             return None;
         }
         let whole = self.whatever(Sym::ANY);
-        let helper = format!("_any_{}", self.tree.symbols.name(name));
+        // Their names have a beginning of their own, as `sum` or `format` can also be a method.
+        let helper = format!("_any_method_{}", self.tree.symbols.name(name));
         let is_one = args.iter().all(|arg| arg.name.is_none()) && self.find_helper(&helper).is_some();
         let has_own = |ty: &Ty| matches!(ty, Ty::Class(_) | Ty::Set(_)) && self.gives(*ty, Need::Member(name, true));
         if is_one && !self.out.known.alternatives(whole).iter().any(has_own) {
