@@ -1,3 +1,4 @@
+# Only on Unix: Windows has no `curses`.
 from curses import ascii
 
 for number in [*range(-2, 260)]:

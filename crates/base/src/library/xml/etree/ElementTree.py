@@ -1,5 +1,6 @@
 # Later: iterparse(parser)
 # XML as a tree of elements: reads it, writes it, and finds things in it.
+import os
 import sys
 from builtins.elements import Element, QName, _COMMENT, _INSTRUCTION, _find, _find_text, _search
 from builtins.expat import _Broken, _Reader, _error_text
@@ -442,7 +443,8 @@ class ElementTree:
         encoding = encoding or "us-ascii"
         pieces = self._pieces(encoding, xml_declaration, default_namespace, method, short_empty_elements)
         is_text = encoding.lower() == "unicode"
-        data = "".join(pieces).encode("utf-8" if is_text else encoding, "xmlcharrefreplace")
+        text = "".join(pieces).replace("\n", os.linesep)
+        data = text.encode("utf-8" if is_text else encoding, "xmlcharrefreplace")
         with open(file_or_filename, "wb") as file:
             file.write(data)
 

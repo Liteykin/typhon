@@ -1,3 +1,4 @@
+# Unix: register unregister
 # Later: dump_traceback dump_traceback_later cancel_dump_traceback_later dump_c_stack register unregister
 # A program always says where it stopped, so there is nothing to turn on.
 from io import TextIOBase

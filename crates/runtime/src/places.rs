@@ -6,11 +6,10 @@
 //! functions around it, from the innermost to the outermost. The tables aren't touched during
 //! normal execution.
 
+use crate::os::frames::Calls;
 use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
 use alloc::{string::String, vec, vec::Vec};
-use core::arch::naked_asm;
-use core::ffi::{c_int, c_void};
 use core::slice;
 use typhon_abi::marks::Marks;
 
@@ -93,122 +92,22 @@ impl Entries {
     }
 }
 
-/// Gets a frame, and the data of the search.
-type Look = extern "C" fn(*mut c_void, *mut c_void) -> c_int;
-
-// These functions are a part of every C compiler's runtime.
-unsafe extern "C" {
-    fn _Unwind_Backtrace(each: Look, data: *mut c_void) -> c_int;
-    fn _Unwind_GetIP(frame: *mut c_void) -> usize;
-    fn _Unwind_GetRegionStart(frame: *mut c_void) -> usize;
-    fn _Unwind_GetLanguageSpecificData(frame: *mut c_void) -> *const u8;
-}
-
-/// The start of every function's frame: the address of its caller's frame, and its return address.
-#[repr(C)]
-struct Frame {
-    above: *const Frame,
-    back: usize,
-}
-
 /// Calls `each` with the entries of all calls on the stack, from the innermost to the outermost.
 ///
 /// # Safety
 /// Only the program's own functions may be on the stack, up to a frame without a caller.
 #[inline(always)]
 pub unsafe fn on_the_stack(each: &mut impl FnMut(*const Place)) {
-    let mut frame: *const Frame;
-    // SAFETY: this only reads a register.
-    unsafe {
-        #[cfg(target_arch = "aarch64")]
-        core::arch::asm!("mov {}, x29", out(reg) frame);
-        #[cfg(target_arch = "x86_64")]
-        core::arch::asm!("mov {}, rbp", out(reg) frame);
-    }
     // After an endless recursion, the same few calls are on the stack a million times.
     let mut known: BTreeMap<usize, Vec<Entries>> = BTreeMap::new();
-    // SAFETY: every function keeps these two words in its frame.
+    // SAFETY: the caller promises what `here` needs, and the tables of its functions have this
+    // format.
     unsafe {
-        while !frame.is_null() {
-            let Frame { above, back } = frame.read();
-            let entries = known.entry(back).or_insert_with(|| handlers_at(above, back));
-            entries.iter().for_each(|entries| entries.each(each));
-            frame = above;
+        for call in Calls::here() {
+            let find = || call.table().map_or(vec![], |(table, offset)| handlers(table, offset));
+            known.entry(call.back).or_insert_with(find).iter().for_each(|entries| entries.each(each));
         }
     }
-}
-
-/// Gets the entries of a call from the system's tables.
-///
-/// # Safety
-/// The function that contains `back` must have its frame at `frame`.
-unsafe fn handlers_at(frame: *const Frame, back: usize) -> Vec<Entries> {
-    struct Wanted {
-        back: usize,
-        found: Vec<Entries>,
-    }
-    extern "C" fn look(at: *mut c_void, wanted: *mut c_void) -> c_int {
-        // SAFETY: the unwinder passes on a valid frame and the data that it got.
-        unsafe {
-            let wanted = &mut *wanted.cast::<Wanted>();
-            if _Unwind_GetIP(at) != wanted.back {
-                return 0;
-            }
-            let table = _Unwind_GetLanguageSpecificData(at);
-            if !table.is_null() {
-                // The call is right before its return address.
-                wanted.found = handlers(table, wanted.back - 1 - _Unwind_GetRegionStart(at));
-            }
-        }
-        STOP
-    }
-    const STOP: c_int = 5;
-    let mut wanted = Wanted { back, found: vec![] };
-    // SAFETY: the caller promises that the frame fits.
-    unsafe { backtrace_from(look, (&raw mut wanted).cast(), frame, back) };
-    wanted.found
-}
-
-/// `_Unwind_Backtrace`, as if it was called from another place on the stack: the unwinder finds a
-/// frame that says so.
-#[cfg(target_arch = "aarch64")]
-#[unsafe(naked)]
-unsafe extern "C" fn backtrace_from(each: Look, data: *mut c_void, frame: *const Frame, back: usize) {
-    naked_asm!(
-        ".cfi_startproc",
-        "stp x29, x30, [sp, #-32]!",
-        "stp x2, x3, [sp, #16]",
-        "add x29, sp, #16",
-        ".cfi_def_cfa w29, 16",
-        ".cfi_offset w30, -8",
-        ".cfi_offset w29, -16",
-        "bl {backtrace}",
-        "ldp x29, x30, [sp], #32",
-        "ret",
-        ".cfi_endproc",
-        backtrace = sym _Unwind_Backtrace,
-    )
-}
-
-#[cfg(target_arch = "x86_64")]
-#[unsafe(naked)]
-unsafe extern "C" fn backtrace_from(each: Look, data: *mut c_void, frame: *const Frame, back: usize) {
-    naked_asm!(
-        ".cfi_startproc",
-        "push rbp",
-        "push rcx",
-        "push rdx",
-        "mov rbp, rsp",
-        ".cfi_def_cfa rbp, 16",
-        ".cfi_offset rip, -8",
-        ".cfi_offset rbp, -16",
-        "call {backtrace}",
-        "add rsp, 16",
-        "pop rbp",
-        "ret",
-        ".cfi_endproc",
-        backtrace = sym _Unwind_Backtrace,
-    )
 }
 
 /// The entries for the call at an offset, from a function's table.

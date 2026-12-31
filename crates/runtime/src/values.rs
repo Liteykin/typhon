@@ -304,8 +304,15 @@ impl<'p> Fields<'p> {
 
     /// The first attribute, which is what an object of a class below a built-in type stands for.
     pub fn first(self, cx: &mut Context) -> Option<Place<'p>> {
+        self.attribute(cx, 0)
+    }
+
+    /// An attribute by its number, also one that isn't shown.
+    pub fn attribute(self, cx: &mut Context, number: usize) -> Option<Place<'p>> {
         let Layout::Class { fields, .. } = &cx.shapes()[self.shape].layout else { return None };
-        fields.first().map(|field| Place { ty: field.1, at: self.at })
+        let ty = fields.get(number)?.1;
+        let before = fields[..number].iter().map(|field| size_of_part(cx, field.1)).sum();
+        Some(Place { ty, at: self.at.wrapping_add(before) })
     }
 
     /// The attributes of an object, if its type has some.

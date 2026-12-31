@@ -1,3 +1,4 @@
+# Only on Unix: Windows has no files with time zones.
 """Times that the clock of a zone shows twice or never: how they compare, and their hashes."""
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo

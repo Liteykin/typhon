@@ -204,11 +204,9 @@ impl<'t, M: Machine> Writer<'t, M> {
 
     /// Writes everything. `None` if something was too far away.
     fn run(mut self) -> Option<Written> {
-        M::start(&mut self.out, &self.frame);
-        if self.code.needs_stack {
-            // Routines aren't ours, so they don't expect to run out of stack.
-            M::probe(&mut self.out, STACK_RESERVE as u32);
-        }
+        // Routines aren't ours, so they don't expect to run out of stack.
+        let free = if self.code.needs_stack { STACK_RESERVE as u32 } else { 0 };
+        M::start(&mut self.out, &self.frame, free);
         let mut early = self.allocated.early.iter().peekable();
         let order: Vec<u32> = self.flow.order.iter().copied().filter(|&b| self.leads[b as usize] == b).collect();
         for (index, &block) in order.iter().enumerate() {

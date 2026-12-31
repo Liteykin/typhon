@@ -3,19 +3,22 @@
 import decimal
 import hmac
 import ipaddress
+import os
 import random
 import zlib
 
 numbers = random.Random(4)
+# How many bits a size can have.
+most = 63 if os.name == "posix" else 31
 for _ in range(200):
     first, second = numbers.randbytes(numbers.randrange(300)), numbers.randbytes(numbers.randrange(300))
     whole = first + second
     assert zlib.crc32_combine(zlib.crc32(first), zlib.crc32(second), len(second)) == zlib.crc32(whole)
     assert zlib.adler32_combine(zlib.adler32(first), zlib.adler32(second), len(second)) == zlib.adler32(whole)
-    one, other, size = numbers.randrange(2**32), numbers.randrange(2**32), numbers.randrange(1, 2 ** numbers.randrange(1, 63))
+    one, other, size = numbers.randrange(2**32), numbers.randrange(2**32), numbers.randrange(1, 2 ** numbers.randrange(1, most))
     print(zlib.crc32_combine(one, other, size), zlib.adler32_combine(one, other, size))
 print(zlib.crc32_combine(1, zlib.crc32(b""), 0), zlib.adler32_combine(1, 2, 0))
-for size in (-1, 2**63):
+for size in (-1, 2**most, 2**63):
     try:
         zlib.crc32_combine(1, 2, size)
     except (ValueError, OverflowError) as error:

@@ -23,11 +23,14 @@ def FileReadBytes(file: _BufferedFile, size: int) -> bytes: ...
 def FileLineBytes(file: _BufferedFile, size: int) -> bytes: ...
 def FilePeek(file: _BufferedFile) -> bytes: ...
 def FileWriteBytes[B: (bytes, bytearray)](file: _BufferedFile, data: B) -> None: ...
+def SysPlatform() -> str: ...
 
 SEEK_SET = 0
 SEEK_CUR = 1
 SEEK_END = 2
 DEFAULT_BUFFER_SIZE = 131072
+# What ends a line of a text in a file, unless somebody says something else.
+_LINE_END = "\r\n" if SysPlatform() == "win32" else "\n"
 
 class UnsupportedOperation(OSError, ValueError): pass
 
@@ -810,6 +813,8 @@ class _TextOver(TextIOWrapper):
         # What is decoded, and how much of it somebody has read.
         self._text = ""
         self._at = 0
+        # The same text with the ends that its lines have in the file, if those are others.
+        self._raw = ""
         self._is_changed = False
         self._in_loop = False
         self._by_line = 0
@@ -892,12 +897,33 @@ class _TextOver(TextIOWrapper):
             self.encoding = "utf-8"
             data = data.removeprefix(b"\xef\xbb\xbf")
         text = data.decode(self.encoding, self.errors)
-        if self._newline is None and "\r" in text:
+        if self._is_changed or self._newline is None and "\r" in text:
+            self._raw = self._rest() + text
             text = text.replace("\r\n", "\n").replace("\r", "\n")
             self._is_changed = True
         self._text = self._text[self._at:] + text
         self._at = 0
         return True
+
+    # What is left of the decoded text, as it is in the file.
+    def _rest(self) -> str:
+        if not self._is_changed or self._at == len(self._text):
+            return self._text[self._at:]
+        at = 0
+        for _ in range(self._at):
+            at += 2 if self._raw.startswith("\r\n", at) else 1
+        return self._raw[at:]
+
+    # How many bytes somebody has read so far.
+    def _place(self) -> int:
+        end = self._buffer.tell()
+        rest = self._rest().encode(self.encoding, self.errors)
+        if self._text and self._newline is None:
+            # CPython can stop inside of `\r\n` there, and then its answer is a number far above all places.
+            after = rest[:1] or self._buffer.read(1)
+            self._buffer.seek(end)
+            RefuseLater(after != b"\r", "`tell` right before a `\\r` is not supported yet")
+        return end - len(rest)
 
     def _check_reads(self) -> None:
         self._check()
@@ -965,9 +991,8 @@ class _TextOver(TextIOWrapper):
         RefuseLater(self._is_known, "text in this encoding inside of another file is not supported yet")
         if not self._buffer.writable():
             raise UnsupportedOperation("not writable")
-        shown = text
-        if self._newline is not None and self._newline.startswith("\r"):
-            shown = text.replace("\n", self._newline)
+        end = _LINE_END if self._newline is None else self._newline
+        shown = text.replace("\n", end) if end.startswith("\r") else text
         data = shown.encode(self.encoding, self.errors)
         if self.encoding == "utf-8-sig":
             self.encoding = "utf-8"
@@ -1053,9 +1078,7 @@ class _TextOver(TextIOWrapper):
         if self._in_loop:
             raise OSError("telling position disabled by next() call")
         self.flush()
-        rest = self._text[self._at:]
-        RefuseLater(not self._is_changed or not rest, "`tell` between lines that end with `\\r` is not supported yet")
-        return self._buffer.tell() - len(rest.encode(self.encoding, self.errors))
+        return self._place()
 
 def _checked_end(newline: str | None) -> str | None:
     if newline is not None and newline not in ("", "\n", "\r", "\r\n"):
@@ -1258,3 +1281,17 @@ class _MadeFile(BufferedIOBase):
     def seekable(self) -> bool:
         self._check()
         return self._is_reading
+
+    def read1(self, size: int = -1, /) -> bytes:
+        self._check_reads("read1")
+        if size == 0 or not self._has():
+            return b""
+        start = self._at
+        self._at = len(self._data) if size < 0 else min(start + size, len(self._data))
+        self._place += self._at - start
+        return self._data[start:self._at]
+
+    # What is there already, or the next part of it.
+    def peek(self, size: int = 0, /) -> bytes:
+        self._check_reads("peek")
+        return self._data[self._at:] if self._has() else b""

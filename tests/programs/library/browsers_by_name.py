@@ -1,3 +1,4 @@
+# Only on Unix: Windows starts a browser in another way.
 """Browsers that a program finds by name, or adds. `echo` stands for one."""
 
 import os

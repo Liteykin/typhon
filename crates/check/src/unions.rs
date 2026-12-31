@@ -317,9 +317,14 @@ impl Checker<'_, '_> {
         classes.dedup();
         let is_part = |&class: &u16| classes.iter().any(|&other| other != class && known.is_below(class, other));
         let classes: Vec<u16> = classes.iter().copied().filter(|class| !is_part(class)).collect();
-        // A tuple can be a tuple of any length too.
-        let is_part = |&ty: &Ty| others.iter().any(|&other| other != ty && known.fits(ty, other));
-        let mut all: Vec<Ty> = others.iter().copied().filter(|ty| !is_part(ty)).collect();
+        // A tuple can be a tuple of any length too. Of two types that fit each other, one stays.
+        let mut all = others;
+        for at in (0..all.len()).rev() {
+            let ty = all[at];
+            if all.iter().any(|&other| other != ty && known.fits(ty, other)) {
+                all.remove(at);
+            }
+        }
         if let Some(place) = place {
             let class = match classes[..] {
                 [class] => class,

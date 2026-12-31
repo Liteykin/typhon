@@ -6,6 +6,8 @@ from subprocess import DEVNULL, PIPE, run
 from hashlib import md5, sha1
 from time import time_ns
 
+def SystemText(what: int, number: int) -> str: ...
+
 type int_ = int
 type bytes_ = bytes
 
@@ -241,7 +243,7 @@ _NODES: list[int] = []
 # The address of a network card, as the system's own programs show it, or something random.
 def getnode() -> int:
     if not _NODES:
-        found = 0
+        found = int(SystemText(10, 0), 16) if os.name == "nt" else 0
         for words in (["ifconfig"], ["ip", "link"]):
             found = found or _find_address(words)
         _NODES.append(found or _random(48) | 1 << 40)

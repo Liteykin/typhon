@@ -20,6 +20,7 @@ use overloads::Overload;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use typhon_base::{Diagnostic, Source, Span};
 
 mod about;
@@ -265,6 +266,8 @@ struct Parser<'a> {
     versions: Vec<Vec<(Sym, Sym)>>,
     /// The parts of each file of the library that the program needs, if anybody has looked.
     needed: Vec<Vec<(Span, Vec<Span>)>>,
+    /// The files of the library that the program itself imports.
+    imported: Vec<usize>,
     /// What every exception has and the program doesn't look at.
     unseen: Vec<Span>,
     /// The names of the exceptions that are handled around this point, and what they stand for.
@@ -291,7 +294,7 @@ struct Parser<'a> {
     /// The functions of `struct` that have a format, if the program needs them.
     packers: Vec<Sym>,
     /// The functions `timeit` and `repeat` of the library, if the program needs them.
-    timers: Option<[Sym; 2]>,
+    timers: Option<[Sym; 3]>,
     /// `warnings.warn`, if the program needs it.
     warner: Option<Sym>,
     /// Where the function that is being read has the place of its caller, if it warns about that.
@@ -311,8 +314,6 @@ struct Parser<'a> {
     updated: Vec<u32>,
     /// The type variable that `AnyStr` is: a place in [`Tree::type_vars`].
     any_str: Option<u16>,
-    /// What calls the functions for signals, if the program has any.
-    watcher: Option<Sym>,
     /// The code in texts that they run, by its number in the source, and the name of its function.
     timed: Vec<(usize, Sym)>,
     /// While that code is read.
@@ -531,6 +532,7 @@ impl<'a> Parser<'a> {
             last_defined: None,
             versions: vec![],
             needed: vec![],
+            imported: vec![],
             unseen: vec![],
             renamed: vec![],
             passed: vec![],
@@ -555,7 +557,6 @@ impl<'a> Parser<'a> {
             dispatched: vec![],
             updated: vec![],
             any_str: None,
-            watcher: None,
             timed: vec![],
             in_timed: false,
             lazy: None,
@@ -614,6 +615,7 @@ impl<'a> Parser<'a> {
                 expr_spans: Vec::with_capacity(size / 4 + 1),
                 stmts: Vec::with_capacity(size / 8 + 1),
                 stmt_spans: Vec::with_capacity(size / 8 + 1),
+                set_once: OnceLock::new(),
                 functions: vec![],
                 classes: vec![],
                 shared: vec![],
@@ -659,6 +661,7 @@ impl<'a> Parser<'a> {
                 bases: vec![],
                 tests: None,
                 at_exit: None,
+                watcher: None,
                 params: vec![],
                 args: vec![],
                 items: vec![],
@@ -1775,7 +1778,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 let name = self.variable("the name of a variable")?;
                 if name.sym.is_shared() {
-                    return self.need_own(name.sym);
+                    return self.need_own(name);
                 }
                 self.close(id, StmtKind::Global(name));
                 if !self.is(Kind::Comma) {
@@ -2082,8 +2085,9 @@ impl<'a> Parser<'a> {
         let lo = self.tok.lo;
         let mut parts = self.names()?;
         only_one_rest(&parts)?;
-        if let [(Target::Name(name), _)] = parts[..]
-            && self.last == self.tree.name_span(name).hi
+        // With a comma after it, the one name takes something apart.
+        if let [(Target::Name(name), span)] = parts[..]
+            && self.last == span.hi
         {
             return Ok((name, vec![]));
         }
@@ -3287,6 +3291,9 @@ impl<'a> Parser<'a> {
         }
         if let Some(put) = self.puts_arguments(callee.sym) {
             return self.filled_space(callee, put);
+        }
+        if let Some(option) = self.makes_option(callee)? {
+            return Ok(option);
         }
         let first = self.items.len();
         let partial = self.partial_of(callee.sym);

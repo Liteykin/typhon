@@ -1631,8 +1631,9 @@ fn reduced(cx: &mut Context, set: Ref, other: Ref, how: i64) -> Result<()> {
         // Both swap their contents, so the old ones are dropped with the new object.
         let version = map.version + 1;
         core::mem::swap(map, new_map);
-        large::swap(cx, set, new);
         map.list.swap_headers(&mut new_map.list);
+        // The flag for large numbers is in the header.
+        large::swap(cx, set, new);
         map.version = version;
         if how == 0 {
             lose(cx, new);

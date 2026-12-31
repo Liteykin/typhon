@@ -1,3 +1,4 @@
+# Only on Unix: Windows has fewer signals, and no timers.
 import os
 import signal
 import subprocess

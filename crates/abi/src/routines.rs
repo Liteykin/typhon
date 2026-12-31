@@ -159,6 +159,7 @@ routines! {
     /// The text of `pprint` for the only item of a list. The numbers are the indentation, the width
     /// of a line, how many levels to show, and the options. The text names the classes.
     PrettyWrite(Object, Int, Int, Int, Int, Text) -> Text Fails;
+    ShortWrite(Object, Text, Text, Text) -> Text Fails;
     /// What was written before that failed.
     JsonRest() -> Text Acts;
     /// The same in steps, for a program that says what stands for an object. This takes the same
@@ -176,12 +177,27 @@ routines! {
     /// Reads JSON into an empty list. The second text says which types are allowed.
     JsonRead(Text, Object, Text) -> Int Fails;
     /// A value in the format of `pickle`. The text says which types there are.
-    PickleWrite(Object, Int, Text) -> Object Fails;
+    PickleWrite(Object, Int, Int, Text) -> Object Fails;
     /// The same the other way round, into a list for one value.
-    PickleRead(Object, Object, Text) -> Text Fails;
+    PickleRead(Object, Object, Int, Text) -> Text Fails;
+    /// A number for what a `Pickler` or an `Unpickler` remembers, until nobody needs that any more.
+    PickleStarts() -> Int Acts;
+    PickleEnds(Int) -> Nothing Acts;
+    // Files as memory, see `library/mmap.py`. The first one returns the number that the others take.
+    SharedStarts(Int, Int, Int, Int, Int) -> Int Acts;
+    SharedEnds(Int) -> Nothing Acts;
+    SharedPart(Int, Int, Int) -> Object Acts;
+    SharedByte(Int, Int) -> Int Acts;
+    SharedPut(Int, Int, Object) -> Nothing Acts;
+    SharedPutByte(Int, Int, Int) -> Nothing Acts;
+    SharedShift(Int, Int, Int, Int) -> Nothing Acts;
+    SharedFind(Int, Object, Int, Int, Int) -> Int Acts;
+    SharedSave(Int, Int, Int, Int) -> Int Acts;
+    SharedAdvise(Int, Int, Int, Int) -> Int Acts;
     // Bytes, see `library/bytes.py`. The second one returns text.
     BytesOf(Text, Int) -> Object Fails;
     BytesText(Object, Int, Int, Int) -> Text Fails;
+    BytesTaken(Object) -> Object Fails;
     BytesFault(Object, Int) -> Int Reads;
     CodecNumber(Text) -> Int Fails;
     CodecEncode(Text, Int, Text) -> Object Fails;
@@ -191,9 +207,58 @@ routines! {
     BytesFind(Object, Object, Int, Int, Int) -> Int Reads;
     BytesViews(Object, Int) -> Int Acts;
     BytesOwners(Object) -> Int Acts;
+    // Checksums, and bytes as letters, see `library/binascii.py`.
+    Checksum(Int, Object, Int) -> Int Reads;
+    LettersOf(Object, Object, Int) -> Object Fails;
+    LettersHex(Object) -> Text Fails;
+    LettersQuote(Object, Int) -> Object Fails;
+    LettersUnquote(Object, Int) -> Object Fails;
+    LettersOfAscii(Object, Object, Int) -> Object Fails;
+    LettersPlaces(Object, Int) -> Object Fails;
+    LettersRead(Int, Object, Int, Object, Object, Int) -> Int Acts;
+    LettersReadHex(Object, Int, Object, Int) -> Int Acts;
+    LettersWrap(Object, Int, Int, Int) -> Object Fails;
     // The hash functions, see `library/hashlib.py`.
-    DigestTake(Int, Object, Object, Int) -> Nothing Acts;
-    DigestEnd(Int, Object) -> Object Fails;
+    DigestStart(Int, Object, Object) -> Nothing Acts;
+    DigestMd5(Int, Object, Object, Object) -> Nothing Acts;
+    DigestSha1(Int, Object, Object, Object) -> Nothing Acts;
+    DigestSha256(Int, Object, Object, Object) -> Nothing Acts;
+    DigestSha512(Int, Object, Object, Object) -> Nothing Acts;
+    DigestSha3(Int, Object, Object, Object) -> Nothing Acts;
+    DigestBlake2b(Int, Object, Object, Object) -> Nothing Acts;
+    DigestBlake2s(Int, Object, Object, Object) -> Nothing Acts;
+    DigestRipemd160(Int, Object, Object, Object) -> Nothing Acts;
+    DigestSm3(Int, Object, Object, Object) -> Nothing Acts;
+    DigestMd5Sha1(Int, Object, Object, Object) -> Nothing Acts;
+    DigestStretch(Int, Int, Object, Object, Int, Int) -> Object Fails;
+    DigestFill(Object, Object, Int, Int, Int, Int) -> Object Fails;
+    // The formats of `xz`, see `library/lzma.py`.
+    BzipRuns(Object, Object, Object, Int, Int) -> Int Fails;
+    BzipTurn(Object, Object) -> Int Fails;
+    BzipFront(Object, Object, Object) -> Nothing Acts;
+    BzipKinds(Object, Object, Object, Object) -> Nothing Acts;
+    BzipWrite(Object, Object, Object, Object, Object) -> Nothing Fails;
+    BzipTable(Object, Object, Int) -> Nothing Acts;
+    BzipSymbols(Object, Object, Object, Object, Object, Object) -> Int Fails;
+    BzipOutput(Object, Object, Object, Int) -> Nothing Fails;
+    DeflateTable(Object, Int, Int, Object) -> Int Acts;
+    DeflateSymbols(Object, Object, Object, Object, Object) -> Int Fails;
+    DeflateLongest(Object, Object, Int, Int, Int, Int) -> Int Reads;
+    DeflateUses(Object, Object) -> Nothing Acts;
+    DeflateWrite(Object, Object, Object, Object) -> Nothing Fails;
+    LzmaSize(Object, Int) -> Int Reads;
+    LzmaWrite(Object, Object, Object, Int, Int) -> Object Fails;
+    LzmaHead() -> Int Reads;
+    LzmaRead(Object, Object, Object, Int, Int, Int) -> Int Acts;
+    LzmaDelta(Object, Object, Int) -> Object Fails;
+    // The format of `zstd`, see `library/compression/zstd.py`.
+    ZstdSize(Object) -> Int Reads;
+    ZstdStart(Object, Object) -> Int Acts;
+    ZstdRead(Object, Object, Int, Int, Int, Int) -> Int Acts;
+    ZstdSum(Object, Object) -> Int Acts;
+    ZstdLearn(Object, Object, Object, Object) -> Nothing Acts;
+    ZstdWrite(Object, Object, Object, Int) -> Object Fails;
+    ZstdPackedSum(Object) -> Int Reads;
     // Numbers as bytes, see `library/struct.py`.
     StructRead(Object, Int, Int, Int, Int) -> Int Reads;
     StructReadFloat(Object, Int, Int, Int) -> Float Reads;
@@ -589,10 +654,12 @@ routines! {
     /// The names in a folder. If the number isn't 0, a letter for the type comes before each name.
     OsNames(Text, Int) -> Text Fails;
     OsLink(Text) -> Text Fails;
+    /// A path that Windows makes from another one. The number says which one.
+    OsWhole(Text, Int) -> Text Acts;
     OsAccess(Text, Int) -> Bool Fails;
     /// Copies the contents of a file.
     OsCopy(Text, Text) -> Nothing Fails;
-    OsTimes(Text, Int, Int) -> Nothing Fails;
+    OsTimes(Text, Int, Int, Int) -> Nothing Fails;
     /// All numbers that the system has for a file. The number is 0 for a link itself.
     OsStat(Text, Int) -> Text Fails;
     /// The same for the number of an open file.
@@ -779,6 +846,7 @@ impl Routine {
             ListNew | ListRepeat | TextPad | TextRepeat | TextZeros => {
                 Raises::Several(&["MemoryError", "OverflowError"])
             }
+            DigestStretch | DigestFill => Raises::One("MemoryError"),
             ListOpen | TextTabs | TextSplit | TextSplitLast | TextReplace => Raises::One("OverflowError"),
             WordToFloat | WordRatio | RoundTo => Raises::One("OverflowError"),
             PowerInts | WordPower | PowerFloats => Raises::Several(&["ZeroDivisionError", "OverflowError"]),

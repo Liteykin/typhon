@@ -1,7 +1,7 @@
 //! `Color = Enum("Color", "RED GREEN")`, which makes the same class as `class Color(Enum)` with
 //! these members in its body.
 
-use super::enums::Members;
+use super::enums::{Checks, Members};
 use super::flags::Boundary;
 use super::*;
 
@@ -48,7 +48,7 @@ impl<'a> Parser<'a> {
             Some(Helper::Enum(like)) => (like, None),
             _ => unreachable!("the caller has seen it"),
         };
-        self.members = Some(Members::new(like, None, boundary, false));
+        self.members = Some(Members::new(like, None, boundary, Checks::default()));
         self.members_of_call(name, callee)?;
         let base = match self.files[Source::ENUMS].is_read() {
             true => self.kind_of_enum(helper).map(|sym| Name { sym, at: callee.at }),

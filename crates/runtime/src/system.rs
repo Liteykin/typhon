@@ -1,11 +1,11 @@
 //! What the modules `os`, `time` and `random` need from the system.
 
-use crate::Context;
 use crate::files::Problem;
 use crate::objects::Ref;
-use crate::os::{self, Date, Details, Folder};
+use crate::os::{self, Date, Details};
 use crate::text::{self, Text};
 use crate::texts::quoted;
+use crate::{Context, calls};
 use alloc::{ffi::CString, format, string::String, vec, vec::Vec};
 use core::ffi::{CStr, c_int};
 
@@ -36,6 +36,7 @@ pub fn time_back(_: &mut Context, seconds: i64, is_summer: i64) -> i64 {
 }
 
 /// Sets the local time zone to the name after a `=`, or to the one of the system.
+#[cfg(unix)]
 pub fn set_zone(_: &mut Context, zone: Text) {
     os::set_zone(zone.str().strip_prefix('=').and_then(|name| CString::new(name).ok()).as_deref());
 }
@@ -72,9 +73,10 @@ fn path_of(cx: &mut Context, path: Text, function: &str, name: &str) -> Option<C
     CString::new(path.str()).map_err(|_| cx.fail_as::<()>(wrong())).ok()
 }
 
-/// Fails with the last error of the system, for a path.
+/// Fails with the last error of the system, for a path. The library can ask for its number too.
 #[cold]
 fn fail_at<T: Default>(cx: &mut Context, path: Text) -> T {
+    calls::noted(-1);
     let shown = quoted(cx, path);
     let problem = Problem::of_system(Some(&shown));
     cx.fail_as(problem)
@@ -116,7 +118,7 @@ fn do_to(name: &CStr, what: i64, mode: c_int) -> c_int {
         1 => os::mkdir(name.into(), mode),
         2 => os::rmdir(name.into()),
         3 | 4 => os::unlink(name.into()),
-        5 => os::set_times(name, None),
+        5 => os::set_times(name, None, mode == 0),
         6 | 7 => {
             let new = if what == 7 { os::ONLY_NEW } else { 0 };
             match os::open_file(name, os::WRITE_ONLY | os::CREATE | os::CLOSE_ON_EXEC | new, mode) {
@@ -125,7 +127,9 @@ fn do_to(name: &CStr, what: i64, mode: c_int) -> c_int {
             }
         }
         8 => os::chmod(name.into(), mode),
-        _ => os::mkfifo(name.into(), mode),
+        #[cfg(unix)]
+        9 => os::mkfifo(name.into(), mode),
+        _ => unreachable!("the library knows these numbers"),
     }
 }
 
@@ -137,19 +141,27 @@ fn fail_between(cx: &mut Context, from: Text, to: Text) {
     cx.fail_as(problem)
 }
 
-/// Moves a file, puts it in the place of another one, or makes a symbolic or a hard link to it.
+/// Moves a file, puts it in the place of another one, makes a symbolic or a hard link to it, or a
+/// symbolic link to a folder. On Windows, the last one copies it with all that belongs to it.
 pub fn move_file(cx: &mut Context, from: Text, to: Text, what: i64) {
-    let function = ["rename", "replace", "symlink", "link"][what as usize];
+    let function = ["rename", "replace", "symlink", "link", "symlink", "copyfile"][what as usize];
     let Some(old) = path_of(cx, from, function, "src") else { return };
     let Some(new) = path_of(cx, to, function, "dst") else { return };
     let (old, new) = (old.as_c_str().into(), new.as_c_str().into());
     let result = match what {
-        0 | 1 => os::rename(old, new),
-        2 => os::symlink(old, new),
-        _ => os::link(old, new),
+        0 => os::rename(old, new),
+        1 => os::replace(old, new),
+        3 => os::link(old, new),
+        #[cfg(windows)]
+        5 => os::copy(old, new),
+        _ => os::symlink(old, new, what == 4),
     };
     if result < 0 {
-        fail_between(cx, from, to);
+        match what {
+            // Python doesn't name the paths here.
+            5 => cx.fail_as(Problem::of_system(None)),
+            _ => fail_between(cx, from, to),
+        }
     }
 }
 
@@ -160,7 +172,18 @@ pub fn link_target(cx: &mut Context, path: Text) -> Ref {
         fail_at::<()>(cx, path);
         return text::empty();
     };
+    // On Windows, a file can also lead elsewhere in a way of its own. Its target is empty here.
+    if target.is_empty() {
+        cx.fail_as::<()>(Problem::value("not a symbolic link"));
+    }
     text::new(cx, &[&String::from_utf8_lossy(&target)])
+}
+
+/// A path that Windows makes from another one, or nothing after a failure.
+#[cfg(windows)]
+pub fn whole(cx: &mut Context, path: Text, what: i64) -> Ref {
+    let found = CString::new(path.str()).map(|name| calls::noted_text(os::whole(&name, what)));
+    text::new(cx, &[&found.unwrap_or_default()])
 }
 
 /// Whether the program may access a file in this way.
@@ -168,16 +191,17 @@ pub fn access_to(cx: &mut Context, path: Text, mode: i64) -> bool {
     path_of(cx, path, "access", "path").is_some_and(|name| os::access(name.as_c_str().into(), mode as c_int) == 0)
 }
 
-/// Sets when a file was last read and changed, in nanoseconds.
-pub fn set_times(cx: &mut Context, path: Text, read: i64, changed: i64) {
+/// Sets when a file was last read and changed, in nanoseconds, or the link itself if `follows` is 0.
+pub fn set_times(cx: &mut Context, path: Text, read: i64, changed: i64, follows: i64) {
     let Some(name) = path_of(cx, path, "utime", "path") else { return };
-    if os::set_times(&name, Some(&[read.into(), changed.into()])) < 0 {
+    if os::set_times(&name, Some(&[read.into(), changed.into()]), follows != 0) < 0 {
         fail_at(cx, path)
     }
 }
 
 /// Sets the user and the group of a file, or of the link itself if `follows` is 0. A number of -1
 /// leaves one as it is.
+#[cfg(unix)]
 pub fn set_owner(cx: &mut Context, path: Text, user: i64, group: i64, follows: i64) {
     let function = if follows != 0 { "chown" } else { "lchown" };
     let Some(name) = path_of(cx, path, function, "path") else { return };
@@ -202,7 +226,7 @@ pub fn copy_file(cx: &mut Context, from: Text, to: Text) {
 /// The same for an open file.
 fn copy_to(cx: &mut Context, source: c_int, name: &CStr, from: Text, to: Text) {
     let mut part = vec![];
-    let mut count = os::read_more(source, &mut part, CHUNK);
+    let mut count = os::read_more(source, &mut part, CHUNK, os::read_to);
     if count < 0 {
         // The source is a folder.
         return fail_at(cx, from);
@@ -214,7 +238,7 @@ fn copy_to(cx: &mut Context, source: c_int, name: &CStr, from: Text, to: Text) {
     }
     while count > 0 && os::write_all(target, &part) {
         part.clear();
-        count = os::read_more(source, &mut part, CHUNK);
+        count = os::read_more(source, &mut part, CHUNK, os::read_to);
     }
     // After a failure, the last part wasn't written.
     if count != 0 {
@@ -228,12 +252,12 @@ fn copy_to(cx: &mut Context, source: c_int, name: &CStr, from: Text, to: Text) {
 pub fn names(cx: &mut Context, path: Text, kinds: i64) -> Ref {
     let function = if kinds == 0 { "listdir" } else { "scandir" };
     let Some(name) = path_of(cx, path, function, "path") else { return text::empty() };
-    let Some(folder) = Folder::open(&name) else {
+    let Some(entries) = os::entries(&name) else {
         fail_at::<()>(cx, path);
         return text::empty();
     };
     let mut all = vec![];
-    for (kind, name) in folder {
+    for (kind, name) in entries {
         if !matches!(&name[..], b"." | b"..") {
             let kind = match kind {
                 4 => b'd',
@@ -252,11 +276,15 @@ pub fn names(cx: &mut Context, path: Text, kinds: i64) -> Ref {
 /// file.
 pub fn detail(cx: &mut Context, path: Text, what: i64) -> i64 {
     const OF_LINK: i64 = 3;
-    let is_type = matches!(what, 0 | OF_LINK);
+    const IS_JUNCTION: i64 = 5;
+    let is_type = matches!(what, 0 | OF_LINK | IS_JUNCTION);
     if is_type && path.str().contains('\0') {
         return 0;
     }
     let Some(name) = path_of(cx, path, "stat", "path") else { return 0 };
+    if what == IS_JUNCTION {
+        return os::is_junction(&name).into();
+    }
     let Some(details) = Details::of(&name, what != OF_LINK) else {
         return if is_type { 0 } else { fail_at(cx, path) };
     };

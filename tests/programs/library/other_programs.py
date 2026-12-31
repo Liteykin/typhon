@@ -1,3 +1,4 @@
+# Only on Unix: it starts the programs that every Unix has.
 """Runs other programs and talks to them."""
 
 import os
@@ -49,6 +50,8 @@ except FileNotFoundError as error:
 print(subprocess.run(["pwd", "-P"], cwd=folder, stdout=PIPE, text=True).stdout.strip() == os.path.realpath(folder))
 print(subprocess.run(["env"], env={"A": "1", "B": "x y"}, stdout=PIPE).stdout)
 print(subprocess.run(["sh", "-c", "echo $NEW"], env={**os.environ, "NEW": "new"}, stdout=PIPE, text=True).stdout)
+os.environ["NEW"] = "newer"
+print(subprocess.run(["sh", "-c", "echo $NEW"], env=os.environ, stdout=PIPE, text=True).stdout)
 
 # What it writes goes to a file, and comes from one.
 path = folder / "out.txt"
@@ -91,7 +94,7 @@ except TimeoutExpired as error:
     print(error, error.cmd, error.timeout, error.output, error.stderr)
 process = Popen(["sleep", "20"])
 try:
-    process.wait(timeout=0.05)
+    process.wait(timeout=0)
 except TimeoutExpired as error:
     print(error)
 print(process.poll())
@@ -147,3 +150,14 @@ text = out.decode().strip()
 print(text.upper(), [int(x, 16) for x in text.split()])
 subprocess.Popen(["cat"], stdin=subprocess.PIPE).communicate(b"only in\n")
 print(subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE).communicate(b"in\n")[0])
+
+reads, writes = os.pipe()
+print(subprocess.run(["sh", "-c", f"echo passed >&{writes}"], pass_fds=(writes,)).returncode, os.read(reads, 100))
+for run in (
+    lambda: subprocess.run(["true"], pass_fds=(99,)), lambda: subprocess.run(["true"], pass_fds=(-1,)),
+    lambda: subprocess.run(["true"], creationflags=1), lambda: os.system("a\0b"),
+):
+    try:
+        run()
+    except (OSError, ValueError) as error:
+        print(type(error).__name__, error)

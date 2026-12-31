@@ -5,6 +5,7 @@
 use super::{DEEPEST, IN_PIECES, Level, Problem, Style, Writer, Written};
 use crate::lists::{self, List};
 use crate::objects::Ref;
+use crate::slots::Slots;
 use crate::text::{self, Text};
 use crate::values::{Fields, Parts, Place, Value};
 use crate::{Context, copies, objects};
@@ -16,7 +17,7 @@ use typhon_abi::{Failure, Layout};
 /// Everything that is being written, by number, and what was written before the last failure.
 #[derive(Default)]
 pub struct Unfinished {
-    all: Vec<Option<Task>>,
+    all: Slots<Task>,
     pub rest: Vec<u8>,
 }
 
@@ -42,13 +43,7 @@ impl Context {
 /// The number for a new text.
 pub fn starts(cx: &mut Context, how: i64, indent: Text, comma: Text, colon: Text, classes: Text) -> i64 {
     let texts = [indent, comma, colon, classes].map(|text| text.object().keep());
-    let all = &mut cx.unfinished().all;
-    let number = all.iter().position(Option::is_none).unwrap_or(all.len());
-    if number == all.len() {
-        all.push(None);
-    }
-    all[number] = Some(Task { how, texts, written: Written::default(), problem: None });
-    number as i64
+    cx.unfinished().all.add(Task { how, texts, written: Written::default(), problem: None })
 }
 
 /// Writes the first item of a list, either as the whole value or for the object that waits. Adds
@@ -82,7 +77,7 @@ pub fn goes_on(cx: &mut Context, number: i64, values: Ref) -> i64 {
 }
 
 fn task(cx: &mut Context, number: i64) -> &mut Task {
-    cx.unfinished().all[number as usize].as_mut().expect("it was started")
+    cx.unfinished().all.at(number)
 }
 
 /// Moves what was written since the last time to a list.
@@ -110,7 +105,7 @@ pub fn fails(cx: &mut Context, number: i64) {
 }
 
 pub fn ends(cx: &mut Context, number: i64) {
-    if let Some(mut task) = cx.unfinished().all[number as usize].take() {
+    if let Some(mut task) = cx.unfinished().all.take(number) {
         task.written.close(cx, task.how);
         task.texts.into_iter().for_each(|text| objects::drop(cx, text));
     }

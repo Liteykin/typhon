@@ -12,7 +12,7 @@ if sys.version_info >= (3, 11):
 print(sys.float_info, sys.float_info.epsilon, sys.float_info.max)
 print(sys.int_info, sys.hash_info, sys.hash_info.modulus, sys.api_version)
 print(sys.getdefaultencoding(), sys.getfilesystemencoding(), sys.getfilesystemencodeerrors())
-print(sys.float_repr_style, sys.getswitchinterval(), sys.is_finalizing(), sys.intern("ab"), repr(sys.abiflags))
+print(sys.float_repr_style, sys.getswitchinterval(), sys.is_finalizing(), sys.intern("ab"))
 
 n = len(sys.argv)
 big = 10 ** (1000 * n)

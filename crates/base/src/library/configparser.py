@@ -1,4 +1,4 @@
-# Later: ConverterMapping UNNAMED_SECTION RawConfigParser.converters SectionProxy.pop SectionProxy.popitem SectionProxy.clear SectionProxy.update SectionProxy.setdefault ConfigParser(allow_unnamed_section) ConfigParser(converters) ConfigParser(dict_type) RawConfigParser(allow_unnamed_section) RawConfigParser(converters) RawConfigParser(dict_type)
+# Later: ConverterMapping UNNAMED_SECTION RawConfigParser.converters ConfigParser(allow_unnamed_section) ConfigParser(converters) ConfigParser(dict_type) RawConfigParser(allow_unnamed_section) RawConfigParser(converters) RawConfigParser(dict_type) pop(default)
 # Files with `[sections]` and `key = value`.
 from io import TextIOBase, TextIOWrapper, open
 from typing import Callable, Iterable, Iterator, Literal, Mapping, Protocol, Sequence
@@ -101,7 +101,8 @@ class MissingSectionHeaderError(ParsingError):
 class MultilineContinuationError(ParsingError):
     def __init__(self, filename: str, lineno: int, line: str) -> None:
         super().__init__(filename)
-        self.message = f"Key without value continued with an indented line.\nfile: {filename!r}, line: {lineno}\n{line!r}"
+        self.message = ("Key without value continued with an indented line.\n"
+                        f"file: {filename!r}, line: {lineno}\n{line!r}")
         self.lineno, self.line = lineno, line
         self.args = (filename, lineno, line)
 
@@ -112,7 +113,8 @@ class UnnamedSectionDisabledError(Error):
 class InvalidWriteError(Error): pass
 
 class Interpolation:
-    def before_get(self, parser: RawConfigParser, section: str, option: str, value: str, defaults: Mapping[str, str | None]) -> str:
+    def before_get(self, parser: RawConfigParser, section: str, option: str, value: str,
+                   defaults: Mapping[str, str | None]) -> str:
         return value
 
     def before_set(self, parser: RawConfigParser, section: str, option: str, value: str) -> str:
@@ -147,7 +149,8 @@ def _wrong_sign(value: str, sign: str, start: str, end: str) -> int:
     return kept.find(sign)
 
 class BasicInterpolation(Interpolation):
-    def before_get(self, parser: RawConfigParser, section: str, option: str, value: str, defaults: Mapping[str, str | None]) -> str:
+    def before_get(self, parser: RawConfigParser, section: str, option: str, value: str,
+                   defaults: Mapping[str, str | None]) -> str:
         return self._filled(parser, option, value, section, dict(defaults), 1)
 
     def before_set(self, parser: RawConfigParser, section: str, option: str, value: str) -> str:
@@ -156,7 +159,8 @@ class BasicInterpolation(Interpolation):
             raise ValueError(f"invalid interpolation syntax in {value!r} at position {wrong}")
         return value
 
-    def _filled(self, parser: RawConfigParser, option: str, rest: str, section: str, known: dict[str, str | None], depth: int) -> str:
+    def _filled(self, parser: RawConfigParser, option: str, rest: str, section: str, known: dict[str, str | None],
+                depth: int) -> str:
         if depth > MAX_INTERPOLATION_DEPTH:
             raise InterpolationDepthError(option, section, parser._raw(section, option, rest))
         parts: list[str] = []
@@ -187,7 +191,8 @@ class BasicInterpolation(Interpolation):
         return "".join(parts)
 
 class ExtendedInterpolation(Interpolation):
-    def before_get(self, parser: RawConfigParser, section: str, option: str, value: str, defaults: Mapping[str, str | None]) -> str:
+    def before_get(self, parser: RawConfigParser, section: str, option: str, value: str,
+                   defaults: Mapping[str, str | None]) -> str:
         return self._filled(parser, option, value, section, dict(defaults), 1)
 
     def before_set(self, parser: RawConfigParser, section: str, option: str, value: str) -> str:
@@ -196,7 +201,8 @@ class ExtendedInterpolation(Interpolation):
             raise ValueError(f"invalid interpolation syntax in {value!r} at position {wrong}")
         return value
 
-    def _filled(self, parser: RawConfigParser, option: str, rest: str, section: str, known: dict[str, str | None], depth: int) -> str:
+    def _filled(self, parser: RawConfigParser, option: str, rest: str, section: str, known: dict[str, str | None],
+                depth: int) -> str:
         whole = parser._raw(section, option, rest)
         if depth > MAX_INTERPOLATION_DEPTH:
             raise InterpolationDepthError(option, section, whole)
@@ -294,7 +300,9 @@ class RawConfigParser:
         if defaults:
             for name, value in defaults.items():
                 key = self.optionxform(name)
-                self._defaults[key] = value if value is None else self._interpolation.before_set(self, default_section, key, value)
+                if value is not None:
+                    value = self._interpolation.before_set(self, default_section, key, value)
+                self._defaults[key] = value
 
     def defaults(self) -> dict[str, str | None]:
         return self._defaults
@@ -316,6 +324,11 @@ class RawConfigParser:
         if section not in self._sections:
             raise NoSectionError(section)
         return list(self._sections[section] | self._defaults)
+
+    def _own_names(self, section: str) -> list[str]:
+        if section not in self._sections:
+            raise NoSectionError(section)
+        return list(self._sections[section])
 
     # The options of a section on top of the usual ones.
     def _known_in(self, section: str) -> dict[str, str | None]:
@@ -339,7 +352,8 @@ class RawConfigParser:
 
     # ---- Reading ----
 
-    def read(self, filenames: str | _Path | list[str] | list[_Path] | tuple[str, ...], encoding: str | None = None) -> list[str]:
+    def read(self, filenames: str | _Path | list[str] | list[_Path] | tuple[str, ...],
+             encoding: str | None = None) -> list[str]:
         names: list[str] = []
         if isinstance(filenames, (list, tuple)):
             for name in filenames:
@@ -541,7 +555,8 @@ class RawConfigParser:
     ) -> float | T:
         return self.getfloat(section, option, raw=raw, vars=vars) if self._has(section, option, vars) else fallback
 
-    def getboolean(self, section: str, option: str, *, raw: bool = False, vars: Mapping[str, str] | None = None) -> bool:
+    def getboolean(self, section: str, option: str, *, raw: bool = False,
+                   vars: Mapping[str, str] | None = None) -> bool:
         text = self.get(section, option, raw=raw, vars=vars)
         found = self.BOOLEAN_STATES.get(text.lower())
         if found is None:
@@ -757,26 +772,79 @@ class SectionProxy:
     def items(self) -> _View[tuple[str, str]]:
         return _View([(name, self[name]) for name in self._names()])
 
+    def __eq__(self, other: SectionProxy) -> bool:
+        return self._dict() == other._dict()
+
+    def __eq__(self, other: Mapping[str, str]) -> bool:
+        return len(self) == len(other) and all([key in self and self[key] == other[key] for key in other])
+
+    def pop(self, key: str) -> str:
+        value = self[key]
+        del self[key]
+        return value
+
+    def pop(self, key: str, default: str) -> str:
+        return self.pop(key) if key in self else default
+
+    def pop(self, key: str, default: Literal[None]) -> str | None:
+        return self.pop(key) if key in self else None
+
+    def popitem(self) -> tuple[str, str]:
+        is_default = self.name == self.parser.default_section
+        for key in list(self.parser._defaults) if is_default else self.parser._own_names(self.name):
+            return key, self.pop(key)
+        raise KeyError()
+
+    def clear(self) -> None:
+        for key in self._names():
+            self.parser.remove_option(self.name, key)
+
+    def update(self, other: SectionProxy, /) -> None:
+        self.update(other._dict())
+
+    def update(self, other: Mapping[str, str], /) -> None:
+        for key in other:
+            self[key] = other[key]
+
+    def update(self, other: Iterable[tuple[str, str]], /) -> None:
+        for key, value in other:
+            self[key] = value
+
+    def update(self, /, **others: str) -> None:
+        self.update(others)
+
+    def setdefault(self, key: str, default: str) -> str:
+        if key not in self:
+            self[key] = default
+            return default
+        return self[key]
+
     def get(self, option: str, fallback: str, *, raw: bool = False, vars: Mapping[str, str] | None = None) -> str:
         return self.parser.get(self.name, option, raw=raw, vars=vars, fallback=fallback)
 
-    def get(self, option: str, fallback: Literal[None] = None, *, raw: bool = False, vars: Mapping[str, str] | None = None) -> str | None:
+    def get(self, option: str, fallback: Literal[None] = None, *, raw: bool = False,
+            vars: Mapping[str, str] | None = None) -> str | None:
         return self.parser.get(self.name, option, raw=raw, vars=vars, fallback=None)
 
     def getint(self, option: str, fallback: int, *, raw: bool = False, vars: Mapping[str, str] | None = None) -> int:
         return self.parser.getint(self.name, option, raw=raw, vars=vars, fallback=fallback)
 
-    def getint(self, option: str, fallback: Literal[None] = None, *, raw: bool = False, vars: Mapping[str, str] | None = None) -> int | None:
+    def getint(self, option: str, fallback: Literal[None] = None, *, raw: bool = False,
+               vars: Mapping[str, str] | None = None) -> int | None:
         return self.parser.getint(self.name, option, raw=raw, vars=vars, fallback=None)
 
-    def getfloat(self, option: str, fallback: float, *, raw: bool = False, vars: Mapping[str, str] | None = None) -> float:
+    def getfloat(self, option: str, fallback: float, *, raw: bool = False,
+                 vars: Mapping[str, str] | None = None) -> float:
         return self.parser.getfloat(self.name, option, raw=raw, vars=vars, fallback=fallback)
 
-    def getfloat(self, option: str, fallback: Literal[None] = None, *, raw: bool = False, vars: Mapping[str, str] | None = None) -> float | None:
+    def getfloat(self, option: str, fallback: Literal[None] = None, *, raw: bool = False,
+                 vars: Mapping[str, str] | None = None) -> float | None:
         return self.parser.getfloat(self.name, option, raw=raw, vars=vars, fallback=None)
 
-    def getboolean(self, option: str, fallback: bool, *, raw: bool = False, vars: Mapping[str, str] | None = None) -> bool:
+    def getboolean(self, option: str, fallback: bool, *, raw: bool = False,
+                   vars: Mapping[str, str] | None = None) -> bool:
         return self.parser.getboolean(self.name, option, raw=raw, vars=vars, fallback=fallback)
 
-    def getboolean(self, option: str, fallback: Literal[None] = None, *, raw: bool = False, vars: Mapping[str, str] | None = None) -> bool | None:
+    def getboolean(self, option: str, fallback: Literal[None] = None, *, raw: bool = False,
+                   vars: Mapping[str, str] | None = None) -> bool | None:
         return self.parser.getboolean(self.name, option, raw=raw, vars=vars, fallback=None)

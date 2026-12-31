@@ -48,15 +48,15 @@ try:
     try:
         (root / "none.txt").read_text()
     except FileNotFoundError as error:
-        print(error.errno, error.strerror, str(error).replace(str(root), "ROOT"))
+        print(error.errno, error.strerror, str(error).replace(repr(str(root))[1:-1], "ROOT"))
     try:
         (root / "src").mkdir()
     except FileExistsError as error:
-        print(str(error).replace(str(root), "ROOT"))
+        print(str(error).replace(repr(str(root))[1:-1], "ROOT"))
     try:
         (root / "src").rmdir()
     except OSError as error:
-        print(type(error).__name__, str(error).replace(str(root), "ROOT").replace("66", "39"))
+        print(type(error).__name__, str(error).replace(repr(str(root))[1:-1], "ROOT").replace("66", "39"))
     print(os.path.join(root, "x") == str(root / "x"), os.fspath(root) == str(root), len(os.listdir(root)))
 finally:
     shutil.rmtree(root)

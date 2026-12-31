@@ -1,3 +1,4 @@
+# Only on Unix: it needs a terminal of its own.
 """`getpass` in a terminal, with a terminal only as its input, and without any."""
 
 import fcntl

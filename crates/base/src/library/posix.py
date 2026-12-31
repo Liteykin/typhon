@@ -1,3 +1,4 @@
+# Unix: posix
 # What the system itself has for `os`.
 from os import CLD_CONTINUED
 from os import CLD_DUMPED
@@ -231,6 +232,6 @@ from os import waitpid
 from os import waitstatus_to_exitcode
 from os import write
 from os import writev
-from os.path import _environ
+from builtins.environ import environ as _environ
 
 environ: dict[bytes, bytes] = {name.encode(): value.encode() for name, value in _environ.items()}

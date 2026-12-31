@@ -161,7 +161,7 @@ impl Native {
             "JsonRead" => Native::ReadJson,
             "PickleWrite" => Native::WritePickle,
             "PickleRead" => Native::ReadPickle,
-            "PrettyWrite" => Native::Pretty,
+            "PrettyWrite" | "ShortWrite" => Native::Pretty,
             _ => return None,
         })
     }

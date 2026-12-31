@@ -36,8 +36,9 @@ pub fn timed(source: &Source) -> Option<TimedTexts> {
             continue;
         }
         let Some(reader) = Reader::new(source, file) else { continue };
-        for (at, function) in reader.calls(&reader.names("timeit", &["timeit", "repeat"])) {
-            found.call(&reader, at, file, function == 1);
+        for (at, function) in reader.calls(&reader.names("timeit", &["timeit", "repeat", "Timer"])) {
+            // How many arguments there are before `globals`.
+            found.call(&reader, at, file, [4, 5, 3][function]);
         }
     }
     (!found.all.is_empty()).then_some(found)
@@ -45,7 +46,7 @@ pub fn timed(source: &Source) -> Option<TimedTexts> {
 
 impl TimedTexts {
     /// Writes the function for a call, if there is a text in it.
-    fn call(&mut self, reader: &Reader, at: usize, file: usize, is_repeat: bool) {
+    fn call(&mut self, reader: &Reader, at: usize, file: usize, before_globals: usize) {
         let open = reader.open(at);
         let (mut statement, mut setup, mut sees) = (Found::Other, Found::Other, None);
         let (mut problem, mut has_statement) = (None, false);
@@ -55,7 +56,7 @@ impl TimedTexts {
                 true => (reader.text(whole.start), whole.start + 2..whole.end),
                 false => (["stmt", "setup", "", "", ""].get(index).copied().unwrap_or_default(), whole),
             };
-            let is_last = index == 4 + is_repeat as usize;
+            let is_last = index == before_globals;
             match name {
                 "stmt" => (statement, has_statement) = (reader.constant(value, DEEPEST), true),
                 "setup" => setup = reader.constant(value, DEEPEST),

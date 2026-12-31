@@ -3,23 +3,17 @@
 //! The state of an unfinished hash is in a `bytearray`, so a program can add bytes piece by piece,
 //! and copy the state at any time.
 
+mod blake;
+#[allow(unsafe_code)]
+mod fast;
+mod keccak;
+mod older;
+pub mod passwords;
+mod sha;
+
 use crate::Context;
-use crate::bytes;
 use crate::lists::List;
-use crate::objects::Ref;
 use core::array;
-
-/// The size of the largest block, which is that of SHA-512.
-const BLOCK: usize = 128;
-
-#[derive(Clone, Copy)]
-struct State {
-    /// The number of bytes so far.
-    length: u64,
-    words: [u64; 8],
-    /// The bytes that don't fill a block yet.
-    rest: [u8; BLOCK],
-}
 
 /// The number of each function in `library/hashlib.py`.
 #[derive(Clone, Copy, PartialEq)]
@@ -30,46 +24,180 @@ enum Kind {
     Sha256,
     Sha384,
     Sha512,
+    Sha512Part224,
+    Sha512Part256,
+    Ripemd160,
+    Sm3,
+    /// MD5 and SHA-1 behind each other. MD5 has the lower half of each word, SHA-1 the upper one.
+    Md5Sha1,
+    Blake2b,
+    Blake2s,
+    /// SHA-3 and SHAKE, with the size of their blocks and the byte after the data.
+    Sponge {
+        block: u8,
+        end: u8,
+    },
+}
+
+/// The largest state: its size so far, and the 25 lanes of SHA-3. The others have eight words and
+/// the start of a block there.
+const SIZE: usize = 208;
+const WORDS: usize = 64;
+/// Where BLAKE2 has its `last_node`.
+const IS_LAST: usize = SIZE - 9;
+
+/// Which function it is, known already here or only while the program runs.
+trait Known: Copy {
+    fn kind(self) -> Kind;
+}
+
+impl Known for Kind {
+    fn kind(self) -> Kind {
+        self
+    }
+}
+
+/// The function with this number, or another one that only starts in another way.
+#[derive(Clone, Copy)]
+struct Fixed<const NUMBER: i64>;
+
+impl<const NUMBER: i64> Known for Fixed<NUMBER> {
+    fn kind(self) -> Kind {
+        Kind::new(NUMBER)
+    }
+}
+
+/// One of SHA-3 and SHAKE by its number.
+#[derive(Clone, Copy)]
+struct Sponge(i64);
+
+impl Known for Sponge {
+    fn kind(self) -> Kind {
+        Kind::sponge(self.0)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct State<K> {
+    known: K,
+    /// The number of bytes so far.
+    length: u64,
+    bytes: [u8; SIZE - 8],
 }
 
 impl Kind {
     fn new(number: i64) -> Kind {
-        [Kind::Md5, Kind::Sha1, Kind::Sha224, Kind::Sha256, Kind::Sha384, Kind::Sha512][number as usize]
+        match number {
+            0 => Kind::Md5,
+            1 => Kind::Sha1,
+            2 => Kind::Sha224,
+            3 => Kind::Sha256,
+            4 => Kind::Sha384,
+            5 => Kind::Sha512,
+            6..=11 => Kind::sponge(number),
+            12 => Kind::Blake2b,
+            13 => Kind::Blake2s,
+            14 => Kind::Sha512Part224,
+            15 => Kind::Sha512Part256,
+            16 => Kind::Ripemd160,
+            17 => Kind::Sm3,
+            _ => Kind::Md5Sha1,
+        }
+    }
+
+    fn sponge(number: i64) -> Kind {
+        let (block, end) = match number {
+            6 => (144, 6),
+            7 => (136, 6),
+            8 => (104, 6),
+            9 => (72, 6),
+            10 => (168, 0x1f),
+            _ => (136, 0x1f),
+        };
+        Kind::Sponge { block, end }
     }
 
     fn block(self) -> usize {
-        if matches!(self, Kind::Sha384 | Kind::Sha512) { BLOCK } else { BLOCK / 2 }
+        match self {
+            Kind::Sha384 | Kind::Sha512 | Kind::Sha512Part224 | Kind::Sha512Part256 | Kind::Blake2b => 128,
+            Kind::Sponge { block, .. } => block.into(),
+            _ => 64,
+        }
     }
 
-    /// The size of the result in bytes.
-    fn size(self) -> usize {
+    fn is_blake(self) -> bool {
+        matches!(self, Kind::Blake2b | Kind::Blake2s)
+    }
+
+    fn is_little(self) -> bool {
+        self.is_blake() || matches!(self, Kind::Md5 | Kind::Ripemd160)
+    }
+
+    /// Mixes whole blocks into the words of a state, whose data has this length with them. It has
+    /// all functions in it, so only what knows the kind while compiling gets rid of the others.
+    #[inline(always)]
+    fn add(self, words: &mut [u64; 8], blocks: &[u8], length: u64) {
         match self {
-            Kind::Md5 => 16,
-            Kind::Sha1 => 20,
-            Kind::Sha224 => 28,
-            Kind::Sha256 => 32,
-            Kind::Sha384 => 48,
-            Kind::Sha512 => 64,
+            Kind::Md5 => older::md5(words, blocks.as_chunks().0),
+            Kind::Sha1 => sha::sha1(words, blocks.as_chunks().0),
+            Kind::Sha224 | Kind::Sha256 => sha::sha256(words, blocks.as_chunks().0),
+            Kind::Ripemd160 => older::ripemd160(words, blocks.as_chunks().0),
+            Kind::Sm3 => older::sm3(words, blocks.as_chunks().0),
+            Kind::Md5Sha1 => {
+                let mut upper = words.map(|word| word >> 32);
+                older::md5(words, blocks.as_chunks().0);
+                sha::sha1(&mut upper, blocks.as_chunks().0);
+                words.iter_mut().zip(upper).for_each(|(word, upper)| *word |= upper << 32);
+            }
+            Kind::Blake2b | Kind::Blake2s => {
+                let before = length - blocks.len() as u64;
+                let add = if self == Kind::Blake2b { blake::big } else { blake::small };
+                for (block, end) in blocks.chunks_exact(self.block()).zip(1..) {
+                    add(words, block, before + end * block.len() as u64, [0; 2]);
+                }
+            }
+            _ => sha::sha512(words, blocks.as_chunks().0),
+        }
+    }
+
+    /// Writes what stands behind the last bytes of data with this length, and returns where it ends.
+    fn pad(self, last: &mut [u8; 256], length: u64) -> usize {
+        let block = self.block();
+        let there = length as usize % block;
+        last[there] = 0x80;
+        let size = if there + 1 + block / 8 > block { 2 * block } else { block };
+        let bits = length.wrapping_mul(8);
+        last[size - 8..size].copy_from_slice(&if self.is_little() { bits.to_le_bytes() } else { bits.to_be_bytes() });
+        size
+    }
+
+    /// Writes the words of the state as the result.
+    fn show(self, words: [u64; 8], result: &mut [u8]) {
+        let size = self.block() / 16;
+        for (place, word) in result.chunks_mut(size).zip(words) {
+            match self.is_little() {
+                true => place.copy_from_slice(&word.to_le_bytes()[..place.len()]),
+                false => place.copy_from_slice(&word.to_be_bytes()[8 - size..][..place.len()]),
+            }
         }
     }
 
     fn start(self) -> [u64; 8] {
-        let roots = |from: usize| core::array::from_fn(|index| ROOTS[from + index]);
+        let roots = |from: usize| array::from_fn(|index| sha::ROOTS[from + index]);
         match self {
-            Kind::Md5 | Kind::Sha1 => [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476, 0xc3d2_e1f0, 0, 0, 0],
+            Kind::Md5 | Kind::Sha1 | Kind::Ripemd160 => {
+                [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476, 0xc3d2_e1f0, 0, 0, 0]
+            }
             Kind::Sha224 => roots(8).map(|root: u64| root & 0xffff_ffff),
-            Kind::Sha256 => roots(0).map(|root: u64| root >> 32),
+            Kind::Sha256 | Kind::Blake2s => roots(0).map(|root: u64| root >> 32),
             Kind::Sha384 => roots(8),
-            Kind::Sha512 => roots(0),
-        }
-    }
-
-    fn add(self, words: &mut [u64; 8], block: &[u8]) {
-        match self {
-            Kind::Md5 => small(words, |words| md5(words, block)),
-            Kind::Sha1 => small(words, |words| sha1(words, block)),
-            Kind::Sha224 | Kind::Sha256 => small(words, |words| sha256(words, block)),
-            Kind::Sha384 | Kind::Sha512 => sha512(words, block),
+            Kind::Sha512 | Kind::Blake2b => roots(0),
+            Kind::Sha512Part224 => sha::PART_224,
+            Kind::Sha512Part256 => sha::PART_256,
+            Kind::Sm3 => older::SM3,
+            // Both begin with the same words.
+            Kind::Md5Sha1 => Kind::Sha1.start().map(|word| word << 32 | word),
+            Kind::Sponge { .. } => [0; 8],
         }
     }
 }
@@ -81,341 +209,247 @@ fn small(words: &mut [u64; 8], add: impl FnOnce(&mut [u32; 8])) {
     *words = half.map(u64::from);
 }
 
-impl State {
-    /// Reads such a `bytearray`: the numbers, and then the rest.
-    fn read(bytes: &[u8]) -> State {
-        let (numbers, rest) = bytes.split_last_chunk().expect("the library made it");
-        let mut numbers = numbers.as_chunks().0.iter().map(|&number| u64::from_ne_bytes(number));
-        let mut next = || numbers.next().expect("the library made it");
-        State { length: next(), words: array::from_fn(|_| next()), rest: *rest }
+/// The words of a block.
+fn words<W, const BYTES: usize, const COUNT: usize>(block: &[u8], read: fn([u8; BYTES]) -> W) -> [W; COUNT] {
+    let all = block.as_chunks().0;
+    array::from_fn(|at| read(all[at]))
+}
+
+impl<K: Known> State<K> {
+    fn new(known: K) -> State<K> {
+        let mut now = State { known, length: 0, bytes: [0; SIZE - 8] };
+        now.set_words(known.kind().start());
+        now
+    }
+
+    fn kind(&self) -> Kind {
+        self.known.kind()
+    }
+
+    /// The start for results of this size. Only BLAKE2 has several sizes, and wants to know it.
+    fn plain(known: K, size: usize) -> State<K> {
+        let mut now = State::new(known);
+        if now.kind().is_blake() {
+            now.mix(&[size as u8, 0, 1, 1]);
+        }
+        now
+    }
+
+    /// Mixes parameters into the start.
+    fn mix(&mut self, parameters: &[u8]) {
+        let mut words = self.words();
+        for (word, bytes) in words.iter_mut().zip(parameters.chunks(self.kind().block() / 16)) {
+            *word ^= bytes.iter().rev().fold(0, |all, &byte| all << 8 | u64::from(byte));
+        }
+        self.set_words(words);
+    }
+
+    /// Reads such a `bytearray`.
+    fn read(known: K, bytes: &[u8]) -> State<K> {
+        let (length, bytes) = bytes.split_first_chunk().expect("the library made it");
+        State { known, length: u64::from_ne_bytes(*length), bytes: *bytes.first_chunk().expect("the library made it") }
     }
 
     fn write(&self, bytes: &mut [u8]) {
-        let (numbers, rest) = bytes.split_last_chunk_mut().expect("the library made it");
-        let all = [self.length].into_iter().chain(self.words);
-        numbers.as_chunks_mut().0.iter_mut().zip(all).for_each(|(to, number)| *to = number.to_ne_bytes());
-        *rest = self.rest;
+        let (length, bytes) = bytes.split_at_mut(8);
+        length.copy_from_slice(&self.length.to_ne_bytes());
+        bytes.copy_from_slice(&self.bytes);
     }
 
-    fn take(&mut self, kind: Kind, mut data: &[u8]) {
-        let block = kind.block();
-        let there = self.length as usize % block;
-        self.length = self.length.wrapping_add(data.len() as u64);
+    fn words(&self) -> [u64; 8] {
+        words(&self.bytes, u64::from_ne_bytes)
+    }
+
+    fn set_words(&mut self, words: [u64; 8]) {
+        self.bytes.as_chunks_mut().0.iter_mut().zip(words).for_each(|(to, word)| *to = word.to_ne_bytes());
+    }
+
+    /// How many bytes there are that aren't mixed in yet. BLAKE2 keeps its last block until the end.
+    fn rest(&self) -> usize {
+        let block = self.kind().block();
+        match self.kind().is_blake() && self.length > 0 {
+            true => (self.length as usize - 1) % block + 1,
+            false => self.length as usize % block,
+        }
+    }
+
+    fn take(&mut self, mut data: &[u8]) {
+        if let Kind::Sponge { .. } = self.kind() {
+            return self.soak(data);
+        }
+        let (block, there) = (self.kind().block(), self.rest());
+        let kept = usize::from(self.kind().is_blake());
+        if there + data.len() < block + kept {
+            return self.keep(data, there);
+        }
         if there > 0 {
-            let count = data.len().min(block - there);
-            self.rest[there..there + count].copy_from_slice(&data[..count]);
-            data = &data[count..];
-            if there + count < block {
-                return;
-            }
-            kind.add(&mut self.words, &self.rest[..block]);
+            let first = data.split_off(..block - there).expect("there is more");
+            let mut full: [u8; 128] = *self.bytes[WORDS..].first_chunk().expect("there is room for a block");
+            full[there..block].copy_from_slice(first);
+            self.add(&full[..block], first.len());
+        }
+        let whole = (data.len() - kept) / block * block;
+        let blocks = data.split_off(..whole).expect("it isn't longer");
+        self.add(blocks, whole);
+        self.keep(data, 0);
+    }
+
+    /// Keeps bytes that don't fill a block.
+    fn keep(&mut self, data: &[u8], at: usize) {
+        self.bytes[WORDS + at..][..data.len()].copy_from_slice(data);
+        self.length = self.length.wrapping_add(data.len() as u64);
+    }
+
+    /// Mixes in whole blocks. So many of their bytes are new.
+    fn add(&mut self, blocks: &[u8], new: usize) {
+        self.length = self.length.wrapping_add(new as u64);
+        let mut words = self.words();
+        self.kind().add(&mut words, blocks, self.length);
+        self.set_words(words);
+    }
+
+    /// Adds bytes to the state of SHA-3, which goes over the lanes themselves.
+    fn soak(&mut self, mut data: &[u8]) {
+        let (block, there) = (self.kind().block(), self.rest());
+        self.length = self.length.wrapping_add(data.len() as u64);
+        let mut lanes: [u64; 25] = words(&self.bytes, u64::from_ne_bytes);
+        let first = data.split_off(..data.len().min(block - there)).expect("it isn't longer");
+        soak(&mut lanes, first, there);
+        if there + first.len() == block {
+            keccak::mix(&mut lanes);
         }
         let blocks = data.chunks_exact(block);
         let rest = blocks.remainder();
-        blocks.for_each(|data| kind.add(&mut self.words, data));
-        self.rest[..rest.len()].copy_from_slice(rest);
+        blocks.for_each(|block| keccak::add(&mut lanes, block));
+        soak(&mut lanes, rest, 0);
+        self.bytes.as_chunks_mut().0.iter_mut().zip(lanes).for_each(|(to, lane)| *to = lane.to_ne_bytes());
     }
 
-    /// Adds the padding with the total length, and writes the result.
-    fn end(mut self, kind: Kind, result: &mut [u8]) {
-        let (block, bits) = (kind.block(), self.length.wrapping_mul(8));
-        let there = self.length as usize % block;
-        self.rest[there] = 0x80;
-        self.rest[there + 1..].fill(0);
-        if there + 1 + block / 8 > block {
-            kind.add(&mut self.words, &self.rest[..block]);
-            self.rest.fill(0);
+    /// Adds the padding, and writes the result.
+    fn end(mut self, result: &mut [u8]) {
+        if self.kind() == Kind::Md5Sha1 {
+            let (first, second) = result.split_at_mut(16);
+            let State { length, bytes, .. } = self;
+            State { known: Fixed::<0>, length, bytes }.end(first);
+            self.set_words(self.words().map(|word| word >> 32));
+            return State { known: Fixed::<1>, length, bytes: self.bytes }.end(second);
         }
-        let is_little = kind == Kind::Md5;
-        let bits = if is_little { bits.to_le_bytes() } else { bits.to_be_bytes() };
-        self.rest[block - 8..block].copy_from_slice(&bits);
-        kind.add(&mut self.words, &self.rest[..block]);
-        let size = block / 16;
-        for (place, word) in result.chunks_mut(size).zip(self.words) {
-            let bytes = if is_little { (word << 32).swap_bytes() } else { word }.to_be_bytes();
-            place.copy_from_slice(&bytes[8 - size..][..place.len()]);
+        let (block, there) = (self.kind().block(), self.rest());
+        if let Kind::Sponge { end, .. } = self.kind() {
+            let mut lanes: [u64; 25] = words(&self.bytes, u64::from_ne_bytes);
+            soak(&mut lanes, &[end], there);
+            soak(&mut lanes, &[0x80], block - 1);
+            for part in result.chunks_mut(block) {
+                keccak::mix(&mut lanes);
+                let bytes = lanes.into_iter().flat_map(u64::to_le_bytes);
+                part.iter_mut().zip(bytes).for_each(|(to, byte)| *to = byte);
+            }
+            return;
         }
+        let mut last = [0; 256];
+        last[..there].copy_from_slice(&self.bytes[WORDS..][..there]);
+        if self.kind().is_blake() {
+            let ends = [u64::MAX, if self.bytes[IS_LAST] > 0 { u64::MAX } else { 0 }];
+            let (mut words, length) = (self.words(), self.length);
+            match self.kind() {
+                Kind::Blake2b => blake::big(&mut words, &last[..block], length, ends),
+                _ => blake::small(&mut words, &last[..block], length, ends),
+            }
+            self.set_words(words);
+        } else {
+            let size = self.kind().pad(&mut last, self.length);
+            self.add(&last[..size], 0);
+        }
+        self.kind().show(self.words(), result);
     }
 }
 
-const ROOTS: [u64; 16] = [
-    0x6a09_e667_f3bc_c908,
-    0xbb67_ae85_84ca_a73b,
-    0x3c6e_f372_fe94_f82b,
-    0xa54f_f53a_5f1d_36f1,
-    0x510e_527f_ade6_82d1,
-    0x9b05_688c_2b3e_6c1f,
-    0x1f83_d9ab_fb41_bd6b,
-    0x5be0_cd19_137e_2179,
-    0xcbbb_9d5d_c105_9ed8,
-    0x629a_292a_367c_d507,
-    0x9159_015a_3070_dd17,
-    0x152f_ecd8_f70e_5939,
-    0x6733_2667_ffc0_0b31,
-    0x8eb4_4a87_6858_1511,
-    0xdb0c_2e0d_64f9_8fa7,
-    0x47b5_481d_befa_4fa4,
-];
-const CUBE_ROOTS: [u64; 80] = [
-    0x428a_2f98_d728_ae22,
-    0x7137_4491_23ef_65cd,
-    0xb5c0_fbcf_ec4d_3b2f,
-    0xe9b5_dba5_8189_dbbc,
-    0x3956_c25b_f348_b538,
-    0x59f1_11f1_b605_d019,
-    0x923f_82a4_af19_4f9b,
-    0xab1c_5ed5_da6d_8118,
-    0xd807_aa98_a303_0242,
-    0x1283_5b01_4570_6fbe,
-    0x2431_85be_4ee4_b28c,
-    0x550c_7dc3_d5ff_b4e2,
-    0x72be_5d74_f27b_896f,
-    0x80de_b1fe_3b16_96b1,
-    0x9bdc_06a7_25c7_1235,
-    0xc19b_f174_cf69_2694,
-    0xe49b_69c1_9ef1_4ad2,
-    0xefbe_4786_384f_25e3,
-    0x0fc1_9dc6_8b8c_d5b5,
-    0x240c_a1cc_77ac_9c65,
-    0x2de9_2c6f_592b_0275,
-    0x4a74_84aa_6ea6_e483,
-    0x5cb0_a9dc_bd41_fbd4,
-    0x76f9_88da_8311_53b5,
-    0x983e_5152_ee66_dfab,
-    0xa831_c66d_2db4_3210,
-    0xb003_27c8_98fb_213f,
-    0xbf59_7fc7_beef_0ee4,
-    0xc6e0_0bf3_3da8_8fc2,
-    0xd5a7_9147_930a_a725,
-    0x06ca_6351_e003_826f,
-    0x1429_2967_0a0e_6e70,
-    0x27b7_0a85_46d2_2ffc,
-    0x2e1b_2138_5c26_c926,
-    0x4d2c_6dfc_5ac4_2aed,
-    0x5338_0d13_9d95_b3df,
-    0x650a_7354_8baf_63de,
-    0x766a_0abb_3c77_b2a8,
-    0x81c2_c92e_47ed_aee6,
-    0x9272_2c85_1482_353b,
-    0xa2bf_e8a1_4cf1_0364,
-    0xa81a_664b_bc42_3001,
-    0xc24b_8b70_d0f8_9791,
-    0xc76c_51a3_0654_be30,
-    0xd192_e819_d6ef_5218,
-    0xd699_0624_5565_a910,
-    0xf40e_3585_5771_202a,
-    0x106a_a070_32bb_d1b8,
-    0x19a4_c116_b8d2_d0c8,
-    0x1e37_6c08_5141_ab53,
-    0x2748_774c_df8e_eb99,
-    0x34b0_bcb5_e19b_48a8,
-    0x391c_0cb3_c5c9_5a63,
-    0x4ed8_aa4a_e341_8acb,
-    0x5b9c_ca4f_7763_e373,
-    0x682e_6ff3_d6b2_b8a3,
-    0x748f_82ee_5def_b2fc,
-    0x78a5_636f_4317_2f60,
-    0x84c8_7814_a1f0_ab72,
-    0x8cc7_0208_1a64_39ec,
-    0x90be_fffa_2363_1e28,
-    0xa450_6ceb_de82_bde9,
-    0xbef9_a3f7_b2c6_7915,
-    0xc671_78f2_e372_532b,
-    0xca27_3ece_ea26_619c,
-    0xd186_b8c7_21c0_c207,
-    0xeada_7dd6_cde0_eb1e,
-    0xf57d_4f7f_ee6e_d178,
-    0x06f0_67aa_7217_6fba,
-    0x0a63_7dc5_a2c8_98a6,
-    0x113f_9804_bef9_0dae,
-    0x1b71_0b35_131c_471b,
-    0x28db_77f5_2304_7d84,
-    0x32ca_ab7b_40c7_2493,
-    0x3c9e_be0a_15c9_bebc,
-    0x431d_67c4_9c10_0d4c,
-    0x4cc5_d4be_cb3e_42b6,
-    0x597f_299c_fc65_7e2a,
-    0x5fcb_6fab_3ad6_faec,
-    0x6c44_198c_4a47_5817,
-];
-const SINES: [u32; 64] = [
-    0xd76a_a478,
-    0xe8c7_b756,
-    0x2420_70db,
-    0xc1bd_ceee,
-    0xf57c_0faf,
-    0x4787_c62a,
-    0xa830_4613,
-    0xfd46_9501,
-    0x6980_98d8,
-    0x8b44_f7af,
-    0xffff_5bb1,
-    0x895c_d7be,
-    0x6b90_1122,
-    0xfd98_7193,
-    0xa679_438e,
-    0x49b4_0821,
-    0xf61e_2562,
-    0xc040_b340,
-    0x265e_5a51,
-    0xe9b6_c7aa,
-    0xd62f_105d,
-    0x0244_1453,
-    0xd8a1_e681,
-    0xe7d3_fbc8,
-    0x21e1_cde6,
-    0xc337_07d6,
-    0xf4d5_0d87,
-    0x455a_14ed,
-    0xa9e3_e905,
-    0xfcef_a3f8,
-    0x676f_02d9,
-    0x8d2a_4c8a,
-    0xfffa_3942,
-    0x8771_f681,
-    0x6d9d_6122,
-    0xfde5_380c,
-    0xa4be_ea44,
-    0x4bde_cfa9,
-    0xf6bb_4b60,
-    0xbebf_bc70,
-    0x289b_7ec6,
-    0xeaa1_27fa,
-    0xd4ef_3085,
-    0x0488_1d05,
-    0xd9d4_d039,
-    0xe6db_99e5,
-    0x1fa2_7cf8,
-    0xc4ac_5665,
-    0xf429_2244,
-    0x432a_ff97,
-    0xab94_23a7,
-    0xfc93_a039,
-    0x655b_59c3,
-    0x8f0c_cc92,
-    0xffef_f47d,
-    0x8584_5dd1,
-    0x6fa8_7e4f,
-    0xfe2c_e6e0,
-    0xa301_4314,
-    0x4e08_11a1,
-    0xf753_7e82,
-    0xbd3a_f235,
-    0x2ad7_d2bb,
-    0xeb86_d391,
-];
-
-fn sha256(state: &mut [u32; 8], block: &[u8]) {
-    let mut all = [0u32; 64];
-    for (word, bytes) in all.iter_mut().zip(block.as_chunks().0) {
-        *word = u32::from_be_bytes(*bytes);
-    }
-    for at in 16..64 {
-        let (x, y) = (all[at - 15], all[at - 2]);
-        let x = x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3);
-        let y = y.rotate_right(17) ^ y.rotate_right(19) ^ (y >> 10);
-        all[at] = all[at - 16].wrapping_add(x).wrapping_add(all[at - 7]).wrapping_add(y);
-    }
-    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
-    for (word, root) in all.into_iter().zip(CUBE_ROOTS) {
-        let mixed = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-        let picked = (e & f) ^ (!e & g);
-        let x = h.wrapping_add(mixed).wrapping_add(picked).wrapping_add((root >> 32) as u32).wrapping_add(word);
-        let mixed = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-        let y = mixed.wrapping_add((a & b) ^ (a & c) ^ (b & c));
-        (h, g, f, e, d, c, b, a) = (g, f, e, d.wrapping_add(x), c, b, a, x.wrapping_add(y));
-    }
-    for (old, new) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
-        *old = old.wrapping_add(new);
+/// Adds bytes to the lanes of SHA-3 from some place on.
+fn soak(lanes: &mut [u64; 25], bytes: &[u8], at: usize) {
+    for (at, &byte) in (at..).zip(bytes) {
+        lanes[at / 8] ^= u64::from(byte) << (at % 8 * 8);
     }
 }
 
-/// Like `sha256`, with 64 bits, other distances and more rounds.
-fn sha512(state: &mut [u64; 8], block: &[u8]) {
-    let mut all = [0u64; 80];
-    for (word, bytes) in all.iter_mut().zip(block.as_chunks().0) {
-        *word = u64::from_be_bytes(*bytes);
-    }
-    for at in 16..80 {
-        let (x, y) = (all[at - 15], all[at - 2]);
-        let x = x.rotate_right(1) ^ x.rotate_right(8) ^ (x >> 7);
-        let y = y.rotate_right(19) ^ y.rotate_right(61) ^ (y >> 6);
-        all[at] = all[at - 16].wrapping_add(x).wrapping_add(all[at - 7]).wrapping_add(y);
-    }
-    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
-    for (word, root) in all.into_iter().zip(CUBE_ROOTS) {
-        let mixed = e.rotate_right(14) ^ e.rotate_right(18) ^ e.rotate_right(41);
-        let picked = (e & f) ^ (!e & g);
-        let x = h.wrapping_add(mixed).wrapping_add(picked).wrapping_add(root).wrapping_add(word);
-        let mixed = a.rotate_right(28) ^ a.rotate_right(34) ^ a.rotate_right(39);
-        let y = mixed.wrapping_add((a & b) ^ (a & c) ^ (b & c));
-        (h, g, f, e, d, c, b, a) = (g, f, e, d.wrapping_add(x), c, b, a, x.wrapping_add(y));
-    }
-    for (old, new) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
-        *old = old.wrapping_add(new);
-    }
-}
-
-fn sha1(state: &mut [u32; 8], block: &[u8]) {
-    let mut all = [0u32; 80];
-    for (word, bytes) in all.iter_mut().zip(block.as_chunks().0) {
-        *word = u32::from_be_bytes(*bytes);
-    }
-    for at in 16..80 {
-        all[at] = (all[at - 3] ^ all[at - 8] ^ all[at - 14] ^ all[at - 16]).rotate_left(1);
-    }
-    let [mut a, mut b, mut c, mut d, mut e, ..] = *state;
-    for (round, word) in all.into_iter().enumerate() {
-        let (mixed, constant) = match round / 20 {
-            0 => ((b & c) | (!b & d), 0x5a82_7999),
-            1 => (b ^ c ^ d, 0x6ed9_eba1),
-            2 => ((b & c) | (b & d) | (c & d), 0x8f1b_bcdc),
-            _ => (b ^ c ^ d, 0xca62_c1d6u32),
-        };
-        let new = a.rotate_left(5).wrapping_add(mixed).wrapping_add(e).wrapping_add(constant).wrapping_add(word);
-        (e, d, c, b, a) = (d, c, b.rotate_left(30), a, new);
-    }
-    for (old, new) in state.iter_mut().zip([a, b, c, d, e]) {
-        *old = old.wrapping_add(new);
-    }
-}
-
-fn md5(state: &mut [u32; 8], block: &[u8]) {
-    const TURNS: [[u32; 4]; 4] = [[7, 12, 17, 22], [5, 9, 14, 20], [4, 11, 16, 23], [6, 10, 15, 21]];
-    let mut all = [0u32; 16];
-    for (word, bytes) in all.iter_mut().zip(block.as_chunks().0) {
-        *word = u32::from_le_bytes(*bytes);
-    }
-    let [mut a, mut b, mut c, mut d, ..] = *state;
-    for (round, sine) in SINES.into_iter().enumerate() {
-        let (mixed, place) = match round / 16 {
-            0 => ((b & c) | (!b & d), round),
-            1 => ((d & b) | (!d & c), 5 * round + 1),
-            2 => (b ^ c ^ d, 3 * round + 5),
-            _ => (c ^ (b | !d), 7 * round),
-        };
-        let sum = a.wrapping_add(mixed).wrapping_add(sine).wrapping_add(all[place % 16]);
-        (a, d, c, b) = (d, c, b, b.wrapping_add(sum.rotate_left(TURNS[round / 16][round % 4])));
-    }
-    for (old, new) in state.iter_mut().zip([a, b, c, d]) {
-        *old = old.wrapping_add(new);
-    }
-}
-
-/// Adds bytes to a state. With `is_new`, it starts a new one.
-pub fn take(cx: &mut Context, kind: i64, to: List, data: List, is_new: i64) {
-    let kind = Kind::new(kind);
-    let mut now = match is_new != 0 {
-        true => State { length: 0, words: kind.start(), rest: [0; BLOCK] },
-        false => State::read(to.bytes(cx)),
-    };
-    now.take(kind, data.bytes(cx));
+/// Starts a new state. Only BLAKE2 has parameters.
+pub fn start(cx: &mut Context, kind: i64, to: List, parameters: List) {
+    let mut now = State::new(Kind::new(kind));
+    now.mix(parameters.bytes(cx));
     now.write(to.bytes_mut(cx));
 }
 
-/// The result for everything so far. More bytes can be added afterwards.
-pub fn end(cx: &mut Context, kind: i64, of: List) -> Ref {
-    let kind = Kind::new(kind);
-    let now = State::read(of.bytes(cx));
-    bytes::new(cx, kind.size(), |result| now.end(kind, result))
+/// Adds bytes to a state, or writes the result for both if there is a place for it.
+fn run<K: Known>(cx: &mut Context, known: K, state: List, data: List, result: List) {
+    let mut now = State::read(known, state.bytes(cx));
+    now.take(data.bytes(cx));
+    match result.bytes(cx).is_empty() {
+        true => now.write(state.bytes_mut(cx)),
+        false => now.end(result.bytes_mut(cx)),
+    }
+}
+
+/// One routine for each function, so that a program only has those that it can use.
+macro_rules! functions {
+    ($($name:ident = $known:expr;)*) => {
+        $(pub fn $name(cx: &mut Context, kind: i64, state: List, data: List, result: List) {
+            run(cx, $known(kind), state, data, result);
+        })*
+    };
+}
+
+functions! {
+    md5 = |_| Fixed::<0>;
+    sha1 = |_| Fixed::<1>;
+    sha256 = |_| Fixed::<3>;
+    sha512 = |_| Fixed::<5>;
+    sha3 = Sponge;
+    blake2b = |_| Fixed::<12>;
+    blake2s = |_| Fixed::<13>;
+    ripemd160 = |_| Fixed::<16>;
+    sm3 = |_| Fixed::<17>;
+    md5_sha1 = |_| Fixed::<18>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::format;
+    use alloc::string::String;
+    use alloc::vec::Vec;
+
+    /// Not every Python has these, so no program can compare them with it.
+    #[test]
+    fn hashes_of_few_libraries() {
+        let data: Vec<u8> = (0..1280).map(|at| at as u8).collect();
+        for (kind, size, wanted) in [
+            (Kind::Ripemd160, 0, "9c1185a5c5e9fc54612808977ee8f548b2258d31"),
+            (Kind::Ripemd160, 3, "6d8d360567ac2cc8c4ec11deede0adcacdda388a"),
+            (Kind::Ripemd160, 55, "3c86963b3ff646a65ae42996e9664c747cc7e5e6"),
+            (Kind::Ripemd160, 56, "ebdd79cfd4fd9949ef8089673d2620427f487cfb"),
+            (Kind::Ripemd160, 64, "2581f5e9f957b44b0fa24d31996de47409dd1e0f"),
+            (Kind::Ripemd160, 1280, "7d9db3ac9355aab2aed928ba9be2c3bf0e8c9d48"),
+            (Kind::Sm3, 0, "1ab21d8355cfa17f8e61194831e81a8f22bec8c728fefb747ed035eb5082aa2b"),
+            (Kind::Sm3, 3, "d18c17ef9f985ba361f06b599a1ec3cae9bd5de6967cac33944e5f8b67b6dcc2"),
+            (Kind::Sm3, 55, "a79cf9dcee3404abf7f769698201647fd9d3ff61d629d0f58bb4b5579a427db8"),
+            (Kind::Sm3, 56, "62f7363b15f4de76dd925c493b9d6d00d4ba0ef2a1f334c1d0f13b293aeb40d1"),
+            (Kind::Sm3, 64, "93566f236d157aae078d1ddb5cebdbba1520b5142e22a8915564345ba2ae1d63"),
+            (Kind::Sm3, 1280, "b6cc0a441e5b27feabdc182eeecd50003afa7d8011c54ea088c3f52f734feaf9"),
+            (Kind::Md5Sha1, 0, "d41d8cd98f00b204e9800998ecf8427eda39a3ee5e6b4b0d3255bfef95601890afd80709"),
+            (Kind::Md5Sha1, 3, "b95f67f61ebb03619622d798f45fc2d30c7a623fd2bbc05b06423be359e4021d36e721ad"),
+            (Kind::Md5Sha1, 55, "6912ee65fff2d9f9ce2508cddf8bcda08ae2d46729cfe68ff927af5eec9c7d1b66d65ac2"),
+            (Kind::Md5Sha1, 56, "51fdd1acda72405dfdfa03fcb85896d7636e2ec698dac903498e648bd2f3af641d3c88cb"),
+            (Kind::Md5Sha1, 64, "b2d3f56bc197fd985d5965079b5e7148c6138d514ffa2135bfce0ed0b8fac65669917ec7"),
+            (Kind::Md5Sha1, 1280, "82829f1f3f2bb0f18b25f278e5bba8bde37a04cb2353309f5cff4ee036cfb91a5e31cefd"),
+        ] {
+            let mut result = [0; 36];
+            let result = &mut result[..wanted.len() / 2];
+            // It is the same if the data comes in pieces.
+            for piece in [1, 7, 64, 2000] {
+                let mut now = State::new(kind);
+                data[..size].chunks(piece).for_each(|data| now.take(data));
+                now.end(result);
+                assert_eq!(result.iter().map(|byte| format!("{byte:02x}")).collect::<String>(), wanted);
+            }
+        }
+    }
 }

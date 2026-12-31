@@ -1,4 +1,6 @@
 # Days of the calendar, and moments inside of texts, for `time` and `datetime`.
+import sys
+from builtins.system import _failure
 from typing import Iterable, NamedTuple
 
 def RefuseLater(allowed: bool, text: str) -> None: ...
@@ -7,6 +9,7 @@ def TimeOffset(seconds: int) -> int: ...
 def TimeText(format: str, seconds: int, is_local: int) -> str: ...
 def LocaleText(what: int, number: int, name: str) -> str: ...
 def SysPlatform() -> str: ...
+def SystemText(what: int, number: int) -> str: ...
 
 # The days before a month in a year that isn't longer.
 _BEFORE: tuple[int, ...] = (0, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
@@ -58,6 +61,23 @@ def _number_in_week(year: int, week: int, day: int) -> int:
         raise ValueError(f"Invalid weekday: {day} (range is [1, 7])")
     return first + week * 7 + day - 8
 
+# Windows only knows the dates from 1601 on, and up to a day in 3001. For this place, that day ends earlier.
+def _check_moment(seconds: int, is_local: bool) -> None:
+    if sys.platform == "win32":
+        first = -11644473600
+        if seconds < first:
+            raise OverflowError("timestamp out of range for Windows FILETIME")
+        # In the west, it was still the day before. A day later, the clocks are as far behind.
+        if is_local and seconds < first + 86400 and seconds + TimeOffset(seconds + 86400) < first:
+            raise _failure(-87)
+        if seconds > (32536799999 if is_local else 32536850399):
+            raise _failure(22)
+
+# How many seconds the clocks of this place are ahead of UTC at a moment.
+def _ahead_of_utc(seconds: int) -> int:
+    _check_moment(seconds, True)
+    return TimeOffset(seconds)
+
 class _Fields(NamedTuple):
     tm_year: int
     tm_mon: int
@@ -70,6 +90,8 @@ class _Fields(NamedTuple):
     tm_isdst: int
 
 class struct_time(_Fields):
+    __module__ = "time"
+
     tm_zone: str | None = None
     tm_gmtoff: int | None = None
 
@@ -89,13 +111,19 @@ def struct_time(iterable: Iterable[int], /) -> struct_time:
     a, b, c, d, e, f, g, h, i = items
     return struct_time(a, b, c, d, e, f, g, h, i)
 
-# The zone of this place in winter and in summer of this year: their names, and seconds behind UTC.
-def _zones() -> tuple[str, str, int, int]:
+# The zone of this place in winter and in summer of this year: their names, seconds behind UTC, and
+# whether they differ. Windows takes an hour for the difference even if there is none.
+def _zones() -> tuple[str, str, int, int, int]:
+    if sys.platform == "win32":
+        winter, summer, behind, has_summer = SystemText(11, 0).split("\0")
+        return winter, summer, int(behind), int(behind) - 3600, int(has_summer)
     half = 15778800
     start = TimeOf(0) // 1_000_000_000 // (2 * half) * (2 * half)
     first, second = -TimeOffset(start), -TimeOffset(start + half)
     names = TimeText("%Z", start, 1), TimeText("%Z", start + half, 1)
-    return (names[0], names[1], first, second) if first >= second else (names[1], names[0], second, first)
+    if first >= second:
+        return names[0], names[1], first, second, int(first > second)
+    return names[1], names[0], second, first, 1
 
 # The names in the language of the program, and the formats that it has for `%c` and the like.
 _DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -134,6 +162,14 @@ def _learn_names() -> None:
         _FORMATS["r"] = "%I:%M:%S %p" if SysPlatform() == "linux" else ""
     for step, names in zip(("%A", "%a", "%B", "%b", "%p"), (_DAYS, _SHORT_DAYS, _MONTHS, _SHORT_MONTHS, _HALVES)):
         _NAMES[step] = [name.lower() for name in names]
+
+# Windows refuses any other letter after a `%`, where a `#` can stand in between.
+def _check_format(format: str) -> None:
+    for part in format.replace("%%", "").split("%")[1:]:
+        letter = part.removeprefix("#")[:1]
+        RefuseLater(letter not in ("E", "O"), "this format of a time is not supported yet")
+        if not letter or letter not in "aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ":
+            raise ValueError("Invalid format string")
 
 # For each directive the fewest and most digits, and the lowest and highest number.
 _NUMBERS = {"%d": (1, 2, 1, 31), "%f": (1, 6, 0, 999_999), "%H": (1, 2, 0, 23), "%I": (1, 2, 1, 12),

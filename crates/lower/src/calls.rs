@@ -136,12 +136,20 @@ impl Builder<'_, '_, '_> {
         self.names_fit(callee, params, &given, None);
         for index in 0..params.len() {
             if given[index].is_none() {
-                let default = params[index].default.map(|default| self.value(default));
+                let default = params[index].default.map(|default| self.value_of_default(default));
                 given[index] = Some(self.left_out(params, index, given[params.len() - 1], default));
             }
         }
         self.options = None;
         given.into_iter().flatten().collect()
+    }
+
+    /// The value of a default. If that is a call, what is after its own `**` is something else.
+    pub fn value_of_default(&mut self, default: ExprId) -> Val {
+        let around = (self.options.take(), self.unpacked);
+        let value = self.value(default);
+        (self.options, self.unpacked) = around;
+        value
     }
 
     /// The same for those that aren't left out.
@@ -604,7 +612,7 @@ impl Builder<'_, '_, '_> {
                     let checked = self.program.checked;
                     let list = checked.signatures[function as usize].params[(name == "PickleRead") as usize];
                     let of = checked.known.item(list).expect("the value is in a list");
-                    values[2] = self.literal_text(self.program.types_in_pickle(of));
+                    values[3] = self.literal_text(self.program.types_in_pickle(of));
                 }
                 if name == "PrettyWrite" {
                     values[5] = self.literal_text(self.program.classes_in_print());
@@ -703,6 +711,8 @@ impl Builder<'_, '_, '_> {
         let before = self.place;
         self.f.frames.push(Frame { function: self.program.shown(function), called: Some(before), untold: None });
         let place = std::mem::replace(&mut self.place.frame, self.f.frames.len() as u32 - 1);
+        // The next class of the object still needs what is after `**`, but no call in here.
+        let after_stars = (self.options.take(), self.unpacked);
         self.enter_params(function, args);
         let around = self.selves.len();
         self.enter_self(function, args);
@@ -717,6 +727,7 @@ impl Builder<'_, '_, '_> {
             self.body(function);
         }
         self.selves.truncate(around);
+        (self.options, self.unpacked) = after_stars;
         let made = if self.reachable { self.made(function) } else { None };
         self.place.frame = place;
         let mut returns = std::mem::replace(&mut self.scope, outer).returns.expect("set above");

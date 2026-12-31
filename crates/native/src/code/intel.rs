@@ -91,20 +91,14 @@ impl Machine for Intel {
         saved.count_ones()
     }
 
-    fn start(out: &mut Buffer, frame: &Frame) {
+    fn start(out: &mut Buffer, frame: &Frame, free: u32) {
         // Every function has a frame, see `trace.rs`.
         out.bytes.push(0x55);
         two(out, 0x89, STACK, FRAME);
+        Intel::check_stack(out, frame, free);
         each(frame.saved).for_each(|register| short(out, 0x50, register as u32));
-        let mut left = frame.size;
-        // No step is larger than half of the memory below the stack that may not be touched.
-        while left > 512 << 10 {
-            with_number(out, 5, STACK, 512 << 10);
-            at(out, &[0x85], false, AX, (STACK, None, 0));
-            left -= 512 << 10;
-        }
-        if left > 0 {
-            with_number(out, 5, STACK, left as i64);
+        if frame.size > 0 {
+            with_number(out, 5, STACK, frame.size as i64);
         }
     }
 

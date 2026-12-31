@@ -1,8 +1,10 @@
-error[E0901]: `ReprEnum` of `enum` is not supported yet
-  --> tests/errors/imports/imports_of_whole_modules.py:7:14
+error[E0402]: this always raises `TypeError`
+  --> tests/errors/imports/imports_of_whole_modules.py:7:9
    |
  7 | class F(enum.ReprEnum):
-   |              ^^^^^^^^
+   |         ^^^^^^^^ it needs a type before it
+   |
+help: write `int` or `str` before it, or use `Enum`
 
 error[E0901]: `Foo` of `typing` is not supported yet
    --> tests/errors/imports/imports_of_whole_modules.py:11:11

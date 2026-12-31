@@ -271,6 +271,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                         known.item_with(dict, key.map(|text| &tree.texts[text as usize][..]))
                     }
                     list @ Ty::List(_) if !checked.is_slice(tree, index) => known.item(list),
+                    Ty::Union(_) => checked.of_a_kind.get(&id).copied(),
                     tuple => {
                         let (parts, at) = (known.parts(tuple)?, tree.literal_int(index)?);
                         parts.get(if at < 0 { at + parts.len() as i64 } else { at } as usize).copied()
@@ -525,13 +526,12 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         }
     }
 
-    /// The value of a module variable that always has the same one. If others would fit too, code
-    /// that never runs can take it for one of those.
+    /// The value of a module variable that always has the same one. It looks like all that would fit,
+    /// because who reads it expects that.
     pub fn constant_of(&mut self, number: u32) -> Option<Val> {
         let value = self.program.constants[number as usize]?;
         let value = self.constant(value);
-        let declared = self.program.whole.globals[number as usize];
-        Some(if self.choices(declared).is_some() { self.fit(value, declared) } else { value })
+        Some(self.fit(value, self.program.whole.globals[number as usize]))
     }
 
     pub fn read_global(&mut self, number: u32) -> Val {
@@ -727,11 +727,11 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         self.is_among(object, shapes, classes)
     }
 
-    /// Whether a function is an object of one of these classes, which has a `__call__` then.
-    pub fn is_called(&mut self, function: Val, number: u16, wanted: &[Ty]) -> Val {
+    /// Whether a function with one of these shapes is an object of one of the classes, which has a
+    /// `__call__` then.
+    pub fn is_called(&mut self, function: Val, shapes: Vec<u16>, wanted: &[Ty]) -> Val {
         let classes: Vec<u16> =
             wanted.iter().filter_map(|&ty| if let Ty::Type(class) = ty { Some(class) } else { None }).collect();
-        let shapes = self.takers(number, function);
         if shapes.is_empty() {
             // Nothing ever gets here.
             return self.constant(Constant::Bool(false));
@@ -804,10 +804,10 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let is_one = |ty: Ty, builtin| checked.known.is_built_in(ty, builtin);
         let is_built_in =
             wanted.iter().any(|&wanted| matches!(wanted, Ty::BuiltIn(b) if is_one(ty, b)) || wanted == ty);
-        let declared = match checked.known.sure(ty) {
+        let declared = match checked.known.opened(checked.known.sure(ty)) {
             Ty::Class(declared) if !is_built_in => declared,
             Ty::Function(number) if !is_built_in && !matches!(ty, Ty::Maybe(_)) => {
-                return self.is_called(value, number, wanted);
+                return self.is_called(value, self.takers(number, value), wanted);
             }
             _ => {
                 return match ty {
@@ -991,7 +991,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let options = args.iter().find(|arg| arg.name.is_some_and(|name| name.sym == Sym::OTHERS));
         if let Some(options) = options.filter(|_| base.is_none_or(takes_nothing)) {
             let map = self.list_value(options.value);
-            let (count, none) = (self.part(Part::Length, map), self.int(0));
+            let (count, none) = (self.part(Part::Used, map), self.int(0));
             let holds = self.compare_ints(Order::Eq, count, none);
             let text = "object.__init__() takes exactly one argument (the instance to initialize)";
             let text = self.text(text.into());

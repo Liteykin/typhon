@@ -10,7 +10,7 @@
 //! call: only its result is known to be apart from all other objects, and a loop that changes the
 //! object can keep it in registers because of that.
 
-use crate::module::Constants;
+use crate::module::{Constants, OWN, RUNTIME};
 use std::fmt::Write;
 use typhon_ir::layout::{self, BYTES, Layout, NOTED, OWNERS, ROOM};
 use typhon_ir::{Shape, Type, place};
@@ -45,7 +45,7 @@ impl Constants<'_> {
             };
             let _ = write!(
                 self.functions,
-                "define internal fastcc noalias align 16 dereferenceable({size}) ptr @new{number}() noinline #0 {{
+                "define internal {OWN} noalias align 16 dereferenceable({size}) ptr @new{number}() noinline #0 {{
   %first = load ptr, ptr {pieces}
   {test}
   br i1 %asks, label %slow, label %fresh{number}, !prof !0
@@ -55,7 +55,7 @@ fresh{number}:
   store i64 {header}, ptr %first
   ret ptr %first
 slow:
-  %new = call ptr @typhon_New(ptr @typhon_context, i64 {number}) cold
+  %new = call {RUNTIME}ptr @typhon_New(ptr @typhon_context, i64 {number}) cold
   ret ptr %new
 }}
 
@@ -94,7 +94,7 @@ slow:
             let dead = match pieces {
                 _ if is_text => {
                     self.functions += &end_text();
-                    Some(format!("dead{number}:\n  call fastcc void @end_text(ptr %o)\n  br label %done\n"))
+                    Some(format!("dead{number}:\n  call {OWN} void @end_text(ptr %o)\n  br label %done\n"))
                 }
                 Some(pieces) => Some(self.dead(number, pieces)),
                 None => None,
@@ -110,7 +110,7 @@ slow:
             let note = self.memory_note(place::HEADER);
             let _ = write!(
                 self.functions,
-                "define internal fastcc void @drop{number}(ptr %o) #0 {{
+                "define internal {OWN} void @drop{number}(ptr %o) #0 {{
   %none = icmp eq ptr %o, null
   br i1 %none, label %done, label %some
 some:
@@ -126,7 +126,7 @@ stays{number}:
   store i64 %less, ptr %o, !tbaa !{note}
   br label %done
 {dead}other:
-  call void @typhon_Drop(ptr @typhon_context, ptr %o)
+  call {RUNTIME}void @typhon_Drop(ptr @typhon_context, ptr %o)
   br label %done
 done:
   ret void
@@ -148,10 +148,10 @@ done:
             // A long chain would use up the stack.
             let loser = if in_circle { None } else { self.loser(Type::Ref(Shape(shape as u16)), false, false) };
             code += &match loser {
-                Some(loser) => format!("  call fastcc void {loser}(ptr %in{at})\n"),
+                Some(loser) => format!("  call {OWN} void {loser}(ptr %in{at})\n"),
                 None => format!(
                     "  %none{at} = icmp eq ptr %in{at}, null\n  br i1 %none{at}, label %after{at}, label %some{at}\n\
-                     some{at}:\n  call void @typhon_Drop(ptr @typhon_context, ptr %in{at})\n  \
+                     some{at}:\n  call {RUNTIME}void @typhon_Drop(ptr @typhon_context, ptr %in{at})\n  \
                      br label %after{at}\nafter{at}:\n"
                 ),
             };
@@ -175,7 +175,7 @@ done:
 fn end_text() -> String {
     let pieces = context(free_pieces(0).expect("this is small"));
     format!(
-        "define internal fastcc void @end_text(ptr %o) noinline #0 {{
+        "define internal {OWN} void @end_text(ptr %o) noinline #0 {{
   {BARRIER}
   %known = load volatile ptr, ptr {run}
   %is_known = icmp eq ptr %known, %o
@@ -193,7 +193,7 @@ small:
   store ptr %o, ptr %pieces
   ret void
 other:
-  call void @typhon_Drop(ptr @typhon_context, ptr %o)
+  call {RUNTIME}void @typhon_Drop(ptr @typhon_context, ptr %o)
   ret void
 }}
 

@@ -1,3 +1,4 @@
+# Only on Unix: Windows has no folders that nobody may open or change
 """Trees of folders that can only be removed in part, and what a program does about it."""
 
 import os

@@ -1,13 +1,14 @@
-# Later: AREGTYPE BLOCKSIZE CONTTYPE EOFHeaderError EmptyHeaderError GNUTYPE_LONGLINK GNUTYPE_LONGNAME GNUTYPE_SPARSE GNU_MAGIC GNU_TYPES InvalidHeaderError LENGTH_LINK LENGTH_NAME LENGTH_PREFIX NUL PAX_FIELDS PAX_NAME_FIELDS PAX_NUMBER_FIELDS POSIX_MAGIC RECORDSIZE REGULAR_TYPES SOLARIS_XHDTYPE SUPPORTED_TYPES SubsequentHeaderError TruncatedHeaderError XGLTYPE XHDTYPE calc_chksums itn main nti nts stn TarFile.OPEN_METH TarFile.bz2open TarFile.chmod TarFile.extraction_filter TarFile.fileobject TarFile.gzopen TarFile.makedev TarFile.makedir TarFile.makefifo TarFile.makefile TarFile.makelink TarFile.makelink_with_filter TarFile.makeunknown TarFile.tarinfo TarFile.taropen TarFile.utime TarFile.xzopen TarFile.zstopen TarInfo.create_gnu_header TarInfo.create_pax_global_header TarInfo.create_pax_header TarInfo.create_ustar_header TarInfo.frombuf TarInfo.fromtarfile TarInfo.get_info TarInfo.sparse TarInfo.tarfile ExFileObject.detach ExFileObject.peek ExFileObject.read1 ExFileObject.readinto ExFileObject.readinto1 ExFileObject.raw TarFile(copybufsize) TarFile(mtime) TarFile(tarinfo)
+# Later: PAX_NUMBER_FIELDS main TarFile.OPEN_METH TarFile.bz2open TarFile.chmod TarFile.extraction_filter TarFile.fileobject TarFile.gzopen TarFile.makedev TarFile.makedir TarFile.makefifo TarFile.makefile TarFile.makelink TarFile.makelink_with_filter TarFile.makeunknown TarFile.tarinfo TarFile.taropen TarFile.utime TarFile.xzopen TarFile.zstopen TarInfo.create_gnu_header TarInfo.create_pax_global_header TarInfo.create_pax_header TarInfo.create_ustar_header TarInfo.frombuf TarInfo.fromtarfile TarInfo.get_info TarInfo.sparse TarInfo.tarfile ExFileObject.detach ExFileObject.raw TarFile(copybufsize) TarFile(mtime) TarFile(tarinfo)
 # Archives in the format of tar, also packed ones.
-import grp
 import os
-import pwd
 import zlib
+from builtins.accounts import _give, _gives_files, _name_of_group, _name_of_user
+from builtins.bytes import _bytes_decode, _bytes_find, _str_encode
 from bz2 import BZ2Compressor, BZ2Decompressor, BZ2File
 from gzip import BadGzipFile, GzipFile
 from io import BufferedIOBase, _BufferedFile, _MadeFile, _opened, open as _open_file
 from lzma import LZMADecompressor, LZMAError, LZMAFile
+from os import _make_pipe
 from stat import filemode
 from time import localtime, time
 from typing import Callable, Iterable, Iterator, StrPath
@@ -20,13 +21,35 @@ PAX_FORMAT = 2
 DEFAULT_FORMAT = PAX_FORMAT
 ENCODING = "utf-8"
 
+NUL = b"\0"
+BLOCKSIZE = 512
+RECORDSIZE = 10240
+GNU_MAGIC = b"ustar  \0"
+POSIX_MAGIC = b"ustar\x0000"
+LENGTH_NAME = 100
+LENGTH_LINK = 100
+LENGTH_PREFIX = 155
+
 REGTYPE = b"0"
+AREGTYPE = b"\0"
 LNKTYPE = b"1"
 SYMTYPE = b"2"
 CHRTYPE = b"3"
 BLKTYPE = b"4"
 DIRTYPE = b"5"
 FIFOTYPE = b"6"
+CONTTYPE = b"7"
+GNUTYPE_LONGNAME = b"L"
+GNUTYPE_LONGLINK = b"K"
+GNUTYPE_SPARSE = b"S"
+XHDTYPE = b"x"
+XGLTYPE = b"g"
+SOLARIS_XHDTYPE = b"X"
+SUPPORTED_TYPES = (b"0", b"\0", b"1", b"2", b"5", b"6", b"7", b"3", b"4", b"L", b"K", b"S")
+REGULAR_TYPES = (b"0", b"\0", b"7", b"S")
+GNU_TYPES = (b"L", b"K", b"S")
+PAX_FIELDS = ("path", "linkpath", "size", "mtime", "uid", "gid", "uname", "gname")
+PAX_NAME_FIELDS = {"path", "linkpath", "uname", "gname"}
 
 class TarError(Exception):
     __module__ = "tarfile"
@@ -45,6 +68,55 @@ class StreamError(TarError):
 
 class HeaderError(TarError):
     __module__ = "tarfile"
+
+class EmptyHeaderError(HeaderError):
+    __module__ = "tarfile"
+
+class TruncatedHeaderError(HeaderError):
+    __module__ = "tarfile"
+
+class EOFHeaderError(HeaderError):
+    __module__ = "tarfile"
+
+class InvalidHeaderError(HeaderError):
+    __module__ = "tarfile"
+
+class SubsequentHeaderError(HeaderError):
+    __module__ = "tarfile"
+
+# A text with zeros after it, in a field of a header.
+def stn(s: str | None, length: int, encoding: str, errors: str) -> bytes:
+    if s is None:
+        raise ValueError("metadata cannot contain None")
+    data = _str_encode(s, encoding, errors)
+    return data[:length] + bytes(max(length - len(data), 0))
+
+def nts(s: bytes, encoding: str, errors: str) -> str:
+    end = _bytes_find(s, b"\0")
+    return _bytes_decode(s if end < 0 else s[:end], encoding, errors)
+
+# A number in octal digits, or in bytes after one that says so.
+def nti(s: bytes) -> int:
+    if s[0] in (0o200, 0o377):
+        return int.from_bytes(s[1:], "big") - (256 ** (len(s) - 1) if s[0] == 0o377 else 0)
+    try:
+        return int(nts(s, "ascii", "strict").strip() or "0", 8)
+    except ValueError:
+        raise InvalidHeaderError("invalid header") from None
+
+def itn(n: int, digits: int = 8, format: int = DEFAULT_FORMAT) -> bytes | bytearray:
+    if 0 <= n < 8 ** (digits - 1):
+        return f"{n:0{digits - 1}o}".encode() + NUL
+    limit = 256 ** (digits - 1)
+    if format != GNU_FORMAT or not -limit <= n < limit:
+        raise ValueError("overflow in number field")
+    return bytearray((b"\x80" if n >= 0 else b"\xff") + (n % limit).to_bytes(digits - 1, "big"))
+
+# The sum of the bytes of a header with spaces for the sum itself, without and with signs.
+def calc_chksums(buf: bytes) -> tuple[int, int]:
+    rest = buf[:148] + buf[156:512]
+    total = 256 + sum(rest)
+    return total, total - 256 * len([byte for byte in rest if byte > 127])
 
 # Why a header can't be read, for the parts that read one after another.
 class _NoHeader(HeaderError):
@@ -486,7 +558,23 @@ class ExFileObject(_MadeFile):
 
     def _check_reads(self, what: str) -> None:
         if self._is_closed:
-            raise ValueError(f"{what} of closed file")
+            raise ValueError(f"{what.removesuffix('1')} of closed file")
+
+    def readinto(self, buffer: bytearray, /) -> int:
+        self._check_reads("readinto")
+        return super().readinto(buffer)
+
+    def readinto(self, buffer: memoryview, /) -> int:
+        self._check_reads("readinto")
+        return super().readinto(buffer)
+
+    def readinto1(self, buffer: bytearray, /) -> int:
+        self._check_reads("readinto")
+        return super().readinto1(buffer)
+
+    def readinto1(self, buffer: memoryview, /) -> int:
+        self._check_reads("readinto")
+        return super().readinto1(buffer)
 
     def close(self) -> None:
         self._is_closed = True
@@ -631,25 +719,18 @@ class _Ahead(_MadeFile):
             self._data += more
         return self._data[:count]
 
-def _is_inside(path: str, folder: str) -> bool:
-    return path == folder or path.startswith(folder.rstrip("/") + "/")
-
-# A path without links. A part that doesn't exist is no problem, but any other one is.
-def _real(path: str) -> str:
-    try:
-        return os.path.realpath(path, strict=True)
-    except FileNotFoundError:
-        return os.path.realpath(path)
-
 def _filtered(member: TarInfo, dest_path: str, is_data: bool) -> TarInfo:
-    folder = _real(dest_path)
+    folder = os.path.realpath(dest_path, strict=os.path.ALLOW_MISSING)
     made = member._copy()
-    made.name = member.name.lstrip("/")
-    if ".." in made.name.split("/"):
+    made.name = member.name.lstrip("/" + os.sep)
+    if ".." in made.name.replace(os.sep, "/").split("/"):
         made.name = os.path.normpath(made.name)
-    target = _real(os.path.join(folder, made.name))
+    if os.path.isabs(made.name) or os.path.splitdrive(made.name)[0]:
+        raise AbsolutePathError(f"member {member.name!r} has an absolute path", member)
+    target = os.path.realpath(os.path.join(folder, made.name), strict=os.path.ALLOW_MISSING)
     # A link must not take the place of the folder itself.
-    if not _is_inside(target, folder) or target == folder and (member.islnk() or member.issym()):
+    is_folder = (member.islnk() or member.issym()) and os.path.normpath(made.name) == "."
+    if is_folder or os.path.commonpath([target, folder]) != folder:
         text = f"{member.name!r} would be extracted to {target!r}, which is outside the destination"
         raise OutsideDestinationError(text, member)
     if member._has_mode:
@@ -666,12 +747,12 @@ def _filtered(member: TarInfo, dest_path: str, is_data: bool) -> TarInfo:
         return made
     made._has_owner = False
     if member.islnk() or member.issym():
-        if member.linkname.startswith("/"):
-            raise AbsoluteLinkError(f"{member.name!r} is a link to an absolute path", member)
         made.linkname = os.path.normpath(member.linkname)
-        start = os.path.join(folder, os.path.dirname(made.name.rstrip("/"))) if member.issym() else folder
-        target = _real(os.path.join(start, made.linkname))
-        if not _is_inside(target, folder):
+        if os.path.isabs(made.linkname) or os.path.splitdrive(made.linkname)[0]:
+            raise AbsoluteLinkError(f"{member.name!r} is a link to an absolute path", member)
+        start = os.path.dirname(made.name.rstrip("/" + os.sep)) if member.issym() else ""
+        target = os.path.realpath(os.path.join(folder, start, made.linkname), strict=os.path.ALLOW_MISSING)
+        if os.path.commonpath([target, folder]) != folder:
             text = f"{member.name!r} would link to {target!r}, which is outside the destination"
             raise LinkOutsideDestinationError(text, member)
     return made
@@ -1032,7 +1113,8 @@ class TarFile:
         path = name or ""
         if fileobj is not None:
             path = _name_of(fileobj) or ""
-        entry = TarInfo((path if arcname is None else arcname).lstrip("/"))
+        inside = os.path.splitdrive(path if arcname is None else arcname)[1]
+        entry = TarInfo(inside.replace(os.sep, "/").lstrip("/"))
         if fileobj is not None:
             found = os.fstat(fileobj.fileno())
         else:
@@ -1051,18 +1133,12 @@ class TarFile:
                 self.inodes[inode] = entry.name
                 entry.size = found.st_size
         elif kind == 0o120000:
-            entry.linkname = os.readlink(path)
+            entry.linkname = os.readlink(path).replace(os.sep, "/")
         entry.mode = found.st_mode
         entry._owner = (found.st_uid, found.st_gid)
         entry.mtime = found.st_mtime
-        try:
-            entry.uname = pwd.getpwuid(found.st_uid).pw_name
-        except KeyError:
-            pass
-        try:
-            entry.gname = grp.getgrgid(found.st_gid).gr_name
-        except KeyError:
-            pass
+        entry.uname = _name_of_user(found.st_uid)
+        entry.gname = _name_of_group(found.st_gid)
         return entry
 
     def add(
@@ -1232,7 +1308,7 @@ class TarFile:
         self, entry: TarInfo, target: str, sets: bool, numeric_owner: bool,
         filter: Callable[[TarInfo, str], TarInfo | None], root: str,
     ) -> None:
-        target = target.rstrip("/")
+        target = target.rstrip("/").replace("/", os.sep)
         above = os.path.dirname(target)
         if above and not os.path.exists(above):
             os.makedirs(above, exist_ok=True)
@@ -1246,7 +1322,8 @@ class TarFile:
                 if not os.path.isdir(target):
                     raise
         elif entry.isfifo():
-            os.mkfifo(target)
+            if not _make_pipe(target):
+                raise ExtractError("fifo not supported by system")
         elif entry.islnk() or entry.issym():
             try:
                 is_made = self._made_link(entry, target)
@@ -1284,9 +1361,10 @@ class TarFile:
         if os.path.lexists(target):
             os.unlink(target)
         if entry.issym():
-            os.symlink(entry.linkname, target)
+            os.symlink(entry.linkname.replace("/", os.sep), target)
         else:
-            os.link(entry._target, target)
+            # A link to a link could lead somewhere else from its new place.
+            os.link(os.path.realpath(entry._target), target)
         return True
 
     # Takes out the file that a link leads to in the place of the link.
@@ -1320,24 +1398,12 @@ class TarFile:
         except OSError:
             raise ExtractError("could not change modification time") from None
 
-    # Only the administrator can give a file to somebody else.
     def chown(self, tarinfo: TarInfo, targetpath: str, numeric_owner: bool) -> None:
-        if os.geteuid() != 0 or not tarinfo._has_owner:
+        if not _gives_files() or not tarinfo._has_owner:
             return
-        uid, gid = tarinfo._owner
-        if not numeric_owner:
-            try:
-                if tarinfo.gname:
-                    gid = grp.getgrnam(tarinfo.gname).gr_gid
-            except KeyError:
-                pass
-            try:
-                if tarinfo.uname:
-                    uid = pwd.getpwnam(tarinfo.uname).pw_uid
-            except KeyError:
-                pass
+        names = ("", "") if numeric_owner else (tarinfo.uname, tarinfo.gname)
         try:
-            os.lchown(targetpath, uid, gid)
+            _give(targetpath, names[0], names[1], tarinfo._owner)
         except OSError:
             raise ExtractError("could not change owner") from None
 

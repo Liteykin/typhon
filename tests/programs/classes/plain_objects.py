@@ -14,7 +14,7 @@ class Slot:
 
 
 def hidden(text: str) -> str:
-    return re.sub("0x[0-9a-f]+", "0x", text)
+    return re.sub("0x[0-9a-fA-F]+", "0x", text)
 
 
 s = Slot()

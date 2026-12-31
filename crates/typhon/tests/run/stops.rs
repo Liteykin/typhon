@@ -88,6 +88,11 @@ fn stops_where_python_would_go_further() {
             "an exception that Python raised with this value",
         ),
         ("import math\nxs = [1.0][1:]\nprint(1)\nprint(math.prod(xs))\n", "is an int here"),
+        (
+            "from typing import Any\n\ndef f(a: Any, b: Any) -> bool:\n    return type(a) is type(b)\n\nkind: Any = int\n\
+             print(f(1, 2))\nprint(f(f, f))\n",
+            "keeping the type of a function",
+        ),
         ("counts = {\"a\": 1}\nprint(1)\nprint(max([\"a\", \"b\"], key=counts.get))\n", "a `get` that finds nothing"),
         (
             "from typing import Literal\n\ndef f(x: Literal[\"a\", \"b\"]) -> int:\n    match x:\n        \
@@ -150,6 +155,37 @@ fn stops_where_python_would_go_further() {
             "an `Any` is used as something that it isn't",
         ),
         (
+            "from typing import Any\n\nclass A: ...\n\ndef f(x: int) -> None: ...\n\n\
+             def show(kind: Any) -> None:\n    try:\n        print(kind.__name__)\n    \
+             except AttributeError as error:\n        print(error)\n\nshow(A)\nshow(f)\n",
+            "this attribute of a value that is an `Any`",
+        ),
+        (
+            "from typing import Any\n\nclass A:\n    def __init__(self) -> None:\n        self.__doc__ = \"help\"\n\n\
+             def show(value: Any) -> None:\n    try:\n        print(value.__doc__)\n    \
+             except AttributeError as error:\n        print(error)\n\nshow(A())\nshow(\"text\")\n",
+            "this attribute of a value that is an `Any`",
+        ),
+        (
+            "from collections.abc import Callable\nfrom functools import wraps\nfrom typing import Any\n\n\
+             class A:\n    def __init__(self) -> None:\n        self.__wrapped__ = 1\n\n\
+             def twice(f: Callable[[], int]) -> Callable[[], int]:\n    @wraps(f)\n    def inner() -> int:\n        \
+             return 2 * f()\n    return inner\n\n@twice\ndef one() -> int:\n    return 1\n\n\
+             def show(value: Any) -> None:\n    try:\n        print(value.__wrapped__)\n    \
+             except AttributeError as error:\n        print(error)\n\nshow(A())\nshow(one)\n",
+            "`__wrapped__` of a function",
+        ),
+        (
+            "from decimal import Decimal\nfrom typing import Any\n\ndef show(value: Any) -> None:\n    try:\n        \
+             print(f\"{value:.2f}\")\n    except TypeError as error:\n        print(error)\n\nshow(2.5)\nshow(Decimal(\"1.5\"))\n",
+            "a format for an object in an `Any`",
+        ),
+        (
+            "from fractions import Fraction\nfrom typing import Any\n\ndef show(value: Any) -> None:\n    try:\n        \
+             print(\"%.2f\" % value)\n    except TypeError as error:\n        print(error)\n\nshow(2.5)\nshow(Fraction(3, 2))\n",
+            "a format for this number in an `Any`",
+        ),
+        (
             "class A:\n    def __eq__(self, other: object) -> bool:\n        return True\n\nprint(1)\n\
              xs: list[A | int] = [A()]\nys: list[A | int] = [1]\nprint(xs == ys)\n",
             "an `__eq__` gets something",
@@ -160,6 +196,11 @@ fn stops_where_python_would_go_further() {
         ),
         ("import json\nprint(1)\ntext: str = json.loads('\"\\\\ud800\"')\n", "half of a surrogate pair"),
         (
+            "from dataclasses import asdict, dataclass\nfrom typing import Any\n\nclass Names(list[str]):\n    pass\n\n\
+             @dataclass\nclass Group:\n    names: Any\n\nprint(1)\nprint(asdict(Group(Names([\"Ada\"]))))\n",
+            "a class below `list` inside a data class",
+        ),
+        (
             "from functools import singledispatch\n\n@singledispatch\ndef f(x) -> str:\n    return \"else\"\n\n\
              @f.register\ndef _(x: int) -> str:\n    return \"int\"\n\nxs: list[object] = [1, True]\nfor x in xs:\n    print(f(x))\n",
             "add a version for its class",
@@ -167,13 +208,72 @@ fn stops_where_python_would_go_further() {
     ];
     let folder = std::env::temp_dir();
     for (i, (code, reason)) in cases.into_iter().enumerate() {
-        let code = &code.replace("{folder}", &folder.to_string_lossy());
-        let (file, built) = (Temporary::new(&format!("stop{i}.py")), Temporary::new(&format!("stop{i}")));
+        let code = &code.replace("{folder}", &folder.to_string_lossy().replace('\\', "/"));
+        let (file, built) = (Temporary::new(&format!("stop{i}.py")), Temporary::program(&format!("stop{i}")));
         file.write(code);
         for ours in [run_typhon("run", &file.0), build_and_run(&file.0, &built.0)] {
             assert_eq!(ours.code, Some(3), "{code}\n{}{}", ours.out, ours.err);
             assert_eq!(ours.out.lines().count(), 1, "{code}");
             assert!(ours.err.lines().last().is_some_and(|l| l.contains(reason)), "{code}\n{}", ours.err);
+        }
+    }
+}
+
+/// Between two steps of a generator, other code can put another tuple where a test has looked.
+#[test]
+fn stops_when_an_item_has_another_type() {
+    let types = [
+        "tuple[int, str] | tuple[str, str]",
+        "tuple[int | str, str] | tuple[float, str]",
+        "tuple[int | str, ...] | tuple[float, str]",
+        "tuple[int | str, str]",
+    ];
+    let attribute = "
+from collections.abc import Iterator
+
+class Holder:
+    def __init__(self, value: TYPE) -> None:
+        self.value = value
+
+def show(holder: Holder) -> Iterator[str]:
+    if isinstance(holder.value[0], str):
+        yield f\"before {holder.value[0]}\"
+        yield f\"after {holder.value[0]}\"
+
+holder = Holder((\"a\", \"b\"))
+steps = show(holder)
+print(next(steps))
+holder.value = (7, \"x\")
+print(next(steps))
+";
+    let variable = "
+from collections.abc import Iterator
+
+def pick(n: int) -> TYPE:
+    return (\"a\", \"b\") if n == 0 else (7, \"x\")
+
+value = pick(0)
+
+def show() -> Iterator[str]:
+    if isinstance(value[0], str):
+        yield value[0]
+        yield value[0].upper()
+
+steps = show()
+print(next(steps))
+value = pick(1)
+print(next(steps))
+";
+    for (i, ty) in types.into_iter().enumerate() {
+        for (kind, code) in [attribute, variable].into_iter().enumerate() {
+            let code = code.replace("TYPE", ty);
+            let name = format!("item{i}{kind}");
+            let (file, built) = (Temporary::new(&format!("{name}.py")), Temporary::new(&name));
+            file.write(&code);
+            for ours in [run_typhon("run", &file.0), build_and_run(&file.0, &built.0)] {
+                assert_eq!((ours.code, ours.out.lines().count()), (Some(3), 1), "{code}\n{}{}", ours.out, ours.err);
+                assert!(ours.err.contains("this has another type"), "{code}\n{}", ours.err);
+            }
         }
     }
 }
@@ -188,11 +288,12 @@ fn too_many_values_stop() {
         list(|i| format!("    a{i} = xs[{}] ^ {i}\n", i % 8)),
         list(|i| format!("    y ^= a{i}\n")),
     );
-    let (file, built) = (Temporary::new("many.py"), Temporary::new("many"));
+    let (file, built) = (Temporary::new("many.py"), Temporary::program("many"));
     file.write(&code);
     for ours in [run_typhon("run", &file.0), build_and_run(&file.0, &built.0)] {
-        assert_eq!((ours.code, ours.out.as_str()), (Some(3), "1\n"), "{}", ours.err);
-        assert!(ours.err.contains("line 4204, in f\n    y = y * (x + 7)"), "{}", ours.err);
-        assert!(ours.err.ends_with("this whole number needs more than 64 bits\n"), "{}", ours.err);
+        assert_eq!((ours.code, ours.out.trim_end()), (Some(3), "1"), "{}", ours.err);
+        let err = ours.err.replace('\r', "");
+        assert!(err.contains("line 4204, in f\n    y = y * (x + 7)"), "{}", ours.err);
+        assert!(err.ends_with("this whole number needs more than 64 bits\n"), "{}", ours.err);
     }
 }

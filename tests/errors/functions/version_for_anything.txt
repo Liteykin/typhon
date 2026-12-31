@@ -1,0 +1,19 @@
+error[E0206]: nobody knows which version of `twice` this calls
+   --> tests/errors/functions/version_for_anything.py:23:17
+    |
+ 23 |     print(twice(x))
+    |                 ^ this can be anything
+    |
+    = note: there is `def twice(x: int) -> int` and `def twice(x: str) -> str`
+help: find out what it is first, for example with `isinstance`
+
+error[E0206]: nobody knows which version of `find` this calls
+   --> tests/errors/functions/version_for_anything.py:24:37
+    |
+ 24 |     print(Shelf().find(more="", key=x))
+    |                                     ^ this can be anything
+    |
+    = note: there is `def find(self, key: int, more: str = "") -> int` and `def find(self, key: str, more: str = "") -> str`
+help: find out what it is first, for example with `isinstance`
+
+2 errors in tests/errors/functions/version_for_anything.py

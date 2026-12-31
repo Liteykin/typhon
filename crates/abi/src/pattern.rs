@@ -13,6 +13,7 @@ pub const MULTILINE: u32 = 8;
 pub const DOTALL: u32 = 16;
 pub const UNICODE: u32 = 32;
 pub const VERBOSE: u32 = 64;
+pub const DEBUG: u32 = 128;
 pub const ASCII: u32 = 256;
 
 /// How deep groups can be nested. CPython has no limit of its own.
@@ -196,6 +197,9 @@ pub fn read(text: &str, flags: u32) -> Read<Pattern> {
     // `either` reports a single backslash at the end of the pattern when it gets there.
     let nodes = reader.either(flags, 0)?;
     let both = ASCII | UNICODE;
+    if reader.flags & DEBUG != 0 {
+        return Err(Problem::Later("a pattern with `re.DEBUG`"));
+    }
     if reader.flags & LOCALE != 0 {
         return Err(Problem::Wrong("cannot use LOCALE flag with a str pattern".into(), None));
     }

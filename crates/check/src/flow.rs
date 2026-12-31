@@ -34,6 +34,8 @@ pub(crate) struct Flow {
     breaks: Vec<(usize, Exit)>,
     /// Stretches of the module's code where a variable was set only for a while.
     stretches: Vec<(u32, u32, u32)>,
+    /// What the objects of a class share, if that is set wherever the class is there.
+    with_class: Set,
     log: bool,
 }
 
@@ -187,6 +189,12 @@ impl Checker<'_, '_> {
                 self.defined[number] = 0;
             }
         }
+        for class in &self.out.known.classes {
+            let end = self.flow.since[class.variable as usize];
+            let shared = class.shared.iter().map(|&(_, variable)| variable);
+            let is_set = |&variable: &u32| end != NEVER && self.flow.since[variable as usize] <= end;
+            shared.filter(is_set).for_each(|variable| self.flow.with_class.insert(variable));
+        }
         // The point from which everything a function needs is there for good.
         let mut ready = vec![0; self.tree.functions.len()];
         for group in self.out.calls.groups(module) {
@@ -254,7 +262,12 @@ impl Checker<'_, '_> {
 
     /// Whether a variable of the module is set wherever a function inside of other code is
     /// made. Then it is also set whenever that function runs, even after the loop around it.
+    /// What a class has is there whenever one of its objects is, and naming the class itself
+    /// is a read of its own.
     fn is_set_with(&self, function: u32, variable: u32) -> bool {
+        if self.flow.with_class.has(variable) {
+            return true;
+        }
         let defined = self.defined[function as usize];
         self.is_made_there(function)
             && defined != NEVER

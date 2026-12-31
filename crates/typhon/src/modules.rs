@@ -7,7 +7,7 @@ use crate::folders;
 use std::collections::HashSet;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use typhon_base::{Source, Text, is_standard};
 
 /// Modules that only the compiler knows. For any other name, a file next to the program comes
@@ -66,9 +66,9 @@ pub fn more_folders() -> Vec<PathBuf> {
 
 /// The folder above a program that contains a module, although imports don't look there.
 pub fn above(program: &str, module: &str) -> Option<PathBuf> {
-    let program = fs::canonicalize(program).ok()?;
+    let program = std::path::absolute(program).ok()?;
     let has_it = |folder: &&Path| {
-        let file = folder.join(module.replace('.', "/"));
+        let file = folder.join(module.replace('.', MAIN_SEPARATOR_STR));
         file.with_extension("py").is_file() || file.join("__init__.py").is_file()
     };
     program.ancestors().skip(2).find(has_it).map(Path::to_path_buf)
@@ -221,7 +221,7 @@ impl Search<'_> {
             let path = Path::new(&file.path);
             path.ends_with("__init__.py").then(|| path.with_file_name(own))
         });
-        let own_name = name.replace('.', "/");
+        let own_name = name.replace('.', MAIN_SEPARATOR_STR);
         let after = self.after.iter().filter(|_| known.is_none() && !is_standard(first));
         let folders: Vec<&Folder> = self.before.iter().chain(after).collect();
         let places = match &package {

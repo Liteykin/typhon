@@ -4,6 +4,7 @@ from builtins import len as size
 from io import open as start
 import builtins
 import math
+import os
 
 
 class Circle:
@@ -21,7 +22,7 @@ def as_text() -> str:
 
 
 def read() -> int:
-    with start("/dev/null") as file:
+    with start(os.devnull) as file:
         return size(file.read())
 
 

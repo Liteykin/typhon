@@ -1,3 +1,4 @@
+# Only on Unix: it starts in `/tmp`, so that nothing asks for the folder before it does.
 """`tempfile.gettempdir`: the first of the named folders that is there, looked for only once."""
 
 import os

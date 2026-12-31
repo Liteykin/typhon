@@ -8,8 +8,9 @@ use super::*;
 /// The file of the library with what few programs need of `io`.
 pub(super) const RAW: &str = "builtins.raw";
 
-/// What this file calls there.
-pub(super) const NAMES: &str = "_open_raw _buffered_reader _buffered_writer";
+/// What this file calls there for these names of a program.
+pub(super) const NAMES: [(&str, &str); 3] =
+    [("open", "_open_raw"), ("BufferedReader", "_buffered_reader"), ("BufferedWriter", "_buffered_writer")];
 
 impl<'a> Parser<'a> {
     /// What stands for a name of `io` that is in the other file.

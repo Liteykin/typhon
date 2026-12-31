@@ -22,18 +22,26 @@ extern crate std;
 mod addresses;
 mod barriers;
 mod bytes;
+mod bzip;
 mod calls;
+#[allow(unsafe_code)]
+mod checksums;
 #[allow(unsafe_code)]
 mod clib;
 mod codecs;
 mod contents;
 #[allow(unsafe_code)]
 mod context;
+mod convention;
 mod copies;
+mod deflated;
 mod digits;
+#[cfg(unix)]
+mod direct;
 mod ends;
 #[allow(unsafe_code)]
 mod errors;
+#[cfg(unix)]
 mod events;
 #[allow(unsafe_code)]
 mod exports;
@@ -48,12 +56,15 @@ mod heap;
 mod hooks;
 mod json;
 mod keys;
+#[cfg(unix)]
 mod languages;
 #[allow(unsafe_code)]
 mod large;
 mod limbs;
 #[allow(unsafe_code)]
 mod lists;
+#[allow(unsafe_code)]
+mod lzma;
 #[allow(unsafe_code)]
 mod machine;
 #[allow(unsafe_code)]
@@ -63,6 +74,7 @@ mod marks;
 mod math;
 #[allow(unsafe_code)]
 mod memory;
+mod memos;
 mod numbers;
 #[allow(unsafe_code)]
 mod objects;
@@ -74,11 +86,24 @@ mod patterns;
 mod pickling;
 #[allow(unsafe_code)]
 mod places;
+#[allow(unsafe_code)]
+mod plain;
 mod pretty;
+mod printable;
+mod processes;
+mod processor;
+mod quoted;
+#[cfg(unix)]
 mod records;
 #[allow(unsafe_code)]
 mod room;
+mod rotations;
+#[cfg(unix)]
+mod shared;
+mod shortened;
 mod signals;
+mod slots;
+#[cfg(unix)]
 mod sockets;
 #[allow(unsafe_code)]
 mod sorting;
@@ -96,6 +121,8 @@ mod values;
 mod views;
 #[allow(unsafe_code)]
 mod word;
+#[allow(unsafe_code)]
+mod zstd;
 
 pub use context::{
     Context, ENTER, EXTRA, FAILED, GLOBALS, HAND_OVER, LARGE, LAST_RUN, POINT, TAKEN, WANTS_SEARCH, WHOLES,
@@ -103,11 +130,12 @@ pub use context::{
 pub use context::{free_pieces, routine};
 pub use errors::{Told, parts_of};
 pub use heap::{LARGEST as LARGEST_PIECE, STEP as PIECE};
-pub use machine::{Machine, STACK_RESERVE, Stop, Versions, Wide};
+pub use machine::{Machine, Stop, Versions, Wide};
 pub use memory::Code;
 pub use objects::{Link, Objects, Shape};
 #[cfg(unix)]
 pub use os::processes::geteuid;
+pub use os::{FAULTS_NEED_STACK, STACK_RESERVE, complain};
 pub use standalone::STACK_BIT;
 pub use text::RUN;
 pub use traceback::{Raised, Trace, exit_code, show};

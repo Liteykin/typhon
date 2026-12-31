@@ -9,6 +9,7 @@
 //! has a real list, which gets the items where the fast version leaves.
 
 use crate::function::Translator;
+use crate::module::RUNTIME;
 use std::fmt::Write;
 use typhon_ir::{Binary, Function, Layout, Op, Part, Routine, Type, Val, layout};
 
@@ -201,7 +202,7 @@ impl Translator<'_, '_> {
             let at = layout::PARTS[Part::Items as usize];
             let _ = writeln!(
                 code,
-                "  %{name} = call ptr @typhon_ListNew(ptr @typhon_context, i64 {shape}, i64 {count})\n  \
+                "  %{name} = call {RUNTIME}ptr @typhon_ListNew(ptr @typhon_context, i64 {shape}, i64 {count})\n  \
                  %{name}at = getelementptr inbounds i8, ptr %{name}, i64 {at}\n  \
                  %{name}to = load ptr, ptr %{name}at\n  \
                  call void @llvm.memcpy.p0.p0.i64(ptr %{name}to, ptr %here{number}, i64 {bytes}, i1 false)"

@@ -47,9 +47,9 @@ def register_unpack_format(name: str, extensions: list[str], function: _Unpacker
 def unregister_unpack_format(name: str) -> None:
     del _unpacks[name]
 
-# The number of a user, or of a group.
+# The number of a user, or of a group. Windows has none.
 def _number(what: int, name: str | None) -> int | None:
-    found = SystemUser(what, name, 0) if name is not None else ""
+    found = SystemUser(what, name, 0) if name is not None and os.name != "nt" else ""
     return int(found.split("\0")[2]) if found else None
 
 def make_archive(

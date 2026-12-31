@@ -169,10 +169,12 @@ impl Checker<'_, '_> {
                 }
                 Some(match self.tree.symbols.name(sym) {
                     "I" | "IGNORECASE" => pattern::IGNORECASE,
+                    "L" | "LOCALE" => pattern::LOCALE,
                     "M" | "MULTILINE" => pattern::MULTILINE,
                     "S" | "DOTALL" => pattern::DOTALL,
                     "U" | "UNICODE" => pattern::UNICODE,
                     "X" | "VERBOSE" => pattern::VERBOSE,
+                    "DEBUG" => pattern::DEBUG,
                     "A" | "ASCII" => pattern::ASCII,
                     "NOFLAG" => 0,
                     _ => return None,

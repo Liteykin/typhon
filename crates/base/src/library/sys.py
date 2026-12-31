@@ -1,4 +1,7 @@
 # Later: activate_stack_trampoline addaudithook base_exec_prefix base_prefix breakpointhook builtin_module_names call_tracing deactivate_stack_trampoline displayhook excepthook exec_prefix executable get_asyncgen_hooks get_coroutine_origin_tracking_depth get_lazy_imports get_lazy_imports_filter getallocatedblocks getdlopenflags getrefcount getsizeof getunicodeinternedsize is_remote_debug_enabled is_stack_trampoline_active lazy_modules meta_path modules monitoring orig_argv path path_hooks path_importer_cache prefix remote_exec set_asyncgen_hooks set_coroutine_origin_tracking_depth set_lazy_imports set_lazy_imports_filter setdlopenflags setprofile settrace thread_info unraisablehook
+# Later on Windows: dllhandle
+# Windows: dllhandle getwindowsversion winver
+# Unix: abiflags getdlopenflags setdlopenflags
 # The program and what is around it.
 from io import TextIOBase, TextIOWrapper
 from types import TracebackType
@@ -14,6 +17,7 @@ def IsHandling() -> bool: ...
 def RecursionLimit() -> int: ...
 def RecursionDepth() -> int: ...
 def SetRecursionLimit(limit: int) -> None: ...
+def SystemText(what: int, number: int) -> str: ...
 
 argv: list[str] = [SysArgument(index) for index in range(SysArguments())]
 stdin: TextIOWrapper = TextIOWrapper(0, "<stdin>", "r")
@@ -29,7 +33,7 @@ version = "3.15.3 (Typhon)"
 hexversion = 0x30F03F0
 api_version = 1013
 abiflags = ""
-platlibdir = "lib"
+platlibdir = "DLLs" if platform == "win32" else "lib"
 pycache_prefix: str | None = None
 dont_write_bytecode = False
 
@@ -37,7 +41,7 @@ dont_write_bytecode = False
 def _warnoptions() -> list[str]:
     for entry in OsVariables().split("\0"):
         name, _, value = entry.partition("=")
-        if name == "PYTHONWARNINGS":
+        if (name.upper() if platform == "win32" else name) == "PYTHONWARNINGS":
             return [option for option in value.split(",") if option]
     return []
 
@@ -62,6 +66,43 @@ class _VersionInfo(NamedTuple):
             f"sys.version_info(major={self.major!r}, minor={self.minor!r}, micro={self.micro!r}, "
             f"releaselevel={self.releaselevel!r}, serial={self.serial!r})"
         )
+
+class _WindowsFields(NamedTuple):
+    major: int
+    minor: int
+    build: int
+    platform: int
+    service_pack: str
+
+class _WindowsVersion(_WindowsFields):
+    service_pack_major = 0
+    service_pack_minor = 0
+    suite_mask = 0
+    product_type = 0
+    _of_library = ""
+
+    @property
+    def platform_version(self) -> tuple[int, int, int]:
+        major, minor, build = self._of_library.split(".")
+        return int(major), int(minor), int(build)
+
+    def __repr__(self) -> str:
+        return (
+            f"sys.getwindowsversion(major={self.major!r}, minor={self.minor!r}, build={self.build!r}, "
+            f"platform={self.platform!r}, service_pack={self.service_pack!r})"
+        )
+
+def getwindowsversion() -> _WindowsVersion:
+    major, minor, build, kind, pack, large, small, suites, product, *parts = SystemText(3, 0).split("\0")
+    version = _WindowsVersion(int(major), int(minor), int(build), int(kind), pack)
+    version.service_pack_major = int(large)
+    version.service_pack_minor = int(small)
+    version.suite_mask = int(suites)
+    version.product_type = int(product)
+    version._of_library = ".".join(parts)
+    return version
+
+winver = "3.15-arm64" if platform == "win32" and SystemText(9, 0) == "ARM64" else "3.15"
 
 class _FloatInfo(NamedTuple):
     max: float
@@ -201,7 +242,7 @@ def getfilesystemencoding() -> str:
     return "utf-8"
 
 def getfilesystemencodeerrors() -> str:
-    return "surrogateescape"
+    return "surrogatepass" if platform == "win32" else "surrogateescape"
 
 # In millionths of a second. The system decides which thread runs, so nothing else asks for it.
 _switch_interval = 5000

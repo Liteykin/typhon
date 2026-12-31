@@ -1,13 +1,14 @@
+# Unix: CLOCK_BOOTTIME CLOCK_HIGHRES CLOCK_MONOTONIC CLOCK_MONOTONIC_RAW CLOCK_PROCESS_CPUTIME_ID CLOCK_PROF CLOCK_REALTIME CLOCK_THREAD_CPUTIME_ID CLOCK_UPTIME clock_getres clock_gettime clock_gettime_ns clock_settime clock_settime_ns tzset
 # Later: struct_time.n_fields struct_time.n_sequence_fields struct_time.n_unnamed_fields
 # macOS: CLOCK_MONOTONIC_RAW_APPROX CLOCK_UPTIME_RAW CLOCK_UPTIME_RAW_APPROX
 # Linux: CLOCK_BOOTTIME CLOCK_TAI
 # Nanoseconds of the day, since some point in the past, or used by the program or its thread.
 import sys
 from builtins.moments import _DAYS, _FORMATS, _HALVES, _MONTHS, _SHORT_DAYS, _SHORT_MONTHS
-from builtins.moments import _check_day, _day_with, _found_in, _is_longer, _number_of, _zones, struct_time
+from builtins.moments import _check_day, _check_format, _check_moment, _day_with, _found_in, _is_longer, _number_of, _zones, struct_time
 from builtins.system import SystemCall, _call, _wake
 from math import floor
-from os.path import _environ
+from builtins.environ import environ as _environ
 
 def TimeOf(clock: int) -> int: ...
 def TimeSleep(nanoseconds: int) -> int: ...
@@ -66,6 +67,8 @@ def sleep(seconds: int | float, /) -> None:
         _wake()
         nanoseconds = max(end - monotonic_ns(), 0)
 
+_IS_WINDOWS = sys.platform == "win32"
+
 CLOCK_REALTIME = 0
 CLOCK_MONOTONIC = 6 if sys.platform == "darwin" else 1
 CLOCK_MONOTONIC_RAW = 4
@@ -103,7 +106,14 @@ class _ClockInfo:
         first = f"namespace(implementation={self.implementation!r}, monotonic={self.monotonic}"
         return f"{first}, adjustable={self.adjustable}, resolution={self.resolution})"
 
+# How exact the clocks of Windows are.
+_TICK = 1e-07
+
 def get_clock_info(name: str, /) -> _ClockInfo:
+    if _IS_WINDOWS and name == "time":
+        return _ClockInfo("GetSystemTimePreciseAsFileTime()", False, True, _TICK)
+    if _IS_WINDOWS and name in ("process_time", "thread_time"):
+        return _ClockInfo("GetProcessTimes()" if name == "process_time" else "GetThreadTimes()", True, False, _TICK)
     if name == "time":
         return _clock_info("CLOCK_REALTIME", CLOCK_REALTIME, False)
     if name == "process_time":
@@ -112,6 +122,8 @@ def get_clock_info(name: str, /) -> _ClockInfo:
         return _clock_info("CLOCK_THREAD_CPUTIME_ID", CLOCK_THREAD_CPUTIME_ID, True)
     if name != "monotonic" and name != "perf_counter":
         raise ValueError("unknown clock")
+    if _IS_WINDOWS:
+        return _ClockInfo("QueryPerformanceCounter()", True, False, _TICK)
     if sys.platform != "darwin":
         return _clock_info("CLOCK_MONOTONIC", CLOCK_MONOTONIC, True)
     exactness = _call(25, CLOCK_UPTIME_RAW, 1)
@@ -124,12 +136,13 @@ def _clock_info(clock: str, number: int, only_forward: bool) -> _ClockInfo:
 _WRONG_TUPLE = "illegal time tuple argument"
 
 # A moment as whole seconds.
-def _seconds(moment: float | None) -> int:
+def _seconds(moment: float | None, is_local: bool) -> int:
     if moment is None:
         return TimeOf(0) // 1_000_000_000
     RefuseValue(moment == moment, "Invalid value NaN (not a number)")
     RefuseLarge(abs(moment) < 9223372036854775808.0, "timestamp out of range for platform time_t")
     seconds = int(moment // 1)
+    _check_moment(seconds, is_local)
     RefuseLater(-62135596800 <= seconds < 253402300800, "a timestamp outside of the years 1 to 9999 is not supported yet")
     return seconds
 
@@ -144,11 +157,13 @@ def _date_of(seconds: int, is_summer: int, zone: str, offset: int) -> struct_tim
     return found
 
 def gmtime(seconds: float | None = None, /) -> struct_time:
-    return _date_of(_seconds(seconds), 0, "UTC" if sys.platform == "darwin" else "GMT", 0)
+    return _date_of(_seconds(seconds, False), 0, "GMT" if sys.platform == "linux" else "UTC", 0)
 
 def localtime(seconds: float | None = None, /) -> struct_time:
-    whole = _seconds(seconds)
-    return _date_of(whole, TimeIsSummer(whole), TimeText("%Z", whole, 1), TimeOffset(whole))
+    whole = _seconds(seconds, True)
+    # Nobody knows whether it was summer before 1970.
+    is_summer = -1 if _IS_WINDOWS and whole < 0 else TimeIsSummer(whole)
+    return _date_of(whole, is_summer, TimeText("%Z", whole, 1), TimeOffset(whole))
 
 def mktime(time_tuple: struct_time, /) -> float:
     return mktime(tuple(time_tuple))
@@ -161,19 +176,21 @@ def mktime(time_tuple: tuple[int, ...], /) -> float:
     year += years
     RefuseLater(0 < year < 10000, "a year outside of 1 to 9999 is not supported yet")
     days = _number_of(year, months + 1, 1) - 719163 + day - 1
-    return float(TimeBack(((days * 24 + hour) * 60 + minute) * 60 + second, is_summer))
+    found = TimeBack(((days * 24 + hour) * 60 + minute) * 60 + second, is_summer)
+    if _IS_WINDOWS and found < 0:
+        raise OverflowError("mktime argument out of range")
+    return float(found)
 
 tzname: tuple[str, str] = _zones()[:2]
 timezone: int = _zones()[2]
 altzone: int = _zones()[3]
-daylight: int = int(_zones()[2] != _zones()[3])
+daylight: int = _zones()[4]
 
 def tzset() -> None:
     global tzname, timezone, altzone, daylight
     TimeZone("=" + _environ["TZ"] if "TZ" in _environ else "")
-    winter, summer, timezone, altzone = _zones()
+    winter, summer, timezone, altzone, daylight = _zones()
     tzname = (winter, summer)
-    daylight = int(timezone != altzone)
 
 # What stands for several others.
 _LONGER = {"D": "%m/%d/%y", "F": "%Y-%m-%d", "h": "%b", "R": "%H:%M", "T": "%H:%M:%S"}
@@ -219,18 +236,28 @@ def _shown_offset(offset: int) -> str:
     minutes = abs(offset) // 60
     return f"{'-' if offset < 0 else '+'}{minutes // 60:02d}{minutes % 60:02d}"
 
+# What can stand between a `%` and its letter.
+_FILLS = ("#",) if _IS_WINDOWS else ("-", "_", "0")
+
 def _shown(format: str, date: tuple[int, ...], zone: str, offset: str) -> str:
     year, month, day, hour, minute, second, weekday, of_year, _ = date
+    if _IS_WINDOWS:
+        if not 1 <= year <= 9999:
+            raise ValueError("strftime() requires year in [1; 9999]")
+        _check_format(format)
     RefuseLater(year >= 0, "a year before 0 is not supported yet")
     out: list[str] = []
     at = 0
     while (start := format.find("%", at)) >= 0:
         out.append(format[at:start])
         fill = format[start + 1:start + 2]
-        if fill not in ("-", "_", "0") or len(format) < start + 3:
+        if fill not in _FILLS or len(format) < start + 3:
             fill = ""
         letter = format[start + 1 + len(fill):start + 2 + len(fill)]
         at = start + 2 + len(fill)
+        if fill == "#":
+            RefuseLater(letter not in "cCDeFgGrRTuVx", "this format of a time is not supported yet")
+            fill = "#" if letter in "dHIjmMSUwWyY" else ""
         number, size, usual = -1, 2, "0"
         match letter:
             case "a":
@@ -300,9 +327,9 @@ def _shown(format: str, date: tuple[int, ...], zone: str, offset: str) -> str:
             case _:
                 RefuseLater(False, "this format of a time is not supported yet")
         if number >= 0:
-            RefuseLater(not fill or letter not in "CgGuwyY", "this format of a time is not supported yet")
+            RefuseLater(fill in ("", "#") or letter not in "CgGuwyY", "this format of a time is not supported yet")
             shown = str(number)
-            out.append(shown if fill == "-" else shown.rjust(size, " " if (fill or usual) in " _" else "0"))
+            out.append(shown if fill in ("-", "#") else shown.rjust(size, " " if (fill or usual) in " _" else "0"))
     return "".join(out) + format[at:]
 
 def strftime(format: str, /) -> str:
@@ -318,11 +345,11 @@ def _shown_in(format: str, date: tuple[int, ...], zone: str | None, offset: int 
     if "%Z" not in format and "%z" not in format and ("%c" not in format or "%Z" not in _FORMATS["c"]):
         return _shown(format, date, "", "")
     is_summer = date[8]
-    # Only some systems look at the offset itself.
-    if offset is None or sys.platform == "darwin":
+    # Only some systems look at the offset itself, and Windows doesn't look at the zone either.
+    if offset is None or sys.platform != "linux":
         RefuseLater(is_summer >= 0 or sys.platform == "darwin", "the zone of a time without one is not supported yet")
         offset = -(altzone if is_summer > 0 else timezone)
-    if zone is None:
+    if zone is None or _IS_WINDOWS:
         zone = tzname[int(is_summer > 0)] if is_summer >= 0 else ""
     return _shown(format, date, zone, _shown_offset(offset) if is_summer >= 0 else "")
 

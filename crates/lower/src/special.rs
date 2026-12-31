@@ -547,6 +547,10 @@ impl Builder<'_, '_, '_> {
     fn hash_of(&mut self, value: Val, ty: Ty) -> Val {
         let known = &self.program.checked.known;
         if self.is_union(value) {
+            if self.has_no_end(self.f.ty(value)) {
+                let value = self.boxed(value);
+                return self.routine(Routine::HashObject, &[value], Type::Int);
+            }
             return self.value_by_type(value, ty, &mut |b, found| match found {
                 Some((value, ty)) => b.hash_of(value, ty),
                 None => b.int(HASH_OF_NONE),

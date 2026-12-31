@@ -1,3 +1,4 @@
+# Unix: fcntl
 # Later: DN_ACCESS F_ADD_SEALS
 # macOS: F_FULLFSYNC F_GETNOSIGPIPE F_GETPATH F_NOCACHE F_RDAHEAD F_SETNOSIGPIPE
 # Locks and settings of open files.

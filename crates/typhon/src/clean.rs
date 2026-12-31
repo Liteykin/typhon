@@ -1,13 +1,13 @@
 //! `typhon clean`: deletes what Typhon has kept for later runs.
 
-use crate::{cache, modules, usage};
+use crate::{cache, folders, modules, usage};
 use std::path::Path;
 use std::process::ExitCode;
 
 /// Cleans up the project around a path, and with `all` also what belongs to no project.
 pub fn clean(path: &str, all: bool) -> ExitCode {
     let own = match std::fs::canonicalize(path) {
-        Ok(path) => cache::own(&path),
+        Ok(path) => cache::own(&folders::usual(path)),
         Err(problem) => return usage(&modules::unreadable(Path::new(path), &problem)),
     };
     if own.is_none() && !all {
@@ -15,7 +15,7 @@ pub fn clean(path: &str, all: bool) -> ExitCode {
             "no project around `{path}` keeps results; `typhon clean --all` removes those outside of projects"
         ));
     }
-    let here = std::env::current_dir().unwrap_or_default();
+    let here = std::fs::canonicalize(".").map(folders::usual).unwrap_or_default();
     let mut status = None;
     // The folder of the user can be inside of the one in the project, so it goes first.
     for folder in cache::global().filter(|_| all).into_iter().chain(own) {

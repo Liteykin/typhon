@@ -48,11 +48,15 @@ with tempfile.TemporaryDirectory() as folder:
     for name, text in FILES.items():
         with open(os.path.join(folder, name), "w", encoding="utf-8") as file:
             file.write(text)
-    document = ET.parse(os.path.join(folder, "main.xml"))
-    ElementInclude.include(document, base_url=os.path.join(folder, "main.xml"))
+    # A base with the letter of a drive would be an address of another kind.
+    before = os.getcwd()
+    os.chdir(folder)
+    document = ET.parse("main.xml")
+    ElementInclude.include(document, base_url="./main.xml")
     document.write(sys.stdout, encoding="unicode")
     print()
-    print(ElementInclude.default_loader(os.path.join(folder, "t.txt"), "text"))
+    print(ElementInclude.default_loader("t.txt", "text"))
+    os.chdir(before)
 print(ElementInclude.XINCLUDE_INCLUDE, ElementInclude.DEFAULT_MAX_INCLUSION_DEPTH)
 
 root = ET.fromstring("<a><b><c/></b><b x='1'>t</b></a>")

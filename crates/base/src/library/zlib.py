@@ -5,6 +5,16 @@ from typing import final
 
 def RefuseLater(allowed: bool, text: str) -> None: ...
 def SysPlatform() -> str: ...
+def BytesTaken(data: bytearray) -> bytes: ...
+def DeflateTable(sizes: list[int], alphabet: int, first_bits: int, table: list[int]) -> int: ...
+def DeflateSymbols(
+    numbers: list[int], data: bytes, out: bytearray, letters: list[int], distances: list[int]
+) -> int: ...
+def DeflateLongest(
+    window: bytearray, before: list[int], start: int, at: int, best: int, limits: int
+) -> int: ...
+def DeflateUses(symbols: list[int], uses: list[int]) -> None: ...
+def DeflateWrite(numbers: list[int], symbols: list[int], codes: list[int], out: bytearray) -> None: ...
 
 # The version of the C library that this follows.
 ZLIB_VERSION = "1.2.12"
@@ -51,8 +61,9 @@ def crc32_combine(crc1: int, crc2: int, len2: int, /) -> int:
 def _check_size(size: int) -> None:
     if size < 0:
         raise ValueError("len2 must be non-negative")
-    if size > 9223372036854775807:
-        raise OverflowError("Python int too large to convert to C ssize_t")
+    is_windows = SysPlatform() == "win32"
+    if size >= 1 << (31 if is_windows else 63):
+        raise OverflowError(f"Python int too large to convert to C {'long' if is_windows else 'ssize_t'}")
 
 # The product of two polynomials modulo the one of the checksum, with the highest power in the lowest bit.
 def _product(first: int, second: int) -> int:
@@ -79,39 +90,14 @@ def adler32_combine(adler1: int, adler2: int, len2: int, /) -> int:
     return low | high << 16
 
 def adler32(data: bytes | bytearray, value: int = 1, /) -> int:
-    low, high = (value & 0xFFFF) % 65521, (value >> 16 & 0xFFFF) % 65521
-    all = bytes(data)
-    for start in range(0, len(all), 4096):
-        for at in range(start, min(start + 4096, len(all))):
-            low += all[at]
-            high += low
-        low %= 65521
-        high %= 65521
-    return high << 16 | low
+    return binascii._checksum(2, data, value & 0xFFFFFFFF)
 
 # The lengths from 3 to 258 and the distances up to 32768 have codes for groups of them, with
 # bits that say which one of a group it is.
-_LENGTHS: list[int] = [
-    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258
-]
 _LENGTH_BITS: list[int] = [0] * 8 + [1] * 4 + [2] * 4 + [3] * 4 + [4] * 4 + [5] * 4 + [0]
-_DISTANCES: list[int] = [
-    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
-    8193, 12289, 16385, 24577
-]
 _DISTANCE_BITS: list[int] = [max(code // 2 - 1, 0) for code in range(30)]
 _ORDER: list[int] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 _FIXED: list[int] = [8] * 144 + [9] * 112 + [7] * 24 + [8] * 8
-
-def _groups(starts: list[int], bits: list[int], size: int) -> list[int]:
-    codes = [0] * (size + 1)
-    for code, start in enumerate(starts):
-        for value in range(start, min(start + (1 << bits[code]), size + 1)):
-            codes[value] = code
-    return codes
-
-_CODE_OF_LENGTH: list[int] = _groups(_LENGTHS, _LENGTH_BITS, 258)
-_CODE_OF_DISTANCE: list[int] = _groups(_DISTANCES, _DISTANCE_BITS, 32768)
 
 # The bits of a code come in the opposite order.
 def _reversed_bits(code: int, size: int) -> int:
@@ -164,15 +150,6 @@ class _Tree:
         self.last = 0
         self.cost = 0
         self.fixed_cost = 0
-
-    def clear(self) -> None:
-        for symbol in range(self.count):
-            self.uses[symbol] = 0
-
-    def copy(self) -> _Tree:
-        new = _Tree(self.count, self.fixed, self.extra, self.base, self.longest)
-        new.uses = self.uses.copy()
-        return new
 
     def build(self) -> None:
         uses, sizes, count = self.uses, self.sizes, self.count
@@ -309,7 +286,6 @@ class Compress:
         self._symbols: list[int] = []
         self._letters = _Tree(286, _FIXED, _LENGTH_BITS, 257, 15)
         self._distances = _Tree(30, [5] * 30, _DISTANCE_BITS, 0, 15)
-        self._letters.uses[256] = 1
         self._out = bytearray()
         self._hold = 0
         self._held = 0
@@ -362,8 +338,6 @@ class Compress:
         new._match = self._match
         new._has_one = self._has_one
         new._symbols = self._symbols.copy()
-        new._letters = self._letters.copy()
-        new._distances = self._distances.copy()
         new._hold = self._hold
         new._held = self._held
         new._flushed = self._flushed
@@ -512,41 +486,18 @@ class Compress:
 
     def _longest(self, at: int) -> int:
         good, _, nice, looks = _LEVELS[self._level]
-        window, before, mask = self._window, self._before, self._size - 1
-        start, best = self._start, self._previous
-        lowest = max(start - self._size + 262, 0)
-        if best >= good:
+        if self._previous >= good:
             looks >>= 2
-        nice = min(nice, self._ahead)
-        while True:
-            if (
-                window[at + best] == window[start + best]
-                and window[at + best - 1] == window[start + best - 1]
-                and window[at] == window[start]
-                and window[at + 1] == window[start + 1]
-            ):
-                length = 2
-                while length < 258 and window[at + length] == window[start + length]:
-                    length += 1
-                if length > best:
-                    self._match = at
-                    best = length
-                    if length >= nice:
-                        break
-            at = before[at & mask]
-            looks -= 1
-            if at <= lowest or looks == 0:
-                break
-        return min(best, self._ahead)
+        found = DeflateLongest(
+            self._window, self._before, self._start, at, self._previous, looks << 16 | min(nice, self._ahead)
+        )
+        if found >> 16:
+            self._match = found >> 16
+        return min(found & 0xFFFF, self._ahead)
 
     # Notes a byte, or a match if there is a distance. Returns whether the block is full.
     def _add(self, distance: int, value: int) -> bool:
         self._symbols.append(distance << 16 | value)
-        if distance == 0:
-            self._letters.uses[value] += 1
-        else:
-            self._letters.uses[_CODE_OF_LENGTH[value] + 257] += 1
-            self._distances.uses[_CODE_OF_DISTANCE[distance]] += 1
         return len(self._symbols) == self._most
 
     def _has_enough(self, wanted: int) -> bool:
@@ -690,6 +641,10 @@ class Compress:
     def _end_block(self, is_last: bool) -> None:
         size = self._start - self._block
         letters, distances = self._letters, self._distances
+        uses = [0] * 316
+        DeflateUses(self._symbols, uses)
+        letters.uses[:286] = uses[:286]
+        distances.uses[:30] = uses[286:]
         letters.build()
         distances.build()
         runs = _run_lengths(letters.sizes[:letters.last + 1]) + _run_lengths(distances.sizes[:distances.last + 1])
@@ -723,38 +678,17 @@ class Compress:
             self._write_symbols(letters.codes, letters.sizes, distances.codes, distances.sizes)
         if is_last:
             self._to_bytes()
-        letters.clear()
-        distances.clear()
-        letters.uses[256] = 1
         self._symbols.clear()
         self._block = self._start
 
     def _write_symbols(
         self, codes: list[int], sizes: list[int], distance_codes: list[int], distance_sizes: list[int]
     ) -> None:
-        out, hold, held = self._out, self._hold, self._held
-        for symbol in self._symbols:
-            distance, value = symbol >> 16, symbol & 0xFFFF
-            if distance == 0:
-                hold |= codes[value] << held
-                held += sizes[value]
-            else:
-                code = _CODE_OF_LENGTH[value]
-                hold |= codes[code + 257] << held
-                held += sizes[code + 257]
-                hold |= value - _LENGTHS[code] << held
-                held += _LENGTH_BITS[code]
-                code = _CODE_OF_DISTANCE[distance]
-                hold |= distance_codes[code] << held
-                held += distance_sizes[code]
-                hold |= distance - _DISTANCES[code] << held
-                held += _DISTANCE_BITS[code]
-            while held >= 8:
-                out.append(hold & 255)
-                hold >>= 8
-                held -= 8
-        self._hold = hold
-        self._held = held
+        packed = [code << 8 | size for code, size in zip(codes[:286], sizes)]
+        packed += [code << 8 | size for code, size in zip(distance_codes, distance_sizes)]
+        numbers = [self._hold, self._held]
+        DeflateWrite(numbers, self._symbols, packed, self._out)
+        self._hold, self._held = numbers[0], numbers[1]
         self._write(codes[256], sizes[256])
 
 def _rank(flush: int) -> int:
@@ -810,57 +744,34 @@ def compress(data: bytes | bytearray, /, level: int = -1, wbits: int = 15) -> by
     made = compressobj(level, 8, wbits)
     return made.compress(data) + made.flush()
 
-# Finds a symbol by the next bits: at once if its code is short, and by the numbers of codes of
-# each size if it isn't.
+# What the bits of the data stand for. An entry has the number of bits with those behind the code, the number
+# without them, what it is (0 for a letter, 1 for a match, 2 for the end of a block and 3 for nothing), and
+# the smallest value, each from another bit on.
 @final
 class _Codes:
-    def __init__(self, sizes: list[int]) -> None:
-        self.count = [0] * 16
-        for size in sizes:
-            self.count[size] += 1
-        self.count[0] = 0
-        self.longest = max(sizes) if sizes else 0
-        # Greater than 0 if some bits stand for nothing, and less if there are too many codes.
-        self.left = 1
-        for size in range(1, 16):
-            self.left = (self.left << 1) - self.count[size]
-            if self.left < 0:
-                break
-        self.symbols: list[int] = []
-        for size in range(1, self.longest + 1):
-            for symbol, other in enumerate(sizes):
-                if other == size:
-                    self.symbols.append(symbol)
-        self.short = [0] * 512
-        if self.left < 0:
-            return
-        for symbol, code in enumerate(_codes_for(sizes)):
-            size = sizes[symbol]
-            if 0 < size <= 9:
-                for at in range(code, 512, 1 << size):
-                    self.short[at] = symbol << 4 | size
+    def __init__(self, sizes: list[int], alphabet: int) -> None:
+        self.first_bits, most = ((7, 128), (11, 2342), (8, 402))[alphabet]
+        self.table = [0] * most
+        self.kind = DeflateTable(sizes, alphabet, self.first_bits, self.table)
 
     # A code can only leave bits out if it is the only one, or if there is none.
     def is_wrong(self) -> bool:
-        return self.left < 0 or self.left > 0 and self.longest > 1
+        return self.kind < 0 or self.kind == 3
 
-    # The symbol and the size of its code, as one number. 0 needs more bits, and -1 is no code.
+    # The entry for the next bits, or 0 if there are too few of them.
     def find(self, hold: int, held: int) -> int:
-        code, first, index = 0, 0, 0
-        for size in range(1, 16):
-            if size > held:
-                return 0
-            code |= hold >> size - 1 & 1
-            count = self.count[size]
-            if code - count < first:
-                return self.symbols[index + code - first] << 4 | size
-            index += count
-            first = first + count << 1
-            code <<= 1
-            if size >= self.longest:
-                break
-        return -1
+        found = self.table[hold & (1 << self.first_bits) - 1]
+        if found & 0x4000:
+            found = self.table[(found >> 16) + (hold >> self.first_bits & (1 << (found & 63)) - 1)]
+        return found if found >> 6 & 63 <= held else 0
 
+# The value for an entry, whose lowest bits come behind the code.
+def _value(found: int, hold: int) -> int:
+    return (found >> 16) + ((hold & (1 << (found & 63)) - 1) >> (found >> 6 & 63))
+
+_PROBLEMS: tuple[str, ...] = (
+    "invalid literal/length code", "invalid distance code", "invalid distance too far back"
+)
 _HEAD, _GZIP, _WORDS, _DICTIONARY, _BLOCK, _TABLE, _ORDERS, _SIZES, _STORED, _SYMBOL, _MATCH, _END, _DONE = range(13)
 
 @final
@@ -894,11 +805,12 @@ class Decompress:
         self._sizes: list[int] = []
         self._wanted = (0, 0, 0)
         self._distance = 0
-        self._letters = _Codes([])
-        self._distances = _Codes([])
+        self._letters = _FIXED_LETTERS
+        self._distances = _FIXED_PLACES
         self._sum = 1
         self._total = 0
         self._problem = ""
+        self._is_closed = False
         self.unused_data = b""
         self.unconsumed_tail = b""
         self.eof = False
@@ -906,17 +818,22 @@ class Decompress:
     def decompress(self, data: bytes | bytearray, /, max_length: int = 0) -> bytes:
         if max_length < 0:
             raise ValueError("max_length cannot be negative")
-        if self.eof:
+        if self._is_closed:
             raise error("Error -2 while decompressing data: inconsistent stream state")
+        if self.eof:
+            self.unused_data += bytes(data)
+            return b""
         return self._run(bytes(data), max_length)
 
     def flush(self, length: int = 16384, /) -> bytes:
         if length <= 0:
             raise ValueError("length must be greater than zero")
-        return b"" if self.eof else self._run(self.unconsumed_tail, 0)
+        rest = b"" if self.eof else self._run(self.unconsumed_tail, 0)
+        self._is_closed = self.eof
+        return rest
 
     def copy(self) -> Decompress:
-        if self.eof:
+        if self._is_closed:
             raise ValueError("Inconsistent stream state")
         new = Decompress(self._wbits, self._dictionary)
         new._state = self._state
@@ -936,7 +853,9 @@ class Decompress:
         new._sum = self._sum
         new._total = self._total
         new._problem = self._problem
+        new.unused_data = self.unused_data
         new.unconsumed_tail = self.unconsumed_tail
+        new.eof = self.eof
         return new
 
     def _run(self, data: bytes, limit: int) -> bytes:
@@ -1027,8 +946,8 @@ class Decompress:
                     return False
                 self._sizes[_ORDER[self._count]] = self._drop(3)
                 self._count += 1
-            self._letters = _Codes(self._sizes)
-            if self._letters.left != 0 and self._letters.longest != 0:
+            self._letters = _Codes(self._sizes, 0)
+            if not 0 <= self._letters.kind <= 1:
                 return self._fail("invalid code lengths set")
             self._sizes = []
             self._state = _SIZES
@@ -1180,7 +1099,7 @@ class Decompress:
                     return False
                 found = self._letters.find(self._hold, self._held)
             # Without any codes, every bit stands for the size 0.
-            size, symbol = (1, 0) if found == -1 else (found & 15, found >> 4)
+            size, symbol = found & 63, found >> 16
             if symbol < 16:
                 self._drop(size)
                 sizes.append(symbol)
@@ -1197,10 +1116,10 @@ class Decompress:
             sizes.extend([sizes[-1] if symbol == 16 else 0] * count)
         if sizes[256] == 0:
             return self._fail("invalid code -- missing end-of-block")
-        self._letters = _Codes(sizes[:letters])
+        self._letters = _Codes(sizes[:letters], 1)
         if self._letters.is_wrong():
             return self._fail("invalid literal/lengths set")
-        self._distances = _Codes(sizes[letters:])
+        self._distances = _Codes(sizes[letters:], 2)
         if self._distances.is_wrong():
             return self._fail("invalid distances set")
         self._count = 0
@@ -1208,68 +1127,15 @@ class Decompress:
         return True
 
     def _symbols(self) -> bool:
-        data, out = self._input, self._out
-        short, far = self._letters.short, self._distances.short
-        hold, held, at = self._hold, self._held, self._at
-        # As long as there is enough of everything, nothing has to be looked at twice.
-        end, room, lowest = len(data) - 8, self._most - 260, self._lowest
-        while at < end and len(out) < room:
-            while held < 48:
-                hold |= data[at] << held
-                at += 1
-                held += 8
-            found = short[hold & 511]
-            if found == 0:
-                found = self._letters.find(hold, held)
-                if found == -1:
-                    return self._fail("invalid literal/length code")
-            symbol, size = found >> 4, found & 15
-            hold >>= size
-            held -= size
-            if symbol < 256:
-                out.append(symbol)
-                continue
-            if symbol == 256:
-                self._hold, self._held, self._at = hold, held, at
-                self._give_back()
-                self._state = _BLOCK
-                return True
-            if symbol > 285:
-                return self._fail("invalid literal/length code")
-            extra = _LENGTH_BITS[symbol - 257]
-            length = _LENGTHS[symbol - 257] + (hold & (1 << extra) - 1)
-            hold >>= extra
-            held -= extra
-            found = far[hold & 511]
-            if found == 0:
-                found = self._distances.find(hold, held)
-            symbol = found >> 4
-            if found == -1 or symbol > 29:
-                return self._fail("invalid distance code")
-            hold >>= found & 15
-            held -= found & 15
-            extra = _DISTANCE_BITS[symbol]
-            distance = _DISTANCES[symbol] + (hold & (1 << extra) - 1)
-            hold >>= extra
-            held -= extra
-            start = len(out) - distance
-            if start < lowest:
-                return self._fail("invalid distance too far back")
-            if distance >= length:
-                out.extend(out[start:start + length])
-            else:
-                for place in range(start, start + length):
-                    out.append(out[place])
-        self._hold, self._held, self._at = hold, held, at
-        self._give_back()
-        return self._next_symbol()
-
-    # Whole bytes of the input that nobody used are input again.
-    def _give_back(self) -> None:
-        count = min(self._held >> 3, self._at)
-        self._at -= count
-        self._held -= count << 3
-        self._hold &= (1 << self._held) - 1
+        numbers = [self._hold, self._held, self._at, self._most, self._lowest]
+        found = DeflateSymbols(numbers, self._input, self._out, self._letters.table, self._distances.table)
+        self._hold, self._held, self._at = numbers[0], numbers[1], numbers[2]
+        if found == 0:
+            return self._next_symbol()
+        if found == 1:
+            self._state = _BLOCK
+            return True
+        return self._fail(_PROBLEMS[found - 2])
 
     # Reads one symbol, bit by bit.
     def _next_symbol(self) -> bool:
@@ -1278,38 +1144,34 @@ class Decompress:
             if not self._need(self._held + 1):
                 return False
             found = self._letters.find(self._hold, self._held)
-        symbol, size = found >> 4, found & 15
-        if found == -1 or symbol > 285:
-            return self._fail("invalid literal/length code")
-        if symbol < 256:
-            self._drop(size)
-            self._count = symbol
+        kind = found >> 12 & 3
+        if kind == 3:
+            return self._fail(_PROBLEMS[0])
+        used = found & 63
+        if not self._need(used):
+            return False
+        length = _value(found, self._hold)
+        if kind != 1:
+            self._drop(used)
+            self._count = length
             self._distance = 0
             self._state = _MATCH
+            if kind == 2:
+                self._count = 0
+                self._state = _BLOCK
             return True
-        if symbol == 256:
-            self._drop(size)
-            self._state = _BLOCK
-            return True
-        extra = _LENGTH_BITS[symbol - 257]
-        if not self._need(size + extra):
-            return False
-        used = size + extra
-        length = _LENGTHS[symbol - 257] + (self._hold >> size & (1 << extra) - 1)
         found = self._distances.find(self._hold >> used, self._held - used)
         while found == 0:
             if not self._need(self._held + 1):
                 return False
             found = self._distances.find(self._hold >> used, self._held - used)
-        symbol = found >> 4
-        if found == -1 or symbol > 29:
-            return self._fail("invalid distance code")
-        used += found & 15
-        extra = _DISTANCE_BITS[symbol]
-        if not self._need(used + extra):
+        if found >> 12 & 3 == 3:
+            return self._fail(_PROBLEMS[1])
+        if not self._need(used + (found & 63)):
             return False
         self._drop(used)
-        self._distance = _DISTANCES[symbol] + self._drop(extra)
+        self._distance = _value(found, self._hold)
+        self._drop(found & 63)
         self._count = length
         self._state = _MATCH
         return True
@@ -1323,7 +1185,7 @@ class Decompress:
             out.append(self._count)
         else:
             if self._distance > len(out) - self._lowest:
-                return self._fail("invalid distance too far back")
+                return self._fail(_PROBLEMS[2])
             count = min(self._count, most - len(out))
             start = len(out) - self._distance
             for at in range(start, start + count):
@@ -1352,8 +1214,8 @@ class Decompress:
                 return self._fail("incorrect length check")
         return True
 
-_FIXED_LETTERS: _Codes = _Codes(_FIXED)
-_FIXED_PLACES: _Codes = _Codes([5] * 32)
+_FIXED_LETTERS: _Codes = _Codes(_FIXED, 1)
+_FIXED_PLACES: _Codes = _Codes([5] * 32, 2)
 
 def decompressobj(wbits: int = 15, zdict: bytes | bytearray | None = None) -> Decompress:
     if not (-15 <= wbits <= -8 or 0 <= wbits < 48 and not 0 < wbits & 15 < 8):

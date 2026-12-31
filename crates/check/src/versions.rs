@@ -140,7 +140,12 @@ impl Checker<'_, '_> {
             makers.truncate(own);
         }
         let init = self.out.known.classes[class as usize].init;
-        if args.is_empty() && init.is_some_and(|init| self.takes(init, args, Fit::Exactly)) {
+        // One for any number of arguments is also there for none.
+        let takes_any = |&maker: &u32| {
+            self.tree.params(self.code_of(maker)).first().is_some_and(|param| param.given == Given::Rest)
+        };
+        let is_plain = args.is_empty() && !makers.iter().any(takes_any);
+        if is_plain && init.is_some_and(|init| self.takes(init, args, Fit::Exactly)) {
             return None;
         }
         let best = self.first_that_takes(&makers, args);
@@ -355,6 +360,7 @@ impl Checker<'_, '_> {
             self.refuse_choice(closest, args);
         }
         self.needs_count(best, &all, args);
+        self.refuse_anything(id, best, &all, args);
         self.out.versions.insert(id, self.tree.functions[best as usize].name.sym);
         best
     }
@@ -382,6 +388,38 @@ impl Checker<'_, '_> {
             let problem = Diagnostic::unsupported(what, self.tree.span(arg.value));
             self.report(problem.help("write the arguments one by one, as in `items[0], items[1]`"));
         }
+    }
+
+    /// Reports an `Any` that decides which version of a function of the program somebody calls, because
+    /// nobody knows that before it runs.
+    fn refuse_anything(&mut self, id: ExprId, best: u32, all: &[u32], args: &[Arg]) {
+        if self.clues.is_some() || !self.code_of(best).remarks.is_overload {
+            return;
+        }
+        let known = &self.out.known;
+        let wanted = |function: u32, at: usize, arg: &Arg| {
+            let code = self.code_of(function);
+            let own = (code.class.is_some() && code.kind != MethodKind::Static) as usize;
+            let same =
+                |param: &Param| arg.name.is_some_and(|name| self.tree.symbols.look_same(param.name.sym, name.sym));
+            let named = self.tree.params(code).iter().position(same);
+            let place = if arg.name.is_some() { named? } else { own + at };
+            self.out.signatures[function as usize].params.get(place).copied()
+        };
+        let is_open = |&(at, arg): &(usize, &Arg)| {
+            let found = self.out.types[arg.value.index()];
+            let ty = wanted(best, at, arg);
+            let is_other = |&other: &u32| wanted(other, at, arg) != ty && self.takes(other, args, Fit::Loosely);
+            known.anything(found).is_some()
+                && ty.is_some_and(|ty| known.anything(ty).is_none())
+                && all.iter().any(is_other)
+        };
+        let Some((_, arg)) = args.iter().enumerate().find(is_open) else { return };
+        let (span, name) = (self.tree.span(arg.value), self.tree.name(self.code_of(best).name));
+        let title = format!("nobody knows which version of `{name}` this calls");
+        let problem = Diagnostic::new("E0206", title, span, "this can be anything");
+        self.no_version = all.first().map(|&first| (self.tree.span(id), first));
+        self.report(problem.help("find out what it is first, for example with `isinstance`"));
     }
 
     /// Whether one of these parameters takes an argument with a name.
@@ -412,7 +450,7 @@ impl Checker<'_, '_> {
                 let span = self.tree.span(arg.value);
                 let what = match self.tree[arg.value] {
                     Expr::Str(_) => format!("`{}` as the `{name}` of `{of}` is", self.source.snippet(span)),
-                    _ => format!("a `{name}` of `{of}` that isn't written out is"),
+                    _ => format!("a value for `{name}` of `{of}` that isn't written out is"),
                 };
                 return self.report(Diagnostic::unsupported(&what, span));
             }
@@ -436,6 +474,9 @@ impl Checker<'_, '_> {
                 return found == Ty::None || self.can_be_for(either, value, known.sure(found));
             }
             _ if found == Ty::Unknown => return true,
+            Expr::Binary(_, either, other) if known.is_function(found) => {
+                return [either, other].iter().any(|&ty| self.can_be_for(ty, value, found));
+            }
             Expr::Name(name) if name == Sym::of(Builtin::Str) => return self.plain_type(found) == Ty::Str,
             Expr::Name(name) if name == Sym::of(Builtin::Bytes) => return known.kind(found) == Some(Kind::Bytes),
             Expr::Name(name) if name == Sym::of(Builtin::Int) && known.has_bytes(found) => return false,
@@ -610,6 +651,12 @@ impl Checker<'_, '_> {
                 continue;
             }
             let wanted = wanted[position];
+            let found = self.out.types[arg.value.index()];
+            // Nothing else becomes a tuple with any number of parts.
+            let is_tuple = matches!(found, Ty::Tuple(_) | Ty::Empty(Kind::Tuple) | Ty::Unknown) || known.is_row(found);
+            if !is_rest && known.is_row(known.sure(wanted)) && !is_tuple {
+                return false;
+            }
             let (found, wanted) = match tree[arg.value] {
                 Expr::Spread(_) if !is_rest => return false,
                 Expr::Spread(items) => (known.item(self.out.types[items.index()]), known.item(wanted)),
@@ -647,10 +694,11 @@ impl Checker<'_, '_> {
                 }
                 continue;
             }
-            if let (Ty::Type(class), Ty::ClassOf(base)) = (found, known.sure(wanted))
-                && known.is_below(class, base)
-            {
-                continue;
+            if let Ty::Type(class) = found {
+                let is_above = |ty: &Ty| matches!(*ty, Ty::ClassOf(base) if known.is_below(class, base));
+                if known.choices(known.sure(wanted)).iter().any(is_above) {
+                    continue;
+                }
             }
             let param = &params[position];
             let becomes_one = || {
@@ -662,10 +710,13 @@ impl Checker<'_, '_> {
             // The place of a new dictionary says what it can have in it.
             let is_new = matches!(tree[arg.value], Expr::Dict(_) | Expr::Comprehension { gives: Gives::Dict, .. });
             let parts = known.entry(found).zip(known.entry(known.sure(wanted))).filter(|_| is_new);
+            // An `Any` only learns from a call that this can be in it.
+            let is_open = |found| fit == Fit::Loosely && known.anything(found) == Some(Sym::ANY);
+            let fits = |found, wanted| known.fits(found, wanted) || known.anything(wanted).is_some() || is_open(found);
             let has_parts = parts.is_some_and(|((key, value), (wanted_key, wanted_value))| {
-                known.fits(key, wanted_key) && known.fits(value, wanted_value)
+                fits(key, wanted_key) && fits(value, wanted_value)
             });
-            if !known.fits(found, wanted) && !has_parts && !(fit != Fit::Exactly && becomes_one()) {
+            if !fits(found, wanted) && !has_parts && !(fit != Fit::Exactly && becomes_one()) {
                 return false;
             }
         }

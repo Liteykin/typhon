@@ -192,7 +192,7 @@ fn clashes_can_be_repaired() {
         copy_all(&Path::new(ROOT).join(file), &copy.0);
         let before = run_python(&copy.0);
         let done = run(python().arg("tests/tools/repair.py").arg(env!("CARGO_BIN_EXE_typhon")).arg(&copy.0));
-        all += &format!("{name}: {}", done.out);
+        all += &format!("{name}: {}", done.out.replace("\r\n", "\n"));
         if done.code == Some(0) {
             let ours = run_typhon("run", &copy.0);
             assert_eq!((&ours.out, ours.code), (&before.out, before.code), "{name}: {}", ours.err);

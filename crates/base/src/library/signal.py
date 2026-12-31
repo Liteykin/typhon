@@ -1,7 +1,10 @@
 # Later: SIGCLD SIGPOLL SIGPWR SIGRTMAX SIGRTMIN SIGSTKFLT struct_siginfo sigwaitinfo sigtimedwait pidfd_send_signal
+# Later on Windows: set_wakeup_fd
 # macOS: SIGEMT SIGINFO
+# Windows: CTRL_BREAK_EVENT CTRL_C_EVENT SIGBREAK
+# Unix: ITIMER_PROF ITIMER_REAL ITIMER_VIRTUAL ItimerError SIGALRM SIGBUS SIGCHLD SIGCLD SIGCONT SIGHUP SIGIO SIGIOT SIGKILL SIGPIPE SIGPOLL SIGPROF SIGPWR SIGQUIT SIGRTMAX SIGRTMIN SIGSTKFLT SIGSTOP SIGSYS SIGTRAP SIGTSTP SIGTTIN SIGTTOU SIGURG SIGUSR1 SIGUSR2 SIGVTALRM SIGWINCH SIGXCPU SIGXFSZ SIG_BLOCK SIG_SETMASK SIG_UNBLOCK Sigmasks alarm getitimer pause pidfd_send_signal pthread_kill pthread_sigmask setitimer siginterrupt sigpending sigtimedwait sigwait sigwaitinfo struct_siginfo
 # Signals, and functions for them. A function runs at the next start of a loop, or while the program waits.
-from builtins.signals import NSIG, Sigmasks, Signals, SIGABRT, SIGALRM, SIGBUS, SIGCHLD, SIGCONT, SIGEMT, SIGFPE, SIGHUP, SIGILL, SIGINFO, SIGINT, SIGIO, SIGIOT, SIGKILL, SIGPIPE, SIGPROF, SIGQUIT, SIGSEGV, SIGSTOP, SIGSYS, SIGTERM, SIGTRAP, SIGTSTP, SIGTTIN, SIGTTOU, SIGURG, SIGUSR1, SIGUSR2, SIGVTALRM, SIGWINCH, SIGXCPU, SIGXFSZ
+from builtins.signals import CTRL_BREAK_EVENT, CTRL_C_EVENT, SIGBREAK, NSIG, Sigmasks, Signals, SIGABRT, SIGALRM, SIGBUS, SIGCHLD, SIGCONT, SIGEMT, SIGFPE, SIGHUP, SIGILL, SIGINFO, SIGINT, SIGIO, SIGIOT, SIGKILL, SIGPIPE, SIGPROF, SIGQUIT, SIGSEGV, SIGSTOP, SIGSYS, SIGTERM, SIGTRAP, SIGTSTP, SIGTTIN, SIGTTOU, SIGURG, SIGUSR1, SIGUSR2, SIGVTALRM, SIGWINCH, SIGXCPU, SIGXFSZ
 from builtins.system import FrameType, _Waker, _call, _record, _wakers, SystemText, LastFailure, SystemCall, _failure, _write_part
 from enum import IntEnum
 from sys import platform, stderr
@@ -165,7 +168,7 @@ def getitimer(which: int, /) -> tuple[float, float]:
     return _timer(7, which, b"")
 
 def valid_signals() -> set[Signals]:
-    return set(Signals)
+    return {number for number in Signals if number.name.startswith("SIG")}
 
 def strsignal(signalnum: int, /) -> str | None:
     _check_number(signalnum)

@@ -93,6 +93,9 @@ with tempfile.TemporaryDirectory() as folder, chdir(folder):
         print(list(lines))
     del sys.argv[1:]
     print([line for line in fileinput.input()], fileinput.isstdin(), fileinput.filename())
+    # Windows only deletes files that nothing reads any more.
+    with open(os.devnull) as nothing:
+        os.dup2(nothing.fileno(), 0)
 
 
 def in_place() -> None:
@@ -105,7 +108,8 @@ def in_place() -> None:
         with fileinput.input([path], inplace=True) as lines:
             for line in lines:
                 print(line.upper(), end="")
-                if lines.isfirstline():
+                # Windows doesn't delete what is still open.
+                if lines.isfirstline() and os.name != "nt":
                     os.unlink(path + ".bak")
         with open(path) as file:
             print(file.read(), os.listdir(top))

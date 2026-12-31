@@ -1,3 +1,4 @@
+# Only on Unix: there are no sockets on Windows yet.
 """Waiting for one of several files."""
 
 import errno

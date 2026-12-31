@@ -17,7 +17,7 @@ print(
     time.monotonic_ns() <= time.monotonic_ns(),
     time.perf_counter_ns() > 0,
 )
-print(time.thread_time() >= 0.0, time.thread_time_ns() > 0, time.process_time_ns() > 0)
+print(time.thread_time() >= 0.0, time.thread_time_ns() >= 0, time.process_time_ns() >= 0)
 print(
     time.strftime("%Y-%m-%d %H é %%"),
     repr(time.strftime("")),

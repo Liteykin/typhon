@@ -3,17 +3,17 @@
 use crate::cache::{Cache, Found};
 use crate::typing::{self, with_typed_examples};
 use crate::{again, compile, report, style};
-use std::io::Write;
 use std::process::ExitCode;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{LazyLock, Mutex, OnceLock};
 use typhon_base::Source;
 use typhon_check::Locals;
 use typhon_native::{Halt, Options, Step};
-use typhon_runtime::{Told, exit_code, show};
+use typhon_runtime::{Told, complain, exit_code, show};
 use typhon_syntax::entry;
 
-/// Runs a program with these arguments. The first one is its own name.
+/// Runs a program with these arguments, and ends with its exit status. The first argument is its own
+/// name.
 pub fn run(source: &Source, arguments: Vec<String>) -> ExitCode {
     let cache = Cache::new(source);
     // The program with all of its missing types. This is rarely needed if the program was compiled
@@ -64,7 +64,7 @@ pub fn run(source: &Source, arguments: Vec<String>) -> ExitCode {
     // The places in the source are only needed after an error.
     let explain = |stop: &Halt| {
         if let Some((message, status)) = stop.exit() {
-            let _ = std::io::stderr().write_all(message.as_bytes());
+            complain(message);
             return status;
         }
         let explained = again(typed, |tree, checked| {
@@ -73,7 +73,7 @@ pub fn run(source: &Source, arguments: Vec<String>) -> ExitCode {
             let reason = native.explain(stop, |function| program.function(function, &mut locals));
             let entry = |step: Step| entry(typed, &path, &tree.imported, program.name(step.function), step.span);
             let text = show(&reason.raised, entry, style().color);
-            let _ = std::io::stderr().write_all(text.as_bytes());
+            complain(&text);
             exit_code(reason.failure)
         });
         explained.unwrap_or_else(|_| unreachable!("it compiled before"))
@@ -95,7 +95,8 @@ pub fn run(source: &Source, arguments: Vec<String>) -> ExitCode {
     if let (Some(cache), Some(wider)) = (&cache, native.wider()) {
         cache.keep(wider);
     }
-    ExitCode::from(status)
+    // An `ExitCode` only has room for a byte, and Windows has more.
+    std::process::exit(status)
 }
 
 /// Finds the missing types of a program that was compiled before.

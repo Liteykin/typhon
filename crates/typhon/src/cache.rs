@@ -4,7 +4,7 @@
 //! folder for the user, and so is everything that can't be written into the project.
 //!
 //! What is kept gets run. But a project can come from anywhere, and others may write into its folder.
-//! So every file ends with a seal, which depends on a random key. The key is in the folder of the
+//! So every file ends with a seal, which depends on a random key. The key is in a folder of the
 //! user, where nobody else can read it.
 
 mod programs;
@@ -14,10 +14,11 @@ use std::fs;
 use std::hash::{BuildHasher, DefaultHasher, Hasher, RandomState};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// The folder in a project.
 const FOLDER: &str = ".typhon_cache";
-/// The file with the key, in the folder of the user. Only Typhon gives a file this name, or one that
+/// The file with the key, in the folder of [`vault`]. Only Typhon gives a file this name, or one that
 /// [`file_name`] makes, so it never touches a file of somebody else.
 const KEY: &str = "typhon.key";
 /// The number of this build of Typhon. Another one can make other code from the same program. The file
@@ -39,7 +40,7 @@ const MOST_BYTES: u64 = 100_000_000;
 /// What is kept under a name for the code in a folder, from the nearest place to the farthest.
 pub fn find(folder: &Path, name: u128) -> impl Iterator<Item = Vec<u8>> {
     let (chosen, global) = (chosen(), global());
-    let sealer = global.as_deref().and_then(key).map(sealer);
+    let sealer = vault().as_deref().and_then(key).map(sealer);
     // Looking for the file itself in each folder takes fewer calls than looking for the project.
     let own = folder.ancestors().filter(move |_| chosen.is_none()).map(|folder| folder.join(FOLDER));
     own.chain(global).filter_map(move |folder| {
@@ -53,8 +54,8 @@ pub fn find(folder: &Path, name: u128) -> impl Iterator<Item = Vec<u8>> {
 /// Keeps a result under a name for the code in a folder. If that fails, the next run does the work
 /// again.
 pub fn keep(folder: &Path, name: u128, mut bytes: Vec<u8>) {
-    let Some(global) = global() else { return };
-    let Some(sealer) = key(&global).or_else(|| new_key(&global)).map(sealer) else { return };
+    let (Some(global), Some(vault)) = (global(), vault()) else { return };
+    let Some(sealer) = key(&vault).or_else(|| new_key(&vault)).map(sealer) else { return };
     bytes.extend(seal(sealer, name, &bytes));
     let own = if chosen().is_none() { own(folder) } else { None };
     let _ = own.into_iter().chain([global]).any(|folder| write(&folder, &file_name(name), &bytes).is_ok());
@@ -71,9 +72,13 @@ pub fn own(folder: &Path) -> Option<PathBuf> {
 
 /// The folder of the user.
 pub fn global() -> Option<PathBuf> {
-    chosen()
-        .or_else(|| Some(variable("XDG_CACHE_HOME")?.join("typhon")))
-        .or_else(|| Some(variable("HOME")?.join(".cache/typhon")))
+    chosen().or_else(system::usual)
+}
+
+/// The folder with the key. On Windows, only the usual one is certain to be closed to others. Elsewhere, the
+/// file itself says whether it is.
+fn vault() -> Option<PathBuf> {
+    if cfg!(windows) { system::usual() } else { global() }
 }
 
 /// The folder inside of the one that somebody wants to have for everything.
@@ -91,14 +96,14 @@ fn variable(name: &str) -> Option<PathBuf> {
 pub fn empty(folder: &Path) -> io::Result<u64> {
     let is_global = global().is_some_and(|global| global == folder);
     let (mut size, mut has_others) = (0, false);
-    for entry in unless_gone(fs::read_dir(folder))?.into_iter().flatten() {
-        let entry = entry?;
+    let entries = || fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>();
+    for entry in unless_gone(entries)?.into_iter().flatten() {
         let (path, name) = (entry.path(), entry.file_name().into_string().unwrap_or_default());
-        let Some(about) = unless_gone(entry.metadata())? else { continue };
+        let Some(about) = unless_gone(|| entry.metadata())? else { continue };
         let is_mark = || MARKS.iter().any(|&(mark, text)| name == mark && has_text(&path, text));
         let is_only_global = || is_global && (finished(&name) == KEY || is_from_0_1(&path, &name));
         if about.is_file() && (is_result(&name) || is_only_global()) {
-            unless_gone(fs::remove_file(&path))?;
+            unless_gone(|| fs::remove_file(&path))?;
             size += about.len();
         } else {
             has_others |= !is_mark();
@@ -112,10 +117,19 @@ pub fn empty(folder: &Path) -> io::Result<u64> {
     Ok(size)
 }
 
-fn unless_gone<T>(done: io::Result<T>) -> io::Result<Option<T>> {
-    match done {
-        Err(problem) if problem.kind() == ErrorKind::NotFound => Ok(None),
-        done => done.map(Some),
+/// What `act` returns, or `None` if another process has deleted the file. On Windows, nobody may open
+/// a deleted file or folder while somebody still has it open, so this waits a moment for that.
+fn unless_gone<T>(act: impl Fn() -> io::Result<T>) -> io::Result<Option<T>> {
+    let mut tries = if cfg!(windows) { 50 } else { 0 };
+    loop {
+        match act() {
+            Err(problem) if problem.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(problem) if problem.kind() == ErrorKind::PermissionDenied && tries > 0 => {
+                tries -= 1;
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            done => return done.map(Some),
+        }
     }
 }
 
@@ -219,7 +233,7 @@ fn make_room(folder: &Path, size: u64) {
     let result = |entry: fs::DirEntry| {
         let is_result = entry.file_name().to_str().is_some_and(is_result);
         let about = entry.metadata().ok().filter(|about| about.is_file() && is_result)?;
-        // Many systems note only the first use after a change.
+        // Many systems note only the first use after a change, or none.
         Some((about.accessed().ok()?, about.len(), entry.path()))
     };
     let mut results: Vec<_> = fs::read_dir(folder).into_iter().flatten().flatten().filter_map(result).collect();
@@ -236,11 +250,19 @@ fn make_room(folder: &Path, size: u64) {
 }
 
 /// What every kind of system does in its own way.
+#[cfg(unix)]
 mod system {
+    use super::variable;
     use std::fs::{DirBuilder, File, Metadata, OpenOptions};
     use std::io;
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
+
+    /// The folder of the user, unless they choose another one.
+    pub fn usual() -> Option<PathBuf> {
+        let folder = variable("XDG_CACHE_HOME").or_else(|| Some(variable("HOME")?.join(".cache")));
+        Some(folder?.join("typhon"))
+    }
 
     /// `O_NONBLOCK`. Without it, opening a pipe waits for somebody who writes into it.
     const NEVER_WAIT: i32 = if cfg!(target_os = "macos") { 0x4 } else { 0x800 };
@@ -270,11 +292,43 @@ mod system {
     }
 }
 
+/// The same for Windows. What is in the folder for the data of a user belongs to them, and others can't open it.
+/// No file has to say that, because the key is always there.
+#[cfg(windows)]
+mod system {
+    use super::variable;
+    use std::fs::{File, Metadata};
+    use std::io;
+    use std::path::{Path, PathBuf};
+
+    pub use std::fs::create_dir_all as make_folder;
+
+    pub fn usual() -> Option<PathBuf> {
+        Some(variable("LOCALAPPDATA")?.join("typhon"))
+    }
+
+    pub fn open(path: &Path) -> io::Result<File> {
+        File::open(path)
+    }
+
+    pub fn is_own(_: &Metadata) -> bool {
+        true
+    }
+
+    pub fn is_private(_: &Metadata) -> bool {
+        true
+    }
+
+    pub fn create(path: &Path) -> io::Result<File> {
+        File::create_new(path)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs::{File, FileTimes};
-    use std::time::{Duration, UNIX_EPOCH};
+    use std::time::UNIX_EPOCH;
 
     #[test]
     fn a_seal_is_for_one_result() {

@@ -1,3 +1,4 @@
+# Unix: resource
 # What this program may use, and what it used.
 import sys
 from builtins.system import _call, _record

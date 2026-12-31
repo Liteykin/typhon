@@ -1,13 +1,15 @@
 //! What only programs from `typhon build` need. `typhon run` doesn't use this.
 
+use crate::convention::compiled;
 use crate::errors::{self, Exception, Told};
 use crate::hooks::Answerer;
 use crate::memory::Mapping;
 use crate::objects::Ref;
-use crate::os::{complain, has_variable, is_terminal, leave};
+use crate::os::stacks::{restore_limits, save_limits, set_limits};
+use crate::os::{Access, STACK_RESERVE, complain, has_variable, is_terminal, leave};
 use crate::places::{Entries, Place, Text, on_the_stack};
 use crate::traceback::{Raised, Trace, exit_code, show};
-use crate::{Context, STACK_RESERVE, text as texts};
+use crate::{Context, text as texts};
 use alloc::{string::String, vec, vec::Vec};
 use core::arch::naked_asm;
 use typhon_abi::{Failure, HELD, Hook};
@@ -42,33 +44,35 @@ pub struct Site {
 #[unsafe(export_name = "typhon_context")]
 static mut CONTEXT: Context = Context::new();
 
-/// Runs a program on a separate stack.
-///
-/// # Safety
-/// `entry` must be the program's start, `layouts` must have `size` bytes, and this must be
-/// the only call.
-#[unsafe(export_name = "typhon_start")]
-pub unsafe extern "C" fn start(entry: extern "C" fn(), layouts: *const u8, size: usize) {
-    let context = &raw mut CONTEXT;
-    // SAFETY: the caller promises this, and nothing else uses the context yet.
-    unsafe {
-        (*context).prepare(core::slice::from_raw_parts(layouts, size));
-        run(entry);
+compiled! {
+    /// Runs a program on a separate stack.
+    ///
+    /// # Safety
+    /// `entry` must be the program's start, `layouts` must have `size` bytes, and this must be
+    /// the only call.
+    #[unsafe(export_name = "typhon_start")]
+    pub unsafe extern fn start(entry: usize, layouts: *const u8, size: usize) {
+        let context = &raw mut CONTEXT;
+        // SAFETY: the caller promises this, and nothing else uses the context yet.
+        unsafe {
+            (*context).prepare(core::slice::from_raw_parts(layouts, size));
+            run(entry);
+        }
     }
-}
 
-/// The same for a program without any objects. It doesn't need the code that prepares for them,
-/// which would be half of a small program.
-///
-/// # Safety
-/// `entry` must be the program's start, and this must be the only call.
-#[unsafe(export_name = "typhon_start_without_objects")]
-pub unsafe extern "C" fn start_without_objects(entry: extern "C" fn()) {
-    let context = &raw mut CONTEXT;
-    // SAFETY: the caller promises this, and nothing else uses the context yet.
-    unsafe {
-        (*context).prepare_output();
-        run(entry);
+    /// The same for a program without any objects. It doesn't need the code that prepares for them,
+    /// which would be half of a small program.
+    ///
+    /// # Safety
+    /// `entry` must be the program's start, and this must be the only call.
+    #[unsafe(export_name = "typhon_start_without_objects")]
+    pub unsafe extern fn start_without_objects(entry: usize) {
+        let context = &raw mut CONTEXT;
+        // SAFETY: the caller promises this, and nothing else uses the context yet.
+        unsafe {
+            (*context).prepare_output();
+            run(entry);
+        }
     }
 }
 
@@ -76,49 +80,62 @@ pub unsafe extern "C" fn start_without_objects(entry: extern "C" fn()) {
 ///
 /// # Safety
 /// `entry` must be the program's start, and this must be the only call.
-unsafe fn run(entry: extern "C" fn()) {
-    let memory = Mapping::new(MEMORY);
-    let top = top(memory.start() as usize);
+unsafe fn run(entry: usize) {
+    // Windows counts memory as soon as something may be done with it, so only the stack gets that far.
+    let is_counted = cfg!(windows);
+    let memory = if is_counted { Mapping::reserved(MEMORY) } else { Mapping::new(MEMORY) };
+    let start = memory.range().start;
+    let top = top(start);
+    let end = top - STACK - BELOW;
+    if is_counted {
+        memory.allow(end - start..top - start, Access::Change);
+    }
+    memory.keep();
     let context = &raw mut CONTEXT;
-    // SAFETY: nothing else uses the context yet. The stack is mapped, and so is the memory below
-    // it, so a function may use a little more after its test.
+    // SAFETY: nothing else uses the context yet. The program can use the stack and also the memory
+    // below it, so a function may use a little more after its test.
     unsafe {
-        on_stack(top, entry);
+        on_stack(top, entry, end);
         if (*context).ends.is_some() {
-            on_stack(top, end_all);
+            on_stack(top, end_all as *const () as usize, end);
         }
         (*context).finish();
     }
-    core::mem::forget(memory);
+    if cfg!(windows) {
+        // Nothing of C runs around the program there, so it ends itself.
+        leave(0);
+    }
 }
 
-/// The last thing that a program does, if its objects have to do something before they go away.
-extern "C" fn end_all() {
-    let context = &raw mut CONTEXT;
-    // SAFETY: there is a single thread, and nothing else uses the context any more.
-    unsafe { (*context).end_all(false) };
-}
+compiled! {
+    /// The last thing that a program does, if its objects have to do something before they go away.
+    extern fn end_all() {
+        let context = &raw mut CONTEXT;
+        // SAFETY: there is a single thread, and nothing else uses the context any more.
+        unsafe { (*context).end_all(false) };
+    }
 
-/// Notes the function that answers a hook for the objects of a shape.
-///
-/// # Safety
-/// Only the program's start may call this, with a [`Hook`] and a function that fits.
-#[unsafe(export_name = "typhon_hook")]
-pub unsafe extern "C" fn hook(shape: usize, hook: usize, function: usize) {
-    let context = &raw mut CONTEXT;
-    // SAFETY: there is a single thread, and nothing else uses the context right now.
-    unsafe { (*context).add_hook(shape, Hook::ALL[hook], Answerer { address: function, find_wide: None }) };
-}
+    /// Notes the function that answers a hook for the objects of a shape.
+    ///
+    /// # Safety
+    /// Only the program's start may call this, with a [`Hook`] and a function that fits.
+    #[unsafe(export_name = "typhon_hook")]
+    pub unsafe extern fn hook(shape: usize, hook: usize, function: usize) {
+        let context = &raw mut CONTEXT;
+        // SAFETY: there is a single thread, and nothing else uses the context right now.
+        unsafe { (*context).add_hook(shape, Hook::ALL[hook], Answerer { address: function, find_wide: None }) };
+    }
 
-/// Prints the traceback, and ends the program.
-///
-/// # Safety
-/// `site` must be one of the program's constants.
-#[unsafe(export_name = "typhon_stop")]
-pub unsafe extern "C" fn stop(site: &'static Site) -> ! {
-    let known = (site.failure as usize).checked_sub(1).map(|index| Failure::ALL[index]);
-    // SAFETY: the caller promises this, and all of these are constants too.
-    unsafe { stop_at(known, site.entries, site.message) }
+    /// Prints the traceback, and ends the program.
+    ///
+    /// # Safety
+    /// `site` must be one of the program's constants.
+    #[unsafe(export_name = "typhon_stop")]
+    pub unsafe extern fn stop(site: &'static Site) -> ! {
+        let known = (site.failure as usize).checked_sub(1).map(|index| Failure::ALL[index]);
+        // SAFETY: the caller promises this, and all of these are constants too.
+        unsafe { stop_at(known, site.entries, site.message) }
+    }
 }
 
 /// The same for a routine that was called from the place with these entries.
@@ -201,26 +218,28 @@ fn text(text: *const Text) -> String {
     unsafe { (*text).get() }.into_owned()
 }
 
-/// The traceback of an exception that the program has caught.
-#[unsafe(export_name = "typhon_ErrorTrace")]
-pub extern "C" fn error_trace(cx: &mut Context, error: Exception) -> Ref {
-    let all: Vec<Raised<*const Place>> = errors::about(cx, error, false).into_iter().map(raised).collect();
-    texts::new(cx, &[&show(&all, place, false)])
+compiled! {
+    /// The traceback of an exception that the program has caught.
+    #[unsafe(export_name = "typhon_ErrorTrace")]
+    pub extern fn error_trace(cx: &mut Context, error: Exception) -> Ref {
+        let all: Vec<Raised<*const Place>> = errors::about(cx, error, false).into_iter().map(raised).collect();
+        texts::new(cx, &[&show(&all, place, false)])
+    }
 }
 
 /// Declares routines that also need to know where they are called from.
 macro_rules! with_place {
-    ($($export:literal $name:ident($($param:ident: $ty:ty),*);)*) => {$(
+    ($($export:literal $name:ident($($param:ident: $ty:ty),*);)*) => {$(compiled! {
         /// # Safety
         /// `place` must be a constant of the program.
         #[unsafe(export_name = $export)]
-        pub unsafe extern "C" fn $name(cx: &mut Context $(, $param: $ty)*, place: Entries) {
+        pub unsafe extern fn $name(cx: &mut Context $(, $param: $ty)*, place: Entries) {
             if let Err(failure) = errors::$name(cx $(, $param)*, place.address()) {
                 // SAFETY: the caller promises this.
                 unsafe { stop_at(Some(failure), place, core::ptr::null()) }
             }
         }
-    )*};
+    })*};
 }
 
 with_place! {
@@ -230,18 +249,21 @@ with_place! {
     "typhon_Forget" forget();
 }
 
-/// Calls `entry` with another stack. Its first frame has no caller.
+/// Calls `entry` with another stack, from `top` down to `end`. Its first frame has no caller.
 #[cfg(target_arch = "aarch64")]
 #[unsafe(naked)]
-unsafe extern "C" fn on_stack(top: usize, entry: extern "C" fn()) {
+unsafe extern "C" fn on_stack(top: usize, entry: usize, end: usize) {
     naked_asm!(
         "stp x29, x30, [sp, #-32]!",
         "str x19, [sp, #16]",
+        save_limits!(),
         "mov x19, sp",
         "mov sp, x0",
+        set_limits!("x0", "x2"),
         "mov x29, #0",
         "blr x1",
         "mov sp, x19",
+        restore_limits!(),
         "ldr x19, [sp, #16]",
         "ldp x29, x30, [sp], #32",
         "ret",
@@ -250,15 +272,18 @@ unsafe extern "C" fn on_stack(top: usize, entry: extern "C" fn()) {
 
 #[cfg(target_arch = "x86_64")]
 #[unsafe(naked)]
-unsafe extern "C" fn on_stack(top: usize, entry: extern "C" fn()) {
+unsafe extern "sysv64" fn on_stack(top: usize, entry: usize, end: usize) {
     naked_asm!(
         "push rbp",
         "push rbx",
+        save_limits!(),
         "mov rbx, rsp",
         "mov rsp, rdi",
+        set_limits!("rdi", "rdx"),
         "xor ebp, ebp",
         "call rsi",
         "mov rsp, rbx",
+        restore_limits!(),
         "pop rbx",
         "pop rbp",
         "ret",
@@ -289,6 +314,7 @@ mod rust {
     use core::cell::UnsafeCell;
     use core::ffi::c_void;
 
+    #[cfg_attr(windows, link(name = "ucrtbase", kind = "raw-dylib"))]
     unsafe extern "C" {
         fn malloc(size: usize) -> *mut c_void;
         fn realloc(memory: *mut c_void, size: usize) -> *mut c_void;
@@ -364,13 +390,50 @@ mod rust {
     #[global_allocator]
     static SYSTEM: System = System(UnsafeCell::new([core::ptr::null_mut(); SIZES]));
 
-    #[panic_handler]
-    fn panic(_: &core::panic::PanicInfo) -> ! {
+    #[inline]
+    fn give_up() -> ! {
         complain("Typhon has a bug: its runtime failed. The program itself isn't to blame.\n");
         leave(70)
     }
 
-    /// Rust's compiled libraries refer to this function, but nothing here ever unwinds.
+    #[panic_handler]
+    fn panic(_: &core::panic::PanicInfo) -> ! {
+        give_up()
+    }
+
+    /// Rust's compiled libraries refer to this function, but nothing here ever unwinds. Windows
+    /// also asks it about faults that nobody expects.
+    #[cfg_attr(windows, unsafe(export_name = "__CxxFrameHandler3"))]
+    #[cfg_attr(unix, unsafe(export_name = "rust_eh_personality"))]
+    extern "C" fn personality() -> ! {
+        give_up()
+    }
+}
+
+/// What LLVM expects from every program on Windows. It calls these functions on its own.
+#[cfg(all(standalone, windows))]
+mod expected {
+    use core::ffi::{c_int, c_void};
+
+    #[expect(dead_code, reason = "only the linker needs these")]
+    #[link(name = "ucrtbase", kind = "raw-dylib")]
+    unsafe extern "C" {
+        fn memcmp(a: *const c_void, b: *const c_void, size: usize) -> c_int;
+        fn memcpy(to: *mut c_void, from: *const c_void, size: usize) -> *mut c_void;
+        fn memmove(to: *mut c_void, from: *const c_void, size: usize) -> *mut c_void;
+        fn memset(to: *mut c_void, byte: c_int, size: usize) -> *mut c_void;
+        fn strlen(text: *const i8) -> usize;
+        fn wcslen(text: *const u16) -> usize;
+        fn ceil(x: f64) -> f64;
+    }
+
+    #[link(name = "ntdll", kind = "raw-dylib")]
+    unsafe extern "C" {
+        /// Touches every page of a large frame.
+        fn __chkstk();
+    }
+
+    /// Says that the program uses floats.
     #[unsafe(no_mangle)]
-    extern "C" fn rust_eh_personality() {}
+    static _fltused: c_int = 0;
 }

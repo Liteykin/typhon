@@ -222,6 +222,8 @@ pub(crate) struct Checker<'t, 'a> {
     pub(crate) open: Vec<Open>,
     /// Calls in an `__init__` that have to be known before anything else.
     pub awaited: Vec<ExprId>,
+    /// Whether what is called now is a value of the program, and so is certainly there.
+    pub is_picked: bool,
     /// The calls that only happen because a value can be that function. Who calls comes first.
     pub by_value: HashSet<(u32, u32)>,
     /// The methods that calls of an `Any` can run, by the class of the object.
@@ -423,6 +425,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             mixes: vec![],
             open: vec![],
             awaited: vec![],
+            is_picked: false,
             by_value: HashSet::new(),
             unclear: HashMap::new(),
             taken_out: vec![],
@@ -438,6 +441,7 @@ impl<'t, 'a> Checker<'t, 'a> {
 
     pub fn run(mut self) -> Outcome {
         self.lessons.is_new = false;
+        self.lessons.protocols.is_new = false;
         self.lessons.written.start();
         self.lessons.is_early = false;
         self.find_patterns();
@@ -483,6 +487,8 @@ impl<'t, 'a> Checker<'t, 'a> {
         for index in 0..self.tree.functions.len() {
             self.function(index as u32);
         }
+        // A `lambda` that is looked at again doesn't see the names of the last function.
+        self.locals.clear();
         self.leave_types();
         if self.clues.is_none() {
             self.link_asked();
@@ -492,8 +498,8 @@ impl<'t, 'a> Checker<'t, 'a> {
         self.remember_unclear();
         self.settle_arguments();
         self.check_lambdas();
-        self.check_open();
         self.find_protocols();
+        self.check_open();
         self.check_several();
         self.find_crossed();
         for (class, name) in std::mem::take(&mut self.late_if_made) {
@@ -522,6 +528,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         if self.clues.is_none() {
             self.check_whole(module);
         }
+        self.settle_left_out();
         let Checker { out: checked, problems, lessons, clues, widened, keeps, .. } = self;
         Outcome { checked, problems, lessons, clues, widened, keeps }
     }
@@ -1294,7 +1301,9 @@ impl<'t, 'a> Checker<'t, 'a> {
                     self.assign(target, value);
                 }
             }
-            StmtKind::AssignSame { target, value } => self.assign(target, value),
+            StmtKind::AssignSame { target, value } => {
+                self.set_as_well(value, |checker| checker.assign(target, value));
+            }
             StmtKind::Declare { target, ty, value } => self.declare(target, ty, value),
             StmtKind::Together { value } => self.together(body, end, value),
             StmtKind::Update { target, op, value } => {
@@ -1335,7 +1344,7 @@ impl<'t, 'a> Checker<'t, 'a> {
                 self.next = self.next.max(place.index() + 1);
                 self.put(place, value);
             }
-            StmtKind::PutSame { place, value } => self.put(place, value),
+            StmtKind::PutSame { place, value } => self.set_as_well(value, |checker| checker.put(place, value)),
             StmtKind::PutTyped { place, ty, value } => self.put_typed(place, ty, value),
             StmtKind::Change { place, op, value } => self.change(place, op, value),
             StmtKind::Delete(place) => {
@@ -1623,7 +1632,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             match self.type_of_name(target.sym) {
                 Some(declared) => {
                     _ = self.adopt(value, declared);
-                    ty = self.of_several(value, ty);
+                    ty = self.in_its_place(value, ty);
                 }
                 None => ty = self.unmix(ty),
             }
@@ -1784,13 +1793,14 @@ impl<'t, 'a> Checker<'t, 'a> {
                 self.check_literals(value, ty, "declared here");
             }
             self.flow.set(number, self.after());
-            self.learn(target.sym, declared, self.of_several(value, found));
+            self.learn(target.sym, declared, found, Some(value));
             self.note_pattern(target.sym, value);
         }
     }
 
     /// Updates what is known after a variable got a new value.
-    fn learn(&mut self, name: Sym, declared: Ty, found: Ty) {
+    fn learn(&mut self, name: Sym, declared: Ty, found: Ty, value: Option<ExprId>) {
+        let found = value.map_or(found, |value| self.in_its_place(value, found));
         self.forget_variable(name);
         if let Some(class) = self.learned(declared, found) {
             self.know_variable(name, class);
@@ -1928,7 +1938,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         let first = self.tree.name_span(variable.name());
         if self.clues.is_some() {
             self.set_untyped_outer(number, ty, value, self.tree.name_span(name));
-            return self.learn(name.sym, known, ty);
+            return self.learn(name.sym, known, ty, value);
         }
         match value {
             Some(value) => _ = self.fit(value, known, Some((first, "this decides its type"))),
@@ -1940,7 +1950,7 @@ impl<'t, 'a> Checker<'t, 'a> {
                 self.report(problem.also(first, "this decides its type"));
             }
         }
-        self.learn(name.sym, known, ty);
+        self.learn(name.sym, known, ty, value);
     }
 
     /// Records that a variable is set to a value of this type.
@@ -1953,7 +1963,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         self.flow.set(number, self.after());
         if self.clues.is_some() {
             let declared = self.set_untyped(name, number, ty, value);
-            return self.learn(name.sym, declared, ty);
+            return self.learn(name.sym, declared, ty, value);
         }
         let either = self.lessons.either.get(&(self.current, name.sym)).copied();
         let variable = &mut self.variables[number as usize];
@@ -1975,7 +1985,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         }
         let declared = self.variables[number as usize].ty.unwrap_or(ty);
         if !declared.is_number() {
-            self.learn(name.sym, declared, ty);
+            self.learn(name.sym, declared, ty, value);
         }
     }
 
@@ -2075,6 +2085,21 @@ impl<'t, 'a> Checker<'t, 'a> {
         let (before, after) = (&text[..name.lo as usize], text[name.hi as usize..].trim_start());
         let line = before.rsplit(['\n', ';']).next().unwrap_or(before);
         line.trim().is_empty() && after.starts_with('=') && !after.starts_with("==") && !self.is_chained(name)
+    }
+
+    /// Gives the value to a further place in `a = b = value`. A list that is written out there can
+    /// only have the type that one of them wants.
+    fn set_as_well(&mut self, value: ExprId, set: impl FnOnce(&mut Self)) {
+        let inside = self.tree.first_of(value)..value.index() + 1;
+        let is_new = |id: &ExprId| self.is_display(*id) && self.out.known.is_complete(self.out.types[id.index()]);
+        let new = inside.map(ExprId::new).filter(is_new).map(|id| (id, self.out.types[id.index()]));
+        let new: Vec<_> = new.collect();
+        set(self);
+        if let Some(&(id, first)) = new.iter().find(|&&(id, first)| self.out.types[id.index()] != first) {
+            let (first, next) = (self.a(first), self.a(self.out.types[id.index()]));
+            let problem = Diagnostic::unsupported(&format!("{first} that is {next} too is"), self.tree.span(id));
+            self.report(problem.help("give all places the same type, or set one of them first and the others from it"));
+        }
     }
 
     /// Whether this is the first name in `a = b = value`.

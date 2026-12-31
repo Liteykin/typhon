@@ -1,0 +1,94 @@
+error[E0901]: an argument whose name isn't written out is not supported yet
+  --> tests/errors/library/options_with_unknown_names.py:6:5
+   |
+ 6 |     parser.add_option(name)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: the names decide which attributes there are
+
+error[E0901]: an argument whose name isn't written out is not supported yet
+  --> tests/errors/library/options_with_unknown_names.py:7:5
+   |
+ 7 |     parser.add_option("-a", dest=name)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: the names decide which attributes there are
+
+error[E0901]: an option whose type isn't written out is not supported yet
+  --> tests/errors/library/options_with_unknown_names.py:8:34
+   |
+ 8 |     parser.add_option("-b", type=kind)
+   |                                  ^^^^
+   |
+help: it decides what the attribute can be
+
+error[E0901]: a value for `action` of `add_option` that isn't written out is not supported yet
+  --> tests/errors/library/options_with_unknown_names.py:9:36
+   |
+ 9 |     parser.add_option("-c", action=name)
+   |                                    ^^^^
+
+error[E0901]: an argument whose name isn't written out is not supported yet
+   --> tests/errors/library/options_with_unknown_names.py:10:5
+    |
+ 10 |     parser.set_default(name, 1)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: the names decide which attributes there are
+
+error[E0402]: this always raises `TypeError`
+   --> tests/errors/library/options_with_unknown_names.py:11:5
+    |
+ 11 |     parser.add_option("")
+    |     ^^^^^^^^^^^^^^^^^^^^^ an option needs a name
+
+error[E0901]: a class based on `Option` is not supported yet
+   --> tests/errors/library/options_with_unknown_names.py:18:11
+    |
+ 18 | class Own(Option):
+    |           ^^^^^^
+
+error[E0201]: expected a `Callable[[Option, str, str | None, OptionParser], object]`, found a `Callable[[Option, str, str | None, OptionParser, int], None]`
+   --> tests/errors/library/options_with_unknown_names.py:24:53
+    |
+ 24 | parser.add_option("-d", action="callback", callback=call, callback_args=(1,))
+    |                                                     ^^^^ this is a `Callable[[Option, str, str | None, OptionParser, int], None]`
+
+error[E0901]: the parameter `callback_args` of `add_option` is not supported yet
+   --> tests/errors/library/options_with_unknown_names.py:24:59
+    |
+ 24 | parser.add_option("-d", action="callback", callback=call, callback_args=(1,))
+    |                                                           ^^^^^^^^^^^^^
+
+error[E0303]: a `Values` has no attribute `missing`
+   --> tests/errors/library/options_with_unknown_names.py:27:15
+    |
+ 27 | print(options.missing, options.e + "x")
+    |               ^^^^^^^
+    |
+help: attributes are created in `__init__` or declared in the class
+
+error[E0203]: only text can be added to text, not an `int`
+   --> tests/errors/library/options_with_unknown_names.py:27:24
+    |
+ 27 | print(options.missing, options.e + "x")
+    |                        ^^^^^^^^^
+    |
+help: turn it into text
+    |
+ 27 | print(options.missing, str(options.e) + "x")
+    |                        ~~~~~~~~~~~~~~
+
+error[E0901]: `ensure_value` of a `Values` is not supported yet
+   --> tests/errors/library/options_with_unknown_names.py:28:9
+    |
+ 28 | options.ensure_value("e", 1)
+    |         ^^^^^^^^^^^^
+
+error[E0901]: `defaults` of an `OptionParser` is not supported yet
+   --> tests/errors/library/options_with_unknown_names.py:29:14
+    |
+ 29 | print(parser.defaults, Values())
+    |              ^^^^^^^^
+
+13 errors in tests/errors/library/options_with_unknown_names.py

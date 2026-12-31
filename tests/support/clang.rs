@@ -47,7 +47,8 @@ fn main() -> io::Result<ExitCode> {
 /// Whether an argument can't change the machine code of the text. All others, such as `-S`, go to the real `clang`.
 fn only_links(arg: &OsString) -> bool {
     let arg = arg.to_string_lossy();
-    !arg.starts_with('-') || arg == "-o" || arg == "-s" || arg.starts_with("-l") || arg.starts_with("-Wl,")
+    let starts = ["-l", "-Wl,", "-fuse-ld="].iter().any(|start| arg.starts_with(start));
+    starts || !arg.starts_with('-') || ["-o", "-s", "-nostdlib"].contains(&&*arg)
 }
 
 fn exit(command: &mut Command) -> io::Result<ExitCode> {

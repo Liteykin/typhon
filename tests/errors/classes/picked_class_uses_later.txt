@@ -1,0 +1,23 @@
+error[E0301]: `with_function` uses `Late`, which might not be defined yet
+   --> tests/errors/classes/picked_class_uses_later.py:18:7
+    |
+ 18 | print(with_function(Wants).value)
+    |       ^^^^^^^^^^^^^ called here
+...
+ 26 | class Late:
+    |       ---- defined here
+    |
+help: move this call below the line where `Late` is defined
+
+error[E0301]: `with_class` uses `Late`, which might not be defined yet
+   --> tests/errors/classes/picked_class_uses_later.py:19:7
+    |
+ 19 | print(with_class(Wants).value)
+    |       ^^^^^^^^^^ called here
+...
+ 26 | class Late:
+    |       ---- defined here
+    |
+help: move this call below the line where `Late` is defined
+
+2 errors in tests/errors/classes/picked_class_uses_later.py

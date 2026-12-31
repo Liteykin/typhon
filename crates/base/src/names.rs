@@ -54,9 +54,12 @@ const STANDARD: &[&str] = &[
     "zipfile", "zipimport", "zlib", "zoneinfo",
 ];
 
+/// The modules that only come with Python on Windows.
+const OF_WINDOWS: &[&str] = &["msvcrt", "nt", "winreg", "winsound"];
+
 /// Whether Python has a module with this name, so that nobody else has to write it.
 pub fn is_standard(module: &str) -> bool {
-    STANDARD.binary_search(&module).is_ok()
+    STANDARD.binary_search(&module).is_ok() || cfg!(windows) && OF_WINDOWS.contains(&module)
 }
 
 #[cfg(test)]

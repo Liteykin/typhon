@@ -1,3 +1,4 @@
+# Only on Unix: there is no `locale` on Windows yet.
 """How `locale` and `encodings` complete the names of languages and encodings."""
 
 import encodings

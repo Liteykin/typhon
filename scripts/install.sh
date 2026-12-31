@@ -37,8 +37,10 @@ find_target() {
         "Linux aarch64" | "Linux arm64") target=aarch64-unknown-linux-gnu ;;
         "Linux x86_64" | "Linux amd64") target=x86_64-unknown-linux-gnu ;;
         Darwin*) fail "Typhon needs a Mac with Apple silicon (M1 or newer), and this one has an Intel processor." ;;
-        MINGW* | MSYS* | CYGWIN*) fail "Typhon doesn't run on Windows. It runs on Linux and on Macs with Apple silicon." ;;
-        *) fail "Typhon doesn't run on $system with a processor of the kind $processor. It runs on Linux (x86-64 and ARM64) and on Macs with Apple silicon." ;;
+        MINGW* | MSYS* | CYGWIN*) fail "on Windows, PowerShell installs Typhon:
+
+    irm https://raw.githubusercontent.com/Liteykin/typhon/main/scripts/install.ps1 | iex" ;;
+        *) fail "Typhon doesn't run on $system with a processor of the kind $processor. It runs on Linux and Windows (x86-64 and ARM64) and on Macs with Apple silicon." ;;
     esac
     if [ "$system" = Linux ] && ldd --version 2>&1 | grep -qi musl; then
         fail "Typhon needs a Linux with glibc, such as Ubuntu, Debian or Fedora. This one has musl, like Alpine."

@@ -21,6 +21,7 @@ mod write;
 
 use buffer::{Buffer, Label};
 use typhon_ir::{Failure, Routine};
+use typhon_runtime::STACK_RESERVE;
 
 #[cfg(target_arch = "aarch64")]
 pub type Native = arm::Arm;
@@ -488,8 +489,21 @@ pub trait Machine {
 
     /// How many words of the stack it takes to save these registers.
     fn saved_words(saved: Set) -> u32;
-    /// The first and the last instructions of a function.
-    fn start(out: &mut Buffer, frame: &Frame);
+    /// The first instructions of a function, which has to leave so many bytes of the stack `free`,
+    /// and the last ones.
+    fn start(out: &mut Buffer, frame: &Frame, free: u32);
+    /// Looks if there is enough stack for the rest of the frame and those bytes. This comes before
+    /// the end of the stack moves, because some systems need a part of it to report a fault.
+    fn check_stack(out: &mut Buffer, frame: &Frame, free: u32) {
+        /// Half of the memory below the stack that may not be touched.
+        const STEP: u32 = 512 << 10;
+        let needed = 8 * Self::saved_words(frame.saved) + frame.size + free;
+        // Whoever called a function that calls nothing has left some room for it.
+        if free > 0 || needed > STACK_RESERVE as u32 / 2 {
+            (STEP..needed).step_by(STEP as usize).for_each(|distance| Self::probe(out, distance));
+            Self::probe(out, needed);
+        }
+    }
     fn end(out: &mut Buffer, frame: &Frame);
     /// Everything that isn't written by one of the others.
     fn write(out: &mut Buffer, inst: &Inst, frame: &Frame);

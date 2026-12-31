@@ -3,7 +3,7 @@
 import typing
 from _typeshed import StrPath
 from collections import missing
-from curses import window
+from gc import get_objects
 
 import prelude
 

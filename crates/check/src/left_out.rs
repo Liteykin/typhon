@@ -72,7 +72,15 @@ impl Checker<'_, '_> {
 
     pub(crate) fn leave_out(&mut self, what: LeftOut) {
         self.lessons.left_out.push(what);
-        self.lessons.is_new = true;
+    }
+
+    /// Code only goes away for good once this look found nothing else. Until then, the program
+    /// could still give a parameter other types than those that decided a test.
+    pub(crate) fn settle_left_out(&mut self) {
+        match self.lessons.is_new {
+            true => self.lessons.left_out.clear(),
+            false => self.lessons.is_new = !self.lessons.left_out.is_empty(),
+        }
     }
 
     /// The only side of `a if test else b` that these types can want.

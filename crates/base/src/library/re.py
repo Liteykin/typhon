@@ -1,8 +1,7 @@
-# Later: Scanner template LOCALE L DEBUG RegexFlag
 # The runtime finds patterns. It counts bytes, while Python counts characters. The compiler reads
 # patterns that are written out, and knows from them which groups there are.
 from collections.abc import Callable, Iterator
-from typing import TypeAlias
+from typing import Any, TypeAlias
 
 def RefuseLater(allowed: bool, text: str) -> None: ...
 def PatternRead(pattern: str, flags: int, into: list[int]) -> str: ...
@@ -13,23 +12,73 @@ def PatternPlace(text: str, at: int, is_byte: int) -> int: ...
 def PatternTake[T](text: str, places: list[int], first: int, count: int, other: str | None, into: list[T],
                    form: str) -> None: ...
 
-_NAMES: tuple[str, ...] = ("", "IGNORECASE", "LOCALE", "MULTILINE", "DOTALL", "UNICODE", "VERBOSE", "DEBUG", "ASCII")
+_NAMES = ("", "IGNORECASE", "LOCALE", "MULTILINE", "DOTALL", "UNICODE", "VERBOSE", "DEBUG", "ASCII")
+# The order in which `RegexFlag` has them.
+_BITS = (8, 1, 2, 5, 3, 4, 6, 7)
 
 def _names(flags: int) -> str:
-    return "|".join([f"re.{_NAMES[bit]}" for bit in range(1, 9) if flags >> bit & 1])
+    rest = flags & ~510
+    return "|".join([f"re.{_NAMES[bit]}" for bit in range(1, 9) if flags >> bit & 1] + ([hex(rest)] if rest else []))
 
-class _Flag:
+def _bits_of(flags: int | RegexFlag) -> int:
+    return flags if isinstance(flags, int) else flags.value
+
+class RegexFlag:
     def __init__(self, value: int) -> None:
-        self.value = value
+        # A number below zero says which bits it doesn't have.
+        self.value = value if value >= 0 else value + (512 if value >= -512 else 1 << value.bit_length())
 
-    def __or__(self, other: _Flag) -> _Flag:
-        return _Flag(self.value | other.value)
+    @property
+    def name(self) -> str | None:
+        names = [_NAMES[bit] for bit in _BITS if self.value >> bit & 1]
+        if not names:
+            return None if self.value else "NOFLAG"
+        rest = self.value & ~510
+        return "|".join(names + [hex(rest)] if rest else names)
 
-    def __and__(self, other: _Flag) -> _Flag:
-        return _Flag(self.value & other.value)
+    def __or__(self, other: int | RegexFlag) -> RegexFlag:
+        return RegexFlag(self.value | _bits_of(other))
+
+    def __and__(self, other: int | RegexFlag) -> RegexFlag:
+        return RegexFlag(self.value & _bits_of(other))
+
+    def __xor__(self, other: int | RegexFlag) -> RegexFlag:
+        return RegexFlag(self.value ^ _bits_of(other))
+
+    def __ror__(self, other: int) -> RegexFlag:
+        return RegexFlag(self.value | other)
+
+    def __rand__(self, other: int) -> RegexFlag:
+        return RegexFlag(self.value & other)
+
+    def __rxor__(self, other: int) -> RegexFlag:
+        return RegexFlag(self.value ^ other)
+
+    def __invert__(self) -> RegexFlag:
+        return RegexFlag(~self.value)
+
+    def __contains__(self, other: RegexFlag) -> bool:
+        return self.value & other.value == other.value
+
+    def __iter__(self) -> Iterator[RegexFlag]:
+        for bit in _BITS:
+            if self.value >> bit & 1:
+                yield RegexFlag(1 << bit)
+
+    def __len__(self) -> int:
+        return self.value.bit_count()
+
+    def __int__(self) -> int:
+        return self.value
+
+    def __index__(self) -> int:
+        return self.value
+
+    def __eq__(self, other: int) -> bool:
+        return self.value == other
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, _Flag) and self.value == other.value
+        return isinstance(other, RegexFlag) and self.value == other.value
 
     def __hash__(self) -> int:
         return hash(self.value)
@@ -38,20 +87,28 @@ class _Flag:
         return self.value != 0
 
     def __repr__(self) -> str:
-        return _names(self.value) or "re.NOFLAG"
+        if self.value == 0:
+            return "re.NOFLAG"
+        name = self.name
+        if name is None:
+            return f"re.RegexFlag({self.value})"
+        return "|".join([part if part.startswith("0x") else f"re.{part}" for part in name.split("|")])
 
-NOFLAG = _Flag(0)
-IGNORECASE = _Flag(2)
+NOFLAG = RegexFlag(0)
+IGNORECASE = RegexFlag(2)
 I = IGNORECASE
-MULTILINE = _Flag(8)
+LOCALE = RegexFlag(4)
+L = LOCALE
+MULTILINE = RegexFlag(8)
 M = MULTILINE
-DOTALL = _Flag(16)
+DOTALL = RegexFlag(16)
 S = DOTALL
-UNICODE = _Flag(32)
+UNICODE = RegexFlag(32)
 U = UNICODE
-VERBOSE = _Flag(64)
+VERBOSE = RegexFlag(64)
 X = VERBOSE
-ASCII = _Flag(256)
+DEBUG = RegexFlag(128)
+ASCII = RegexFlag(256)
 A = ASCII
 
 class PatternError(Exception):
@@ -337,7 +394,7 @@ def _new(pattern: str, given: int, flags: int, names: str, code: list[int]) -> P
     _known[pattern, given] = made
     return made
 
-def compile(pattern: _Written, flags: int | _Flag = 0) -> Pattern:
+def compile(pattern: _Written, flags: int | RegexFlag = 0) -> Pattern:
     known = _known.get((pattern.pattern, pattern.flags))
     if known is not None:
         return known
@@ -345,8 +402,8 @@ def compile(pattern: _Written, flags: int | _Flag = 0) -> Pattern:
     PatternUnpack(pattern.code, code)
     return _new(pattern.pattern, pattern.flags, pattern.all_flags, pattern.names, code)
 
-def compile(pattern: str, flags: int | _Flag = 0) -> Pattern:
-    given = flags.value if isinstance(flags, _Flag) else flags
+def compile(pattern: str, flags: int | RegexFlag = 0) -> Pattern:
+    given = _bits_of(flags)
     known = _known.get((pattern, given))
     if known is not None:
         return known
@@ -364,43 +421,47 @@ def compile(pattern: str, flags: int | _Flag = 0) -> Pattern:
         raise OverflowError("the repetition number is too large")
     return _new(pattern, given, int(first), rest, code)
 
-def compile(pattern: Pattern, flags: int | _Flag = 0) -> Pattern:
-    if (flags.value if isinstance(flags, _Flag) else flags) != 0:
+def compile(pattern: Pattern, flags: int | RegexFlag = 0) -> Pattern:
+    if _bits_of(flags) != 0:
         raise ValueError("cannot process flags argument with a compiled pattern")
     return pattern
 
-def search[P: (_Written, str, Pattern)](pattern: P, string: str, flags: int | _Flag = 0) -> Match | None:
+def search[P: (_Written, str, Pattern)](pattern: P, string: str, flags: int | RegexFlag = 0) -> Match | None:
     return compile(pattern, flags).search(string)
 
-def match[P: (_Written, str, Pattern)](pattern: P, string: str, flags: int | _Flag = 0) -> Match | None:
+def match[P: (_Written, str, Pattern)](pattern: P, string: str, flags: int | RegexFlag = 0) -> Match | None:
     return compile(pattern, flags).match(string)
 
-def fullmatch[P: (_Written, str, Pattern)](pattern: P, string: str, flags: int | _Flag = 0) -> Match | None:
+def prefixmatch[P: (_Written, str, Pattern)](pattern: P, string: str, flags: int | RegexFlag = 0) -> Match | None:
+    return compile(pattern, flags).match(string)
+
+def fullmatch[P: (_Written, str, Pattern)](pattern: P, string: str, flags: int | RegexFlag = 0) -> Match | None:
     return compile(pattern, flags).fullmatch(string)
 
-def finditer[P: (_Written, str, Pattern)](pattern: P, string: str, flags: int | _Flag = 0) -> Iterator[Match]:
+def finditer[P: (_Written, str, Pattern)](pattern: P, string: str, flags: int | RegexFlag = 0) -> Iterator[Match]:
     return compile(pattern, flags).finditer(string)
 
-def findall[P: (_Written, str, Pattern), T](pattern: P, string: str, flags: int | _Flag = 0) -> list[T]:
+def findall[P: (_Written, str, Pattern), T](pattern: P, string: str, flags: int | RegexFlag = 0) -> list[T]:
     return compile(pattern, flags).findall(string)
 
-def split[P: (_Written, str, Pattern), T](pattern: P, string: str, maxsplit: int = 0, flags: int | _Flag = 0) -> list[T]:
+def split[P: (_Written, str, Pattern), T](pattern: P, string: str, maxsplit: int = 0,
+                                          flags: int | RegexFlag = 0) -> list[T]:
     return compile(pattern, flags).split(string, maxsplit)
 
 def sub[P: (_Written, str, Pattern)](pattern: P, repl: str, string: str, count: int = 0,
-                                     flags: int | _Flag = 0) -> str:
+                                     flags: int | RegexFlag = 0) -> str:
     return compile(pattern, flags).sub(repl, string, count)
 
 def sub[P: (_Written, str, Pattern)](pattern: P, repl: Callable[[Match], str], string: str, count: int = 0,
-                                     flags: int | _Flag = 0) -> str:
+                                     flags: int | RegexFlag = 0) -> str:
     return compile(pattern, flags).sub(repl, string, count)
 
 def subn[P: (_Written, str, Pattern)](pattern: P, repl: str, string: str, count: int = 0,
-                                      flags: int | _Flag = 0) -> tuple[str, int]:
+                                      flags: int | RegexFlag = 0) -> tuple[str, int]:
     return compile(pattern, flags).subn(repl, string, count)
 
 def subn[P: (_Written, str, Pattern)](pattern: P, repl: Callable[[Match], str], string: str, count: int = 0,
-                                      flags: int | _Flag = 0) -> tuple[str, int]:
+                                      flags: int | RegexFlag = 0) -> tuple[str, int]:
     return compile(pattern, flags).subn(repl, string, count)
 
 def escape(pattern: str) -> str:
@@ -408,3 +469,42 @@ def escape(pattern: str) -> str:
 
 def purge() -> None:
     _known.clear()
+
+class Scanner:
+    match: Match | None = None
+
+    def __init__(self, lexicon: list[tuple[str, Callable[[Scanner, str], Any] | None]],
+                 flags: int | RegexFlag = 0) -> None:
+        self.lexicon = lexicon
+        # Letters are those of ASCII, unless somebody asks for all of them.
+        bits = _bits_of(flags)
+        self._patterns = [compile(phrase, bits if bits & 288 else bits | 256) for phrase, _ in lexicon]
+        for phrase, _ in lexicon:
+            start = phrase[:phrase.find(")") + 1]
+            RefuseLater(not (start.startswith("(?") and start[2:-1].isalpha()),
+                        "a phrase of a `Scanner` that starts with flags is not supported yet")
+        if any(pattern.groups for pattern in self._patterns):
+            raise ValueError("Cannot use capturing groups in re.Scanner")
+        if not lexicon:
+            raise RuntimeError("invalid SRE code")
+
+    # The first pattern that fits at a place counts.
+    def _next(self, string: str, at: int) -> tuple[int, Match] | None:
+        for number, pattern in enumerate(self._patterns):
+            found = pattern.match(string, at)
+            if found is not None:
+                return number, found
+        return None
+
+    def scan(self, string: str) -> tuple[list[Any], str]:
+        result: list[Any] = []
+        at = 0
+        while (found := self._next(string, at)) is not None and found[1].end() > at:
+            action = self.lexicon[found[0]][1]
+            if action is not None:
+                self.match = found[1]
+                token = action(self, string[at:found[1].end()])
+                if token is not None:
+                    result.append(token)
+            at = found[1].end()
+        return result, string[at:]

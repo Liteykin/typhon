@@ -3,8 +3,8 @@ import copy
 import os
 import struct
 from builtins.bytes import _bytes_decode
+from builtins.languages import normalize
 from io import BufferedReader, open
-from locale import normalize
 from typing import Callable, Iterable, Literal, Protocol
 
 def SysPlatform() -> str: ...

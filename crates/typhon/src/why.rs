@@ -1,6 +1,7 @@
 //! `typhon why`: answers a question about an error code, a line, a function or a whole program.
 
 use crate::{answer_style, answers, codes, usage, with_program};
+use std::path::is_separator;
 use std::process::ExitCode;
 use typhon_base::{Json, Source};
 use typhon_lower::Program;
@@ -8,10 +9,10 @@ use typhon_lower::Program;
 pub fn why(question: &str, json: bool) -> ExitCode {
     // Questions like `main.py:12` and `main.py:area`.
     let (path, part) = match question.rsplit_once(':') {
-        Some((path, part)) if !part.contains('/') => (path, Some(part)),
+        Some((path, part)) if !part.contains(is_separator) => (path, Some(part)),
         _ => (question, None),
     };
-    if !path.contains(['.', '/']) {
+    if !path.contains(|c| c == '.' || is_separator(c)) {
         return code(question, json);
     }
     with_program(path, false, json, |source, program| match part {

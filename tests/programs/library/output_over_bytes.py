@@ -1,3 +1,4 @@
+# Only on Unix: Windows doesn't delete open files or the current folder.
 """`sys.stdout` as text over its own bytes."""
 
 import io, os, sys, tempfile

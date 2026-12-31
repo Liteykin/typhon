@@ -33,7 +33,7 @@ NO_SYNTAX |= {"Load", "Module", "Param", "Store", "Suite", "TypeIgnore"}
 # The names that `site` adds for the interactive prompt.
 FOR_THE_PROMPT = {"copyright", "credits", "exit", "help", "license", "quit"}
 # Importing one of these does something, and the others are programs.
-NO_IMPORT = {"antigravity": ["fly", "geohash"], "idlelib": [], "this": [], "turtledemo": []}
+NO_IMPORT = {"antigravity": ["geohash"], "idlelib": [], "this": [], "turtledemo": []}
 # The modules inside of others that Python documents.
 INNER = """
     collections.abc compression.bz2 compression.gzip compression.lzma compression.zlib compression.zstd
@@ -189,7 +189,8 @@ def run(*command: str, program: str) -> subprocess.CompletedProcess[bytes]:
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "program.py"
         path.write_text(program)
-        where = {**os.environ, "TYPHON_CACHE_DIR": "/dev/null"}
+        # No program can open a page in the browser of whoever counts.
+        where = {**os.environ, "BROWSER": "true", "TYPHON_CACHE_DIR": os.devnull}
         return subprocess.run(
             [*command, path], cwd=folder, env=where, input=b"a line\n", capture_output=True, timeout=60
         )

@@ -2,6 +2,7 @@
 
 import os
 import string
+import tempfile
 import time
 from os import path
 from os.path import join as j
@@ -13,6 +14,15 @@ print(
     path.join("a/", "b"),
     os.path.join("", "a"),
 )
+
+
+def relative(path: str, start: str = os.curdir) -> str:
+    try:
+        return os.path.relpath(path, start)
+    except ValueError as error:
+        return str(error)
+
+
 for p in [
     "", "/", "//", "///", "a", "/a", "a/", "a/b", "a//b", "//a/b//", "/a/b.c.d", ".bashrc", "a/.b",
     "a/..b", "a/...", "x.", "x..y", "a.b/c", ".a.b", "a/../b", "../..", "/../a", "a/./b/", "./",
@@ -28,7 +38,7 @@ for p in [
         path.isabs(p),
     )
     if p:
-        print(os.path.relpath(p, "/usr/lib"), os.path.relpath(p), os.path.relpath(p, "a/c"))
+        print(relative(p, "/usr/lib"), relative(p), relative(p, "a/c"))
     print(
         os.path.abspath(p) == os.getcwd(),
         os.path.exists(p),
@@ -42,19 +52,20 @@ for p in [
 print(
     os.getcwd() == os.path.abspath("."), os.name, os.sep, repr(os.linesep), os.curdir, os.pardir, os.pathsep, os.devnull
 )
+HOME = "HOME" if os.name == "posix" else "USERPROFILE"
 print(
-    os.environ["HOME"],
+    os.environ[HOME],
     os.environ.get("NOPE"),
     os.environ.get("NOPE", "x"),
-    os.getenv("HOME"),
+    os.getenv(HOME),
     os.getenv("NOPE", "y"),
     os.getenv("NOPE"),
 )
-print("HOME" in os.environ, len(os.environ) > 3)
+print(HOME in os.environ, len(os.environ) > 3)
 os.environ["NOPE"] = "z"
 print(os.getenv("NOPE"), os.getpid() > 0, os.cpu_count())
 # Others can run this at the same time.
-root = os.path.join(os.getenv("TMPDIR", "/tmp"), f"typhon-os-{os.getpid()}")
+root = os.path.join(tempfile.gettempdir(), f"typhon-os-{os.getpid()}")
 os.mkdir(root)
 os.chdir(root)
 base = "tmp_test"

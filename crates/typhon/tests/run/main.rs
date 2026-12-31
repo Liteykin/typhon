@@ -4,6 +4,7 @@
 //! - `failures/`  must raise the same exception at the same place
 //! - `files/`     must behave the same with arguments and the input in the `.in` file, and leave
 //!   the same files behind
+//! - `console/`   must behave the same at a console of Windows, with the keys in the `.in` file
 //! - `unittest/`  must report the same
 //! - `options/`   must do the same with a variable for Python
 //! - `folders/`   must find the same modules in `PYTHONPATH`
@@ -15,12 +16,15 @@
 //! - `growth/`    must not need more work for each part when there are many of them
 //!
 //! A test is a file, or a folder with several files around its `main.py`. All other folders only
-//! sort the tests by topic.
+//! sort the tests by topic. A test with a line that starts with `# Only on Unix:` is left out on
+//! Windows, and the line says why.
 //!
 //! `BLESS=1 cargo test` rewrites the expected texts. Read the changes before keeping them.
 
 mod building;
 mod caching;
+#[cfg(windows)]
+mod consoles;
 mod growth;
 mod messages;
 mod optimized;
@@ -28,6 +32,8 @@ mod programs;
 mod stops;
 mod typing;
 
+use std::env::consts::EXE_SUFFIX;
+use std::ffi::OsStr;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -43,15 +49,25 @@ struct Outcome {
     code: Option<i32>,
 }
 
+const TYPHON: &str = env!("CARGO_BIN_EXE_typhon");
+
+/// A program that can't open a page in the browser of whoever runs the tests.
+fn program(path: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(path);
+    command.env("BROWSER", "true");
+    command
+}
+
 /// Typhon without its cache, which has a test of its own.
 fn typhon() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_typhon"));
-    command.env("TYPHON_CACHE_DIR", "/dev/null");
+    let mut command = program(TYPHON);
+    // This is a file, so nothing can be kept in it.
+    command.env("TYPHON_CACHE_DIR", TYPHON);
     command
 }
 
 fn python() -> Command {
-    Command::new(std::env::var("TYPHON_PYTHON").unwrap_or("python3".into()))
+    program(std::env::var("TYPHON_PYTHON").unwrap_or("python3".into()))
 }
 
 fn run(command: &mut Command) -> Outcome {
@@ -72,6 +88,13 @@ fn run_python(file: &Path) -> Outcome {
     run(python().arg(file))
 }
 
+/// The full path of a file in the project.
+fn full(file: &Path) -> PathBuf {
+    let path = std::fs::canonicalize(Path::new(ROOT).join(file)).expect("it exists");
+    // Windows starts it with characters that nobody writes.
+    path.to_str().and_then(|path| path.strip_prefix(r"\\?\")).map(PathBuf::from).unwrap_or(path)
+}
+
 fn build(file: &Path, output: &Path) {
     let built = run(typhon().arg("build").arg(file).arg("-o").arg(output));
     assert_eq!(built.code, Some(0), "{}: {}", file.display(), built.err);
@@ -79,14 +102,17 @@ fn build(file: &Path, output: &Path) {
 
 fn build_and_run(file: &Path, output: &Path) -> Outcome {
     build(file, output);
-    run(&mut Command::new(output))
+    run(&mut program(output))
 }
 
 /// All tests in a folder, sorted.
 fn all_files(folder: &str) -> Vec<PathBuf> {
     let mut found = vec![];
-    add_files(Path::new(folder), &mut found);
+    add_files(folder, &mut found);
     assert!(!found.is_empty(), "no tests in {folder}");
+    // The first line of a file can say that the others don't have what it uses, and why.
+    let others = if cfg!(windows) { "# Only on Unix: " } else { "# Only on Windows: " };
+    found.retain(|file| !std::fs::read_to_string(full(file)).expect("tests are text").starts_with(others));
     found.sort();
     found
 }
@@ -114,16 +140,17 @@ fn files(folder: &str) -> Vec<PathBuf> {
     found
 }
 
-fn add_files(folder: &Path, found: &mut Vec<PathBuf>) {
+fn add_files(folder: &str, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(Path::new(ROOT).join(folder)).expect("the folder exists") {
         let entry = entry.expect("the entry is readable");
-        let (path, full) = (folder.join(entry.file_name()), entry.path());
+        // The messages have the paths as they are written here, so they look the same everywhere.
+        let (path, full) = (format!("{folder}/{}", entry.file_name().display()), entry.path());
         if full.join("main.py").is_file() {
-            found.push(path.join("main.py"));
+            found.push(format!("{path}/main.py").into());
         } else if full.is_dir() && !full.ends_with("__pycache__") {
             add_files(&path, found);
-        } else if path.extension().is_some_and(|extension| extension == "py") {
-            found.push(path);
+        } else if path.ends_with(".py") {
+            found.push(path.into());
         }
     }
 }
@@ -156,10 +183,15 @@ impl Temporary {
         Temporary(std::env::temp_dir().join(format!("typhon-test-{}-{name}", std::process::id())))
     }
 
+    /// A path for a program that a test builds.
+    fn program(name: &str) -> Temporary {
+        Temporary::new(&format!("{name}{EXE_SUFFIX}"))
+    }
+
     /// A path for one test. The kind is part of its name because tests in several folders can have
     /// the same name.
     fn of(kind: &str, file: &Path) -> Temporary {
-        Temporary::new(&format!("{kind}-{}", file.to_string_lossy().replace('/', "-")))
+        Temporary::new(&format!("{kind}-{}", file.to_string_lossy().replace(['/', '\\', ':'], "-")))
     }
 
     fn write(&self, text: &str) {
@@ -190,6 +222,7 @@ fn copy_all(from: &Path, to: &Path) {
 
 /// Compares a text with the expected one in the `.txt` file.
 fn matches_file(file: &Path, text: &str) {
+    let text = &with_slashes(text, &file.parent().expect("it is in a folder").to_string_lossy());
     let expected = Path::new(ROOT).join(file.with_extension("txt"));
     if std::env::var_os("BLESS").is_some() {
         std::fs::write(&expected, text).expect("the file can be written");
@@ -198,6 +231,20 @@ fn matches_file(file: &Path, text: &str) {
     // Other processors have machine code of other sizes.
     let same = |text: &str| if cfg!(target_arch = "aarch64") { text.to_string() } else { without_size(text) };
     assert_eq!(same(text), same(&expected), "{} is explained differently", file.display());
+}
+
+/// A message with `/` in the paths of files in this folder, as the expected texts have it.
+fn with_slashes(text: &str, folder: &str) -> String {
+    let (start, others) = text.split_once(folder).unwrap_or((text, ""));
+    let slashes = |rest: &str| {
+        let (path, after) = rest.split_at(rest.find(".py").unwrap_or(0));
+        [folder, &path.replace('\\', "/"), after].concat()
+    };
+    if others.is_empty() {
+        text.into()
+    } else {
+        start.to_string() + &others.split(folder).map(slashes).collect::<String>()
+    }
 }
 
 /// A message without the sizes of machine code, which come right before the word "bytes".
@@ -212,6 +259,7 @@ fn without_size(text: &str) -> String {
 fn traceback(err: &str) -> Vec<&str> {
     let mut is_own = false;
     let is_theirs = |line: &str| {
+        let line = line.replace('\\', "/");
         ["/contextlib.py", "/enum.py", "/functools.py", "/timeit.py", "/asyncio/"]
             .iter()
             .any(|file| line.contains(file))

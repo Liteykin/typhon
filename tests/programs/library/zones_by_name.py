@@ -1,3 +1,4 @@
+# Only on Unix: Windows has no files with time zones.
 """zoneinfo: zones of the system, changes of the clock, and files that say something else."""
 
 import io

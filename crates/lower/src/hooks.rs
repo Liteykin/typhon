@@ -6,7 +6,7 @@ use crate::special::Own;
 use crate::text::Piece;
 use crate::{Constant, Program};
 use typhon_base::Set;
-use typhon_check::{Asked, Special, Ty, Types, Waiting};
+use typhon_check::{Asked, Special, Ty, Types, Use, Waiting};
 use typhon_ir::layout::FIELDS;
 use typhon_ir::*;
 use typhon_syntax::{Builtin, Expr, Like, Sym};
@@ -63,14 +63,22 @@ impl Program<'_, '_> {
         };
         let ends: Vec<(u16, Hook)> = self.with_del().flat_map(both).filter_map(hook_of).collect();
         let last = ends.first().map(|&(class, _)| (class, Hook::Last));
-        let others = self.stand_ins().into_iter().chain(self.enders()).chain(ends).chain(last);
+        let watches = self.watcher().is_some_and(|watcher| self.reachable.contains(&watcher));
+        let signal = watches.then_some((Types::EXCEPTION, Hook::Signal));
+        let others = self.stand_ins().into_iter().chain(self.enders()).chain(ends).chain(last).chain(signal);
         for (class, hook) in others {
             let (function, shape) = (self.module() + 1 + found.len() as u32, self.shape_of_class(class).0);
-            // The last one isn't about any objects.
-            let shapes = vec![if hook == Hook::Last { 0 } else { shape }];
+            // The last ones aren't about any objects.
+            let shapes = vec![if matches!(hook, Hook::Last | Hook::Signal) { 0 } else { shape }];
             found.push(Hooked { hook, function, near: self.near(&shapes), shapes, class, special: None });
         }
         found
+    }
+
+    /// The function that calls those for signals.
+    fn watcher(&self) -> Option<u32> {
+        let Use::Function(function) = self.checked.scope.get(self.tree.watcher?) else { return None };
+        Some(function)
     }
 
     /// The classes whose objects can be equal to something that isn't an object, if the runtime can
@@ -227,6 +235,7 @@ impl Program<'_, '_> {
             (Hook::Others | Hook::Last, _) => vec![],
             (Hook::Del, _) => self.checked.known.classes[hooked.class as usize].method(Sym::DEL).into_iter().collect(),
             (Hook::Weak, _) => self.checked.known.weak_end.into_iter().collect(),
+            (Hook::Signal, _) => self.watcher().into_iter().collect(),
             (Hook::End, _) => {
                 self.checked.known.classes[hooked.class as usize].method(Sym::GIVE_UP).into_iter().collect()
             }
@@ -257,7 +266,7 @@ impl Program<'_, '_> {
                 )
             }
             Hook::Equal | Hook::Before => (vec![object, object], Type::Bool),
-            Hook::Others | Hook::End | Hook::Del | Hook::Weak | Hook::Last => (vec![object], Type::Bool),
+            Hook::Others | Hook::End | Hook::Del | Hook::Weak | Hook::Last | Hook::Signal => (vec![object], Type::Bool),
         };
         Signature { params, returns: Some(returns) }
     }
@@ -316,6 +325,12 @@ impl Builder<'_, '_, '_> {
             }
             (Hook::Last, _) => {
                 self.hand_over_variables();
+                self.constant(Constant::Bool(true))
+            }
+            (Hook::Signal, _) => {
+                for function in self.program.methods_of(hooked) {
+                    self.call_function(function, &[]);
+                }
                 self.constant(Constant::Bool(true))
             }
             (Hook::End, _) => {

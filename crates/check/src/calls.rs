@@ -5,6 +5,7 @@ use crate::flow::ModuleCall;
 use crate::inside::Native;
 use crate::walk::Checker;
 use crate::{Kind, SetMethod, Ty, Types, Use};
+use typhon_abi::{Hook, Routine};
 use typhon_base::{Diagnostic, Source, Span, listed};
 use typhon_syntax::{
     Act, Arg, BinaryOp, Builtin, CompareOp, Detail, Expr, ExprId, Fact, Given, Gives, Item, Like, List, Name, Param,
@@ -15,6 +16,9 @@ impl Checker<'_, '_> {
     #[inline]
     pub(crate) fn call(&mut self, id: ExprId, callee: Sym, args: List) -> Ty {
         let args = &self.tree.args[args.range()];
+        if let Some(watcher) = self.runs_while_waiting(callee) {
+            self.note_use(id, watcher);
+        }
         let meant = match self.locals.resolve(&self.out.scope, callee) {
             Use::Class(class) => {
                 self.members_for_class(class, args);
@@ -157,6 +161,7 @@ impl Checker<'_, '_> {
                 Native::WriteJson => self.note_written(id, of),
                 Native::WaitForJson => self.learn_without_json(of),
                 Native::WritePickle => self.learn_pickled(of),
+                Native::ReadPickle => self.makes_pickled(of),
                 Native::Pretty => {
                     self.can_show(id, of, true);
                     self.ask(id, of, Sym::REPR);
@@ -198,6 +203,20 @@ impl Checker<'_, '_> {
         let declared = self.read(name);
         let ty = self.narrowed_name(name.sym, declared);
         Some(self.call_value(id, ty, args, self.callee_span(id)))
+    }
+
+    /// What can run while a function of the runtime waits for a file: whatever looks at signals.
+    pub(crate) fn runs_while_waiting(&self, callee: Sym) -> Option<u32> {
+        let Use::Function(watcher) = self.out.scope.get(self.tree.watcher?) else { return None };
+        let routine = match self.out.scope.get(callee) {
+            Use::Builtin(Builtin::Input) => Some(Routine::TextInput),
+            Use::Function(function) => {
+                let code = &self.tree.functions[function as usize];
+                code.remarks.is_native.then(|| Routine::named(self.tree.name(code.name))).flatten()
+            }
+            _ => None,
+        };
+        routine.is_some_and(|routine| routine.hooks().contains(&Hook::Signal)).then_some(watcher)
     }
 
     /// Notes that an expression calls a function, and nothing else in its place.
@@ -262,10 +281,14 @@ impl Checker<'_, '_> {
         let Some(function) = self.current else {
             if self.flow.reachable {
                 let is_tried = self.tries > 0;
-                self.module_calls.push(ModuleCall { callee, at: self.at, expr: id, is_tried, by_value: false });
+                let by_value = self.is_picked;
+                self.module_calls.push(ModuleCall { callee, at: self.at, expr: id, is_tried, by_value });
             }
             return;
         };
+        if self.is_picked {
+            self.by_value.insert((function, callee));
+        }
         if self.tries > 0 && std::mem::replace(&mut self.seen_tried[callee as usize], function + 1) != function + 1 {
             self.out.tried.call(callee);
         }
@@ -1492,12 +1515,6 @@ impl Checker<'_, '_> {
         if let Some(clues) = &mut self.clues {
             clues.shows_numbers |= self.out.known.has_mixed_numbers(ty);
         }
-        if let (Ty::Dict(_), Expr::Name(sym)) = (ty, self.tree[id])
-            && self.is_environment(sym)
-        {
-            let problem = Diagnostic::unsupported("showing `os.environ` as a text is", self.tree.span(id));
-            self.report(problem.help("`dict(os.environ)` makes a dictionary to show"));
-        }
         if let union @ Ty::Union(_) = self.out.known.sure(ty) {
             return self
                 .out
@@ -1538,8 +1555,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Whether a name is `os.environ`, or a copy of it. That is a dictionary here, but looks
-    /// different in Python.
+    /// Whether a name is `os.environ`, or a copy of it.
     fn is_environment(&self, name: Sym) -> bool {
         let Use::Global(number) = self.out.scope.get(name) else { return false };
         let variables = if self.current.is_some() { &self.out.module } else { &self.variables };
@@ -1576,7 +1592,9 @@ impl Checker<'_, '_> {
             if !has("tzset") && LOCAL.iter().any(|name| has(name)) {
                 let what = "a change of the time zone without `time.tzset()` is";
                 let problem = Diagnostic::unsupported(what, self.tree.span(place));
-                self.report(problem.help("call `time.tzset()` after it"));
+                // Windows doesn't have that function.
+                let ways = ["call `time.tzset()` after it", "set `TZ` before the program starts"];
+                self.report(problem.help(ways[usize::from(cfg!(windows))]));
             }
         }
     }

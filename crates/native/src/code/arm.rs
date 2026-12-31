@@ -77,13 +77,14 @@ impl Machine for Arm {
         (saved & !FLOATS).count_ones().next_multiple_of(2) + (saved & FLOATS).count_ones().next_multiple_of(2)
     }
 
-    fn start(out: &mut Buffer, frame: &Frame) {
+    fn start(out: &mut Buffer, frame: &Frame, free: u32) {
         if !frame.exists {
-            return;
+            return Arm::check_stack(out, frame, free);
         }
         // Whoever looks for the way back finds it by these two, see `trace.rs`.
         out.word(0xA9BF_0000 | LINK << 10 | STACK << 5 | FRAME);
         out.word(0x9100_0000 | STACK << 5 | FRAME);
+        Arm::check_stack(out, frame, free);
         for pair in pairs(frame.saved) {
             match pair {
                 (a, Some(b)) if a < 32 => out.word(0xA9BF_0000 | b << 10 | STACK << 5 | a),
@@ -92,24 +93,12 @@ impl Machine for Arm {
                 (a, None) => out.word(0xFC1F_0C00 | STACK << 5 | a & 31),
             }
         }
-        let mut left = frame.size;
-        // No step is larger than half of the memory below the stack that may not be touched.
-        while left > 512 << 10 {
-            move_stack(out, 0xD100_0000, 512 << 10);
-            out.word(0xF900_0000 | STACK << 5 | ZERO);
-            left -= 512 << 10;
-        }
-        move_stack(out, 0xD100_0000, left);
+        move_stack(out, 0xD100_0000, frame.size);
     }
 
     fn end(out: &mut Buffer, frame: &Frame) {
         if frame.exists {
-            let mut left = frame.size;
-            while left > 512 << 10 {
-                move_stack(out, 0x9100_0000, 512 << 10);
-                left -= 512 << 10;
-            }
-            move_stack(out, 0x9100_0000, left);
+            move_stack(out, 0x9100_0000, frame.size);
             for pair in pairs(frame.saved).into_iter().rev() {
                 match pair {
                     (a, Some(b)) if a < 32 => out.word(0xA8C1_0000 | b << 10 | STACK << 5 | a),
@@ -247,7 +236,7 @@ impl Machine for Arm {
     }
 
     fn probe(out: &mut Buffer, distance: u32) {
-        out.word(0xD140_0000 | (distance >> 12) << 10 | STACK << 5 | FAR);
+        move_pages(out, 0xD100_0000, distance.div_ceil(PAGE), (FAR, STACK));
         out.word(0x3940_0000 | FAR << 5 | ZERO);
     }
 
@@ -411,14 +400,23 @@ fn memory(out: &mut Buffer, size: Size, is_load: bool, value: u32, at: (u32, Opt
     }
 }
 
-/// Moves the end of the stack by less than 16 megabytes.
+/// Moves the end of the stack.
 fn move_stack(out: &mut Buffer, code: u32, distance: u32) {
-    let ends = STACK << 5 | STACK;
-    if distance >> 12 != 0 {
-        out.word(code | 1 << 22 | (distance >> 12) << 10 | ends);
+    move_pages(out, code, distance / PAGE, (STACK, STACK));
+    if !distance.is_multiple_of(PAGE) {
+        out.word(code | (distance % PAGE) << 10 | STACK << 5 | STACK);
     }
-    if distance & 0xFFF != 0 {
-        out.word(code | (distance & 0xFFF) << 10 | ends);
+}
+
+/// What instructions can count in instead of bytes.
+const PAGE: u32 = 1 << 12;
+
+/// Adds this many pages to a register, or takes them away.
+fn move_pages(out: &mut Buffer, code: u32, pages: u32, (to, mut from): (u32, u32)) {
+    const MOST: u32 = 0xFFF;
+    for first in (0..pages).step_by(MOST as usize) {
+        out.word(code | 1 << 22 | (pages - first).min(MOST) << 10 | from << 5 | to);
+        from = to;
     }
 }
 

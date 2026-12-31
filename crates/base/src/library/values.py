@@ -6,6 +6,7 @@ from typing import Any, Callable, Iterable, Iterator, Never, Protocol, cast, fin
 def RefuseLater(allowed: bool, text: str) -> None: ...
 def RefuseValue(allowed: bool, text: str) -> None: ...
 def RefuseZero(allowed: bool, text: str) -> None: ...
+def SysPlatform() -> str: ...
 
 @final
 class _ellipsis:
@@ -193,12 +194,13 @@ def _module_of_held(held: _HeldClass) -> str:
         case _:
             return "builtins"
 
-# The class of a class. All of them are below `type`, which has the number `last`.
-def _type_of_held(held: _HeldClass, last: int, above: str) -> _HeldClass:
+# The class of a class. All of them are below `type`, whose number the compiler knows. The others get
+# `free` and those below it, which no class has.
+def _type_of_held(held: _HeldClass, number: int, above: str, free: int) -> _HeldClass:
     name, module = _kind_of_held(held), _module_of_held(held)
     if name == "type":
-        return _held_class(last, "<class 'type'>", name, name, module, above, "type")
-    number = last - 1 - ("EnumType", "ABCMeta", "_ProtocolMeta").index(name)
+        return _held_class(number, "<class 'type'>", name, name, module, above, "type")
+    number = free - ("EnumType", "ABCMeta", "_ProtocolMeta").index(name)
     if name == "_ProtocolMeta":
         above += f" {number + 1} "
     return _held_class(number, f"<class '{module}.{name}'>", name, name, module, f"{above} {number} ", "type")
@@ -490,7 +492,7 @@ def _resized(data: bytearray, before: int) -> None:
         RefuseLater(False, "changing the size of a `bytearray` while a `memoryview` of it can still be there, "
             "which `with` or `.release()` ends, is not supported yet")
 
-# What all views have in common, which `_bytes_of`, `_bytearray_of` and `_bytes_given` read, that were made of one.
+# What all views have in common, for `_bytes_of`, `_bytearray_of` and `_bytes_in_one_piece`, that were made of one.
 class _Viewed:
     def __init__(self, data: bytes | bytearray) -> None:
         self.data = data
@@ -505,7 +507,7 @@ class _Viewed:
         if was_seen != (self.views > 0) and isinstance(data, bytearray):
             BytesViews(data, by)
 
-_SIZES_IN_VIEWS = {"B": 1, "H": 2, "I": 4, "L": 8, "Q": 8, "N": 8}
+_SIZES_IN_VIEWS = {"B": 1, "H": 2, "I": 4, "L": 4 if SysPlatform() == "win32" else 8, "Q": 8, "N": 8}
 
 class _HasBuffer(Protocol):
     def __buffer__(self, flags: int, /) -> memoryview: ...
@@ -730,7 +732,10 @@ class memoryview:
             found.extend(data[at:at + self._width])
         return bytes(found)
 
-    def hex(self, sep: str = "", bytes_per_sep: int = 1) -> str:
+    def hex(self) -> str:
+        return self.tobytes().hex()
+
+    def hex(self, sep: str | bytes, bytes_per_sep: int = 1) -> str:
         return self.tobytes().hex(sep, bytes_per_sep)
 
     def count(self, value: int, /) -> int:
@@ -808,6 +813,12 @@ def _bytes_of_buffer(object: _HasBuffer, /) -> bytes:
 
 def _bytearray_of_buffer(object: _HasBuffer, /) -> bytearray:
     return bytearray(_bytes_given(object.__buffer__(284)))
+
+# The bytes of something with a `__buffer__`, for a function that wants them in one piece.
+def _bytes_in_one_piece(view: memoryview) -> bytes:
+    if not view.c_contiguous:
+        raise BufferError("memoryview: underlying buffer is not C-contiguous")
+    return _bytes_given(view)
 
 # What is in a view that a `__buffer__` gave, which mostly nobody else has.
 def _bytes_given(view: memoryview) -> bytes:
@@ -1308,6 +1319,22 @@ def _sum_complex(items: Iterable[complex], start: complex) -> complex:
     if lost_imag != 0.0 and lost_imag - lost_imag == 0.0:
         imag += lost_imag
     return complex(real, imag)
+
+# After a start that isn't a number of C, CPython never looks at what rounding loses.
+def _sum_complex(items: Iterable[complex], start: bool) -> complex:
+    total = complex(start)
+    for item in items:
+        total += item
+    return total
+
+# On Windows such a number has only 32 bits.
+def _sum_complex(items: Iterable[complex], start: int) -> complex:
+    if SysPlatform() != "win32" or -(2 ** 31) <= start < 2 ** 31:
+        return _sum_complex(items, float(start))
+    total = complex(start)
+    for item in items:
+        total += item
+    return total
 
 def _sum_complex(items: Iterable[complex], start: float = 0.0) -> complex:
     all = list(items)

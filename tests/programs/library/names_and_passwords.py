@@ -18,7 +18,7 @@ except Exception as e: print(type(e).__name__, e)
 
 # Nobody else may read the file in the folder of the user, unless it only names somebody anonymous.
 with tempfile.TemporaryDirectory() as home:
-    os.environ["HOME"] = home
+    os.environ["HOME"] = os.environ["USERPROFILE"] = home
     try: netrc.netrc()
     except FileNotFoundError as error: print(type(error).__name__)
     path = os.path.join(home, ".netrc")

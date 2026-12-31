@@ -1,3 +1,4 @@
+# Only on Unix: Python collects garbage at other moments on Windows.
 """Exceptions in a `__del__` are only shown, and the program goes on until one that nobody handles."""
 
 import sys

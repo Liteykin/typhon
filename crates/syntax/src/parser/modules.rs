@@ -12,8 +12,8 @@ use std::collections::HashMap;
 /// The modules that only mean something to the parser.
 const KNOWN: [&str; 6] = ["abc", "builtins", "enum", "operator", "types", "typing"];
 
-/// What `typing`, `types`, `operator` and `collections.abc` only have from other files.
-const ELSEWHERE: [&str; 25] = [
+/// What `typing`, `enum`, `abc` and the like only have from other files.
+const ELSEWHERE: [&str; 32] = [
     "FrozenSet",
     "Deque",
     "DefaultDict",
@@ -39,10 +39,31 @@ const ELSEWHERE: [&str; 25] = [
     "SupportsRound",
     "countOf",
     "indexOf",
+    "EnumCheck",
+    "UNIQUE",
+    "CONTINUOUS",
+    "NAMED_FLAGS",
+    "bin",
+    "show_flag_values",
+    "get_cache_token",
 ];
 
 /// The name of the file that is run.
 pub(super) const MAIN: &str = "__main__";
+
+/// Modules of the library that do something when Python reads them, each with the function for that.
+const AT_IMPORT: [(&str, &str); 2] = [("this", "_zen"), ("antigravity", "_fly")];
+
+/// Modules that the one around them takes something from here, and that Python only reads when a program or
+/// one of these others imports them.
+const READ_LATER: [(&str, &[&str]); 3] = [
+    ("dbm.dumb", &[]),
+    (
+        "email.charset",
+        &["email.feedparser", "email.header", "email.message", "email.mime.", "email.parser", "email.policy"],
+    ),
+    ("xml.sax.expatreader", &[]),
+];
 
 /// Modules of the library with some names that only mean something to the parser.
 const PARTLY: [&str; 6] = ["collections", "collections.abc", "contextlib", "copy", "dataclasses", "functools"];
@@ -232,7 +253,7 @@ impl<'a> Parser<'a> {
     /// Notes that the file has this name for others, if it isn't inside of anything.
     pub(super) fn give(&mut self, name: Name) -> Result<()> {
         if name.sym.is_shared() && self.is_outside() {
-            return self.need_own(name.sym);
+            return self.need_own(name);
         }
         self.offer(name.sym, Given::Variable);
         Ok(())
@@ -253,8 +274,17 @@ impl<'a> Parser<'a> {
     /// Starts again, now that this file is known to have something of its own under a name
     /// that means something else everywhere else.
     #[cold]
-    pub(super) fn need_own(&mut self, name: Sym) -> Result<()> {
-        self.needs = Some(Need::Own(self.file, name));
+    pub(super) fn need_own(&mut self, name: Name) -> Result<()> {
+        let rest = &self.source.padded()[name.at as usize..];
+        let written = rest.split(|c: char| c != '_' && !c.is_alphanumeric()).next().unwrap_or_default();
+        let original = self.tree.name(name);
+        if written != original {
+            // An import gave it this name, which it keeps if the file has something else under the original.
+            let what = format!("a new meaning for `{written}`, which is `{original}`, is");
+            let problem = Diagnostic::unsupported(&what, Span::new(name.at, name.at + written.len() as u32));
+            return Err(Box::new(problem.help("give it another name")));
+        }
+        self.needs = Some(Need::Own(self.file, name.sym));
         fail("this file has a name of its own for this", self.span(), "")
     }
 
@@ -378,7 +408,7 @@ impl<'a> Parser<'a> {
         // These files say what Python has everywhere.
         if sym.is_shared() && !matches!(self.file, Source::PRELUDE..=Source::BYTES) {
             if !self.in_library {
-                self.need_own(sym)?;
+                self.need_own(Name { sym, ..name })?;
             }
             sym = self.own(self.file, sym);
         }
@@ -421,7 +451,13 @@ impl<'a> Parser<'a> {
             if let Some((sym, _)) = self.given_by(file, part.sym) {
                 return Ok(Token { sym, hi: self.last, ..name });
             }
-            let inner = self.source.module(&format!("{}.{text}", self.source.files()[file].module));
+            let whole = format!("{}.{text}", self.source.files()[file].module);
+            let inner = self.source.module(&whole).filter(|_| self.is_read(&whole));
+            // `os` always has `os.path`, but it is only read if something in it is needed.
+            let has = |file| self.source.text_of(file).contains(&format!("from {whole} import "));
+            if let Some(inner) = inner.filter(|_| Source::is_library(file) && has(file)) {
+                self.library_file(inner)?;
+            }
             let Some(inner) = inner.filter(|&inner| self.files[inner].progress != Progress::NotYet) else {
                 if (self.in_function || self.in_type) && self.files[file].progress != Progress::Done {
                     // By the time that this is used, the file will have it.
@@ -499,10 +535,15 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// Whether Python only has this name of a file, or all of the file, on another system.
+    fn is_of_other_system(&self, file: usize, name: &str) -> bool {
+        Source::is_library(file) && self.source.of_other_system(file).any(|other| other == name)
+    }
+
     #[cold]
     fn not_in(&self, file: usize, name: Name) -> Box<Diagnostic> {
-        let (text, module) = (self.tree.name(name), &self.source.files()[file].module);
-        let module = if file == Source::MAIN { MAIN } else { module };
+        let text = self.tree.name(name);
+        let module = if file == Source::MAIN { MAIN } else { self.source.shown_module(file) };
         let span = self.tree.name_span(name);
         let names = &self.files[file];
         if names.progress != Progress::Done {
@@ -514,13 +555,17 @@ impl<'a> Parser<'a> {
         }
         const OF_ALL: [&str; 7] =
             ["__builtins__", "__class__", "__dict__", "__loader__", "__package__", "__path__", "__spec__"];
-        if self.source.is_later(file, text) || OF_ALL.contains(&text) || Detail::in_text(text).is_some() {
+        let problem = Diagnostic::new("E0303", format!("the module `{module}` has no `{text}`"), span, "");
+        let is_later = self.source.is_later(file, text);
+        if self.is_of_other_system(file, text) || !is_later && self.source.is_elsewhere(file, text) {
+            return Box::new(only_elsewhere(problem));
+        }
+        if is_later || OF_ALL.contains(&text) || Detail::in_text(text).is_some() {
             return self.later(&format!("`{module}.{text}` is"), module, name);
         }
-        let mut problem = Diagnostic::new("E0303", format!("the module `{module}` has no `{text}`"), span, "");
-        if Source::is_library(file) && self.source.of_other_system(file).any(|other| other == text) {
-            problem.notes.push("Python only has it on another system".into());
-            return Box::new(problem);
+        let whole = format!("{module}.{text}");
+        if !self.is_read(&whole) {
+            return Box::new(problem.help(format!("Python only has it after `import {whole}`")));
         }
         // Of the library, only what somebody mentions is here.
         let known = if Source::is_library(file) { library::names(self.source, file) } else { vec![] };
@@ -787,7 +832,18 @@ impl<'a> Parser<'a> {
                 return unsupported("importing what is built in is", span);
             }
             if Source::is_library(file) {
+                if !self.in_library && self.is_of_other_system(file, &path[..end]) {
+                    let title = format!("there is no module `{}`", &path[..end]);
+                    return Err(Box::new(only_elsewhere(Diagnostic::new("E0305", title, span, ""))));
+                }
+                if !self.in_library && self.source.is_later(file, &path[..end]) {
+                    return unsupported(&format!("the module `{path}` is"), span);
+                }
+                if !self.in_library {
+                    self.imported.push(file);
+                }
                 self.library_file(file)?;
+                self.run_import(file, span)?;
             } else if let Some(lazy) = self.lazy {
                 let problem = Diagnostic::unsupported("`lazy` for a file of your own is", lazy);
                 return Err(Box::new(problem.fix("read it right here", vec![(lazy, String::new())])));
@@ -799,6 +855,29 @@ impl<'a> Parser<'a> {
             }
         }
         Ok(file)
+    }
+
+    /// Whether Python has read a module by now, as far as that is up to the program.
+    fn is_read(&self, path: &str) -> bool {
+        let Some((_, others)) = READ_LATER.iter().find(|(module, _)| *module == path) else { return true };
+        let is_it = |module: &str| module == path || others.iter().any(|start| module.starts_with(start));
+        self.in_library || self.imported.iter().any(|&file| is_it(&self.source.files()[file].module))
+    }
+
+    /// Calls what a module of the library does when somebody imports it.
+    fn run_import(&mut self, file: usize, span: Span) -> Result<()> {
+        let module = &self.source.files()[file].module;
+        let Some(&(_, name)) = AT_IMPORT.iter().find(|(does, _)| does == module) else { return Ok(()) };
+        if self.in_library || self.only_types {
+            return Ok(());
+        }
+        if let Some(lazy) = self.lazy {
+            return unsupported("`lazy` for a module that does something at once is", lazy);
+        }
+        let callee = self.of_library(file, name);
+        let (id, call) = (self.open(), self.call_with(callee, &[], span.lo));
+        self.close(id, StmtKind::Expr(call));
+        Ok(())
     }
 
     /// Makes sure that a file of the library is there.
@@ -950,6 +1029,12 @@ impl<'a> Parser<'a> {
             _ => Ok(()),
         }
     }
+}
+
+#[cold]
+fn only_elsewhere(mut problem: Diagnostic) -> Diagnostic {
+    problem.notes.push("Python only has it on another system".into());
+    problem
 }
 
 #[cold]

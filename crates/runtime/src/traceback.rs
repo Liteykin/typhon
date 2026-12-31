@@ -30,7 +30,7 @@ pub struct Raised<T> {
     /// handled.
     pub is_cause: bool,
     /// The exit code if this is a `SystemExit`, which has no traceback.
-    pub status: Option<u8>,
+    pub status: Option<i32>,
     /// What an `ExceptionGroup` contains, each with what led to it.
     pub inner: Vec<Vec<Raised<T>>>,
 }
@@ -191,7 +191,7 @@ impl<T: Copy + PartialEq> Trace<T> {
 }
 
 /// The exit code of the program: 1 for an exception, and 3 if only Typhon has to stop.
-pub fn exit_code(failure: Failure) -> u8 {
+pub fn exit_code(failure: Failure) -> i32 {
     if failure.exception().is_some() { 1 } else { 3 }
 }
 

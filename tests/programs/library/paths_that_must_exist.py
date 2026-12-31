@@ -15,7 +15,8 @@ def resolved(path: str, folder: str) -> list[str]:
             text = os.path.realpath(path, strict=strict)
         except OSError as error:
             text = f"{type(error).__name__} {error}"
-        found.append(text.replace(folder, "@"))
+        # The path of an error has two `\\` for each one of Windows.
+        found.append(text.replace("\\\\", "\\").replace(folder, "@"))
     return found
 
 

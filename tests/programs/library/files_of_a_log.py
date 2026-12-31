@@ -1,3 +1,4 @@
+# Only on Unix: Windows doesn't rename open files.
 import logging
 import logging.handlers
 import os

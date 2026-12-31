@@ -4,8 +4,10 @@ use super::*;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::Read;
-use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+#[cfg(unix)]
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::process::Stdio;
+use std::time::UNIX_EPOCH;
 
 /// A folder with the home of a user in `home`, and a program in `project/src`.
 struct Places(Temporary);
@@ -62,6 +64,7 @@ impl Places {
     }
 
     /// Puts a pipe there, which nobody ever writes into.
+    #[cfg(unix)]
     fn pipe(&self, path: &Path) {
         fs::remove_file(path).expect("it exists");
         assert!(Command::new("mkfifo").arg(path).status().expect("it starts").success());
@@ -75,23 +78,39 @@ impl Places {
     fn command(&self, typhon: impl AsRef<OsStr>, args: &[&str]) -> Command {
         let mut command = Command::new(typhon);
         command.args(args).env("HOME", self.path("home")).env("TYPHON_CACHE_DIR", "").env("XDG_CACHE_HOME", "");
+        command.env("LOCALAPPDATA", self.path("home/.cache"));
         command
     }
 
     /// Runs the program, which always has to work and to say nothing about the cache.
     fn run(&self) {
         let ours = self.typhon("project", &["run", "src/main.py"]);
-        assert_eq!((&ours.out[..], &ours.err[..], ours.code), ("17\n", "", Some(0)));
+        assert_eq!((&ours.out[..], &ours.err[..], ours.code), (ANSWER, "", Some(0)));
     }
 
     /// Whether a run uses the result in this folder. Otherwise, it makes a new one.
     fn uses(&self, folder: &str) -> bool {
-        let number = || fs::symlink_metadata(self.result(folder)).expect("it exists").ino();
-        let before = number();
+        let result = self.result(folder);
+        make_old(&result);
         self.run();
-        number() == before
+        is_old(&result)
     }
 }
+
+/// Gives a file a time that no new one has. Something else than a file stays as it is.
+fn make_old(path: &Path) {
+    if path.is_file() {
+        let file = fs::File::options().write(true).open(path).expect("the file can be written");
+        file.set_modified(UNIX_EPOCH).expect("it can be older");
+    }
+}
+
+fn is_old(path: &Path) -> bool {
+    fs::metadata(path).and_then(|about| about.modified()).expect("it exists") == UNIX_EPOCH
+}
+
+/// What the program prints.
+const ANSWER: &str = if cfg!(windows) { "17\r\n" } else { "17\n" };
 
 /// Where results are without a project.
 const GLOBAL: &str = "home/.cache/typhon";
@@ -150,21 +169,28 @@ fn variables_say_where_results_go() {
     let run = |variable: &str, value: PathBuf| {
         let mut command = places.command(env!("CARGO_BIN_EXE_typhon"), &["run", "src/main.py"]);
         let ours = run_in(&places.path("project"), command.env(variable, value));
-        assert_eq!((&ours.out[..], &ours.err[..], ours.code), ("17\n", "", Some(0)));
+        assert_eq!((&ours.out[..], &ours.err[..], ours.code), (ANSWER, "", Some(0)));
     };
     // Without a place for the key, there is no result either.
-    run("HOME", PathBuf::new());
+    let (usual, other) = if cfg!(windows) { ("LOCALAPPDATA", "LOCALAPPDATA") } else { ("HOME", "XDG_CACHE_HOME") };
+    run(usual, PathBuf::new());
     run("TYPHON_CACHE_DIR", places.path("chosen"));
     assert!(!places.path(OWN).exists());
-    assert_eq!(places.names("chosen/typhon"), ["*", ".gitignore", "CACHEDIR.TAG", "typhon.key"]);
-    run("XDG_CACHE_HOME", places.path("caches"));
-    assert_eq!(places.names("caches/typhon"), [".gitignore", "CACHEDIR.TAG", "typhon.key"]);
+    let with_key = [".gitignore", "CACHEDIR.TAG", "typhon.key"];
+    let (chosen, key) = if cfg!(windows) { (&with_key[..2], GLOBAL) } else { (&with_key[..], "chosen/typhon") };
+    assert_eq!(places.names("chosen/typhon"), [&["*"], chosen].concat());
+    assert!(places.path(key).join("typhon.key").exists());
+    run(other, places.path("caches"));
+    assert_eq!(places.names("caches/typhon"), with_key);
     assert_eq!(places.names(OWN), ["*", ".gitignore", "CACHEDIR.TAG"]);
     // A relative folder could have come with the project, and the key in it too.
-    for variable in ["HOME", "TYPHON_CACHE_DIR", "XDG_CACHE_HOME"] {
-        run(variable, "relative".into());
+    let relative = ["relative", r"\relative", "C:relative"];
+    for folder in &relative[..if cfg!(windows) { 3 } else { 1 }] {
+        for variable in [usual, "TYPHON_CACHE_DIR", other] {
+            run(variable, folder.into());
+        }
+        assert!(!places.path("project").join(folder).exists());
     }
-    assert!(!places.path("project/relative").exists());
 }
 
 /// The same module can be in two places, while the program and the path to look for imports are the same.
@@ -211,7 +237,7 @@ fn files_of_others_stay() {
         assert_eq!((&ours.err[..], ours.code), ("", Some(0)));
         ours.out
     };
-    assert_eq!(typhon(&["run", "src/main.py"]), "17\n");
+    assert_eq!(typhon(&["run", "src/main.py"]), ANSWER);
     assert_eq!(
         typhon(&["clean"]),
         "There is nothing to remove in this project. `typhon clean --all` also looks outside of it\n"
@@ -233,9 +259,11 @@ fn a_project_without_room_for_results_works_too() {
     let elsewhere = places.path("elsewhere");
     fs::create_dir(&elsewhere).expect("the folder can be made");
     // A file, a link to another folder, a folder that can't be changed, and one where the result should be.
-    let ways: [&dyn Fn(&Path); 4] = [
+    let ways: &[&dyn Fn(&Path)] = &[
         &|own| fs::write(own, "").expect("the file can be written"),
+        #[cfg(unix)]
         &|own| symlink(&elsewhere, own).expect("the link can be made"),
+        #[cfg(unix)]
         &|own| {
             fs::create_dir(own).expect("the folder can be made");
             fs::set_permissions(own, fs::Permissions::from_mode(0o500)).expect("it is ours");
@@ -268,8 +296,9 @@ fn only_own_results_are_run() {
     let places = Places::with_project("own");
     let key = places.path(GLOBAL).join("typhon.key");
     type Way<'a> = (&'a str, &'a dyn Fn(&Path));
-    let ways: [Way; 6] = [
+    let ways: &[Way] = &[
         ("it came with the project", &|_| fs::remove_file(&key).expect("it exists")),
+        #[cfg(unix)]
         ("others can read the key", &|_| {
             fs::set_permissions(&key, fs::Permissions::from_mode(0o644)).expect("it can be changed");
         }),
@@ -278,9 +307,8 @@ fn only_own_results_are_run() {
             let bytes = fs::read(result).expect("it can be read");
             fs::write(result, &bytes[..bytes.len() / 2]).expect("it can be written");
         }),
-        ("it is a pipe", &|result| {
-            places.pipe(result);
-        }),
+        #[cfg(unix)]
+        ("it is a pipe", &|result| places.pipe(result)),
         ("it was changed", &|result| {
             let mut bytes = fs::read(result).expect("it can be read");
             let middle = bytes.len() / 2;
@@ -297,6 +325,7 @@ fn only_own_results_are_run() {
 }
 
 /// With `sudo`, the home folder can be the one of another user, whose results need the key that is there.
+#[cfg(unix)]
 #[test]
 fn a_key_of_somebody_else_stays() {
     let places = Places::with_project("sudo");
@@ -318,22 +347,27 @@ fn a_result_belongs_to_its_build() {
     let grows = "import sys\n\nsys.stdout.flush()\nsys.stdin.readline()\nnumber = 1\nfor n in range(50):\n    \
                  number *= 3\nif number < 0:\n    print(number)\n";
     places.write("project/src/main.py", &(places.read("project/src/main.py") + grows));
-    let replaced = places.path("typhon");
+    let replaced = places.path(&format!("typhon{EXE_SUFFIX}"));
+    let typhon = env!("CARGO_BIN_EXE_typhon");
     // Linux starts no file that is open for writing. If the test copied it itself, a program that another test
     // starts at that moment would have it open for a short time.
-    let copied = Command::new("cp").arg(env!("CARGO_BIN_EXE_typhon")).arg(&replaced).status();
-    assert!(copied.expect("it starts").success());
+    let is_copied = if cfg!(windows) {
+        fs::copy(typhon, &replaced).is_ok()
+    } else {
+        Command::new("cp").arg(typhon).arg(&replaced).status().expect("it starts").success()
+    };
+    assert!(is_copied);
     let mut command = places.command(&replaced, &["run", "src/main.py"]);
     command.current_dir(places.path("project")).stdin(Stdio::piped()).stdout(Stdio::piped());
     let mut running = command.spawn().expect("Typhon starts");
     // The program runs as soon as it prints something.
-    running.stdout.take().expect("it is a pipe").read_exact(&mut [0; 3]).expect("it prints a number");
-    let number = || fs::metadata(places.result(OWN)).expect("it exists").ino();
-    let first = number();
-    fs::remove_file(&replaced).expect("it exists");
-    places.write("typhon", "another build");
+    running.stdout.take().expect("it is a pipe").read_exact(&mut [0; ANSWER.len()]).expect("it prints a number");
+    make_old(&places.result(OWN));
+    // Windows doesn't delete a program while it runs, but gives it another name.
+    fs::rename(&replaced, places.path("old")).expect("it exists");
+    fs::write(&replaced, "another build").expect("the file can be written");
     assert!(running.wait().expect("it ends").success());
-    assert_ne!(number(), first);
+    assert!(!is_old(&places.result(OWN)));
     assert!(places.uses(OWN));
 }
 
@@ -357,16 +391,18 @@ fn clean_deletes_what_typhon_wrote() {
     assert!(!places.path(OWN).exists());
     // Nothing can be deleted from a folder that can't be changed or read.
     places.run();
-    let change = |mode| fs::set_permissions(places.path(OWN), fs::Permissions::from_mode(mode)).expect("it is ours");
-    for mode in [0o500, 0o000] {
-        change(mode);
-        refused(clean("project", &[]), "can't empty `.typhon_cache`: Permission denied");
+    #[cfg(unix)]
+    for mode in [0o500, 0o000, 0o700] {
+        fs::set_permissions(places.path(OWN), fs::Permissions::from_mode(mode)).expect("it is ours");
+        if mode != 0o700 {
+            refused(clean("project", &[]), "can't empty `.typhon_cache`: Permission denied");
+        }
     }
-    change(0o700);
     // From a file in the project, and also what belongs to no project.
     places.run();
     let cleaned = clean("project/src", &["main.py", "--all"]);
-    let removed: Vec<_> = cleaned.out.lines().map(|line| line.rsplit_once('/').expect("it has a path").1).collect();
+    let removed: Vec<_> =
+        cleaned.out.lines().map(|line| line.rsplit_once(['/', '\\', ' ']).expect("it has a path").1).collect();
     assert_eq!((removed, cleaned.code), (vec!["typhon", ".typhon_cache"], Some(0)));
     assert!(!places.path(OWN).exists() && !places.path(GLOBAL).exists());
     nothing(clean("project", &["--all"]));
@@ -384,8 +420,11 @@ fn clean_deletes_what_typhon_wrote() {
 fn clean_needs_no_tag() {
     let places = Places::with_project("tag");
     let tag = places.path(OWN).join("CACHEDIR.TAG");
-    let ways: [&dyn Fn(); 2] =
-        [&|| places.pipe(&tag), &|| fs::write(&tag, "Signature: 8a4").expect("it can be written")];
+    let ways: &[&dyn Fn()] = &[
+        #[cfg(unix)]
+        &|| places.pipe(&tag),
+        &|| fs::write(&tag, "Signature: 8a4").expect("it can be written"),
+    ];
     for way in ways {
         places.run();
         way();
@@ -439,7 +478,7 @@ fn several_processes_share_a_folder() {
             scope.spawn(move || {
                 for _ in 0..20 {
                     let ours = places.typhon("project", &["run", &name]);
-                    assert_eq!((&ours.out[..], &ours.err[..], ours.code), ("17\n", "", Some(0)));
+                    assert_eq!((&ours.out[..], &ours.err[..], ours.code), (ANSWER, "", Some(0)));
                 }
             });
             scope.spawn(|| {

@@ -1,0 +1,17 @@
+error[E0204]: nothing says what `T` of `deque` is here
+   --> tests/errors/generics/left_open_next_to_protocols.py:13:24
+    |
+ 13 |         self.waiting = deque()
+    |                        ^^^^^
+    |
+help: for example, `deque[int](...)`
+
+error[E0204]: the type of `number` isn't clear here
+   --> tests/errors/generics/left_open_next_to_protocols.py:26:16
+    |
+ 26 | twice = lambda number: number * 2
+    |                ^^^^^^
+    |
+help: write down what the function takes, for example `name: Callable[[int], int] = lambda ...`, or make it a `def`
+
+2 errors in tests/errors/generics/left_open_next_to_protocols.py

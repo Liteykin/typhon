@@ -1,3 +1,4 @@
+# Only on Unix: the numbers of Windows for its failures are others.
 """Each number that the system gives for a failure has an exception of its own."""
 
 import errno

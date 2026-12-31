@@ -1,3 +1,4 @@
+# Only on Unix: Windows has no `syslog`.
 """The log that the system keeps. The mask lets nothing from here get into it."""
 
 import sys

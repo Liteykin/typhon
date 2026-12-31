@@ -1,0 +1,7 @@
+error[E0101]: this `(` is never closed
+  --> tests/errors/syntax/bracket_in_an_enum.py:7:11
+   |
+ 7 |     RED = (1
+   |           ^ opened here
+
+1 error in tests/errors/syntax/bracket_in_an_enum.py

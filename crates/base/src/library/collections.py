@@ -1,7 +1,7 @@
-# Later: ChainMap UserString
 from typing import Any, Callable, Iterable, Iterator, Self, final
 from heapq import nlargest
 from sys import maxsize
+from builtins.wrapped import UserString  # if named
 
 def RefuseValue(allowed: bool, text: str) -> None: ...
 def Blank[T]() -> T: ...
@@ -844,7 +844,8 @@ class OrderedDict[K, V]:
         return f"OrderedDict({self._dict()!r})" if self._places else "OrderedDict()"
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, OrderedDict) and self._in_order() == other._in_order() and self._dict() == other._dict()
+        return (isinstance(other, OrderedDict) and self._in_order() == other._in_order()
+                and self._dict() == other._dict())
 
     def _in_order(self) -> list[K]:
         return list(self)
@@ -1599,3 +1600,153 @@ class UserList[T]:
 
     def extend(self, other: Iterable[T]) -> None:
         self.data.extend(other)
+
+class ChainMap[K, V]:
+    def __init__(self, *maps: dict[K, V]) -> None:
+        self.maps: list[dict[K, V]] = list(maps) or [{}]
+
+    def __missing__(self, key: K) -> V:
+        raise KeyError(key)
+
+    def __getitem__(self, key: K) -> V:
+        for mapping in self.maps:
+            if key in mapping:
+                return mapping[key]
+        return self.__missing__(key)
+
+    def get(self, key: K, default: V) -> V:
+        return self[key] if key in self else default
+
+    def get(self, key: K, default: V | None = None) -> V | None:
+        return self[key] if key in self else default
+
+    # The keys of the last one come first, as they do in a dict that gets them from all.
+    def _together(self) -> dict[K, V]:
+        result: dict[K, V] = {}
+        for mapping in reversed(self.maps):
+            result.update(mapping)
+        return result
+
+    def __len__(self) -> int:
+        return len(self._together())
+
+    def __iter__(self) -> Iterator[K]:
+        return iter(self._together())
+
+    def __contains__(self, key: object) -> bool:
+        return any(key in mapping for mapping in self.maps)
+
+    def __bool__(self) -> bool:
+        return any(self.maps)
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({', '.join([repr(mapping) for mapping in self.maps])})"
+
+    def __eq__(self, other: ChainMap[K, V]) -> bool:
+        return self._together() == other._together()
+
+    def __eq__(self, other: dict[K, V]) -> bool:
+        return self._together() == other
+
+    @staticmethod
+    def fromkeys(iterable: Iterable[K], value: V, /) -> ChainMap[K, V]:
+        return ChainMap(dict.fromkeys(iterable, value))
+
+    def copy(self) -> ChainMap[K, V]:
+        return ChainMap(self.maps[0].copy(), *self.maps[1:])
+
+    def __copy__(self) -> ChainMap[K, V]:
+        return self.copy()
+
+    def new_child(self, m: dict[K, V] | None = None) -> ChainMap[K, V]:
+        first: dict[K, V] = {} if m is None else m
+        return ChainMap(first, *self.maps)
+
+    @property
+    def parents(self) -> ChainMap[K, V]:
+        return ChainMap(*self.maps[1:])
+
+    def __setitem__(self, key: K, value: V) -> None:
+        self.maps[0][key] = value
+
+    def __delitem__(self, key: K) -> None:
+        if key not in self.maps[0]:
+            raise KeyError(f"Key not found in the first mapping: {key!r}")
+        del self.maps[0][key]
+
+    def popitem(self) -> tuple[K, V]:
+        if not self.maps[0]:
+            raise KeyError("No keys found in the first mapping.")
+        return self.maps[0].popitem()
+
+    def pop(self, key: K) -> V:
+        if key not in self.maps[0]:
+            raise KeyError(f"Key not found in the first mapping: {key!r}")
+        return self.maps[0].pop(key)
+
+    def pop(self, key: K, default: V, /) -> V:
+        return self.maps[0].pop(key, default)
+
+    def clear(self) -> None:
+        self.maps[0].clear()
+
+    def setdefault(self, key: K, default: V) -> V:
+        if key not in self:
+            self[key] = default
+        return self[key]
+
+    def update(self, other: dict[K, V], /) -> None:
+        self.maps[0].update(other)
+
+    def update(self, other: Iterable[tuple[K, V]] = (), /) -> None:
+        self.maps[0].update(other)
+
+    def update(self, /, **others: V) -> None:
+        more: dict[K, V] = Same(others)
+        self.maps[0].update(more)
+
+    def keys(self) -> _ChainView[K, V, K]:
+        return _ChainView(self, "KeysView", lambda together: list(together))
+
+    def values(self) -> _ChainView[K, V, V]:
+        return _ChainView(self, "ValuesView", lambda together: list(together.values()))
+
+    def items(self) -> _ChainView[K, V, tuple[K, V]]:
+        return _ChainView(self, "ItemsView", lambda together: list(together.items()))
+
+    def __ior__(self, other: dict[K, V]) -> Self:
+        self.maps[0].update(other)
+        return self
+
+    def __or__(self, other: ChainMap[K, V]) -> ChainMap[K, V]:
+        return self | other._together()
+
+    def __or__(self, other: dict[K, V]) -> ChainMap[K, V]:
+        found = self.copy()
+        found.maps[0].update(other)
+        return found
+
+    def __ror__(self, other: dict[K, V]) -> ChainMap[K, V]:
+        result = dict(other)
+        for mapping in reversed(self.maps):
+            result.update(mapping)
+        return ChainMap(result)
+
+# What a `ChainMap` has at the time somebody looks.
+class _ChainView[K, V, T]:
+    def __init__(self, _mapping: ChainMap[K, V], _name: str, _look: Callable[[dict[K, V]], list[T]]) -> None:
+        self._mapping = _mapping
+        self._name = _name
+        self._look = _look
+
+    def __repr__(self) -> str:
+        return f"{self._name}({self._mapping!r})"
+
+    def __len__(self) -> int:
+        return len(self._mapping)
+
+    def __iter__(self) -> Iterator[T]:
+        return iter(self._look(self._mapping._together()))
+
+    def __contains__(self, item: T) -> bool:
+        return item in self._look(self._mapping._together())

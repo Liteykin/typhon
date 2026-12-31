@@ -1,3 +1,4 @@
+# Only on Unix: Windows has no `resource`.
 """Whoever owns an object last gives its memory back, however it is made and whatever it owns. If a loop forgets that,
 the program needs more and more."""
 

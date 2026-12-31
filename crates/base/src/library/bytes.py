@@ -11,6 +11,9 @@ def MathScale(x: float, power: int) -> float: ...
 def BytesOf(text: str, is_utf8: int) -> bytes: ...
 # The other direction. UTF-8 must be right.
 def BytesText[B: (bytes, bytearray)](data: B, start: int, end: int, is_utf8: int) -> str: ...
+# All that is in a `bytearray`, which is empty after that.
+def BytesViews(data: bytearray, change: int) -> int: ...
+def BytesTaken(data: bytearray) -> bytes: ...
 # Where the first byte is that isn't UTF-8, or how many there are.
 def BytesFault[B: (bytes, bytearray)](data: B, start: int) -> int: ...
 # Where the first or the last equal part between two places starts, or -1.
@@ -24,6 +27,10 @@ def CodecDecode[B: (bytes, bytearray)](data: B, codec: int, errors: str) -> str:
 def CodecUnfit(text: str, codec: int) -> str: ...
 def CodecWrong[B: (bytes, bytearray)](data: B, codec: int) -> str: ...
 def RefuseLater(allowed: bool, text: str) -> None: ...
+def LettersOf[D: (bytes, bytearray)](data: D, alphabet: bytes, is_padded: int) -> bytes: ...
+def LettersHex[D: (bytes, bytearray)](data: D) -> str: ...
+def LettersReadHex(data: bytes, start: int, to: bytearray, at: int) -> int: ...
+def LettersWrap(text: bytes, first: int, width: int, end: int) -> bytes: ...
 
 def _codec(name: str, coder: str) -> int:
     if name in ("utf-8", "utf8", "UTF-8"):
@@ -222,19 +229,36 @@ def _new_bytearray(source: int) -> bytearray:
 def _new_bytearray(source: str, encoding: str, errors: str = "strict") -> bytearray:
     return bytearray(_str_encode(source, encoding, errors))
 
+# Only ASCII can be a digit, and Python says that before anything else.
+def _ascii_of(string: str) -> bytes:
+    if not string.isascii():
+        place = [letter > "\x7f" for letter in string].index(True)
+        raise ValueError(f"non-hexadecimal number found in fromhex() arg at position {place}")
+    return BytesOf(string, 1)
+
 def _bytes_fromhex(string: str, /) -> bytes:
-    data = bytearray()
-    place = 0
-    while place < len(string):
-        if string[place] in " \t\n\r\f\v":
+    return _from_digits(_ascii_of(string))
+
+def _bytes_fromhex(string: bytes, /) -> bytes:
+    return _from_digits(string)
+
+def _from_digits(digits: bytes) -> bytes:
+    data = bytearray(len(digits) // 2)
+    place = size = 0
+    while place < len(digits):
+        if digits[place] in b" \t\n\r\f\v":
             place += 1
             continue
-        high = _hex_digit(string, place)
-        if place + 1 == len(string):
-            raise ValueError("fromhex() arg must contain an even number of hexadecimal digits")
-        data.append(16 * high + _hex_digit(string, place + 1))
-        place += 2
-    return bytes(data)
+        whole = LettersReadHex(digits, place, data, size)
+        if whole == 0:
+            place += digits[place] in b"0123456789abcdefABCDEF"
+            if place == len(digits):
+                raise ValueError("fromhex() arg must contain an even number of hexadecimal digits")
+            raise ValueError(f"non-hexadecimal number found in fromhex() arg at position {place}")
+        place += whole
+        size += whole // 2
+    del data[size:]
+    return BytesTaken(data)
 
 def _bytearray___setitem__(self: bytearray, key: int, value: int, /) -> None:
     self[key] = value
@@ -251,7 +275,10 @@ def _bytearray___imul__(self: bytearray, value: int, /) -> bytearray:
     return self
 
 def _bytearray_fromhex(string: str, /) -> bytearray:
-    return bytearray(_bytes_fromhex(string))
+    return bytearray(_from_digits(_ascii_of(string)))
+
+def _bytearray_fromhex(string: bytes, /) -> bytearray:
+    return bytearray(_from_digits(string))
 
 def _bytearray_resize(data: bytearray, size: int, /) -> None:
     if size < 0:
@@ -266,15 +293,13 @@ def _bytearray_take_bytes(data: bytearray, n: int | None = None, /) -> bytes:
     count = size if n is None else n + size if n < 0 else n
     if not 0 <= count <= size:
         raise IndexError(f"can't take {count} bytes outside size {size}")
+    if BytesViews(data, 0) > 0:
+        raise BufferError("Existing exports of data: object cannot be re-sized")
+    if count == size:
+        return BytesTaken(data)
     taken = bytes(data[:count])
     del data[:count]
     return taken
-
-def _hex_digit(text: str, place: int) -> int:
-    digit = "0123456789abcdef".find(text[place].lower())
-    if digit < 0:
-        raise ValueError(f"non-hexadecimal number found in fromhex() arg at position {place}")
-    return digit
 
 # `int` and `float` of bytes. The checker calls them.
 def _whole_of[B: (bytes, bytearray)](data: B, base: int = 10) -> int:
@@ -750,15 +775,25 @@ def _bytes_istitle[B: (bytes, bytearray)](data: B) -> bool:
         has_any = has_any or is_inside
     return has_any
 
-def _bytes_hex[B: (bytes, bytearray)](data: B, sep: str = "", bytes_per_sep: int = 1) -> str:
-    RefuseValue(len(sep) <= 1, "sep must be length 1.")
-    parts: list[str] = []
-    size = abs(bytes_per_sep)
-    for place, byte in enumerate(data):
-        if place > 0 and size > 0 and (len(data) - place if bytes_per_sep > 0 else place) % size == 0:
-            parts.append(sep)
-        parts.append("0123456789abcdef"[byte >> 4] + "0123456789abcdef"[byte & 15])
-    return "".join(parts)
+def _bytes_hex[B: (bytes, bytearray)](data: B) -> str:
+    return LettersHex(data)
+
+def _bytes_hex[B: (bytes, bytearray)](data: B, sep: str | bytes, bytes_per_sep: int = 1) -> str:
+    digits = _bytes_grouped(data, sep, bytes_per_sep, 127)
+    return BytesText(digits, 0, len(digits), 1)
+
+# Two digits for each byte, with a letter between the groups.
+def _bytes_grouped[B: (bytes, bytearray)](data: B, sep: str | bytes, bytes_per_sep: int, last: int) -> bytes:
+    RefuseValue(len(sep) == 1, "sep must be length 1.")
+    letter = ord(sep) if isinstance(sep, str) else sep[0]
+    RefuseValue(letter <= last, "sep must be ASCII.")
+    digits = LettersOf(data, b"0123456789abcdef", 0)
+    width = 2 * abs(bytes_per_sep)
+    if not 0 < width < len(digits):
+        return digits
+    # The groups start at the end, or at the start for a number below zero.
+    first = len(digits) % width if bytes_per_sep > 0 else 0
+    return LettersWrap(digits, first or width, width, letter)
 
 def _str_maketrans(x: str, y: str, /) -> dict[int, int]:
     RefuseValue(len(x) == len(y), "the first two maketrans arguments must have equal length")

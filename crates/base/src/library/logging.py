@@ -63,10 +63,8 @@ class LogRecord:
         self.levelname: str = getLevelName(level)
         self.levelno = level
         self.pathname = pathname
-        self.filename = pathname[pathname.rfind("/") + 1:]
-        self.module = self.filename
-        if "." in self.module[1:]:
-            self.module = self.module[:self.module.rfind(".")]
+        self.filename = os.path.basename(pathname)
+        self.module = os.path.splitext(self.filename)[0]
         self.exc_text: str | None = None
         self.lineno = lineno
         self.funcName: str | None = func
@@ -96,7 +94,7 @@ class LogRecord:
             only = args[0]
             if isinstance(only, dict) and len(only) > 0:
                 names: dict[str, object] = {str(name): value for name, value in only.items()}
-                return _percent(text, (names,), names)
+                return _percent(text, args, names)
         return _percent(text, args)
 
     # What a format can say, unless a program added it.

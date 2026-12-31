@@ -5,7 +5,7 @@
 //! are needed.
 
 use crate::memory::Mapping;
-use alloc::alloc::{Layout, alloc, dealloc, handle_alloc_error, realloc};
+use alloc::alloc::{Layout, alloc, alloc_zeroed, dealloc, handle_alloc_error, realloc};
 use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
 use core::mem::{MaybeUninit, offset_of};
@@ -132,10 +132,25 @@ impl Heap {
         if size > LARGEST { self.large(size) } else { Some(self.get(size)) }
     }
 
+    /// The same with zeros everywhere. Large pieces only take up space where they are touched.
+    pub fn try_get_zeros(&mut self, size: usize) -> Option<*mut u8> {
+        if size > LARGEST {
+            // SAFETY: the size isn't zero.
+            return self.system(unsafe { alloc_zeroed(layout(size)) });
+        }
+        let memory = self.get(size);
+        // SAFETY: there is room for this much, and nothing else accesses it.
+        unsafe { memory.write_bytes(0, size) };
+        Some(memory)
+    }
+
     /// Memory from the system, if it has that much.
     fn large(&mut self, size: usize) -> Option<*mut u8> {
         // SAFETY: the size isn't zero.
-        let memory = unsafe { alloc(layout(size)) };
+        self.system(unsafe { alloc(layout(size)) })
+    }
+
+    fn system(&mut self, memory: *mut u8) -> Option<*mut u8> {
         (!memory.is_null()).then(|| self.note(memory))
     }
 

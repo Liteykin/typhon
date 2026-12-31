@@ -1,3 +1,4 @@
+# Only on Unix: there is no `locale` on Windows yet.
 """Numbers, money, dates and the order of texts in the languages of the system."""
 
 import calendar

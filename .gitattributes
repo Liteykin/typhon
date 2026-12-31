@@ -1,0 +1,2 @@
+# Expected texts and the programs that read themselves need the same line ends everywhere.
+* text=auto eol=lf

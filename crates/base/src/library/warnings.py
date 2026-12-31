@@ -1,5 +1,6 @@
 # Later: defaultaction filters onceregistry warn(skip_file_prefixes)
 # The compiler adds the place of each call of `warn`, and the line of code there.
+import codecs
 import re
 import sys
 from collections.abc import Callable
@@ -150,8 +151,8 @@ class _Rule:
     def _fits_module(self, file: str, module: str | None) -> bool:
         if not self._module or module is not None:
             return not self._module or module == self._module
-        name = file.removesuffix(".py").removesuffix("/__init__") or "<unknown>"
-        return name == self._module or name.replace("/", ".").endswith("." + self._module)
+        path, name = _names_of(file)
+        return (path or "<unknown>") == self._module or name == self._module or name.endswith("." + self._module)
 
 class _PatternRule(_Rule):
     def __init__(self, action: str, category: type[Warning], lineno: int, message: str, module: str) -> None:
@@ -168,15 +169,25 @@ class _PatternRule(_Rule):
             return True
         return _is_file_of(self._name, file) if module is None else self._name.match(module) is not None
 
+# The path of a file without the end that those of Python have, and the name that it has as a module.
+def _names_of(file: str) -> tuple[str, str]:
+    if sys.platform != "win32":
+        path = file.removesuffix(".py")
+        return path, (path if path == file else path.removesuffix("/__init__")).replace("/", ".")
+    path = file[:-3] if file[-3:].lower() == ".py" else file
+    name = (file[:-4] if file[-4:].lower() == ".pyw" else path).replace("\\", "/")
+    if name != file.replace("\\", "/") and name[-9:].lower() == "/__init__":
+        name = name[:-9]
+    return path, name.replace("/", ".")
+
 def _is_file_of(pattern: re.Pattern[str], file: str) -> bool:
     if not file:
         return pattern.match("<unknown>") is not None
     if file[0] == "<" and file[-1] == ">":
         return pattern.match(file) is not None
-    file, is_python = file.removesuffix(".py"), file.endswith(".py")
-    if pattern.match(file):
+    path, name = _names_of(file)
+    if pattern.match(path):
         return True
-    name = (file.removesuffix("/__init__") if is_python else file).replace("/", ".")
     at = 0
     while pattern.match(name, at) is None:
         at = name.find(".", at) + 1

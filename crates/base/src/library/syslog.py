@@ -1,3 +1,4 @@
+# Unix: syslog
 # The log that the system keeps for all programs.
 import sys
 def SystemLog(what: int, first: int, second: int, text: str) -> int: ...

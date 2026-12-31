@@ -1,12 +1,24 @@
-# Later: LZMACompressor compress LZMAFile.peek LZMAFile.read1 LZMAFile.readinto LZMAFile.readinto1 LZMAFile.detach
-# Reads data in the formats `xz` and `lzma`.
+# The formats `xz` and `lzma`: what is around the data. The runtime writes and reads the data itself.
 import binascii
+from binascii import _checksum
 from hashlib import sha256
-from io import BufferedIOBase, TextIOBase, UnsupportedOperation
-from io import _BufferedFile, _MadeFile, _opened, _text_over
+from io import BufferedIOBase, TextIOBase, _text_over
+from builtins.streams import _PackedFile, _Packer, _Unpacker
 from typing import Literal, StrPath, final
 
 def RefuseLater(allowed: bool, text: str) -> None: ...
+
+def LzmaSize(settings: list[int], expected: int) -> int: ...
+
+def LzmaWrite(state: bytearray, settings: list[int], data: bytes, expected: int, is_last: int) -> bytes: ...
+
+def LzmaHead() -> int: ...
+
+def LzmaRead(
+    numbers: list[int], state: bytearray, data: bytearray, end: int, until: int, may_end: int
+) -> int: ...
+
+def LzmaDelta(data: bytes, before: bytes, is_back: int) -> bytes: ...
 
 FORMAT_AUTO, FORMAT_XZ, FORMAT_ALONE, FORMAT_RAW = range(4)
 CHECK_NONE = 0
@@ -37,326 +49,316 @@ PRESET_EXTREME = 2147483648
 class LZMAError(Exception):
     __module__ = "_lzma"
 
-_SHORT = "Compressed file ended before the end-of-stream marker was reached"
 _BROKEN = "Corrupt input data"
 _UNKNOWN = "Input format not supported by decoder"
 _MAGIC = b"\xfd7zXZ\0"
 _ODD = "Invalid or unsupported options"
+_TOO_MUCH = "Memory usage limit exceeded"
 
 def is_check_supported(check_id: int, /) -> bool:
     return check_id in (CHECK_NONE, CHECK_CRC32, CHECK_CRC64, CHECK_SHA256)
 
-# Where the chances of each kind of decision start, in one list.
-_IS_MATCH = 0
-_IS_REPEAT = 192
-_IS_FIRST = 204
-_IS_SECOND = 216
-_IS_THIRD = 228
-_IS_LONG = 240
-_SLOTS = 432
-_MIDDLE = 688
-_ALIGN = 816
-_LENGTH = 832
-_REPEAT_LENGTH = 1346
-_LETTERS = 1860
-
-# Decodes symbols, each of which is a byte or a copy of what was there before.
+# What is written behind each block, to find damaged data.
 @final
-class _Symbols:
-    def __init__(self) -> None:
-        self.out = bytearray()
-        # Bytes that matches can go back to, and the most that they may.
-        self.known = 0
-        self.size = 4096
-        self.source = bytearray()
-        self.at = 0
-        self.end = 0
-        self.is_short = False
-        self._range = 0
-        self._code = 0
-        self._chances: list[int] = []
-        self._letter_bits = 0
-        self._place_bits = 0
-        self._letter_places = 0
-        self._places = 0
-        self._state = 0
-        self._recent = (0, 0, 0, 0)
-        # What is left of a match.
-        self.left = 0
+class _Check:
+    def __init__(self, kind: int) -> None:
+        self.size = 0 if kind == CHECK_NONE else 4 << (kind - 1) // 3
+        self._kind = kind
+        self._sum = 0
+        self._hash = sha256()
 
-    def set_properties(self, value: int) -> bool:
-        if value > 224:
-            return False
-        letters, rest = value % 9, value // 9
-        places = rest % 5
-        if letters + places > 4:
-            return False
-        self._letter_bits = letters
-        self._letter_places = (1 << places) - 1
-        self._place_bits = rest // 5
-        self._places = (1 << self._place_bits) - 1
-        self.reset()
-        return True
+    def update(self, data: bytes) -> None:
+        if self._kind == CHECK_SHA256:
+            self._hash.update(data)
+        elif self._kind == CHECK_CRC32 or self._kind == CHECK_CRC64:
+            self._sum = _checksum(self._kind >> 2, data, self._sum)
 
-    def reset(self) -> None:
-        self._state = 0
-        self._recent = (0, 0, 0, 0)
-        self._chances = [1024] * (_LETTERS + 0x300 * (self._letter_places + 1 << self._letter_bits))
+    def digest(self) -> bytes:
+        if self._kind == CHECK_SHA256:
+            return self._hash.digest()
+        return self._sum.to_bytes(8, "little", signed=True)[:self.size]
 
-    # The first five bytes of a part.
-    def start(self) -> bool:
-        first = self.source[self.at]
-        self._range = 0xFFFFFFFF
-        self._code = int.from_bytes(self.source[self.at + 1:self.at + 5], "big")
-        self.at += 5
-        return first == 0
+# What each level means: the size of the dictionary as a power of two, whether the encoder is fast, how
+# it finds matches, the length that is good enough, and how many places it looks at.
+_LEVELS = [
+    (18, 1, MF_HC3, 128, 4), (20, 1, MF_HC4, 128, 8), (21, 1, MF_HC4, 273, 24), (22, 1, MF_HC4, 273, 48),
+    (22, 0, MF_BT4, 16, 0), (23, 0, MF_BT4, 32, 0), (23, 0, MF_BT4, 64, 0), (24, 0, MF_BT4, 64, 0),
+    (25, 0, MF_BT4, 64, 0), (26, 0, MF_BT4, 64, 0),
+]
 
-    # Whether the next byte is there, if one is needed.
-    def has_next(self) -> bool:
-        return self._range >= 0x1000000 or self.at < self.end
+# Where the settings of a filter are in the list for the runtime.
+_PLACES = {"dict_size": 0, "mode": 1, "mf": 3, "nice_len": 4, "depth": 5, "lc": 6, "lp": 7, "pb": 8}
 
-    def is_finished(self) -> bool:
-        if self._range < 0x1000000 and self.at < self.end:
-            self._range <<= 8
-            self._code = self._code << 8 | self.source[self.at]
-            self.at += 1
-        return self._code == 0
+# The settings of a level, or none if there is no such level.
+def _settings_of(preset: int) -> list[int]:
+    level = preset & 31
+    if level > 9 or preset & ~31 not in (0, PRESET_EXTREME):
+        return []
+    size, is_fast, finder, nice, depth = _LEVELS[level]
+    if preset & PRESET_EXTREME:
+        is_fast, finder = 0, MF_BT4
+        nice, depth = (192, 0) if level in (3, 5) else (273, 512)
+    return [1 << size, is_fast, 0, finder, nice, depth, 3, 0, 2]
 
-    def _bit(self, place: int) -> int:
-        if self._range < 0x1000000:
-            if self.at == self.end:
-                self.is_short = True
-                return 0
-            self._range <<= 8
-            self._code = self._code << 8 | self.source[self.at]
-            self.at += 1
-        chance = self._chances[place]
-        bound = (self._range >> 11) * chance
-        if self._code < bound:
-            self._range = bound
-            self._chances[place] = chance + (2048 - chance >> 5)
-            return 0
-        self._range -= bound
-        self._code -= bound
-        self._chances[place] = chance - (chance >> 5)
-        return 1
-
-    def _number(self, start: int, bits: int) -> int:
-        value = 1
-        for _ in range(bits):
-            value = value << 1 | self._bit(start + value)
-        return value - (1 << bits)
-
-    # The same with the lowest bit first.
-    def _reversed(self, start: int, bits: int) -> int:
-        value, result = 1, 0
-        for at in range(bits):
-            bit = self._bit(start + value)
-            value = value << 1 | bit
-            result |= bit << at
-        return result
-
-    def _length(self, start: int, place: int) -> int:
-        if self._bit(start) == 0:
-            return self._number(start + 2 + (place << 3), 3)
-        if self._bit(start + 1) == 0:
-            return self._number(start + 130 + (place << 3), 3) + 8
-        return self._number(start + 258, 8) + 16
-
-    def _distance(self, length: int) -> int:
-        slot = self._number(_SLOTS + (min(length, 3) << 6), 6)
-        if slot < 4:
-            return slot
-        bits = (slot >> 1) - 1
-        base = (2 | slot & 1) << bits
-        if slot < 14:
-            return base + self._reversed(_MIDDLE + base - slot - 1, bits)
-        value = 0
-        for _ in range(bits - 4):
-            if self._range < 0x1000000:
-                if self.at == self.end:
-                    self.is_short = True
-                    return 0
-                self._range <<= 8
-                self._code = self._code << 8 | self.source[self.at]
-                self.at += 1
-            self._range >>= 1
-            value <<= 1
-            if self._code >= self._range:
-                self._code -= self._range
-                value |= 1
-        return base + (value << 4) + self._reversed(_ALIGN, 4)
-
-    # Reads one symbol. A byte is written at once, and a match goes to `left`. Returns whether
-    # there was one: -1 stands for the end, and -2 for data that can't be right.
-    def _next(self) -> int:
-        out, state = self.out, self._state
-        place = self.known & self._places
-        if self._bit(_IS_MATCH + (state << 4) + place) == 0:
-            before = out[-1] if self.known > 0 else 0
-            context = (self.known & self._letter_places) << self._letter_bits | before >> 8 - self._letter_bits
-            start = _LETTERS + 0x300 * context
-            symbol = 1
-            if state >= 7:
-                # The byte that a match would have given says something about this one.
-                other = out[-1 - self._recent[0]]
-                while symbol < 256:
-                    other <<= 1
-                    wanted = other >> 8 & 1
-                    bit = self._bit(start + (wanted + 1 << 8) + symbol)
-                    symbol = symbol << 1 | bit
-                    if bit != wanted:
-                        break
-            while symbol < 256:
-                symbol = symbol << 1 | self._bit(start + symbol)
-            if self.is_short:
-                return 0
-            out.append(symbol & 255)
-            self.known += 1
-            self._state = 0 if state < 4 else state - 3 if state < 10 else state - 6
-            return 1
-        first, second, third, fourth = self._recent
-        if self._bit(_IS_REPEAT + state) == 0:
-            length = self._length(_LENGTH, place)
-            distance = self._distance(length)
-            if self.is_short:
-                return 0
-            self._recent = (distance, first, second, third)
-            self._state = 7 if state < 7 else 10
-            if distance == 0xFFFFFFFF:
-                return -1
-        else:
-            if self.known == 0:
-                return -2
-            if self._bit(_IS_FIRST + state) == 0:
-                if self._bit(_IS_LONG + (state << 4) + place) == 0:
-                    if self.is_short:
-                        return 0
-                    self._state = 9 if state < 7 else 11
-                    self.left = 1
-                    return 1
-            elif self._bit(_IS_SECOND + state) == 0:
-                self._recent = (second, first, third, fourth)
-            elif self._bit(_IS_THIRD + state) == 0:
-                self._recent = (third, first, second, fourth)
+# Which filters go over the data one after the other. The last one is the compression.
+@final
+class _Chain:
+    def __init__(self, filters: list[dict[str, int]]) -> None:
+        if len(filters) > 4:
+            raise ValueError("Too many filters - liblzma supports a maximum of 4")
+        self.kinds: list[int] = []
+        self.settings: list[int] = []
+        # The bytes before the next one, for each filter that writes differences.
+        self.before: list[bytes] = []
+        for spec in filters:
+            if "id" not in spec:
+                raise ValueError('Filter specifier must have an "id" entry')
+            kind = spec["id"]
+            self.kinds.append(kind)
+            if kind == FILTER_LZMA1 or kind == FILTER_LZMA2:
+                self._read(spec, kind)
+            elif kind == FILTER_DELTA:
+                distance = spec.get("dist", 1)
+                if any(name not in ("id", "dist") for name in spec) or distance < 0 or distance >= 1 << 32:
+                    raise ValueError("Invalid filter specifier for delta filter")
+                self.before.append(bytes(distance if distance <= 256 else 0))
             else:
-                self._recent = (fourth, first, second, third)
-            length = self._length(_REPEAT_LENGTH, place)
-            if self.is_short:
-                return 0
-            self._state = 8 if state < 7 else 11
-        self.left = length + 2
-        return 1
+                RefuseLater(kind not in range(FILTER_X86, FILTER_SPARC + 1), "this filter is not supported yet")
+                raise ValueError(f"Invalid filter ID: {kind}")
 
-    # Goes on until there are so many bytes, the input ends or something is wrong. Returns what
-    # `_next` does.
-    def run(self, wanted: int) -> int:
-        out = self.out
-        while True:
-            if self.left > 0:
-                count = min(self.left, wanted - len(out))
-                start = len(out) - 1 - self._recent[0]
-                if self._recent[0] >= min(self.known, self.size):
-                    return -2
-                for at in range(start, start + count):
-                    out.append(out[at])
-                self.known += count
-                self.left -= count
-            if len(out) >= wanted:
-                return 1
-            if self.end - self.at < 24:
-                return self._last(wanted)
-            result = self._next()
-            if result < 0:
-                return result
+    def _read(self, spec: dict[str, int], kind: int) -> None:
+        preset = spec.get("preset", PRESET_DEFAULT)
+        settings = _settings_of(preset)
+        if not settings:
+            raise LZMAError(f"Invalid compression preset: {preset}")
+        settings[2] = int(kind == FILTER_LZMA1)
+        for name, value in spec.items():
+            if name in _PLACES and 0 <= value < 1 << 32:
+                # The runtime wants to know whether it is fast, and 2 is neither.
+                settings[_PLACES[name]] = {MODE_FAST: 1, MODE_NORMAL: 0}.get(value, 2) if name == "mode" else value
+            elif name != "id" and name != "preset":
+                raise ValueError("Invalid filter specifier for LZMA filter")
+        self.settings = settings
 
-    # The same if the input can end in a symbol. That symbol is read again when there is more.
-    def _last(self, wanted: int) -> int:
-        out, done = self.out, 0
-        kept = (len(out), self.known, self.at, self._range, self._code, self._state, self._recent)
-        chances = self._chances.copy()
-        limit = -1
-        while True:
-            result = 1
-            while done != limit and len(out) < wanted:
-                result = self._next()
-                if result <= 0:
-                    break
-                done += 1
-                if self.left > 0:
-                    if self._recent[0] >= min(self.known, self.size):
-                        return -2
-                    count = min(self.left, wanted - len(out))
-                    start = len(out) - 1 - self._recent[0]
-                    for at in range(start, start + count):
-                        out.append(out[at])
-                    self.known += count
-                    self.left -= count
-            if not self.is_short:
-                return result if done != limit else 0
-            self.is_short = False
-            limit = done
-            done = 0
-            size, self.known, self.at, self._range, self._code, self._state, self._recent = kept
-            del out[size:]
-            self._chances = chances
-            self.left = 0
-
-    # Whether the next symbol is the mark for the end. If it isn't, nothing happens.
-    def ends(self) -> bool:
-        if self.left > 0:
+    # Whether the filters are possible in this order.
+    def fits(self) -> bool:
+        if not self.kinds or b"" in self.before:
             return False
-        kept = (len(self.out), self.known, self.at, self._range, self._code, self._state, self._recent)
-        chances = self._chances.copy()
-        if self._next() == -1:
-            return True
-        size, self.known, self.at, self._range, self._code, self._state, self._recent = kept
-        del self.out[size:]
-        self._chances = chances
-        self.left = 0
-        self.is_short = False
-        return False
+        return self.kinds[-1] != FILTER_DELTA and all(kind == FILTER_DELTA for kind in self.kinds[:-1])
 
-def _crc64_tables() -> tuple[list[int], list[int]]:
-    low, high = [0] * 256, [0] * 256
-    for byte in range(256):
-        one, other = byte, 0
-        for _ in range(8):
-            is_odd = one & 1 == 1
-            one = one >> 1 | (other & 1) << 31
-            other >>= 1
-            if is_odd:
-                one ^= 0xD7870F42
-                other ^= 0xC96C5795
-        low[byte] = one
-        high[byte] = other
-    return low, high
+    # Whether the encoder can do what the settings say.
+    def is_possible(self) -> bool:
+        size, is_fast, _, finder, nice = self.settings[:5]
+        return 4096 <= size <= 3 << 29 and is_fast < 2 and finder in _FINDERS and 2 <= nice <= 273 and self.has_bits()
 
-_CRC64: tuple[list[int], list[int]] = _crc64_tables()
+    def has_bits(self) -> bool:
+        letters, letter_places, places = self.settings[6:]
+        return letters + letter_places <= 4 and places <= 4
 
-_HEAD, _FIRST, _BLOCK, _CHUNK, _PLAIN, _CODED, _PADDING, _CHECK, _INDEX, _FOOT, _STREAM, _DONE = range(12)
+    # The same three numbers as one.
+    def properties(self) -> int:
+        letters, letter_places, places = self.settings[6:]
+        return (places * 5 + letter_places) * 9 + letters
+
+    # Writes differences, or undoes that.
+    def apply(self, data: bytes, is_back: bool) -> bytes:
+        for at in reversed(range(len(self.before))) if is_back else range(len(self.before)):
+            before = self.before[at]
+            changed = LzmaDelta(data, before, int(is_back))
+            self.before[at] = (before + (changed if is_back else data)[-len(before):])[-len(before):]
+            data = changed
+        return data
+
+_FINDERS = (MF_HC3, MF_HC4, MF_BT2, MF_BT3, MF_BT4)
+
+# A number in groups of seven bits.
+def _written(number: int) -> bytes:
+    groups = bytearray()
+    while number > 127:
+        groups.append(number & 127 | 128)
+        number >>= 7
+    groups.append(number)
+    return bytes(groups)
+
+# With zeros behind it, up to a multiple of four bytes, and a checksum.
+def _checked(data: bytes) -> bytes:
+    data += bytes(-len(data) % 4)
+    return data + binascii.crc32(data).to_bytes(4, "little")
+
+# The size of a dictionary has at most two bits that are set. This is the first one that is large
+# enough, as a number for the header.
+def _size_number(size: int) -> int:
+    number = 0
+    while _size_of(number) < size:
+        number += 1
+    return number
+
+def _size_of(number: int) -> int:
+    return 0xFFFFFFFF if number == 40 else (2 | number & 1) << number // 2 + 11
 
 @final
-class LZMADecompressor:
+class LZMACompressor(_Packer):
     __module__ = "_lzma"
 
-    def __init__(self, format: int = 0, memlimit: int | None = None, filters: list[dict[str, int]] | None = None) -> None:
-        RefuseLater(memlimit is None, "`memlimit` is not supported yet")
-        if format == FORMAT_RAW:
-            if filters is None:
-                raise ValueError("Must specify filters for FORMAT_RAW")
-            RefuseLater(False, "`FORMAT_RAW` is not supported yet")
-        elif filters is not None:
+    def __init__(
+        self, format: int = FORMAT_XZ, check: int = -1, preset: int | None = None,
+        filters: list[dict[str, int]] | None = None,
+    ) -> None:
+        if preset is not None and filters is not None:
+            raise ValueError("Cannot specify both preset and filter chain")
+        level = PRESET_DEFAULT if preset is None else preset
+        if level < 0:
+            raise ValueError("Cannot convert negative int")
+        if level >= 1 << 32:
+            raise OverflowError("Python int too large for C uint32_t")
+        if format != FORMAT_XZ and check != -1 and check != CHECK_NONE:
+            raise ValueError("Integrity checks are only supported by FORMAT_XZ")
+        if not FORMAT_XZ <= format <= FORMAT_RAW:
+            raise ValueError(f"Invalid container format: {format}")
+        if format == FORMAT_RAW and filters is None:
+            raise ValueError("Must specify filters for FORMAT_RAW")
+        chain = _Chain([] if filters is None else filters)
+        last = FILTER_LZMA2 if format == FORMAT_XZ else FILTER_LZMA1
+        if filters is None:
+            chain.kinds.append(last)
+            chain.settings = _settings_of(level)
+            if not chain.settings:
+                raise LZMAError(f"Invalid compression preset: {level}" if format == FORMAT_ALONE else _ODD)
+            chain.settings[2] = int(last == FILTER_LZMA1)
+        elif format == FORMAT_ALONE and chain.kinds != [FILTER_LZMA1]:
+            raise ValueError("Invalid filter chain for FORMAT_ALONE - must be a single LZMA1 filter")
+        if format == FORMAT_XZ:
+            check = CHECK_CRC64 if check == -1 else check
+            if not chain.kinds or not 0 <= check <= CHECK_ID_MAX or FILTER_LZMA1 in chain.kinds:
+                raise LZMAError("Internal error")
+        elif not chain.kinds:
+            raise LZMAError("Internal error")
+        if not chain.fits() or not chain.is_possible():
+            raise LZMAError(_ODD)
+        if format == FORMAT_XZ and not is_check_supported(check):
+            raise LZMAError("Unsupported integrity check")
+        self._format = format
+        self._chain = chain
+        self._kind = max(check, CHECK_NONE)
+        self._check = _Check(self._kind)
+        self._state = bytearray()
+        self._expected = -1
+        self._packed = 0
+        self._unpacked = 0
+        # How large the header of the block is, which is only there if there is data.
+        self._header = 0
+        self._is_new = True
+        self._is_done = False
+
+    def compress(self, data: bytes | bytearray, /) -> bytes:
+        if self._is_done:
+            raise ValueError("Compressor has been flushed")
+        return self._go_on(bytes(data), False)
+
+    def flush(self) -> bytes:
+        if self._is_done:
+            raise ValueError("Repeated call to flush()")
+        return self._go_on(b"", True)
+
+    def _go_on(self, data: bytes, is_last: bool) -> bytes:
+        self._is_done = is_last
+        parts: list[bytes] = []
+        is_xz = self._format == FORMAT_XZ
+        if self._is_new:
+            self._is_new = False
+            parts.append(self._start())
+        if is_xz and data and self._header == 0:
+            header = self._block_start()
+            self._header = len(header)
+            parts.append(header)
+        if data or is_last and (not is_xz or self._header > 0):
+            settings = self._chain.settings
+            if not self._state:
+                self._state = bytearray(LzmaSize(settings, self._expected))
+            if is_xz:
+                self._check.update(data)
+            self._unpacked += len(data)
+            packed = LzmaWrite(self._state, settings, self._chain.apply(data, False), self._expected, int(is_last))
+            self._packed += len(packed)
+            parts.append(packed)
+        if is_last:
+            self._state = bytearray()
+            if is_xz:
+                parts.append(self._end())
+        return b"".join(parts)
+
+    def _start(self) -> bytes:
+        if self._format == FORMAT_XZ:
+            flags = bytes([0, self._kind])
+            return _MAGIC + flags + binascii.crc32(flags).to_bytes(4, "little")
+        if self._format == FORMAT_RAW:
+            return b""
+        size = _size_of(_size_number(self._chain.settings[0]))
+        return bytes([self._chain.properties()]) + size.to_bytes(4, "little") + b"\xff" * 8
+
+    def _block_start(self) -> bytes:
+        header = bytearray([0, len(self._chain.kinds) - 1])
+        for before in self._chain.before:
+            header.extend([FILTER_DELTA, 1, len(before) - 1])
+        header.extend([FILTER_LZMA2, 1, _size_number(self._chain.settings[0])])
+        header[0] = (len(header) + 3) // 4
+        return _checked(bytes(header))
+
+    # The end of the block, the sizes of all blocks, and where these start.
+    def _end(self) -> bytes:
+        index = b"\0\0"
+        end = b""
+        if self._header > 0:
+            size = self._header + self._packed + self._check.size
+            index = b"\0\1" + _written(size) + _written(self._unpacked)
+            end = bytes(-self._packed % 4) + self._check.digest()
+        index = _checked(index)
+        foot = (len(index) // 4 - 1).to_bytes(4, "little") + bytes([0, self._kind])
+        return end + index + binascii.crc32(foot).to_bytes(4, "little") + foot + b"YZ"
+
+_HEAD, _FIRST, _BARE, _BLOCK, _CHUNK, _PLAIN, _CODED, _PADDING, _SUM, _INDEX, _FOOT, _STREAM, _DONE = range(13)
+
+def _are_properties(value: int) -> bool:
+    return value <= 224 and value % 9 + value // 9 % 5 <= 4
+
+# How the runtime stops, see `End` there.
+_FULL, _CUT, _MARK, _WRONG = range(4)
+
+@final
+class LZMADecompressor(_Unpacker):
+    __module__ = "_lzma"
+
+    def __init__(
+        self, format: int = 0, memlimit: int | None = None, filters: list[dict[str, int]] | None = None
+    ) -> None:
+        if memlimit is not None:
+            if format == FORMAT_RAW:
+                raise ValueError("Cannot specify memory limit with FORMAT_RAW")
+            if memlimit < 0:
+                raise ValueError("Cannot convert negative int")
+            if memlimit >= 1 << 64:
+                raise OverflowError("Python int too large for C uint64_t")
+        if format == FORMAT_RAW and filters is None:
+            raise ValueError("Must specify filters for FORMAT_RAW")
+        if format != FORMAT_RAW and filters is not None:
             raise ValueError("Cannot specify filters except with FORMAT_RAW")
         if not 0 <= format <= 3:
             raise ValueError(f"Invalid container format: {format}")
+        super().__init__()
         self._format = format
         self._state = _FIRST if format == FORMAT_ALONE else _HEAD
+        self._limit = 1 << 62 if memlimit is None else memlimit
+        self._chain = _Chain([] if filters is None else filters)
         self._input = bytearray()
         self._at = 0
-        self._symbols = _Symbols()
-        self._shown = 0
-        self._most = 0
+        # For the runtime: the next places in the input and in the output, how many bytes are known, what
+        # is left of a match, the range and the code, the size of the dictionary, and new properties.
+        self._now = [0, 0, 0, 0, 0, 0, 4096, -1]
+        self._memory = bytearray()
+        self._properties = 0
+        self._parts: list[bytes] = []
+        # How many bytes the caller still takes.
+        self._room = 0
         # What a chunk still has to give, and all that a block or a file has to.
         self._left = 0
         self._after = 0
@@ -369,35 +371,38 @@ class LZMADecompressor:
         self._given = (-1, -1)
         self._blocks: list[tuple[int, int]] = []
         self._size = 0
-        self._crc = 0
-        self._crc_high = 0
-        self._hash = sha256()
+        self._sum = _Check(CHECK_NONE)
         self._problem = ""
         # Whether only the last byte of the older format is missing.
         self._is_ending = False
-        self.check = CHECK_NONE if format == FORMAT_ALONE else CHECK_UNKNOWN
-        self.eof = False
-        self.needs_input = True
-        self.unused_data = b""
+        self.check = CHECK_NONE if format == FORMAT_ALONE or format == FORMAT_RAW else CHECK_UNKNOWN
+        if format == FORMAT_RAW:
+            if not self._chain.kinds:
+                raise LZMAError("Internal error")
+            is_older = self._chain.kinds[-1] == FILTER_LZMA1
+            if not self._chain.fits() or is_older and not self._chain.has_bits():
+                raise LZMAError(_ODD)
+            self._now[6] = max(self._chain.settings[0], 4096)
+            if is_older:
+                self._now[7] = self._chain.properties()
+            self._state = _BARE if is_older else _CHUNK
 
     def decompress(self, data: bytes | bytearray, max_length: int = -1) -> bytes:
         if self.eof:
             raise EOFError("Already at end of stream")
         self._input.extend(bytes(data))
-        symbols = self._symbols
-        self._most = 1 << 62 if max_length < 0 else self._shown + max_length
+        self._room = 1 << 62 if max_length < 0 else max_length
         while self._problem == "" and self._step():
             pass
         if self._problem != "":
             raise LZMAError(self._problem)
-        done = bytes(symbols.out[self._shown:])
-        if len(symbols.out) > 2 * symbols.size + 65536:
-            del symbols.out[:len(symbols.out) - symbols.size]
-        self._shown = len(symbols.out)
+        done = b"".join(self._parts)
+        self._parts = []
         self.eof = self._state == _DONE
         if self.eof:
             self.unused_data = bytes(self._input[self._at:])
             self._input = bytearray()
+            self._memory = bytearray()
             self.needs_input = False
             return done
         # Everything that is left belongs to a part that isn't complete, unless there is no room.
@@ -407,6 +412,38 @@ class LZMADecompressor:
             self._start -= self._at
             self._at = 0
         return done
+
+    # Decodes up to so many bytes. The input ends at `end`.
+    def _run(self, count: int, end: int, may_end: bool) -> int:
+        self._make_room(count)
+        now = self._now
+        start = now[1]
+        now[0] = self._at
+        result = LzmaRead(now, self._memory, self._input, end, start + count, int(may_end))
+        self._at = now[0]
+        if now[1] > start:
+            first = LzmaHead()
+            self._give(bytes(self._memory[first + start:first + now[1]]))
+        return result
+
+    # Makes sure that there is memory for so many bytes, and a few more.
+    def _make_room(self, count: int) -> None:
+        now, first = self._now, LzmaHead()
+        size = now[6]
+        if now[1] > size + (size >> 1) + 65536:
+            del self._memory[first:first + now[1] - size]
+            now[1] = size
+        missing = first + now[1] + count + 32 - len(self._memory)
+        if missing > 0:
+            self._memory.extend(bytes(missing))
+
+    def _give(self, data: bytes) -> None:
+        if self._chain.before:
+            data = self._chain.apply(data, True)
+        self._sum.update(data)
+        self._unpacked += len(data)
+        self._room -= len(data)
+        self._parts.append(data)
 
     def _fail(self, text: str) -> bool:
         self._problem = text
@@ -440,13 +477,15 @@ class LZMADecompressor:
         if state == _CHUNK:
             return self._read_chunk()
         if state == _PLAIN:
-            out = self._symbols.out
-            count = min(self._left, len(self._input) - self._at, self._most - len(out))
+            count = min(self._left, len(self._input) - self._at, self._room)
             if count > 0:
-                self._note(self._input[self._at:self._at + count])
-                out.extend(self._input[self._at:self._at + count])
-                self._symbols.known += count
-                self._at += count
+                self._make_room(count)
+                now, part = self._now, self._take(count)
+                place = LzmaHead() + now[1]
+                self._memory[place:place + count] = part
+                now[1] += count
+                now[2] += count
+                self._give(part)
                 self._left -= count
             if self._left == 0:
                 self._state = _CHUNK
@@ -465,15 +504,17 @@ class LZMADecompressor:
                 if self._take(1) != b"\0":
                     return self._fail(_BROKEN)
                 size += 1
-            self._state = _CHECK
+            self._state = _SUM
             return True
-        if state == _CHECK:
+        if state == _SUM:
             return self._read_check()
         if state == _INDEX:
             return self._read_index()
         if state == _FOOT:
             return self._read_foot()
-        return state == _FIRST and self._read_first()
+        if state == _FIRST:
+            return self._read_first()
+        return state == _BARE and self._read_start()
 
     def _read_head(self) -> bool:
         if self._format == FORMAT_AUTO and self._has(1) and self._input[self._at] != 0xFD:
@@ -516,58 +557,52 @@ class LZMADecompressor:
         if packed in (-1, -2, 0) or unpacked in (-1, -2):
             return self._fail(_BROKEN)
         self._given = (packed, unpacked)
-        kind, properties = self._read_number(end), self._read_number(end)
-        if kind < 0 or properties < 0:
-            return self._fail(_BROKEN)
-        RefuseLater(flags & 3 == 0 and kind == FILTER_LZMA2, "filters other than `FILTER_LZMA2` are not supported yet")
-        if properties != 1 or self._at >= end or self._input[self._at] > 40:
-            return self._fail(_ODD)
-        bits = self._input[self._at]
-        self._symbols.size = 0xFFFFFFFF if bits == 40 else (2 | bits & 1) << bits // 2 + 11
-        for at in range(self._at + 1, end):
-            if self._input[at] != 0:
+        self._chain.before = []
+        for left in reversed(range((flags & 3) + 1)):
+            kind, count = self._read_number(end), self._read_number(end)
+            if kind < 0 or count < 0 or self._at + count > end:
+                return self._fail(_BROKEN)
+            RefuseLater(not FILTER_X86 <= kind <= 11, "this filter is not supported yet")
+            if kind != (FILTER_DELTA if left > 0 else FILTER_LZMA2) or count != 1:
                 return self._fail(_ODD)
+            value = self._take(1)[0]
+            if left > 0:
+                self._chain.before.append(bytes(value + 1))
+            elif value > 40:
+                return self._fail(_ODD)
+            else:
+                self._now[6] = _size_of(value)
+        if any(self._input[self._at:end]):
+            return self._fail(_ODD)
+        if self._now[6] + 66168 > self._limit:
+            return self._fail(_TOO_MUCH)
         self._at = end + 4
         self._start = self._at
         self._size = size
         self._unpacked = 0
-        self._crc = 0 if self.check == CHECK_CRC32 else 0xFFFFFFFF
-        self._crc_high = 0xFFFFFFFF
-        self._hash = sha256()
+        self._sum = _Check(self.check)
         self._needs_properties = True
         self._needs_reset = True
         self._state = _CHUNK
         return True
 
-    def _note(self, data: bytearray) -> None:
-        self._unpacked += len(data)
-        if self.check == CHECK_CRC32:
-            self._crc = binascii.crc32(data, self._crc)
-        elif self.check == CHECK_CRC64:
-            (low, high), one, other = _CRC64, self._crc, self._crc_high
-            for byte in data:
-                at = (one ^ byte) & 255
-                one = one >> 8 ^ (other & 255) << 24 ^ low[at]
-                other = other >> 8 ^ high[at]
-            self._crc = one
-            self._crc_high = other
-        elif self.check == CHECK_SHA256:
-            self._hash.update(data)
-
     def _read_chunk(self) -> bool:
         if not self._has(1):
             return False
         kind = self._input[self._at]
-        symbols = self._symbols
         if kind == 0:
             self._at += 1
+            if self._format == FORMAT_RAW:
+                self._state = _DONE
+                return False
             self._packed = self._at - self._start
             packed, unpacked = self._given
             if packed >= 0 and packed != self._packed or unpacked >= 0 and unpacked != self._unpacked:
                 return self._fail(_BROKEN)
             self._state = _PADDING
             return True
-        if 2 < kind < 128 or self._needs_reset and kind != 1 and kind < 0xE0:
+        is_new = kind == 1 or kind >= 0xE0
+        if 2 < kind < 128 or self._needs_reset and not is_new:
             return self._fail(_BROKEN)
         if self._needs_properties and 128 <= kind < 0xC0:
             return self._fail(_BROKEN)
@@ -575,9 +610,10 @@ class LZMADecompressor:
         if not self._has(size):
             return False
         head = self._take(size)
-        if kind == 1 or kind >= 0xE0:
-            symbols.known = 0
+        if is_new:
+            self._now[2] = 0
             self._needs_reset = False
+            self._needs_properties = True
         if kind < 128:
             self._left = int.from_bytes(head[1:3], "big") + 1
             self._state = _PLAIN
@@ -585,49 +621,58 @@ class LZMADecompressor:
         self._left = ((kind & 31) << 16) + int.from_bytes(head[1:3], "big") + 1
         self._after = int.from_bytes(head[3:5], "big") + 1
         if kind >= 0xC0:
-            if not symbols.set_properties(head[5]):
+            if not _are_properties(head[5]):
                 return self._fail(_BROKEN)
+            self._properties = head[5]
             self._needs_properties = False
-        elif kind >= 0xA0:
-            symbols.reset()
+        if kind >= 0xA0:
+            self._now[7] = self._properties
         # The numbers at the start are read with the first symbols.
         self._total = -1
         self._state = _CODED
         return True
 
+    # The first five bytes of the data.
+    def _begin(self) -> bool:
+        head = self._take(5)
+        self._now[4] = 0xFFFFFFFF
+        self._now[5] = int.from_bytes(head[1:], "big")
+        return head[0] == 0
+
+    # Whether the next byte is there, if one is needed.
+    def _has_next(self, end: int) -> bool:
+        return self._now[4] >= 0x1000000 or self._at < end
+
+    # Whether the code is what it has to be at the end.
+    def _is_finished(self) -> bool:
+        now = self._now
+        if now[4] < 0x1000000:
+            now[4] <<= 8
+            now[5] = (now[5] << 8 | self._take(1)[0]) & 0xFFFFFFFF
+        return now[5] == 0
+
     def _decode(self) -> bool:
-        symbols = self._symbols
         if self._total < 0:
             if self._after < 5:
                 return self._fail(_BROKEN)
             if not self._has(5):
                 return False
-            symbols.source = self._input
-            symbols.at = self._at
-            if not symbols.start():
+            if not self._begin():
                 return self._fail(_BROKEN)
-            self._at = symbols.at
             self._after -= 5
             self._total = 0
-        out = symbols.out
-        symbols.source = self._input
-        symbols.at = self._at
         is_whole = self._has(self._after)
-        symbols.end = self._at + self._after if is_whole else len(self._input)
-        before = len(out)
-        wanted = min(before + self._left, self._most)
-        result = symbols.run(wanted) if wanted > before else 1
-        count = len(out) - before
-        if count > 0:
-            self._note(out[before:])
-        self._left -= count
-        is_done = self._left == 0 and result == 1 and symbols.has_next()
-        if is_done and not symbols.is_finished():
+        start = self._at
+        end = start + self._after if is_whole else len(self._input)
+        before = self._room
+        result = self._run(min(self._left, before), end, False)
+        self._left -= before - self._room
+        is_done = self._left == 0 and result == _FULL and self._has_next(end)
+        if is_done and not self._is_finished():
             return self._fail(_BROKEN)
-        self._after -= symbols.at - self._at
-        self._at = symbols.at
+        self._after -= self._at - start
         # A chunk has to end with its last symbol, and the other way around.
-        if result < 0 or result == 0 and is_whole or is_done and (self._after > 0 or symbols.left > 0):
+        if result >= _MARK or result == _CUT and is_whole or is_done and (self._after > 0 or self._now[3] > 0):
             return self._fail(_BROKEN)
         if not is_done:
             return self._fail(_BROKEN) if is_whole and self._left == 0 else False
@@ -635,18 +680,12 @@ class LZMADecompressor:
         return True
 
     def _read_check(self) -> bool:
-        kind = self.check
-        size = 0 if kind == 0 else 4 << (kind - 1) // 3
+        size = self._sum.size
         if not self._has(size):
             return False
         given = self._take(size)
-        if kind == CHECK_CRC32 and int.from_bytes(given, "little") != self._crc:
-            return self._fail(_BROKEN)
-        if kind == CHECK_CRC64:
-            low, high = int.from_bytes(given[:4], "little"), int.from_bytes(given[4:], "little")
-            if low ^ 0xFFFFFFFF != self._crc or high ^ 0xFFFFFFFF != self._crc_high:
-                return self._fail(_BROKEN)
-        if kind == CHECK_SHA256 and given != self._hash.digest():
+        # Other kinds can't be checked.
+        if is_check_supported(self.check) and given != self._sum.digest():
             return self._fail(_BROKEN)
         self._blocks.append((self._size + self._packed + size, self._unpacked))
         self._state = _BLOCK
@@ -695,8 +734,7 @@ class LZMADecompressor:
 
     # The header of a file of the older format, which has a single part.
     def _read_first(self) -> bool:
-        symbols = self._symbols
-        if self._has(1) and not symbols.set_properties(self._input[self._at]):
+        if self._has(1) and not _are_properties(self._input[self._at]):
             return self._fail(_UNKNOWN)
         if not self._has(18):
             return False
@@ -709,173 +747,122 @@ class LZMADecompressor:
             is_usual = size == 0xFFFFFFFF or size.bit_count() <= 1 or size.bit_count() == 2 and size & size << 1 != 0
             if not is_usual or not is_unknown and (head[12] != 0 or total >= 1 << 38):
                 return self._fail(_UNKNOWN)
-        symbols.size = max(size, 4096)
+        self._now[6] = max(size, 4096)
+        self._now[7] = head[0]
+        if self._now[6] + 65984 > self._limit:
+            return self._fail(_TOO_MUCH)
         self._total = -1 if is_unknown else total
-        symbols.source = self._input
-        symbols.at = self._at
-        if not symbols.start():
+        return self._read_start()
+
+    def _read_start(self) -> bool:
+        if not self._has(5):
+            return False
+        if not self._begin():
             return self._fail(_BROKEN)
-        self._at = symbols.at
         self._state = _STREAM
         return True
 
     def _decode_all(self) -> bool:
-        symbols = self._symbols
-        out = symbols.out
-        before = len(out)
-        symbols.source = self._input
-        symbols.at = self._at
-        symbols.end = len(self._input)
-        if self._is_ending:
-            if symbols.has_next():
-                if not symbols.is_finished():
-                    return self._fail(_BROKEN)
-                self._at = symbols.at
-                self._state = _DONE
-            return False
-        wanted = self._most if self._total < 0 else min(self._most, before + self._total)
-        result = symbols.run(wanted) if wanted > before else 1
-        if result == 1 and self._total < 0 and symbols.ends():
-            result = -1
-        self._at = symbols.at
-        if self._total >= 0:
-            self._total -= len(out) - before
-        if self._total == 0 and result == 1:
-            if symbols.left > 0:
-                return self._fail(_BROKEN)
-            if not symbols.has_next():
-                return False
-            if not symbols.is_finished():
-                # The mark for the end can be there too.
-                result = symbols.run(len(out) + 1)
-                if result == 1:
-                    return self._fail(_BROKEN)
-                self._at = symbols.at
-            else:
-                result = -1
-        if result == -2:
-            return self._fail(_BROKEN)
-        if result == -1:
+        end = len(self._input)
+        result = _MARK if self._is_ending else _FULL
+        while result == _FULL and self._total != 0:
+            before = self._room
+            count = min(before, 262144)
             if self._total > 0:
+                count = min(count, self._total)
+            result = self._run(count, end, self._total < 0)
+            if self._total > 0:
+                self._total -= count if result == _FULL else before - self._room
+            if self._room == 0:
+                break
+        if self._total == 0 and result == _FULL:
+            if self._now[3] > 0:
                 return self._fail(_BROKEN)
-            if not symbols.has_next():
-                self._is_ending = True
+            if not self._has_next(end):
                 return False
-            if not symbols.is_finished():
+            if self._is_finished():
+                self._state = _DONE
+                return False
+            # The mark for the end can be there too.
+            result = self._run(1, end, False)
+            if result == _FULL:
                 return self._fail(_BROKEN)
-            self._at = symbols.at
-            self._state = _DONE
+        if result == _WRONG or result == _MARK and self._total > 0:
+            return self._fail(_BROKEN)
+        if result != _MARK:
+            return False
+        self._is_ending = not self._has_next(end)
+        if self._is_ending:
+            return False
+        if not self._is_finished():
+            return self._fail(_BROKEN)
+        self._state = _DONE
         return False
+
+def compress(
+    data: bytes | bytearray, format: int = FORMAT_XZ, check: int = -1, preset: int | None = None,
+    filters: list[dict[str, int]] | None = None,
+) -> bytes:
+    writer = LZMACompressor(format, check, preset, filters)
+    writer._expected = len(data)
+    return writer._go_on(bytes(data), True)
 
 def decompress(
     data: bytes | bytearray, format: int = 0, memlimit: int | None = None, filters: list[dict[str, int]] | None = None
 ) -> bytes:
     left = bytes(data)
-    result = bytearray()
-    is_first = True
+    parts: list[bytes] = []
     while True:
         reader = LZMADecompressor(format, memlimit, filters)
         try:
-            result.extend(reader.decompress(left))
-        except LZMAError as error:
+            part = reader.decompress(left)
+        except LZMAError:
             # What follows can be something else.
-            if not is_first and (str(error) == _UNKNOWN or not left.startswith(_MAGIC)):
+            if parts:
                 break
             raise
+        parts.append(part)
         if not reader.eof:
             raise LZMAError("Compressed data ended before the end-of-stream marker was reached")
-        is_first = False
         left = reader.unused_data
         if not left:
             break
-    return bytes(result)
+    return b"".join(parts)
 
-class LZMAFile(_MadeFile):
+class LZMAFile(_PackedFile):
     def __init__(
         self, filename: StrPath | BufferedIOBase | None = None, mode: str = "r", *, format: int | None = None,
         check: int = -1, preset: int | None = None, filters: list[dict[str, int]] | None = None,
     ) -> None:
-        super().__init__()
+        self._is_ready = False
+        writer: LZMACompressor | None = None
         if mode in ("r", "rb"):
             if check != -1:
                 raise ValueError("Cannot specify an integrity check when opening a file for reading")
             if preset is not None:
                 raise ValueError("Cannot specify a preset compression level when opening a file for reading")
         elif mode in ("w", "wb", "a", "ab", "x", "xb"):
-            RefuseLater(False, "writing files with `lzma` is not supported yet")
+            writer = LZMACompressor(FORMAT_XZ if format is None else format, check, preset, filters)
         else:
             raise ValueError(f"Invalid mode: {mode!r}")
         if filename is None:
             raise TypeError("filename must be a str, bytes, file or PathLike object")
-        self._is_own = isinstance(filename, str)
-        self._name = ""
-        self._file: BufferedIOBase = _opened(filename, "r") if isinstance(filename, str) else filename
-        if isinstance(filename, str):
-            self._name = filename
-        elif isinstance(filename, _BufferedFile):
-            self._name = filename.name
         self._format = FORMAT_AUTO if format is None else format
-        self._reader = LZMADecompressor(self._format, None, filters)
+        self._filters = filters
+        super().__init__(filename, mode.replace("b", ""), writer)
 
     def __enter__(self) -> LZMAFile:
         self._check()
         return self
 
-    @property
-    def mode(self) -> str:
-        return "rb"
+    def _new_reader(self) -> _Unpacker:
+        return LZMADecompressor(self._format, None, self._filters) if self._is_reading else _Unpacker()
 
-    @property
-    def name(self) -> str:
-        self._check()
-        return self._name
-
-    def _more(self) -> bytes:
-        while True:
-            is_new = self._reader.eof
-            data = self._reader.unused_data if is_new else b""
-            if not data and (is_new or self._reader.needs_input):
-                data = self._file.read(131072)
-                if not data:
-                    if is_new:
-                        return b""
-                    raise EOFError(_SHORT)
-            if is_new:
-                self._reader = LZMADecompressor(self._format)
-                try:
-                    part = self._reader.decompress(data, 131072)
-                except LZMAError as error:
-                    # What follows can be something else.
-                    if str(error) == _UNKNOWN or not data.startswith(_MAGIC):
-                        return b""
-                    raise
-            else:
-                part = self._reader.decompress(data, 131072)
-            if part:
-                return part
-
-    def _restart(self) -> None:
-        self._file.seek(0)
-        self._reader = LZMADecompressor(self._format)
-
-    def write(self, data: bytes | bytearray) -> int:
-        self._check()
-        raise UnsupportedOperation("File not open for writing")
-
-    def seekable(self) -> bool:
-        self._check()
-        return self._file.seekable()
-
-    def fileno(self) -> int:
-        self._check()
-        return self._file.fileno()
-
-    def close(self) -> None:
-        if self._is_closed:
-            return
-        self._is_closed = True
-        if self._is_own:
-            self._file.close()
+    def _begin(self, data: bytes) -> bytes | None:
+        try:
+            return self._reader.decompress(data, 131072)
+        except LZMAError:
+            return None
 
 def open(
     filename: StrPath | BufferedIOBase, mode: Literal["rt", "wt", "at", "xt", "tr", "tw", "ta", "tx"], *,
