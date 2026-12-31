@@ -370,6 +370,7 @@ def _filled_in(x: Any, kind: str, flags: str, width: int, precision: int, about:
             text = x
     elif kind in "diuoxX":
         if not isinstance(x, (int, float)) or isinstance(x, float) and kind not in "diu":
+            _refuse_number(x)
             wants = "a real number" if kind in "diu" else "an integer"
             raise TypeError(f"{about}: %{kind} requires {wants}, not {_shown_whole(x)}")
         whole = int(x)
@@ -379,6 +380,7 @@ def _filled_in(x: Any, kind: str, flags: str, width: int, precision: int, about:
         is_number = True
     else:
         if not isinstance(x, (int, float)):
+            _refuse_number(x)
             raise TypeError(f"{about}: %{kind} requires a real number, not {_shown_whole(x)}")
         text = _written(float(x), kind, 6 if precision < 0 else precision, "#" in flags)
         sign, text = ("-", text[1:]) if text[0] == "-" else ("", text)
@@ -1314,7 +1316,13 @@ def _no_format(x: Any, parts: str) -> Never:
                 raise ValueError("Sign not allowed with integer format specifier 'c'")
             raise ValueError("Alternate form (#) not allowed with integer format specifier 'c'")
         raise ValueError(f"Unknown format code '{kind}' for object of type '{_name(x)}'")
+    # Its class could have a `__format__`, or be based on one that does.
+    RefuseLater(_is_simple(x) or isinstance(x, (tuple, dict)), "a format for an object in an `Any` is not supported yet")
     raise TypeError(f"unsupported format string passed to {_shown(x)}.__format__")
+
+# Python asks these numbers for a format or a `float`, and nothing here does.
+def _refuse_number(x: Any) -> None:
+    RefuseLater(_name(x) not in ("Decimal", "Fraction"), "a format for this number in an `Any` is not supported yet")
 
 def _as_dict(x: Any, name: str) -> dict[str, Any]:
     if isinstance(x, dict):

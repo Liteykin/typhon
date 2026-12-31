@@ -171,6 +171,16 @@ fn stops_where_python_would_go_further() {
             "`__wrapped__` of a function",
         ),
         (
+            "from decimal import Decimal\nfrom typing import Any\n\ndef show(value: Any) -> None:\n    try:\n        \
+             print(f\"{value:.2f}\")\n    except TypeError as error:\n        print(error)\n\nshow(2.5)\nshow(Decimal(\"1.5\"))\n",
+            "a format for an object in an `Any`",
+        ),
+        (
+            "from fractions import Fraction\nfrom typing import Any\n\ndef show(value: Any) -> None:\n    try:\n        \
+             print(\"%.2f\" % value)\n    except TypeError as error:\n        print(error)\n\nshow(2.5)\nshow(Fraction(3, 2))\n",
+            "a format for this number in an `Any`",
+        ),
+        (
             "class A:\n    def __eq__(self, other: object) -> bool:\n        return True\n\nprint(1)\n\
              xs: list[A | int] = [A()]\nys: list[A | int] = [1]\nprint(xs == ys)\n",
             "an `__eq__` gets something",
