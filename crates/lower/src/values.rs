@@ -965,6 +965,27 @@ impl Builder<'_, '_, '_> {
         let is_plain = |v: Val| !self.program.plain_types(self.f.ty(v)).is_empty();
         let is_first = is_plain(a) || !is_plain(b) && self.program.has_equals(self.f.ty(a));
         let (object, other) = if is_first { (a, b) } else { (b, a) };
+        // Only an `__eq__` of the program can say something else about `None` than Python does.
+        let there = |b: &mut Self| {
+            if b.program.has_own_equals(b.f.ty(object)) {
+                return b.equal_to_object(object, other);
+            }
+            let is_there = b.is_none(other, false);
+            b.either(is_there, |b| b.equal_to_object(object, other), |b| b.constant(Constant::Bool(false)))
+        };
+        let nothing = |b: &mut Self| {
+            let is_none = b.is_none(other, true);
+            if !b.program.has_own_equals(b.f.ty(other)) {
+                return is_none;
+            }
+            b.either(is_none, |b| b.constant(Constant::Bool(true)), |b| b.equal_to_object(other, object))
+        };
+        let is_there = self.is_none(object, false);
+        self.either(is_there, there, nothing)
+    }
+
+    /// The same for an object that is there, which decides it.
+    fn equal_to_object(&mut self, object: Val, other: Val) -> Val {
         self.as_plain(object, Some(other), Constant::Bool(false), &mut |build, plain| {
             let can_be = build.can_match(build.f.ty(plain), build.f.ty(other));
             if can_be { build.compare(CompareOp::Eq, plain, other) } else { build.constant(Constant::Bool(false)) }

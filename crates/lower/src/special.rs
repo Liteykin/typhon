@@ -119,13 +119,19 @@ impl Builder<'_, '_, '_> {
                 let right = b.fit(right, sure[1]);
                 b.in_turn(special, left, right)
             };
-            if !matches!(r, Ty::Maybe(_)) || special.is_swapped {
+            if !matches!(r, Ty::Maybe(_)) {
                 return there(self);
             }
             // The other side has no method if it is `None`.
             let test = self.is_none(right, false);
-            let alone = Special { other: None, ..special };
-            return self.either(test, there, |b| b.in_turn(alone, left, right));
+            let alone = match special.is_swapped {
+                true => special.other.map(|(class, name)| Special::new(class, name)),
+                false => Some(Special { other: None, ..special }),
+            };
+            return self.either(test, there, |b| match alone {
+                Some(alone) => b.in_turn(alone, left, right),
+                None => is_same(b, false),
+            });
         }
         let test = self.is_none(left, false);
         self.either(

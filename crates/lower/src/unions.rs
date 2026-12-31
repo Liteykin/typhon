@@ -973,6 +973,12 @@ impl<'b> Builder<'b, '_, '_> {
             b.either(is_same, |b| each(b, same), |b| b.constant(no))
         };
         match (self.f.ty(part), item) {
+            (own, _) if let Some(sure) = self.is_maybe(item).filter(|_| own != item) => {
+                self.same_item(part, sure, no, &mut |b, same| {
+                    let same = b.fit(same, item);
+                    each(b, same)
+                })
+            }
             (own, Type::Float) if is_whole(own) => {
                 let same = self.float(part);
                 if_same(self, same)

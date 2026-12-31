@@ -333,13 +333,26 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         // that can be such tuples themselves would never come to an end here.
         let item = self.item_type(row);
         let can_have = |&part: &Type| part == item || self.choices(item).is_some_and(|all| all.contains(&part));
-        if parts.iter().all(can_have) {
+        let is_like_it = parts.iter().all(can_have);
+        if is_like_it && !self.f.ty(tuple).is_ref() {
             return None;
         }
         let count = parts.len() as u32;
-        let (length, wanted) = (self.part(Part::Length, row), self.int(count.into()));
-        let same = self.compare_ints(Order::Eq, length, wanted);
-        Some(self.either(same, |b| b.equal_from(tuple, row, 0..count), |b| b.constant(Constant::Bool(false))))
+        let same_items = |b: &mut Self| {
+            let (length, wanted) = (b.part(Part::Length, row), b.int(count.into()));
+            let same = b.compare_ints(Order::Eq, length, wanted);
+            b.either(same, |b| b.equal_from(tuple, row, 0..count), |b| b.constant(Constant::Bool(false)))
+        };
+        let there = |b: &mut Self| {
+            if is_like_it {
+                let tuple = b.as_row(tuple, b.f.ty(row)).expect("it is a tuple");
+                return b.compare(CompareOp::Eq, tuple, row);
+            }
+            let is_there = b.is_none(row, false);
+            b.either(is_there, same_items, |b| b.constant(Constant::Bool(false)))
+        };
+        let is_there = self.is_none(tuple, false);
+        Some(self.either(is_there, there, |b| b.is_none(row, true)))
     }
 
     fn equal_from(&mut self, tuple: Val, row: Val, mut places: std::ops::Range<u32>) -> Val {
@@ -428,7 +441,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                     let a = build.fit(a, x);
                     build.compare(CompareOp::Eq, a, b)
                 };
-                return self.either(there, inside, no);
+                return self.either(there, inside, |build| build.is_none(b, true));
             }
             [None, None] => {}
         }
@@ -506,6 +519,10 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             (_, (Some(_), None)) => self.matches(b, a, inside),
             (_, (None, Some(y))) => {
                 let (there, value) = (self.field(b, 0), self.fit(b, y));
+                if types.0.is_ref() {
+                    let equal = self.either(there, |b| b.compare(CompareOp::Eq, a, value), |b| b.is_none(a, true));
+                    return Match { equal, unclear: None };
+                }
                 let parts = self.matches(a, value, inside);
                 let unclear = parts.unclear.map(|unclear| self.both(there, unclear));
                 Match { equal: self.both(there, parts.equal), unclear }

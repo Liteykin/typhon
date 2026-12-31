@@ -1121,8 +1121,8 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     /// How many items are equal to a value.
     fn count(&mut self, list: Val, wanted: Val) -> Val {
         let ty = self.item_type(list);
-        if let Some((is_there, wanted)) = self.wider(wanted, ty) {
-            return self.unless_none(is_there, |b| b.count(list, wanted));
+        if let Some(found) = self.look_for_none(wanted, ty, 0, &mut |b, wanted| b.count(list, wanted)) {
+            return found;
         }
         let wanted = self.fit(wanted, ty);
         if ty == Type::Float {
@@ -1575,17 +1575,36 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         self.has_bytes(self.f.ty(a)) && self.has_bytes(self.f.ty(b))
     }
 
-    /// For a value that can be `None`, unlike the items of a list: whether it is there, and
-    /// what it is then.
-    fn wider(&mut self, value: Val, item: Type) -> Option<(Val, Val)> {
-        let there = self.is_maybe(self.f.ty(value)).filter(|_| self.is_maybe(item).is_none())?;
-        Some((self.field(value, 0), self.fit(value, there)))
-    }
-
-    /// What was found, or 0 because nobody looks for `None`.
-    fn unless_none(&mut self, is_there: Val, find: impl FnOnce(&mut Self) -> Val) -> Val {
-        let (found, zero) = (find(self), self.int(0));
-        self.emit(Op::Select(is_there, found, zero), Type::Int)
+    /// Looks for a value that can be `None` among items of another type. `None` is the same one in
+    /// every type, so it is the `None` of the items, or `nowhere` if they are never `None`. Everything
+    /// else is looked for without it. Nothing if the items can have such a value as it is.
+    pub fn look_for_none(
+        &mut self,
+        value: Val,
+        item: Type,
+        nowhere: i64,
+        find: &mut dyn FnMut(&mut Self, Val) -> Val,
+    ) -> Option<Val> {
+        let ty = self.f.ty(value);
+        let sure = self.is_maybe(ty)?;
+        if ty == item || self.choices(item).is_some_and(|all| all.contains(&sure)) {
+            return None;
+        }
+        let can_be_none = item.is_ref() || self.is_maybe(item).is_some() || self.choices(item).is_some();
+        let (there, nothing) = (self.new_block(), self.new_block());
+        let is_there = self.field(value, 0);
+        self.end(End::Branch(is_there, self.target(there), self.target(nothing)));
+        self.start(there);
+        let value = self.fit(value, sure);
+        let one = (find(self, value), self.block);
+        self.start(nothing);
+        let other = if can_be_none {
+            let none = self.zero(item);
+            find(self, none)
+        } else {
+            self.int(nowhere)
+        };
+        Some(self.meet_with_value(&[(one.1, one.0), (self.block, other)]))
     }
 
     /// The two places that have the whole list between them.
@@ -1596,10 +1615,16 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     /// Where between two places in a list an item is, plus one, or 0.
     fn place_of(&mut self, list: Val, item: Val, between: [Val; 2]) -> Val {
         let wanted = self.item_type(list);
-        if let Some((is_there, item)) = self.wider(item, wanted) {
-            return self.unless_none(is_there, |b| b.place_of(list, item, between));
+        if let Some(place) = self.look_for_none(item, wanted, 0, &mut |b, item| b.place_of(list, item, between)) {
+            return place;
         }
         let (routine, item) = match wanted {
+            // What the items can't have would become a `None` here.
+            _ if let (Some(from), Some(to)) = (self.choices(self.f.ty(item)), self.choices(wanted))
+                && !from.iter().all(|ty| to.contains(ty)) =>
+            {
+                (Routine::ListHasObject, self.boxed(item))
+            }
             Type::Float => (Routine::ListHasFloat, item),
             Type::Value(_) => {
                 let item = self.fit(item, wanted);
