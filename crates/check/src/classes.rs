@@ -1169,6 +1169,16 @@ impl<'t> Checker<'t, '_> {
                     _ => None,
                 })
             });
+        let is_property = |name: Sym| match base.member(name) {
+            Some(Member::Method(function)) => tree.functions[function as usize].kind == MethodKind::Property,
+            _ => false,
+        };
+        let shared = tree.shared[class.shared.range()].iter().filter(|shared| !shared.is_default);
+        if let Some(name) = shared.map(|shared| shared.name).find(|name| is_property(name.sym)) {
+            let what = format!("a value for all objects in place of the property `{}` is", tree.name(name));
+            let problem = Diagnostic::unsupported(&what, tree.name_span(name));
+            return self.report(problem.help("write a property here too"));
+        }
         let twice = own.chain(set).find(|name| is_private(name.sym) && base.member(name.sym).is_some());
         if let Some(name) = twice {
             let what = format!("`{}` in a class and in its base, each with its own meaning, is", tree.name(name));

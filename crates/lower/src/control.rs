@@ -98,8 +98,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     pub fn write_variable(&mut self, name: Name, value: Val) {
         // `items = list(items)`: from here on it is a variable like any other.
         self.scope.sources.retain(|source| source.0 != name.sym);
-        // Whoever reads one that has nothing but `None` doesn't look at what is there.
-        let value = if self.has_only_none(name) { self.int(0) } else { self.fit(value, self.variable_type(name)) };
+        let value = self.fit(value, self.variable_type(name));
         let value = self.with_name_set(name, value);
         self.keep_in_variable(name, value);
         self.empty_others(name);

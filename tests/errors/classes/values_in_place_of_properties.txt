@@ -1,0 +1,25 @@
+error[E0901]: a value for all objects in place of the property `size` is not supported yet
+   --> tests/errors/classes/values_in_place_of_properties.py:13:5
+    |
+ 13 |     size = 5
+    |     ^^^^
+    |
+help: write a property here too
+
+error[E0901]: a value for all objects in place of the property `size` is not supported yet
+   --> tests/errors/classes/values_in_place_of_properties.py:17:5
+    |
+ 17 |     size: int = 5
+    |     ^^^^
+    |
+help: write a property here too
+
+error[E0901]: a value for all objects in place of the property `size` is not supported yet
+   --> tests/errors/classes/values_in_place_of_properties.py:21:5
+    |
+ 21 |     size: ClassVar[int] = 5
+    |     ^^^^
+    |
+help: write a property here too
+
+3 errors in tests/errors/classes/values_in_place_of_properties.py

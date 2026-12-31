@@ -281,6 +281,9 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
     }
 
     fn load(&mut self, map: Val, place: Val, is_key: bool) -> Val {
+        if self.program.forms.is_nothing(self.f.ty(map), !is_key as u32) {
+            return self.nothing();
+        }
         let (slot, ty) = self.slot_in(map, is_key);
         let items = self.part(Part::Items, map);
         self.emit(Op::At(items, place, slot), ty)

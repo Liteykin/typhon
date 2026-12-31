@@ -192,6 +192,9 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         if let Op::Group(parts) = self.f.op(value) {
             return self.f.list(parts)[index as usize];
         }
+        if self.program.forms.is_nothing(self.f.ty(value), index) {
+            return self.nothing();
+        }
         let shape = match self.f.ty(value) {
             Type::Value(shape) => shape,
             // Only a tuple with many parts is an object.

@@ -209,7 +209,7 @@ impl Builder<'_, '_, '_> {
                     let length = self.part(Part::Length, whole);
                     place = self.emit(Op::Binary(Binary::Add, length, place), Type::Int);
                 }
-                self.part_in_list(of, whole, place)
+                self.item(whole, place)
             }
             Expr::OtherParts { of, before, after } => {
                 let (whole, ty) = (self.whole(of, 0), self.program.ty(id));
@@ -613,16 +613,7 @@ impl Builder<'_, '_, '_> {
             self.has_parts(of, whole, count, false);
         }
         let place = self.int(index.into());
-        self.part_in_list(of, whole, place)
-    }
-
-    /// An item of the list that a value was taken apart into. If all of them are `None`, there is nothing in it to look at.
-    fn part_in_list(&mut self, of: ExprId, list: Val, place: Val) -> Val {
-        let checked = self.program.checked;
-        match checked.known.item(self.is_apart(of).unwrap_or(checked.ty(of))) {
-            Some(Ty::None) => self.or_none(None),
-            _ => self.item(list, place),
-        }
+        self.item(whole, place)
     }
 
     /// A value that has the type of a larger expression, where it may be a plain `None`.

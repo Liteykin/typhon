@@ -1242,10 +1242,10 @@ impl Checker<'_, '_> {
         self.source(id, pair)
     }
 
-    /// The items of something, as a part of a tuple. What is always `None` could be a text.
+    /// The items of something, as a part of a tuple.
     fn part_of_pair(&mut self, items: ExprId) -> Ty {
         let item = self.items(items);
-        if item == Ty::None { self.out.known.maybe(Ty::Str) } else { item }
+        self.out.known.kept_as(item)
     }
 
     /// What a call gives one by one, if there is a loop that takes it.
