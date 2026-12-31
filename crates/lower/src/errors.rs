@@ -1205,7 +1205,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         let item = self.dispatch(class, Sym::NEXT, object, &[]);
         let around = self.tries.pop().expect("pushed above");
         self.go_on_anyway();
-        let item = item.unwrap_or_else(|| self.nothing());
+        let item = self.or_none(item);
         let go_on = self.new_block();
         self.end(End::Jump(self.target(go_on)));
         let mark = self.mark();

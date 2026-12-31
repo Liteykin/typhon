@@ -553,6 +553,6 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             self.go_back(mark);
             self.start(go_on);
         }
-        item.unwrap_or_else(|| self.nothing())
+        self.or_none(item)
     }
 }

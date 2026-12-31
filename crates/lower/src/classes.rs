@@ -407,7 +407,8 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
     pub fn set_part(&mut self, object: Val, shape: Shape, index: u32, value: Val, first: bool) {
         let ty = self.field_type(shape, index);
         let (is_ref, value) = (self.holds_objects(ty), self.fit(value, ty));
-        let old = (is_ref && !first).then(|| self.get_part(object, shape, index));
+        let has_old = is_ref && !first && !self.program.forms.is_nothing(Type::Ref(shape), index);
+        let old = has_old.then(|| self.get_part(object, shape, index));
         self.emit(Op::Set(object, self.offset(shape, index), value), Type::Nothing);
         let what = self.what_field(shape, index);
         self.forget(object, what);

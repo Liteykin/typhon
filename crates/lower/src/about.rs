@@ -89,7 +89,7 @@ impl Builder<'_, '_, '_> {
             if origin.is_none() {
                 self.value_or_nothing(object);
             }
-            return Some(self.or_none(None));
+            return Some(self.nothing());
         }
         let wanted = program.machine(Some(ty));
         Some(match (origin, program.checked.ty(object)) {
@@ -134,7 +134,7 @@ impl Builder<'_, '_, '_> {
             what => {
                 let wanted = program.checked.details.get(&id).map_or(Ty::Str, |detail| detail.1);
                 match wanted {
-                    Ty::None => self.or_none(None),
+                    Ty::None => self.nothing(),
                     _ => self.about_type(value, ty, what, program.machine(Some(wanted))),
                 }
             }

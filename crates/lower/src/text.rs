@@ -411,7 +411,7 @@ impl Builder<'_, '_, '_> {
             }
             Takes::MaybeText => {
                 let value = self.value_or_nothing(id);
-                value.unwrap_or_else(|| self.nothing())
+                self.or_none(value)
             }
             Takes::Place(_) => match self.value_or_nothing(id) {
                 Some(value) => self.widen(value),

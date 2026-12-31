@@ -522,7 +522,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
                         let item = self.dispatch(class, Sym::NEXT, object, &[]);
                         let owned: Vec<(Val, u16)> = self.owned(&source).into_iter().collect();
                         self.let_go(&owned);
-                        item.unwrap_or_else(|| self.nothing())
+                        self.or_none(item)
                     }
                     Some(_) => self.first_of(id, source, default),
                 }

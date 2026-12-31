@@ -89,12 +89,6 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         variable.ty
     }
 
-    /// Whether nothing but `None` is ever in a variable.
-    pub fn has_only_none(&self, name: Name) -> bool {
-        let found = self.locals.resolve(&self.program.checked.scope, name.sym);
-        matches!(found, Use::Local(_) | Use::Global(_)) && self.type_of_variable(name) == Some(Ty::None)
-    }
-
     pub fn write_variable(&mut self, name: Name, value: Val) {
         // `items = list(items)`: from here on it is a variable like any other.
         self.scope.sources.retain(|source| source.0 != name.sym);
