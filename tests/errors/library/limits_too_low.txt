@@ -1,0 +1,16 @@
+error[E0901]: a lower recursion limit, where an import, a class or the library can set one too, is not supported yet
+  --> tests/errors/library/limits_too_low.py:8:9
+   |
+ 8 |         sys.setrecursionlimit(500)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0901]: a lower recursion limit, where an import, a class or the library can set one too, is not supported yet
+   --> tests/errors/library/limits_too_low.py:18:13
+    |
+ 13 |     sys.setrecursionlimit(limit)
+    |     ----------------------------
+...
+ 18 |     limit = put(3)
+    |             ^^^^^^
+
+2 errors in tests/errors/library/limits_too_low.py

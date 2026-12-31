@@ -1362,6 +1362,11 @@ def _no_items(x: Any) -> Never:
     _refuse_later(x)
     raise TypeError(f"'{_shown(x)}' object is not iterable")
 
+def _no_way_back(x: Any) -> Never:
+    if _name(x) not in ("set", "frozenset"):
+        _refuse_later(x)
+    raise TypeError(f"'{_shown(x)}' object is not reversible")
+
 def _no_parts(x: Any) -> Never:
     _refuse_later(x)
     raise TypeError(f"cannot unpack non-iterable {_shown(x)} object")

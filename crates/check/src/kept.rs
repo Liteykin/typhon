@@ -25,6 +25,15 @@ pub(crate) enum Why {
     Large,
 }
 
+/// What keeps the items of an object, instead of a method that only a loop can use.
+pub(crate) struct Twin {
+    /// A method of the class, which is `_kept` if the function of the library calls that.
+    name: Sym,
+    function: &'static str,
+    /// The class of the object, or the one above it for `super()`.
+    of: Ty,
+}
+
 impl Checker<'_, '_> {
     /// Finds the class of the library that all of these objects have.
     pub(crate) fn find_iterator(&mut self) {
@@ -328,6 +337,21 @@ impl Checker<'_, '_> {
         matches!(self.tree.symbols.name(name), "keys" | "values" | "items")
     }
 
+    /// The type of the dictionary whose keys, values or entries this is, or of an object around one.
+    /// Those have an end from which `reversed` can start.
+    pub(crate) fn dictionary_viewed(&self, id: ExprId) -> Option<Ty> {
+        let Expr::Method { name, args } = self.tree[id] else { return None };
+        let ty = self.out.types[self.tree.args[args.start as usize].value.index()];
+        let has_views = |&ty: &Ty| matches!(ty, Ty::Dict(_)) || self.twin(ty, name).is_some();
+        (self.is_view(id) && self.out.known.alternatives(ty).iter().all(has_views)).then_some(ty)
+    }
+
+    /// Whether this is what `keys()`, `values()` or `items()` of an object around a dictionary gives.
+    /// That is an object as well, which says itself how long it is and what is in it.
+    pub(crate) fn is_view_of_object(&self, id: ExprId) -> bool {
+        self.clues.is_none() && matches!(self.dictionary_viewed(id), Some(Ty::Class(_)))
+    }
+
     /// The type of the object that this would be, without making it one.
     pub(crate) fn object_if_kept(&mut self, id: ExprId, ty: Ty) -> Option<Ty> {
         let Ty::Each(_) = ty else { return Some(ty) };
@@ -485,7 +509,28 @@ impl Checker<'_, '_> {
     /// `keys` can be a generator, and nobody sees when it starts. Something that is kept is a view,
     /// or it looks right away at what it goes over.
     fn kept_twin(&mut self, id: ExprId, object: ExprId, method: Sym) -> Option<Ty> {
-        let (twin, function) = match self.tree.symbols.name(method) {
+        let found = self.out.types[object.index()];
+        let twin = self.twin(found, method)?;
+        if self.clues.is_none() && !self.replacing(object, method).is_empty() {
+            return self.split_kept(id, object, method);
+        }
+        if twin.name != Sym::KEPT {
+            return self.own_method_at_last(id, twin.name, twin.of);
+        }
+        let ty = twin.of;
+        let (_, kept) = self.out.known.special(ty, Sym::KEPT)?;
+        let (key, value) = self.out.known.entry(self.out.signatures[kept as usize].returns?)?;
+        let gives_keys = matches!(twin.function, "_iter_of" | "_reversed_of");
+        let types = if gives_keys { vec![ty, key] } else { vec![ty, key, value] };
+        if let Some(function) = self.library_for(id, twin.function, types)? {
+            self.becomes_exact_call(id, function, &[object]);
+        }
+        Some(Ty::Unknown)
+    }
+
+    /// What there is for that in the class of the object.
+    pub(crate) fn twin(&self, found: Ty, method: Sym) -> Option<Twin> {
+        let (name, function) = match self.tree.symbols.name(method) {
             "__iter__" => (Sym::KEPT_ITER, "_iter_of"),
             "__reversed__" => (Sym::KEPT_REVERSED, "_reversed_of"),
             "keys" => (Sym::KEPT_KEYS, "_keys_of"),
@@ -493,31 +538,19 @@ impl Checker<'_, '_> {
             "items" => (Sym::KEPT_ITEMS, "_items_of"),
             _ => return None,
         };
-        let found = self.out.types[object.index()];
-        let ty = match found {
+        let of = match found {
             Ty::Super(class) => Ty::Class(self.out.known.classes[class as usize].base?),
             _ => found,
         };
-        // A class below it can have its own method.
-        let owner = |checker: &Self, name: Sym| {
-            let (_, function) = checker.out.known.special(ty, name)?;
-            checker.tree.functions[function as usize].class
+        let owner = |name: Sym| {
+            let (_, function) = self.out.known.special(of, name)?;
+            self.tree.functions[function as usize].class
         };
-        let known = owner(self, method)?;
-        if owner(self, twin) == Some(known) {
-            return self.own_method_at_last(id, twin, ty);
+        let known = owner(method)?;
+        if owner(name) == Some(known) {
+            return Some(Twin { name, function, of });
         }
-        if owner(self, Sym::KEPT) != Some(known) || ty != found {
-            return None;
-        }
-        let (_, kept) = self.out.known.special(ty, Sym::KEPT)?;
-        let (key, value) = self.out.known.entry(self.out.signatures[kept as usize].returns?)?;
-        let gives_keys = matches!(twin, Sym::KEPT_ITER | Sym::KEPT_REVERSED);
-        let types = if gives_keys { vec![ty, key] } else { vec![ty, key, value] };
-        if let Some(function) = self.library_for(id, function, types)? {
-            self.becomes_exact_call(id, function, &[object]);
-        }
-        Some(Ty::Unknown)
+        (owner(Sym::KEPT) == Some(known) && of == found).then_some(Twin { name: Sym::KEPT, function, of })
     }
 
     /// What a variable or an attribute without a type holds that is set to this.

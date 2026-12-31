@@ -13,6 +13,7 @@ use crate::generics::Open;
 use crate::hooks::has_hooks;
 use crate::inside::Native;
 use crate::lessons::Lessons;
+use crate::limits::Depth;
 use crate::literals::Literals;
 use crate::mixins::Rest;
 use crate::narrow::{Fact, Guarded, Paths};
@@ -283,6 +284,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             made: Default::default(),
             gives_new: Default::default(),
             counts_calls: false,
+            depth: Depth::Module,
             no_init: Default::default(),
             alike: Default::default(),
             ends_early: Default::default(),
@@ -564,6 +566,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         self.find_stops();
         self.check_natives();
         self.check_asked();
+        self.out.depth = self.find_depth();
         self.flow = module;
         self.check_module_calls();
         self.type_places();
@@ -661,7 +664,7 @@ impl<'t, 'a> Checker<'t, 'a> {
                     if self.current.is_some() || !is_other() {
                         self.variable(name);
                     }
-                    if let Some(number) = self.own_number(name) {
+                    if let Some(number) = self.own_number(name.sym) {
                         self.variables[number as usize].is_deleted = true;
                     }
                     StmtId(at.0 + 1)
@@ -1677,10 +1680,15 @@ impl<'t, 'a> Checker<'t, 'a> {
         }
         if self.current.is_some() {
             // One that is no variable of this function was set outside of it.
-            return self.own_number(target).is_none_or(|number| self.variables[number as usize].cell.is_some());
+            return self.own_number(target.sym).is_none_or(|number| self.variables[number as usize].cell.is_some());
         }
+        self.is_global_somewhere(target.sym)
+    }
+
+    /// Whether any function declares a name with `global`.
+    pub(crate) fn is_global_somewhere(&self, name: Sym) -> bool {
         let global = |stmt: &Stmt| if let StmtKind::Global(name) = stmt.kind { Some(name.sym) } else { None };
-        self.globals.get_or_init(|| tree.stmts.iter().filter_map(global).collect()).contains(&target.sym)
+        self.globals.get_or_init(|| self.tree.stmts.iter().filter_map(global).collect()).contains(&name)
     }
 
     /// The type of what stands right of `op=`. A list takes all items that a loop would get.
@@ -1883,13 +1891,13 @@ impl<'t, 'a> Checker<'t, 'a> {
 
     /// The number of a variable that the current scope sets.
     pub(crate) fn slot(&self, name: Name) -> u32 {
-        self.own_number(name).expect("assigned names were collected first")
+        self.own_number(name.sym).expect("assigned names were collected first")
     }
 
-    fn own_number(&self, name: Name) -> Option<u32> {
+    pub(crate) fn own_number(&self, name: Sym) -> Option<u32> {
         match self.current {
-            Some(_) => self.locals.get(name.sym),
-            None => match self.out.scope.get(name.sym) {
+            Some(_) => self.locals.get(name),
+            None => match self.out.scope.get(name) {
                 Use::Global(number) => Some(number),
                 _ => None,
             },
@@ -1899,7 +1907,7 @@ impl<'t, 'a> Checker<'t, 'a> {
     /// `del name`
     fn delete(&mut self, name: Name) {
         let is_set = |number: u32| self.variables[number as usize].first != name.at;
-        if self.outer.contains(&name.sym) || !self.own_number(name).is_some_and(is_set) {
+        if self.outer.contains(&name.sym) || !self.own_number(name.sym).is_some_and(is_set) {
             let what = format!("`del` of `{}` is", self.tree.name(name));
             return self.report(Diagnostic::unsupported(&what, self.tree.name_span(name)));
         }

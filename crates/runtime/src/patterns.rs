@@ -355,9 +355,9 @@ impl Search<'_> {
 
 fn is_kind(kind: Kind, letter: char) -> bool {
     match kind {
-        Kind::Digit => unicode::has(unicode::DECIMAL, letter),
+        Kind::Digit => unicode::DECIMAL.has(letter as u32),
         Kind::Space => is_space(letter),
-        Kind::Word => unicode::has(unicode::ALPHA, letter) || unicode::has(unicode::NUMERIC, letter),
+        Kind::Word => unicode::ALPHA.has(letter as u32) || unicode::NUMERIC.has(letter as u32),
     }
 }
 

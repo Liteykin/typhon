@@ -38,6 +38,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - run: python3 tests/support/test_affected.py
+      - run: python3 tests/support/test_website.py
       # For a pull request, HEAD is its merge into `main`, and HEAD^ is `main`.
       - id: affected
         if: github.event_name == 'pull_request'

@@ -7,12 +7,19 @@ use crate::format::write_quoted;
 use crate::lists::{Texts, no_memory};
 use crate::marks::marks;
 use crate::objects::{Ref, drop};
-use crate::text::{Text, can_have, characters, empty, find, find_last, new, part_of, start, text_of_part};
+use crate::text::{
+    Draft, Text, can_have, changed, characters, empty, find, find_last, new, part_of, start, text_of_part,
+};
+use crate::unicode::{
+    ALPHA, CASED, Changes, DECIMAL, DIGIT, IN_NAME, LOWER, Letters, NUMERIC, PRINTABLE, STARTS_NAME, TITLE, TO_FOLD,
+    TO_LOWER, TO_SWAPPED, TO_TITLE, TO_UPPER, UPPER, steps::all, switched,
+};
 use crate::word::{self, Word};
 use crate::{exports, limbs, text, unicode};
 use alloc::{borrow::Cow, format, string::String, vec::Vec};
+use core::cell::Cell;
+use core::ops::Range;
 use typhon_abi::Failure;
-use typhon_abi::format::{CAPITALIZE, FOLD, SWAP, TESTS};
 use typhon_abi::reading::{self, is_space};
 
 /// The argument of a method, if there is one.
@@ -400,95 +407,153 @@ pub fn upper(cx: &mut Context, text: Text) -> Ref {
     if text.is_ascii() {
         return text::mapped(cx, text, |byte| byte.to_ascii_uppercase());
     }
-    let mut out = String::with_capacity(text.size());
-    text.str().chars().for_each(|letter| unicode::add_upper(letter, &mut out));
-    new(cx, &[&out])
+    change_by(cx, text, &TO_UPPER)
 }
 
 pub fn lower(cx: &mut Context, text: Text) -> Ref {
     if text.is_ascii() {
         return text::mapped(cx, text, |byte| byte.to_ascii_lowercase());
     }
-    let mut out = String::with_capacity(text.size());
-    text.str().char_indices().for_each(|(at, letter)| unicode::add_lower(text.str(), at, letter, &mut out));
-    new(cx, &[&out])
+    change_by(cx, text, &TO_LOWER)
 }
 
-pub fn change_case(cx: &mut Context, text: Text, how: i64) -> Ref {
+/// For comparisons that ignore the case.
+pub fn fold(cx: &mut Context, text: Text) -> Ref {
+    if text.is_ascii() { lower(cx, text) } else { change_by(cx, text, &TO_FOLD) }
+}
+
+pub fn swap_case(cx: &mut Context, text: Text) -> Ref {
     if text.is_ascii() {
-        match how {
-            SWAP => return text::mapped(cx, text, |b| if b.is_ascii_alphabetic() { b ^ b' ' } else { b }),
-            FOLD => return text::mapped(cx, text, |byte| byte.to_ascii_lowercase()),
-            _ => {}
-        }
+        return text::mapped(cx, text, |byte| switched(byte, byte.is_ascii_alphabetic()));
     }
-    let (mut out, mut in_word) = (String::with_capacity(text.size()), false);
-    for (at, letter) in text.str().char_indices() {
-        let is_large = match how {
-            FOLD => {
-                unicode::add_fold(letter, &mut out);
-                continue;
-            }
-            SWAP if unicode::has(unicode::LOWER, letter) => {
-                unicode::add_upper(letter, &mut out);
-                continue;
-            }
-            SWAP if !unicode::has(unicode::UPPER, letter) => {
-                out.push(letter);
-                continue;
-            }
-            SWAP => false,
-            CAPITALIZE => at == 0,
-            _ => !in_word,
-        };
-        if is_large {
-            unicode::add_title(letter, &mut out);
-        } else {
-            unicode::add_lower(text.str(), at, letter, &mut out);
-        }
-        in_word = unicode::has(unicode::CASED, letter);
-    }
-    new(cx, &[&out])
+    change_by(cx, text, &TO_SWAPPED)
 }
 
-pub fn is(_: &mut Context, text: Text, what: i64) -> i64 {
-    let what = TESTS[what as usize];
-    let all = text.str();
-    let has = |table, letter| unicode::has(table, letter);
-    let is_all = |test: &dyn Fn(char) -> bool| !all.is_empty() && all.chars().all(test);
-    let is_large = |c| has(unicode::UPPER, c) || has(unicode::TITLE, c);
-    let found = match what {
-        "isascii" => text.is_ascii(),
-        "isspace" => is_all(&is_space),
-        "isprintable" => all.chars().all(text::is_printable),
-        "isalnum" => is_all(&|c| has(unicode::ALPHA, c) || has(unicode::NUMERIC, c)),
-        "isalpha" => is_all(&|c| has(unicode::ALPHA, c)),
-        "isdecimal" => is_all(&|c| has(unicode::DECIMAL, c)),
-        "isdigit" => is_all(&|c| has(unicode::DIGIT, c)),
-        "isnumeric" => is_all(&|c| has(unicode::NUMERIC, c)),
-        "isidentifier" => {
-            let mut letters = all.chars();
-            letters.next().is_some_and(|c| has(unicode::STARTS_NAME, c)) && letters.all(|c| has(unicode::IN_NAME, c))
-        }
-        "islower" => all.chars().any(|c| has(unicode::LOWER, c)) && !all.chars().any(is_large),
-        "isupper" => {
-            all.chars().any(|c| has(unicode::UPPER, c))
-                && !all.chars().any(|c| has(unicode::LOWER, c) || has(unicode::TITLE, c))
-        }
-        _ => {
-            // Every word starts with its only uppercase letter.
-            let (mut in_word, mut any) = (false, false);
-            let fits = |letter: char| {
-                let is_large = is_large(letter);
-                let is_right = if is_large { !in_word } else { in_word || !has(unicode::LOWER, letter) };
-                in_word = is_large || has(unicode::LOWER, letter);
-                any |= in_word;
-                is_right
-            };
-            all.chars().all(fits) && any
-        }
+/// Makes the first letter large, and all others small.
+pub fn capitalize(cx: &mut Context, text: Text) -> Ref {
+    let first = text.str().chars().next().map_or(0, char::len_utf8);
+    changed(cx, text, |cx, new| {
+        change_part(cx, new, text, 0..first, &TO_TITLE)?;
+        change_part(cx, new, text, first..text.size(), &TO_LOWER)
+    })
+}
+
+fn change_by(cx: &mut Context, text: Text, changes: &Changes) -> Ref {
+    changed(cx, text, |cx, new| change_part(cx, new, text, 0..text.size(), changes))
+}
+
+/// Adds a part of a text with each letter changed. All of them share this code.
+#[inline(never)]
+fn change_part(cx: &mut Context, new: &mut Draft, text: Text, part: Range<usize>, changes: &Changes) -> Option<()> {
+    let start = part.start;
+    let bytes = &text.str().as_bytes()[part];
+    new.add_changed(cx, bytes, |byte| changes.of_ascii(byte), |code, at| changes.of(code, text.str(), start + at))
+}
+
+/// Makes the first letter of each word large, and all others small.
+pub fn title(cx: &mut Context, text: Text) -> Ref {
+    // The next letter is large if the one before isn't in a word.
+    let in_word = Cell::new(false);
+    changed(cx, text, |cx, new| {
+        new.add_changed(
+            cx,
+            text.str().as_bytes(),
+            |byte| {
+                let small = byte.to_ascii_lowercase();
+                let is_letter = small.is_ascii_lowercase();
+                switched(small, is_letter & !in_word.replace(is_letter))
+            },
+            #[inline(always)]
+            |code, at| {
+                let changes = if in_word.replace(CASED.has(code)) { &TO_LOWER } else { &TO_TITLE };
+                changes.of(code, text.str(), at)
+            },
+        )
+    })
+}
+
+/// Whether there are letters, and all of them pass a test.
+#[inline(always)]
+fn has_all(text: Text, ascii: impl Fn(u8) -> bool + Copy, other: impl Fn(u32) -> bool + Copy) -> i64 {
+    (text.size() > 0 && all(text.str(), ascii, other)) as i64
+}
+
+/// Whether a letter is neither in the other case nor in title case. As a call, because its two looks
+/// would otherwise be done in advance for each letter.
+#[inline(never)]
+fn has_no_case(code: u32, other: &Letters) -> bool {
+    !other.has(code) && !TITLE.has(code)
+}
+
+/// Whether there are letters of one case, and none of the other one. Nearly all letters of a text
+/// that has only one case need a single look at the first table.
+#[inline(always)]
+fn has_only(text: Text, case: (fn(&u8) -> bool, &Letters), other: (fn(&u8) -> bool, &Letters)) -> i64 {
+    let fits = |code| case.1.has(code) || has_no_case(code, other.1);
+    let has_other = !all(text.str(), |byte| !other.0(&byte), fits);
+    let has_none = || all(text.str(), |byte| !case.0(&byte), |code| !case.1.has(code));
+    (!has_other && !has_none()) as i64
+}
+
+pub fn is_alnum(_: &mut Context, text: Text) -> i64 {
+    has_all(text, |byte| byte.is_ascii_alphanumeric(), |code| ALPHA.has(code) || NUMERIC.has(code))
+}
+
+pub fn is_alpha(_: &mut Context, text: Text) -> i64 {
+    has_all(text, |byte| byte.is_ascii_alphabetic(), |code| ALPHA.has(code))
+}
+
+pub fn is_ascii(_: &mut Context, text: Text) -> i64 {
+    text.is_ascii() as i64
+}
+
+pub fn is_decimal(_: &mut Context, text: Text) -> i64 {
+    has_all(text, |byte| byte.is_ascii_digit(), |code| DECIMAL.has(code))
+}
+
+pub fn is_digit(_: &mut Context, text: Text) -> i64 {
+    has_all(text, |byte| byte.is_ascii_digit(), |code| DIGIT.has(code))
+}
+
+pub fn is_identifier(_: &mut Context, text: Text) -> i64 {
+    let starts_name = text.str().chars().next().is_some_and(|first| STARTS_NAME.has(first.into()));
+    let in_name = |byte: u8| byte.is_ascii_alphanumeric() | (byte == b'_');
+    if starts_name { has_all(text, in_name, |code| IN_NAME.has(code)) } else { 0 }
+}
+
+pub fn is_lower(_: &mut Context, text: Text) -> i64 {
+    has_only(text, (u8::is_ascii_lowercase, &LOWER), (u8::is_ascii_uppercase, &UPPER))
+}
+
+pub fn is_numeric(_: &mut Context, text: Text) -> i64 {
+    has_all(text, |byte| byte.is_ascii_digit(), |code| NUMERIC.has(code))
+}
+
+pub fn is_printable(_: &mut Context, text: Text) -> i64 {
+    all(text.str(), |byte| matches!(byte, b' '..=b'~'), |code| PRINTABLE.has(code)) as i64
+}
+
+pub fn is_all_space(_: &mut Context, text: Text) -> i64 {
+    (text.size() > 0 && text.str().chars().all(is_space)) as i64
+}
+
+/// Whether every word starts with its only uppercase letter.
+pub fn is_title(_: &mut Context, text: Text) -> i64 {
+    let (mut in_word, mut any) = (false, false);
+    let fits = |letter: char| {
+        let code = letter.into();
+        let is_small = LOWER.has(code);
+        let is_large = !is_small && (UPPER.has(code) || TITLE.has(code));
+        let is_right = if in_word { !is_large } else { !is_small };
+        in_word = is_large || is_small;
+        any |= in_word;
+        is_right
     };
-    found as i64
+    (text.str().chars().all(fits) && any) as i64
+}
+
+pub fn is_upper(_: &mut Context, text: Text) -> i64 {
+    has_only(text, (u8::is_ascii_uppercase, &UPPER), (u8::is_ascii_lowercase, &LOWER))
 }
 
 /// Fails because `ord` got a text of another length.

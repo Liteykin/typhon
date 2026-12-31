@@ -50,4 +50,8 @@ check(0xA600, 0xA800)
 
 check(0x1E00, 0x2000)
 check(0x1D600, 0x1D800)
+check(0x10A0, 0x1100)
+check(0x2C00, 0x2E00)
+check(0xAB00, 0xAC00)
+check(0x10400, 0x10500)
 print(int("٣٤"), int("-१२३"), float("３.５"), "٣".isdigit(), "½".isnumeric(), "ΑΣ ΣΑΣ".lower(), "ὈΔΥΣΣΕΎΣ".title())

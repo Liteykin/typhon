@@ -494,14 +494,28 @@ routines! {
     /// Where each part of a text ends that a person sees as one letter.
     LettersTogether(Text) -> Text Makes;
     TextLower(Text) -> Text Fails;
-    /// The number is one of those in [`crate::format`].
-    TextCase(Text, Int) -> Text Fails;
+    /// For comparisons that ignore the case.
+    TextFold(Text) -> Text Fails;
+    TextSwap(Text) -> Text Fails;
+    TextTitle(Text) -> Text Fails;
+    TextCapitalize(Text) -> Text Fails;
     /// Pads to a width with a character: 1 at the start, 2 at the end, 3 on both sides.
     TextPad(Text, Int, Text, Int) -> Text Fails;
     TextZeros(Text, Int) -> Text Fails;
     TextTabs(Text, Int) -> Text Fails;
-    /// The number is an index in [`crate::format::TESTS`].
-    TextIs(Text, Int) -> Int Fails;
+    // Each test only brings the tables into a program that it needs.
+    TextIsAlnum(Text) -> Int Reads;
+    TextIsAlpha(Text) -> Int Reads;
+    TextIsAscii(Text) -> Int Reads;
+    TextIsDecimal(Text) -> Int Reads;
+    TextIsDigit(Text) -> Int Reads;
+    TextIsIdentifier(Text) -> Int Reads;
+    TextIsLower(Text) -> Int Reads;
+    TextIsNumeric(Text) -> Int Reads;
+    TextIsPrintable(Text) -> Int Reads;
+    TextIsSpace(Text) -> Int Reads;
+    TextIsTitle(Text) -> Int Reads;
+    TextIsUpper(Text) -> Int Reads;
     /// Takes a text and a base, and 1 if the message about a wrong text isn't needed.
     TextToInt(Text, Int, Int) -> Int Grows;
     WordOfText(Text, Int) -> Word Fails;

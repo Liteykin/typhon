@@ -117,7 +117,8 @@ fn cost(program: &Program, ir: &Function, routine: Routine, args: &[Val], result
         SetCombine => "makes a set, and looks up every key",
 
         TextAdd | TextEnd | TextRepeat | TextSlice | TextWithoutStart | TextWithoutEnd => "makes a text",
-        TextStrip | TextUpper | TextLower | TextCase | TextPad | TextZeros | TextTabs | TextReplace => "makes a text",
+        TextStrip | TextUpper | TextLower | TextFold | TextSwap | TextTitle | TextCapitalize | TextPad | TextZeros
+        | TextTabs | TextReplace => "makes a text",
         TextJoin => "makes a text, once it knows how long all of them are",
         TextSplit | TextSplitLast | TextLines | ErrorArguments => "makes a list and a text for each part",
         TextPartition => "makes three texts",

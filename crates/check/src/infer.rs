@@ -1509,8 +1509,9 @@ impl Checker<'_, '_> {
 
     #[inline]
     fn compare(&mut self, op: CompareOp, left: ExprId, right: ExprId) {
-        let is_loop =
-            matches!(self.out.types[right.index()], Ty::Each(_)) && matches!(op, CompareOp::In | CompareOp::NotIn);
+        let is_loop = matches!(self.out.types[right.index()], Ty::Each(_))
+            && matches!(op, CompareOp::In | CompareOp::NotIn)
+            && !self.is_view_of_object(right);
         let (l, r) =
             (self.out.types[left.index()], if is_loop { self.out.types[right.index()] } else { self.value(right) });
         let (l, r) = match op {

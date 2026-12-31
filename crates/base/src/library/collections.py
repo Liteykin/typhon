@@ -799,7 +799,7 @@ class OrderedDict[K, V]:
         return self._each_key(self._state)
 
     def _kept_reversed(self) -> Iterator[K]:
-        return self._each_back(self._state)
+        return self._each_key_back(self._state)
 
     def _kept_keys(self) -> _OrderedKeys[K, V]:
         return _OrderedKeys(self)
@@ -823,15 +823,28 @@ class OrderedDict[K, V]:
             yield self._keys[place], self._values[place]
 
     def __reversed__(self) -> Iterator[K]:
-        yield from self._each_back(self._state)
+        for place in self._each_back(self._state):
+            yield self._keys[place]
 
-    def _each_back(self, state: int) -> Iterator[K]:
+    def _each_key_back(self, state: int) -> Iterator[K]:
+        for place in self._each_back(state):
+            yield self._keys[place]
+
+    def _each_value_back(self, state: int) -> Iterator[V]:
+        for place in self._each_back(state):
+            yield self._values[place]
+
+    def _each_entry_back(self, state: int) -> Iterator[tuple[K, V]]:
+        for place in self._each_back(state):
+            yield self._keys[place], self._values[place]
+
+    def _each_back(self, state: int) -> Iterator[int]:
         place = self._before[0]
         while place != 0:
             if self._state != state:
                 raise RuntimeError("OrderedDict mutated during iteration")
             before = self._before[place]
-            yield self._keys[place]
+            yield place
             place = before
 
     def __len__(self) -> int:
@@ -894,6 +907,9 @@ class _OrderedKeys[K, V]:
     def __reversed__(self) -> Iterator[K]:
         yield from reversed(self._items)
 
+    def _kept_reversed(self) -> Iterator[K]:
+        return self._items._each_key_back(self._items._state)
+
     def __repr__(self) -> str:
         return f"odict_keys({list(self._items)})"
 
@@ -948,8 +964,10 @@ class _OrderedValues[K, V]:
         return self._items._each_value(self._items._state)
 
     def __reversed__(self) -> Iterator[V]:
-        for key in reversed(self._items):
-            yield self._items[key]
+        yield from self._items._each_value_back(self._items._state)
+
+    def _kept_reversed(self) -> Iterator[V]:
+        return self._items._each_value_back(self._items._state)
 
     def __repr__(self) -> str:
         return f"odict_values({list(self._items.values())})"
@@ -972,8 +990,10 @@ class _OrderedItems[K, V]:
         return self._items._each_entry(self._items._state)
 
     def __reversed__(self) -> Iterator[tuple[K, V]]:
-        for key in reversed(self._items):
-            yield key, self._items[key]
+        yield from self._items._each_entry_back(self._items._state)
+
+    def _kept_reversed(self) -> Iterator[tuple[K, V]]:
+        return self._items._each_entry_back(self._items._state)
 
     def __repr__(self) -> str:
         return f"odict_items({list(self._items.items())})"
