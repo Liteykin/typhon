@@ -666,9 +666,18 @@ impl Checker<'_, '_> {
                 let mut all = [l, r].into_iter().filter_map(|ty| known.class_number(ty));
                 let has_it = |c: u16| known.classes[c as usize].method(Sym::EQ).is_some();
                 let is_partial = all.any(|class| !known.family(class).all(has_it));
-                // Only the running program knows what a union has, and compares that in its own way.
-                if is_partial && [l, r].iter().any(|&ty| matches!(known.sure(ty), Ty::Union(_))) {
+                // Only the running program knows what a union has, and compares that in its own way. An
+                // object in there with a method of its own can be the first one to ask.
+                let has = |ty: Ty, name| known.alternatives(ty).iter().any(|&ty| known.any_special(ty, name));
+                let has_other_way = op == CompareOp::Ne && [l, r].iter().any(|&ty| has(ty, Sym::NE));
+                let in_turn = |ty: Ty| is_partial || !has_other_way && has(ty, Sym::EQ);
+                if [l, r].iter().any(|&ty| matches!(known.sure(ty), Ty::Union(_)) && in_turn(ty)) {
                     [l, r].into_iter().for_each(|ty| self.ask(right, ty, Sym::EQ));
+                    for (own, other) in [(l, r), (r, l)] {
+                        for part in self.out.known.alternatives(own) {
+                            self.accepts(right, part, Sym::EQ, other);
+                        }
+                    }
                     return true;
                 }
                 if is_partial && let Some(special) = self.partial_equality(l, r, op == CompareOp::Ne) {
