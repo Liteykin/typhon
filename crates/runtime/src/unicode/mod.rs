@@ -1,119 +1,110 @@
 //! What Python knows about letters outside of ASCII.
 //!
-//! The tables are small rather than fast: each is a list of numbers that is read from the start,
-//! where the ASCII letters are.
+//! A table finds something about a letter in at most three steps, and is small because most parts
+//! of Unicode look alike: equal parts of it are there once.
 
 pub mod letters;
+pub mod steps;
 #[rustfmt::skip]
 mod tables;
 
-use alloc::string::String;
 pub use tables::*;
 
-/// How some letters become others. A letter that isn't here stays the same, or becomes what another
-/// table says.
+/// All letters before this one have one or two bytes in UTF-8.
+const TWO_BYTES: usize = 0x800;
+
+/// A byte for each place.
+struct Table<const NEAR: usize> {
+    /// The first places, for all letters that have one or two bytes in UTF-8.
+    first: &'static [u8; NEAR],
+    /// The others are in blocks of 16, and groups of 16 blocks. This says which group comes when.
+    /// After the last one, all bytes are 0.
+    order: &'static [u8],
+    groups: &'static [[u8; 16]],
+    blocks: &'static [[u8; 16]],
+}
+
+impl<const NEAR: usize> Table<NEAR> {
+    #[inline(always)]
+    fn at(&self, place: usize) -> u8 {
+        if let Some(&found) = self.first.get(place) {
+            return found;
+        }
+        let Some(&group) = self.order.get(place >> 8) else { return 0 };
+        let block = self.groups[group as usize][place >> 4 & 15];
+        self.blocks[block as usize][place & 15]
+    }
+}
+
+/// The letters with a property, as one bit for each letter.
+pub struct Letters(Table<{ TWO_BYTES / 8 }>);
+
+impl Letters {
+    /// Whether the letter with this code is one of them.
+    #[inline(always)]
+    pub fn has(&self, code: u32) -> bool {
+        self.0.at(code as usize >> 3) >> (code & 7) & 1 != 0
+    }
+}
+
+/// What letters become.
 pub struct Changes {
-    ranges: &'static [u8],
-    /// Letters that become several. Each one is followed by its result, and then a space.
-    several: &'static str,
+    /// The number of the change for each letter.
+    table: Table<TWO_BYTES>,
+    /// What the first changes add to the code of a letter.
+    adds: &'static [i32],
+    /// The letters that the other changes put there instead, with zeros after the last one.
+    several: &'static [[u16; 3]],
+    /// Whether the uppercase letters of ASCII change, and the lowercase ones.
+    ascii: [bool; 2],
+    /// Whether a large sigma ends a word. If so, it only becomes the second one of its letters, and
+    /// otherwise the first one.
+    sigma: Option<fn(&str, usize) -> bool>,
 }
 
-struct Numbers(&'static [u8]);
+/// What one letter becomes.
+#[derive(Clone, Copy)]
+pub enum Change {
+    /// The letter with this code.
+    One(u32),
+    /// These letters, with zeros after the last one.
+    Several(&'static [u16; 3]),
+}
 
-impl Iterator for Numbers {
-    type Item = u32;
+impl Changes {
+    #[inline(always)]
+    pub fn of_ascii(&self, byte: u8) -> u8 {
+        let [large, small] = self.ascii;
+        // Letters only differ from their other form in this bit.
+        byte ^ u8::from(large & byte.is_ascii_uppercase() | small & byte.is_ascii_lowercase()) << 5
+    }
 
-    fn next(&mut self) -> Option<u32> {
-        let (mut value, mut shift) = (0, 0);
-        loop {
-            let (&byte, rest) = self.0.split_first()?;
-            self.0 = rest;
-            value |= u32::from(byte & 127) << shift;
-            shift += 7;
-            if byte < 128 {
-                return Some(value);
-            }
+    /// What the letter with this code becomes, which is at a place in a text.
+    #[inline(always)]
+    pub fn of(&self, code: u32, text: &str, at: usize) -> Change {
+        let change = self.table.at(code as usize) as usize;
+        if let Some(&add) = self.adds.get(change) {
+            return Change::One(code.wrapping_add_signed(add));
+        }
+        let several = &self.several[change - self.adds.len()];
+        match self.sigma {
+            Some(ends_word) if code == 'Σ' as u32 => Change::One(several[ends_word(text, at) as usize].into()),
+            _ => Change::Several(several),
         }
     }
 }
 
-fn signed(value: u32) -> i32 {
-    (value >> 1) as i32 ^ -((value & 1) as i32)
-}
-
-/// The index of a letter in its range of letters with a property. Returns `None` if it doesn't have
-/// it.
-fn place_in(table: &'static [u8], letter: char) -> Option<u32> {
-    let (mut left, mut has) = (letter as u32, false);
-    for run in Numbers(table) {
-        if left < run {
-            return has.then_some(left);
-        }
-        left -= run;
-        has = !has;
-    }
-    has.then_some(left)
-}
-
-pub fn has(table: &'static [u8], letter: char) -> bool {
-    place_in(table, letter).is_some()
+/// Whether a letter at a place in a text is the last one of a word that has others before it.
+fn ends_word(text: &str, at: usize) -> bool {
+    let is_cased = |found: Option<char>| found.is_some_and(|letter| CASED.has(letter as u32));
+    let (before, from) = text.split_at(at);
+    is_cased(before.chars().rev().find(|&letter| !IGNORED.has(letter as u32)))
+        && !is_cased(from.chars().skip(1).find(|&letter| !IGNORED.has(letter as u32)))
 }
 
 /// The value of a decimal digit.
 pub fn decimal(letter: char) -> Option<u8> {
     // Decimal digits always come in groups of ten.
-    place_in(DECIMAL, letter).map(|place| (place % 10) as u8)
-}
-
-impl Changes {
-    /// Adds what a letter becomes. Returns whether it is in this table.
-    fn add(&self, letter: char, out: &mut String) -> bool {
-        let (code, mut end) = (letter as i32, 0);
-        let mut numbers = Numbers(self.ranges);
-        while let Some(gap) = numbers.next() {
-            let start = end + signed(gap);
-            let mut next = || numbers.next().unwrap_or(1);
-            let (count, step, add) = (next() as i32, next() as i32, signed(next()));
-            end = start + (count - 1) * step;
-            if (start..=end).contains(&code) && (code - start) % step == 0 {
-                out.extend(char::from_u32((code + add) as u32));
-                return true;
-            }
-        }
-        let found = self.several.split(' ').find_map(|all| all.strip_prefix(letter));
-        out.push_str(found.unwrap_or_default());
-        found.is_some()
-    }
-}
-
-pub fn add_upper(letter: char, out: &mut String) {
-    if !TO_UPPER.add(letter, out) {
-        out.push(letter);
-    }
-}
-
-pub fn add_title(letter: char, out: &mut String) {
-    if !TO_TITLE.add(letter, out) {
-        add_upper(letter, out);
-    }
-}
-
-pub fn add_fold(letter: char, out: &mut String) {
-    if !TO_FOLD.add(letter, out) && !TO_LOWER.add(letter, out) {
-        out.push(letter);
-    }
-}
-
-/// Adds the lowercase form of the letter at a place in a text.
-pub fn add_lower(text: &str, at: usize, letter: char, out: &mut String) {
-    const SIGMA: char = '\u{3a3}';
-    if letter == SIGMA {
-        // It has another form at the end of a word.
-        let is_cased = |found: Option<char>| found.is_some_and(|c| has(CASED, c));
-        let before = text[..at].chars().rev().find(|&c| !has(IGNORED, c));
-        let after = text[at + SIGMA.len_utf8()..].chars().find(|&c| !has(IGNORED, c));
-        out.push(if is_cased(before) && !is_cased(after) { '\u{3c2}' } else { '\u{3c3}' });
-    } else if !TO_LOWER.add(letter, out) {
-        out.push(letter);
-    }
+    let count = (0..=letter as u32).rev().take_while(|&code| DECIMAL.has(code)).count();
+    count.checked_sub(1).map(|before| (before % 10) as u8)
 }

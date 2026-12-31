@@ -220,18 +220,18 @@ impl Builder<'_, '_, '_> {
             let value = value.unwrap_or_else(|| self.missing(takes));
             list.push(value);
         }
-        if let Some(what) = format::TESTS.iter().position(|&test| test == name) {
-            return self.test_text(what, text);
+        if let Some(test) = test_named(name) {
+            return self.test_text(name, test, text);
         }
         let mut number = |n: i64| {
             let number = self.int(n);
             list.push(number);
         };
         let routine = match name {
-            "title" => (number(format::TITLE), TextCase).1,
-            "capitalize" => (number(format::CAPITALIZE), TextCase).1,
-            "swapcase" => (number(format::SWAP), TextCase).1,
-            "casefold" => (number(format::FOLD), TextCase).1,
+            "title" => TextTitle,
+            "capitalize" => TextCapitalize,
+            "swapcase" => TextSwap,
+            "casefold" => TextFold,
             "rjust" => (number(1), TextPad).1,
             "ljust" => (number(2), TextPad).1,
             "center" => (number(3), TextPad).1,
@@ -440,14 +440,13 @@ impl Builder<'_, '_, '_> {
     }
 
     /// `text.isdigit()` and the like. A single letter in ASCII only takes a few comparisons.
-    fn test_text(&mut self, what: usize, text: Val) -> Val {
+    fn test_text(&mut self, name: &str, test: Routine, text: Val) -> Val {
         let slow = |b: &mut Self| {
-            let what = b.int(what as i64);
-            let found = b.call_routine(Routine::TextIs, &[text, what], Type::Int);
+            let found = b.call_routine(test, &[text], Type::Int);
             b.answer(found, true)
         };
         let (lower, upper, digit) = (('a', 'z'), ('A', 'Z'), ('0', '9'));
-        let ranges: &[(char, char)] = match format::TESTS[what] {
+        let ranges: &[(char, char)] = match name {
             "isalnum" => &[lower, upper, digit],
             "isalpha" => &[lower, upper],
             "isdecimal" | "isdigit" | "isnumeric" => &[digit],
@@ -903,5 +902,25 @@ fn whole(is_negative: bool, digits: &[u8], base: u32) -> Option<i64> {
     digits.iter().try_fold(0_i64, |value, &digit| {
         let digit = (digit as char).to_digit(base)? as i64;
         value.checked_mul(base.into())?.checked_add(sign * digit)
+    })
+}
+
+/// The routine for a method that says something about all letters of a text.
+fn test_named(name: &str) -> Option<Routine> {
+    use Routine::*;
+    Some(match name {
+        "isalnum" => TextIsAlnum,
+        "isalpha" => TextIsAlpha,
+        "isascii" => TextIsAscii,
+        "isdecimal" => TextIsDecimal,
+        "isdigit" => TextIsDigit,
+        "isidentifier" => TextIsIdentifier,
+        "islower" => TextIsLower,
+        "isnumeric" => TextIsNumeric,
+        "isprintable" => TextIsPrintable,
+        "isspace" => TextIsSpace,
+        "istitle" => TextIsTitle,
+        "isupper" => TextIsUpper,
+        _ => return None,
     })
 }

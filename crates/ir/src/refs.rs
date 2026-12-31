@@ -391,5 +391,9 @@ fn makes(routine: Routine) -> bool {
             | TextReplace
             | TextUpper
             | TextLower
+            | TextFold
+            | TextSwap
+            | TextTitle
+            | TextCapitalize
     )
 }
