@@ -96,7 +96,7 @@ class LogRecord:
             only = args[0]
             if isinstance(only, dict) and len(only) > 0:
                 names: dict[str, object] = {str(name): value for name, value in only.items()}
-                return _percent(text, (names,), names)
+                return _percent(text, args, names)
         return _percent(text, args)
 
     # What a format can say, unless a program added it.
