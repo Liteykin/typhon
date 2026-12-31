@@ -481,7 +481,7 @@ impl Checker<'_, '_> {
         for &ty in &all {
             match self.out.known.parts(ty) {
                 Some(parts) => items.extend(parts),
-                None => items.push(self.item_by_type(ty)?),
+                None => items.push(self.item_by(ty, if act == Act::Back { Sym::REVERSED } else { Sym::ITER })?),
             }
         }
         if items.contains(&Ty::Unknown) {
@@ -515,6 +515,11 @@ impl Checker<'_, '_> {
 
     /// What a loop over a value of a type gives.
     pub(crate) fn item_by_type(&self, ty: Ty) -> Option<Ty> {
+        self.item_by(ty, Sym::ITER)
+    }
+
+    /// The same for a loop that starts with `__iter__` or `__reversed__`.
+    fn item_by(&self, ty: Ty, start: Sym) -> Option<Ty> {
         let known = &self.out.known;
         let returned = |of: Ty, name: Sym| {
             let (_, function) = known.special(of, name)?;
@@ -523,8 +528,8 @@ impl Checker<'_, '_> {
         match ty {
             Ty::Str => Some(ty),
             Ty::Class(class) if known.range == Some(class) => Some(Ty::Int),
-            Ty::Class(_) if known.special(ty, Sym::ITER).is_none() => self.item_by_place(ty),
-            Ty::Class(_) => match returned(ty, Sym::ITER)? {
+            Ty::Class(_) if known.special(ty, start).is_none() => self.item_by_place(ty),
+            Ty::Class(_) => match returned(ty, start)? {
                 each @ Ty::Each(_) => known.item(each),
                 Ty::Unknown => Some(Ty::Unknown),
                 by => returned(by, Sym::NEXT),
@@ -534,7 +539,7 @@ impl Checker<'_, '_> {
     }
 
     /// Whether `reversed` can go over all values of a type.
-    fn can_go_back(&self, ty: Ty) -> bool {
+    pub(crate) fn can_go_back(&self, ty: Ty) -> bool {
         let known = &self.out.known;
         let has = |name: Sym| known.special(ty, name).is_some();
         match ty {

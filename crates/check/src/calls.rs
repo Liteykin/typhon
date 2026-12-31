@@ -1106,6 +1106,8 @@ impl Checker<'_, '_> {
                         self.value(value);
                     }
                 }
+                self.presume(value);
+                self.need(value, Need::Back);
                 let item = match self.plain_for(value, &[Sym::REVERSED]) {
                     Ty::Class(class) if let Some(item) = self.iterate(value, class, Sym::REVERSED) => item,
                     ty @ Ty::Class(_) if let Some(item) = self.iterate_by_place(value, ty, true) => item,
