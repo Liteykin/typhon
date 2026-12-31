@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "typhon"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "typhon-base",
  "typhon-check",
@@ -19,15 +19,15 @@ dependencies = [
 
 [[package]]
 name = "typhon-abi"
-version = "0.1.1"
+version = "0.2.0"
 
 [[package]]
 name = "typhon-base"
-version = "0.1.1"
+version = "0.2.0"
 
 [[package]]
 name = "typhon-check"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "typhon-abi",
  "typhon-base",
@@ -36,7 +36,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-insight"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "typhon-abi",
  "typhon-base",
@@ -49,7 +49,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-ir"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "typhon-abi",
  "typhon-base",
@@ -57,7 +57,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-llvm"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "typhon-base",
  "typhon-check",
@@ -69,7 +69,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-lower"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "typhon-abi",
  "typhon-base",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-native"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "typhon-base",
  "typhon-check",
@@ -91,14 +91,14 @@ dependencies = [
 
 [[package]]
 name = "typhon-runtime"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "typhon-abi",
 ]
 
 [[package]]
 name = "typhon-syntax"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "typhon-abi",
  "typhon-base",
