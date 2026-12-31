@@ -23,6 +23,8 @@ def DigestFill[P: (bytes, bytearray), S: (bytes, bytearray)](
     password: P, salt: S, count: int, blocks: int, parallel: int, size: int
 ) -> bytes: ...
 
+def SysPlatform() -> str: ...
+
 # The places here are the numbers that the runtime has for them.
 _NAMES: tuple[str, ...] = (
     "md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha3_224", "sha3_256", "sha3_384", "sha3_512", "shake_128",
@@ -45,6 +47,8 @@ _OTHERS: dict[str, int] = {
 
 # The largest `int` of C.
 _MOST = 2147483647
+# The numbers from here on don't fit into a `long` of C.
+_LONG = 1 << (31 if SysPlatform() == "win32" else 63)
 
 algorithms_guaranteed: set[str] = set(_NAMES[:14])
 algorithms_available: set[str] = set(_NAMES)
@@ -183,6 +187,16 @@ def _check_int(value: int) -> None:
     if not ~_MOST <= value <= _MOST:
         raise OverflowError("Python int too large to convert to C int")
 
+def _check_long(value: int) -> None:
+    if not -_LONG <= value < _LONG:
+        raise OverflowError("Python int too large to convert to C long")
+
+def _check_unsigned(value: int, end: int = 2 * _LONG, kind: str = "long") -> None:
+    if value < 0:
+        raise ValueError("Cannot convert negative int")
+    if value >= end:
+        raise OverflowError(f"Python int too large for C unsigned {kind}")
+
 def _check_byte(name: str, value: int, low: int, high: int) -> None:
     if not low <= value <= high:
         raise ValueError(f"'{name}' must be between {low} and {high}")
@@ -196,11 +210,8 @@ def _blake2(name: str, most: int, size: int, key: bytes, salt: bytes, person: by
             leaf_size: int, node_offset: int, node_depth: int, inner_size: int) -> bytes:
     for number in (size, fanout, depth):
         _check_int(number)
-    for number, kind in ((leaf_size, "long"), (node_offset, "long long")):
-        if number < 0:
-            raise ValueError("Cannot convert negative int")
-        if number >= 1 << 64:
-            raise OverflowError(f"Python int too large for C unsigned {kind}")
+    _check_unsigned(leaf_size)
+    _check_unsigned(node_offset, 1 << 64, "long long")
     _check_int(node_depth)
     _check_int(inner_size)
     if not 1 <= size <= most:
@@ -344,6 +355,7 @@ def file_digest[D: (HASH, HASHXOF, blake2b, blake2s)](fileobj: BufferedIOBase, d
 
 def pbkdf2_hmac(hash_name: str, password: bytes | bytearray, salt: bytes | bytearray, iterations: int,
                 dklen: int | None = None) -> bytes:
+    _check_long(iterations)
     kind = _kind(hash_name)
     if kind < 0:
         raise UnsupportedDigestmodError(f"[digital envelope routines] unsupported hash algorithm {hash_name}")
@@ -352,6 +364,7 @@ def pbkdf2_hmac(hash_name: str, password: bytes | bytearray, salt: bytes | bytea
     if iterations > _MOST:
         raise OverflowError("iteration value is too great.")
     size = _SIZES[kind] if dklen is None else dklen
+    _check_long(size)
     if size < 1:
         raise ValueError("key length must be greater than 0.")
     if size > _MOST:
@@ -362,8 +375,10 @@ def pbkdf2_hmac(hash_name: str, password: bytes | bytearray, salt: bytes | bytea
 
 def scrypt(password: bytes | bytearray, *, salt: bytes | bytearray, n: int, r: int, p: int, maxmem: int = 0,
            dklen: int = 64) -> bytes:
-    if n < 0 or r < 0 or p < 0:
-        raise ValueError("Cannot convert negative int")
+    for number in (n, r, p):
+        _check_unsigned(number)
+    _check_long(maxmem)
+    _check_long(dklen)
     if n < 2 or n & n - 1:
         raise ValueError("n must be a power of 2")
     if not 0 <= maxmem <= _MOST:

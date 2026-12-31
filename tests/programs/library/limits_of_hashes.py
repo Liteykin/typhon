@@ -21,7 +21,8 @@ def key_of(name: str, rounds: int, size: int | None) -> str:
 
 for name, rounds, size in (
     ("sha1", 1 << 31, None), ("sha1", 1, 1 << 31), ("sha1", 1 << 31, 0), ("SHA3_256", 1, None), ("Sha1", 1, None),
-    ("sha1", 1, 40), ("sha256", 1000, 70), ("sha512", 1000, 70),
+    ("sha1", 1, 40), ("sha256", 1000, 70), ("sha512", 1000, 70), ("sha1", 1 << 63, 0), ("sha1", 1, 1 << 63),
+    ("sha1", -1 << 80, None), ("sha1", 0, 1 << 63),
 ):  # fmt: skip
     print(name, rounds, size, key_of(name, rounds, size))
 # Only some versions of OpenSSL can do this.
@@ -29,11 +30,16 @@ key_of("shake_128", 1, None)
 key_of("SHAKE256", 1, 16)
 
 for n, r, p in ((65536, 1, 1), (32768, 1, 1), (1 << 32, 2, 1), (65536, 0, 1), (4, 1, 1), (2, 1 << 32, 1),
-                (2, 1, 1 << 62)):
+                (2, 1, 1 << 62), (1 << 64, -1, 1), (3, -1, 1 << 64), (3, 1, 1 << 64)):
     try:
         print(n, r, p, hashlib.scrypt(b"", salt=b"", n=n, r=r, p=p).hex()[:16])
-    except ValueError as error:
-        print(n, r, p, text_of(error))
+    except (ValueError, OverflowError) as error:
+        print(n, r, p, type(error).__name__, text_of(error))
+for most, size in ((1 << 63, 0), (0, 1 << 63), (-1, 1 << 40), (1 << 31, 1), (0, 0)):
+    try:
+        print(most, size, hashlib.scrypt(b"", salt=b"", n=2, r=1, p=1, maxmem=most, dklen=size).hex()[:16])
+    except (ValueError, OverflowError) as error:
+        print(most, size, type(error).__name__, error)
 
 for name in ("SHA3_256", "Sha3_512", "sha3-256", "SHAKE256", "Shake_128", "shake_256", "blake2s_33", "nope", "Blake2c"):
     try:
