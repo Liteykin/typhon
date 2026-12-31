@@ -106,6 +106,8 @@ pub(super) struct Names {
     pub known: HashMap<Sym, Sym>,
     /// What others can import from here, by what it stands for.
     given: HashMap<Sym, Given>,
+    /// Those that a `del` took away again.
+    gone: Vec<Sym>,
     /// Imported files.
     pub modules: HashMap<Sym, usize>,
     /// Parameters and variables of this function with the names of imported files.
@@ -262,8 +264,16 @@ impl<'a> Parser<'a> {
     fn offer(&mut self, name: Sym, what: Given) {
         // Only the code in texts imports from the main file.
         let is_import = self.file > Source::PRELUDE || self.source.timed_file().is_some();
-        if is_import && self.is_outside() {
+        if is_import && self.is_outside() && !self.goes_over {
             self.here().given.insert(name, what);
+            self.here().gone.retain(|&gone| gone != name);
+        }
+    }
+
+    /// Notes that `del` takes a name away. `from module import *` leaves it out then.
+    pub(super) fn take_away(&mut self, name: Sym) {
+        if self.is_outside() && self.depth == 0 {
+            self.here().gone.push(name);
         }
     }
 
@@ -801,7 +811,8 @@ impl<'a> Parser<'a> {
     fn import_all(&mut self, file: usize, at: u32) -> Result<()> {
         let names = &self.files[file];
         let mut all: Vec<(Sym, Sym)> = names.known.iter().map(|(&name, &own)| (own, name)).collect();
-        all.retain(|(own, name)| names.given.contains_key(own) && !self.tree.symbols.name(*name).starts_with('_'));
+        let is_there = |own: &Sym| names.given.contains_key(own) && !names.gone.contains(own);
+        all.retain(|(own, name)| is_there(own) && !self.tree.symbols.name(*name).starts_with('_'));
         all.sort_by_key(|(own, _)| own.0);
         for (_, sym) in all {
             let (id, name) = (self.open(), Name { sym, at });

@@ -326,6 +326,8 @@ struct Parser<'a> {
     /// What the bodies of the classes around this point can use, and whether this point can.
     scopes: Vec<nested::Scope>,
     sees_scope: bool,
+    /// Where a comprehension says what it goes over. Nobody else sees these names.
+    goes_over: bool,
     /// The hidden name of the class inside of another one that is read next.
     inside: Option<Sym>,
     /// `self` or `cls` in the method around this point.
@@ -564,6 +566,7 @@ impl<'a> Parser<'a> {
             class_name: None,
             scopes: vec![],
             sees_scope: false,
+            goes_over: false,
             inside: None,
             own_object: None,
             last_function: None,
@@ -1791,6 +1794,7 @@ impl<'a> Parser<'a> {
                 let is_last = matches!(self.ahead.kind, Kind::Comma | Kind::Newline | Kind::End | Kind::Semicolon);
                 if self.is(Kind::Name) && is_last {
                     let name = self.variable("the name of a variable")?;
+                    self.take_away(name.sym);
                     self.close(id, StmtKind::Forget(name));
                 } else {
                     let place = self.operators(COMPARE + 1)?;
@@ -2982,7 +2986,10 @@ impl<'a> Parser<'a> {
             if self.is(Kind::Name) && self.files[self.file].modules.contains_key(&self.tok.sym) {
                 return unsupported("the name of an imported module for something else in here is", self.span());
             }
-            let (target, names) = self.loop_target()?;
+            let outer = std::mem::replace(&mut self.goes_over, true);
+            let found = self.loop_target();
+            self.goes_over = outer;
+            let (target, names) = found?;
             self.expect(Kind::In)?;
             let named = self.tree.named.len();
             let start_of_items = self.tok.lo;
