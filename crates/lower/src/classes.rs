@@ -180,7 +180,8 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                 let function = checked.known.property_above(class, name).expect("the checker found it");
                 let itself = self.behind_super(object);
                 let value = self.call_function(function, &[itself]);
-                return self.of_own_class(function, class, value).expect("a property has a value");
+                let value = self.of_own_class(function, class, value);
+                return self.or_none(value);
             }
             Ty::Int | Ty::Bool | Ty::Float => return self.part_of_number(object, name),
             _ => {}
@@ -209,7 +210,8 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             Member::Method(_) if self.program.is_union(class) => self.any_member(class, name, object),
             Member::Method(function) => {
                 let value = self.dispatch(class, name, object, &[]);
-                self.of_own_class(function, class, value).expect("a property has a value")
+                let value = self.of_own_class(function, class, value);
+                self.or_none(value)
             }
             Member::Shared(_) => self.shared(class, name, object),
         }
@@ -229,20 +231,20 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             }
         };
         let Member::Method(property) = self.member(class, name) else { unreachable!("the caller has seen it") };
-        let ty = self.program.whole.signatures[property as usize].returns.expect("a property has a value");
+        let ty = self.program.whole.signatures[property as usize].returns;
         let value = self.by_class(class, object, of, |b, found| {
             let value = match (found & 3, found >> 2) {
                 (0, function) => b.call_function(function, &[object])?,
-                (1, offset) => b.emit(Op::Get(object, offset), ty),
+                (1, offset) => b.emit(Op::Get(object, offset), ty?),
                 (_, class) => {
                     let Member::Field(index) = b.member(class as u16, name) else { unreachable!("seen above") };
                     b.need_attribute(object, class as u16, index, false);
                     b.get(object, class as u16, index)
                 }
             };
-            Some(b.fit(value, ty))
+            Some(b.fit(value, ty?))
         });
-        value.expect("every path has a value")
+        self.or_none(value)
     }
 
     /// The object whose attribute or method is needed. A test may have said which class it

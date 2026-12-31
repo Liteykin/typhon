@@ -48,3 +48,28 @@ try:
     print(quiet[2])
 except IndexError as error:
     print("no item", error)
+
+
+class Louder(Quiet):
+    @property
+    def size(self) -> None:
+        print("size of the one above:", super().size)
+
+
+class Other:
+    @property
+    def size(self) -> None:
+        print("another size")
+
+
+def sized(thing: Quiet | Other) -> int | None:
+    return thing.size
+
+
+def any_size(thing: Quiet | Other) -> None:
+    print("any", thing.size)
+
+
+print(show(Louder(1).size), sized(Louder(1)), sized(Other()))
+any_size(quiet)
+any_size(Other())
