@@ -2098,7 +2098,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         if let Some(&(id, first)) = new.iter().find(|&&(id, first)| self.out.types[id.index()] != first) {
             let (first, next) = (self.a(first), self.a(self.out.types[id.index()]));
             let problem = Diagnostic::unsupported(&format!("{first} that is {next} too is"), self.tree.span(id));
-            self.report(problem.help("give all places the same type, or write the value once for each"));
+            self.report(problem.help("give all places the same type, or set one of them first and the others from it"));
         }
     }
 

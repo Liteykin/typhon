@@ -15,7 +15,7 @@ error[E0901]: a `dict[str, int]` that is a `dict[str, Any]` too is not supported
  23 | table = anything = {"a": 1}
     |                    ^^^^^^^^
     |
-help: give all places the same type, or write the value once for each
+help: give all places the same type, or set one of them first and the others from it
 
 error[E0901]: a `list[int]` that is a `list[Any]` too is not supported yet
    --> tests/errors/lists/one_list_for_two_types.py:24:22
@@ -23,6 +23,6 @@ error[E0901]: a `list[int]` that is a `list[Any]` too is not supported yet
  24 | numbers = box.data = [1, 2]
     |                      ^^^^^^
     |
-help: give all places the same type, or write the value once for each
+help: give all places the same type, or set one of them first and the others from it
 
 3 errors in tests/errors/lists/one_list_for_two_types.py
