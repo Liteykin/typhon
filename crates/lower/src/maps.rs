@@ -177,8 +177,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
 
     /// Whether a class decides about the hash of its objects, or about what they are equal to.
     fn has_say(&self, ty: Type) -> bool {
-        let hooks = [Hook::Hash, Hook::Equal, Hook::Number, Hook::Plain, Hook::Real, Hook::Others];
-        hooks.into_iter().any(|hook| self.program.can_ask(hook, ty))
+        Hook::KEYS.into_iter().any(|hook| self.program.can_ask(hook, ty))
     }
 
     /// The place of the entry with a key, or -1.

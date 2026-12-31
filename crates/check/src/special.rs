@@ -217,10 +217,20 @@ impl Checker<'_, '_> {
     /// any of these comparisons has a test for.
     pub(crate) fn meaning_of_object(&mut self, function: &Function) -> Option<Ty> {
         let class = function.class? as u16;
+        let root = self.out.known.root(class);
+        let (from, to) = self.tree.classes[class as usize].methods;
         if !matches!(function.name.sym, Sym::EQ | Sym::NE) {
+            // One with another name takes whatever there is.
+            let is_same = |same: &(u32, Name, Sym)| {
+                same.0 == u32::from(class) && same.1.sym == Sym::EQ && same.2 == function.name.sym
+            };
+            if self.tree.same_methods.iter().any(is_same) {
+                let mut methods = from..to;
+                let method = methods.find(|&method| self.tree.functions[method as usize].name.sym == function.name.sym);
+                method.map(|method| self.tested_in_equality(method, root));
+            }
             return None;
         }
-        let root = self.out.known.root(class);
         let mut all = vec![self.out.known.maybe(Ty::Class(root))];
         for class in self.out.known.family(root).collect::<Vec<_>>() {
             let (from, to) = self.tree.classes[class as usize].methods;
@@ -284,17 +294,18 @@ impl Checker<'_, '_> {
         let tree = self.tree;
         let code = &tree.functions[method as usize];
         let Some(other) = tree.params(code).get(1).map(|param| param.name.sym) else { return vec![] };
-        let is_other = |id: ExprId| matches!(tree[id], Expr::Name(name) if name == other);
-        let mut stranger = self.meets_stranger(method);
-        // The methods of the library say no to everything that they have no test for.
-        let is_library = Source::is_library(self.source.file_of(code.name.at));
+        let stranger = self.meets_stranger(method);
         let (mut found, mut is_open) = (vec![], false);
-        for expr in &tree.exprs[code.exprs.0 as usize..code.exprs.1 as usize] {
-            let Expr::Call { callee, args } = *expr else { continue };
-            let args = &tree.args[args.range()];
-            if callee == Sym::of(Builtin::IsInstance) && is_other(args[0].value) {
-                stranger.is_refused |= is_library;
-                for class in self.tested_classes(args[1].value) {
+        for id in (code.exprs.0..code.exprs.1).map(|id| ExprId::new(id as usize)) {
+            if let Expr::Method { name: Sym::EQ, args } = tree[id]
+                && let Some(Some(base)) = self.base_asked(method, &tree.args[args.range()])
+            {
+                found.extend(self.tested_in_equality(base, root));
+                // It has a test for something that gets no version.
+                is_open |= self.out.unsure.contains(&base) && self.out.strangers[&base].is_refused;
+            }
+            if let Some((classes, _)) = self.classes_tested(id, other) {
+                for class in self.tested_classes(classes) {
                     match class {
                         Ty::BuiltIn(Builtin::Int) => found.extend([Ty::Int, Ty::Bool]),
                         Ty::BuiltIn(Builtin::Float) => found.push(Ty::Float),
@@ -314,9 +325,7 @@ impl Checker<'_, '_> {
                 }
             }
         }
-        if !stranger.is_like_none {
-            self.out.told_from_none.insert(method);
-        }
+        self.out.strangers.insert(method, stranger);
         if !stranger.is_refused || is_open {
             self.out.unsure.insert(method);
             found.extend(self.lessons.compared.get(&code.name.at).into_iter().flatten());

@@ -420,7 +420,8 @@ impl Checker<'_, '_> {
             return self.plain(id);
         }
         let plain = self.out.known.maybe(plain);
-        let method = if self.is_based(sure) { Sym::AS_PLAIN } else { Sym::VALUE };
+        let has_plain = self.is_named_tuple(sure) || self.is_based(sure);
+        let method = if has_plain { Sym::AS_PLAIN } else { Sym::VALUE };
         self.plain_by(id, class, method, plain);
         plain
     }

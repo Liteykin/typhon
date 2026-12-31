@@ -1,18 +1,29 @@
 //! What an `__eq__` makes of a stranger, which is something that isn't an object, such as a number
 //! or a text, and that it has no test for.
 
-use crate::Ty;
 use crate::walk::Checker;
+use crate::{Ty, Use};
 use std::ops::Range;
-use typhon_syntax::{Builtin, CompareOp, Expr, ExprId, StmtId, StmtKind, Sym, UnaryOp};
+use typhon_abi::kind;
+use typhon_base::Source;
+use typhon_syntax::{Arg, Builtin, CompareOp, Expr, ExprId, StmtId, StmtKind, Sym, UnaryOp};
 
 /// What is certain about an `__eq__` that gets a stranger.
-#[derive(Clone, Copy)]
-pub(crate) struct Stranger {
+#[derive(Clone, Copy, Debug)]
+pub struct Stranger {
     /// It says `False` or `NotImplemented`, and nobody can notice that it was asked.
     pub is_refused: bool,
     /// It does the same with `None`.
     pub is_like_none: bool,
+    /// The [kinds](kind) for which none of this is certain, because it has a test that can hold for
+    /// them. There can be a version of the method for these, but the runtime can't ask that.
+    pub open: u8,
+    /// Whether `type(other)` tells an object that stands for a number or a text from that.
+    pub is_exact: bool,
+}
+
+impl Stranger {
+    const REFUSED: Stranger = Stranger { is_refused: true, is_like_none: true, open: 0, is_exact: false };
 }
 
 /// Follows the code of an `__eq__` on the way that a stranger takes.
@@ -22,24 +33,84 @@ struct Reader<'c, 't, 's> {
     itself: Sym,
     other: Sym,
     found: Stranger,
-}
-
-/// Whether the instances of a class get a version of each `__eq__` that tests for it.
-fn has_version(class: Ty) -> bool {
-    use Builtin::{Bool, ByteArray, Bytes, Float, Int, Str};
-    matches!(class, Ty::BuiltIn(Int | Float | Bool | Str | Bytes | ByteArray))
+    /// Whether an `assert` has failed in the `try` around this place, if there is one.
+    fails: Option<bool>,
+    /// Whether there is a test for a class.
+    has_test: bool,
 }
 
 impl Checker<'_, '_> {
     /// What the code of an `__eq__` does with a stranger.
     pub(crate) fn meets_stranger(&self, method: u32) -> Stranger {
         let code = &self.tree.functions[method as usize];
-        let found = Stranger { is_refused: true, is_like_none: true };
+        let found = Stranger::REFUSED;
         let [itself, other, ..] = self.tree.params(code) else { return found };
-        let mut reader = Reader { checker: self, method, itself: itself.name.sym, other: other.name.sym, found };
+        let takes_any = other.ty.is_none_or(|ty| matches!(self.tree[ty], Expr::Name(Sym::OBJECT | Sym::ANY)));
+        let (itself, other) = (itself.name.sym, other.name.sym);
+        let mut reader = Reader { checker: self, method, itself, other, found, fails: None, has_test: false };
         // Python takes the `None` at the end of a function for an answer of its own.
         reader.found.is_refused &= !reader.block(code.body.0, code.body.1);
+        // The methods of the library say no to everything that they have no test for. A type that isn't
+        // `object` is one.
+        let has_test = reader.has_test || !takes_any;
+        reader.found.is_refused |= has_test && Source::is_library(self.source.file_of(code.name.at));
         reader.found
+    }
+
+    /// The classes that an expression tests a parameter for: `isinstance(other, classes)` or
+    /// `type(other) is classes`. Also whether it holds for all the others.
+    pub(crate) fn classes_tested(&self, id: ExprId, other: Sym) -> Option<(ExprId, bool)> {
+        let tree = self.tree;
+        let is_other = |id: ExprId| matches!(tree[id], Expr::Name(name) if name == other);
+        match tree[id] {
+            Expr::Call { callee, args } if callee == Sym::of(Builtin::IsInstance) => {
+                let args = &tree.args[args.range()];
+                is_other(args[0].value).then_some((args[1].value, false))
+            }
+            Expr::Compare(op, left, right) => {
+                use CompareOp::{Eq, In, Is, IsNot, Ne, NotIn};
+                let is_type = |id: ExprId| {
+                    let Expr::Call { callee, args } = tree[id] else { return false };
+                    let args = &tree.args[args.range()];
+                    callee == Sym::of(Builtin::Type) && matches!(args, [arg] if is_other(arg.value))
+                };
+                match op {
+                    In | NotIn => is_type(left).then_some((right, op == NotIn)),
+                    Is | Eq | IsNot | Ne if is_type(left) => Some((right, matches!(op, IsNot | Ne))),
+                    Is | Eq | IsNot | Ne => is_type(right).then_some((left, matches!(op, IsNot | Ne))),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// The `__eq__` of a class above that of a method, if this is `super().__eq__(other)` or
+    /// `Base.__eq__(self, other)` in there. It is `None` if nobody wrote one.
+    pub(crate) fn base_asked(&self, method: u32, args: &[Arg]) -> Option<Option<u32>> {
+        let (tree, known) = (self.tree, &self.out.known);
+        let code = &tree.functions[method as usize];
+        let is_param = |arg: &Arg, index: usize| {
+            let param = tree.params(code).get(index);
+            matches!(tree[arg.value], Expr::Name(name) if param.is_some_and(|param| param.name.sym == name))
+        };
+        let mut above = known.above(code.class? as u16).skip(1);
+        let base = match (tree[args[0].value], &args[1..]) {
+            (Expr::Call { callee, .. }, [other]) if callee == Sym::of(Builtin::Super) && is_param(other, 1) => {
+                above.next()?
+            }
+            (Expr::Name(_), [itself, other]) if is_param(itself, 0) && is_param(other, 1) => {
+                let [Ty::Type(class)] = self.named_classes(args[0].value)[..] else { return None };
+                above.find(|&base| base == class)?
+            }
+            _ => return None,
+        };
+        let written = known.above(base).find_map(|class| {
+            let (from, to) = tree.classes[class as usize].methods;
+            (from..to).find(|&method| tree.functions[method as usize].name.sym == Sym::EQ)
+        });
+        // What stands for a number, a text or a tuple is equal to that.
+        (written.is_some() || known.classes[base as usize].plain().is_none()).then_some(written)
     }
 }
 
@@ -66,10 +137,24 @@ impl Reader<'_, '_, '_> {
                 StmtKind::Assert { test, message } => {
                     let holds = self.test(test);
                     if holds != Some(true) {
-                        self.found.is_refused = false;
                         message.map(|message| self.test(message));
+                        self.fail();
                     }
                     holds != Some(false)
+                }
+                StmtKind::Try { handlers, other, last } => {
+                    let outside = self.fails.replace(false);
+                    let goes_on = self.block(inside, handlers) && self.block(other, last);
+                    let has_failed = std::mem::replace(&mut self.fails, outside) == Some(true);
+                    let handler = tree.block(handlers, other).find(|&at| self.takes_assertions(at));
+                    let goes_on = match handler.filter(|_| has_failed) {
+                        Some(at) => self.block(StmtId(at.0 + 1), tree[at].end) || goes_on,
+                        None => {
+                            has_failed.then(|| self.fail());
+                            goes_on
+                        }
+                    };
+                    self.block(last, end) && goes_on
                 }
                 StmtKind::Pass => true,
                 // `match` has the value that it looks at as a statement.
@@ -123,28 +208,24 @@ impl Reader<'_, '_, '_> {
                     return None;
                 }
             },
-            Expr::Call { callee, args } if callee == Sym::of(Builtin::IsInstance) => {
-                let args = &tree.args[args.range()];
-                if self.is(args[0].value, self.other) && self.are_known(args[1].value) {
-                    // There is a version of the method for these, but the runtime can't ask that.
-                    let types = self.checker.tested_classes(args[1].value);
-                    self.found.is_like_none &= !types.into_iter().any(has_version);
-                    return Some(false);
+            Expr::Method { name: Sym::EQ, args } => {
+                if let Some(base) = self.checker.base_asked(self.method, &tree.args[args.range()]) {
+                    // Python's own one only knows its own class.
+                    let found = base.map_or(Stranger::REFUSED, |base| self.checker.meets_stranger(base));
+                    self.found.is_like_none &= found.is_like_none;
+                    self.found.is_refused &= found.is_refused;
+                    self.found.open |= found.open;
+                    self.found.is_exact |= found.is_exact;
+                    return found.is_refused.then_some(false);
                 }
             }
-            Expr::Method { name: Sym::EQ, args } => {
-                let args = &tree.args[args.range()];
-                if self.is(args[1].value, self.other)
-                    && let Some(base) = self.method_of_base(args[0].value)
-                {
-                    let found = self.checker.meets_stranger(base);
-                    self.found.is_like_none &= found.is_like_none;
-                    if found.is_refused {
-                        return Some(false);
-                    }
-                    self.found.is_refused = false;
-                    return None;
-                }
+            _ if let Some((classes, is_not)) = self.checker.classes_tested(id, self.other)
+                && let Some(open) = self.kinds_of(classes) =>
+            {
+                self.found.open |= open;
+                self.found.is_exact |= open != 0 && matches!(tree[id], Expr::Compare(..));
+                self.has_test = true;
+                return Some(is_not);
             }
             Expr::Compare(op, left, right) => {
                 let is_not = match op {
@@ -158,7 +239,7 @@ impl Reader<'_, '_, '_> {
                     let is_none = is_other && matches!(tree[value], Expr::NoneValue);
                     self.found.is_like_none &= !is_none;
                     let is_itself = is_other && is_identity && self.is(value, self.itself);
-                    if is_none || is_itself || self.is_type_of(one, self.other) && self.is_own_type(value) {
+                    if is_none || is_itself {
                         return Some(is_not);
                     }
                 }
@@ -182,38 +263,53 @@ impl Reader<'_, '_, '_> {
         matches!(self.checker.tree[id], Expr::Name(found) if found == name)
     }
 
-    /// `type(name)`
-    fn is_type_of(&self, id: ExprId, name: Sym) -> bool {
+    /// An `assert` doesn't hold.
+    fn fail(&mut self) {
+        match &mut self.fails {
+            Some(fails) => *fails = true,
+            None => self.found.is_refused = false,
+        }
+    }
+
+    /// Whether an `except` catches what a failed `assert` raises.
+    fn takes_assertions(&self, handler: StmtId) -> bool {
+        let checker = self.checker;
+        let StmtKind::Except { classes, .. } = checker.tree[handler].kind else { return false };
+        let Some(classes) = classes else { return true };
+        let Use::Class(raised) = checker.out.scope.get(Sym::ASSERTION_ERROR) else { return false };
+        let is_above = |ty: &Ty| matches!(ty, Ty::Type(class) if checker.out.known.is_below(raised, *class));
+        checker.tested_classes(classes).iter().any(is_above)
+    }
+
+    /// The kinds of strangers that can be an instance of some classes, if those are all known.
+    /// Another class of the program is none, because it isn't a stranger then.
+    fn kinds_of(&self, classes: ExprId) -> Option<u8> {
+        use Builtin::{Bool, Callable, Float, Int, Str};
         let tree = self.checker.tree;
-        let Expr::Call { callee, args } = tree[id] else { return false };
-        callee == Sym::of(Builtin::Type) && matches!(tree.args[args.range()], [arg] if self.is(arg.value, name))
-    }
-
-    /// `type(self)`, or the name of a class of the program.
-    fn is_own_type(&self, id: ExprId) -> bool {
-        self.is_type_of(id, self.itself) || matches!(self.checker.tested_classes(id)[..], [ty] if self.is_class(ty))
-    }
-
-    /// Whether these classes are all known, and nothing else is an instance of them.
-    fn are_known(&self, classes: ExprId) -> bool {
-        let all = self.checker.tested_classes(classes);
-        let is_known = |&ty: &Ty| has_version(ty) || self.is_class(ty);
-        self.is_type_of(classes, self.itself) || !all.is_empty() && all.iter().all(is_known)
-    }
-
-    /// The `__eq__` that `super()` has.
-    fn method_of_base(&self, object: ExprId) -> Option<u32> {
-        let (tree, known) = (self.checker.tree, &self.checker.out.known);
-        let Expr::Call { callee, .. } = tree[object] else { return None };
-        let class = tree.functions[self.method as usize].class.filter(|_| callee == Sym::of(Builtin::Super))?;
-        known.above(class as u16).skip(1).find_map(|class| {
-            let (from, to) = tree.classes[class as usize].methods;
-            (from..to).find(|&method| tree.functions[method as usize].name.sym == Sym::EQ)
-        })
-    }
-
-    /// Whether only objects of a class can be of this type.
-    fn is_class(&self, ty: Ty) -> bool {
-        matches!(ty, Ty::Type(class) if !self.checker.out.known.is_protocol(Ty::Class(class)))
+        let kind_of = |ty: Ty| match ty {
+            Ty::BuiltIn(Int) => Some(kind::INT | kind::BOOL),
+            Ty::BuiltIn(Bool) => Some(kind::BOOL),
+            Ty::BuiltIn(Float) => Some(kind::FLOAT),
+            Ty::BuiltIn(Str) => Some(kind::TEXT),
+            Ty::BuiltIn(Callable) => Some(kind::OBJECT),
+            Ty::BuiltIn(_) => Some(kind::GROUP),
+            Ty::Type(_) => Some(0),
+            _ => None,
+        };
+        let kinds_in = |&class: &ExprId| {
+            if let Expr::Call { callee, args } = tree[class] {
+                let args = &tree.args[args.range()];
+                let is_own =
+                    callee == Sym::of(Builtin::Type) && matches!(args, [arg] if self.is(arg.value, self.itself));
+                return is_own.then_some(0);
+            }
+            let all = self.checker.tested_classes(class);
+            all.iter().try_fold(0, |kinds, &ty| Some(kinds | kind_of(ty)?)).filter(|_| !all.is_empty())
+        };
+        let all = match &tree[classes] {
+            Expr::Tuple(items) => &tree.items[items.range()],
+            _ => &[classes],
+        };
+        all.iter().try_fold(0, |kinds, class| Some(kinds | kinds_in(class)?))
     }
 }

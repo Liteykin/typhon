@@ -2,6 +2,7 @@
 
 use crate::Constant;
 use crate::build::{Builder, What};
+use crate::forms::Compared;
 use crate::shapes;
 use typhon_base::Span;
 use typhon_check::{Place, Ty, Use};
@@ -529,7 +530,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
 
     /// Whether something in a list or the like is this value.
     pub fn is_same_item(&mut self, a: Val, b: Val) -> Val {
-        if self.needs_routine(self.f.ty(a)) && !self.is_union(a) {
+        if self.needs_routine(self.f.ty(a)) && !self.is_union(a) && !self.is_union(b) {
             return self.compare(CompareOp::Eq, a, b);
         }
         let Match { equal, unclear } = self.matches(a, b, true);
@@ -555,7 +556,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         }
         let maybes = (self.is_maybe(types.0), self.is_maybe(types.1));
         if maybes == (None, None) && self.has_stand_in(a, b) {
-            return Match { equal: self.equal_plain(a, b), unclear: None };
+            return Match { equal: self.equal_with_stand_in(a, b), unclear: None };
         }
         match (types, maybes) {
             (_, (Some(x), Some(y))) => {
@@ -585,7 +586,14 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                 let Some(count) = self.same_count(shape, types.1) else {
                     return Match { equal: self.add(Op::Bool(false), Type::Bool), unclear: None };
                 };
-                let parts: Vec<Match> = (0..count)
+                let program = self.program;
+                let class = program.class_with(shape).filter(|_| types.0 == types.1);
+                let places = match class.map(|class| &program.forms.compared[class as usize]) {
+                    Some(Compared::Fields(places)) => places.clone(),
+                    _ => (0..count).collect(),
+                };
+                let parts: Vec<Match> = places
+                    .into_iter()
                     .map(|index| {
                         let (a, b) = (self.field(a, index), self.field(b, index));
                         self.matches(a, b, true)

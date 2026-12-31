@@ -42,3 +42,43 @@ for a, b in [(None, None), (None, Sure(n)), (Sure(n), None), (Sure(n), Sure(2))]
 find(Sure(n), Sure(n), Sure(n))
 find(Sure(n), Sure(2), Sure(3))
 inside(Sure(n), Sure(2))
+
+
+class Quiet:
+    """Nobody can notice that it is asked."""
+
+    def __init__(self, n: int) -> None:
+        self.n = n
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Quiet) and self.n == other.n
+
+
+def quiet(a: Quiet, b: Quiet, c: Quiet | None) -> None:
+    print(a in (b, c), a not in (b, c), c in (a, b), None in (a, c), (b, c, a).index(a), (a, b, c).count(c))
+
+
+quiet(Quiet(n), Quiet(2), Quiet(3))
+quiet(Quiet(n), Quiet(2), Quiet(n))
+quiet(Quiet(n), Quiet(n), None)
+
+
+class Unequal:
+    """The same one is found in a tuple, even though it isn't equal to itself."""
+
+    def __init__(self, n: int) -> None:
+        self.n = n
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Unequal) and self.n == other.n and self.n > 5
+
+
+def unequal(a: Unequal | int, b: Unequal, c: Unequal | int | None) -> None:
+    print(a == b, a in (b, 7), a in (7, b), a in (c, b), (b, c, 1).count(a), (a, b) == (b, a), [a, 1] == [b, 1])
+
+
+small, large = Unequal(n), Unequal(9)
+for a in [small, large, 7]:
+    for b in [small, large]:
+        unequal(a, b, small)
+        unequal(a, b, None)

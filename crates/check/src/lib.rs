@@ -112,6 +112,7 @@ pub use maps::{DictMethod, SetMethod};
 pub use near::{AllNear, Near};
 pub use scope::{Locals, Scope, Use, Variable};
 pub use special::{Place, Special};
+pub use strangers::Stranger;
 pub use text::{Gives, Takes, TextMethod};
 pub use types::{Class, Field, Kind, ListMethod, Member, Ty, Types};
 pub use unclear::{Supply, supplies};
@@ -208,8 +209,8 @@ pub struct Checked {
     /// Each `__eq__` that has to be asked about something that isn't an object, because nothing
     /// says before that it answers no.
     pub unsure: HashSet<u32>,
-    /// Each `__eq__` for which `None` can't stand for something else that isn't an object.
-    pub told_from_none: HashSet<u32>,
+    /// What each `__eq__` does with something that it has no version for.
+    pub strangers: HashMap<u32, Stranger>,
     /// The other versions of each `__eq__` that somebody asks without knowing about what.
     pub equalities: HashMap<u32, Vec<u32>>,
     /// The types of `f.__doc__` and the others by what stands before the dot, and what that is if

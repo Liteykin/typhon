@@ -37,6 +37,7 @@ mod shapes;
 mod special;
 mod spread;
 mod stops;
+mod strangers;
 mod text;
 mod unclear;
 mod unions;
@@ -541,43 +542,6 @@ impl<'c, 'a> Program<'c, 'a> {
         class.into_iter().flat_map(|class| known.family(class)).filter_map(plain).collect()
     }
 
-    /// Whether the `__eq__` of a class has a test for something that isn't an object, or no test.
-    fn asks_about_others(&self, class: u16) -> bool {
-        self.answer_for_others(class).is_some()
-    }
-
-    /// Whether an `__eq__` can get `None` in place of something that isn't an object. Then it does
-    /// the same with both.
-    fn takes_none_for_others(&self, method: u32) -> bool {
-        let takes = self.checked.signatures[method as usize].params.get(1);
-        !self.checked.told_from_none.contains(&method) && matches!(takes, Some(Ty::Maybe(_)))
-    }
-
-    /// Whether an object of a class can be equal to something that isn't an object, if its `__eq__`
-    /// has a say in that. `None` leaves it to what the object stands for.
-    fn answer_for_others(&self, class: u16) -> Option<bool> {
-        let (known, checked) = (&self.checked.known, self.checked);
-        let is_other = |ty: &Ty| !matches!(ty, Ty::Class(_));
-        let has_plain = known.classes[class as usize].plain().is_some();
-        let method = known.classes[class as usize].method(Sym::EQ)?;
-        let can_be = {
-            let takes_other = |&method: &u32| {
-                let takes = checked.signatures[method as usize].params.get(1);
-                takes.is_some_and(|&ty| known.alternatives(ty).iter().any(is_other))
-            };
-            // A class with a plain value can have one from the library, which only takes that.
-            let versions = checked.equalities.get(&method).into_iter().flatten();
-            let is_open = checked.unsure.contains(&method);
-            is_open || [&method].into_iter().chain(versions).any(takes_other)
-        };
-        match has_plain {
-            true if !self.is_written(method) => None,
-            // Its own class is all that it is equal to.
-            true if !can_be && !checked.declines.contains_key(&method) => Some(false),
-            _ => can_be.then_some(true),
-        }
-    }
-
     /// Whether something of this type can be equal to something of another type.
     fn has_equals(&self, ty: Type) -> bool {
         !self.plain_types(ty).is_empty() || self.has_own_equals(ty)
@@ -588,13 +552,6 @@ impl<'c, 'a> Program<'c, 'a> {
         let code = &self.tree.functions[method as usize];
         let is_library = |of: u32| typhon_base::Source::is_library(self.tree.classes[of as usize].file as usize);
         !code.remarks.is_hidden && !code.class.is_some_and(is_library)
-    }
-
-    /// Whether an `__eq__` of the program decides that.
-    fn has_own_equals(&self, ty: Type) -> bool {
-        let (Type::Ref(shape) | Type::Value(shape)) = ty else { return false };
-        let class = self.class_with(shape);
-        class.is_some_and(|class| self.checked.known.family(class).any(|c| self.asks_about_others(c)))
     }
 
     /// Whether an `__eq__` of the program can say that an object of this type is equal to `None`.

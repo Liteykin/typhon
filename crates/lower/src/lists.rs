@@ -1106,10 +1106,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         (tests, unclear)
     }
 
-    /// Whether an `__eq__` that somebody wrote can be asked about a value and the parts of a tuple.
-    /// It could tell if that happened after a part that is equal.
+    /// Whether an `__eq__` that gets a value or the parts of a tuple could tell if that happened
+    /// after a part that is equal.
     fn asks_in_turn(&self, item: Val, tuple: Val) -> bool {
-        [item, tuple].iter().any(|&value| self.program.can_ask_written(self.f.ty(value)))
+        [item, tuple].iter().any(|&value| self.program.can_notice_asking(self.f.ty(value)))
     }
 
     /// The place of the first part of a tuple that is equal to a value, or -1.
@@ -1582,7 +1582,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             return if is { found } else { self.emit(Op::Unary(Unary::Not, found), Type::Bool) };
         }
         let wanted = if self.is_map(list) { self.key_type(list) } else { self.item_type(list) };
-        let is_asked = self.is_map(list) && self.asks_for_hash(self.f.ty(item));
+        let is_asked = match self.is_map(list) {
+            true => self.asks_for_hash(self.f.ty(item)),
+            false => self.has_say_about(item, wanted),
+        };
         if self.is_union(item) && self.choices(wanted).is_none() && !is_asked {
             let found = self.union_in(item, wanted, &mut |b, item| b.contains(item, list, true));
             return if is { found } else { self.not(found) };
@@ -1603,6 +1606,12 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         let between = self.everywhere();
         let found = self.place_of(list, item, between);
         self.answer(found, is)
+    }
+
+    /// Whether an item of a union can be an object that nothing but an `__eq__` can compare with others.
+    fn has_say_about(&self, item: Val, other: Type) -> bool {
+        let types = self.choices(self.f.ty(item)).unwrap_or_default();
+        types.iter().any(|&ty| self.program.related_strangers([ty, other]).is_some())
     }
 
     /// Whether both have bytes.
@@ -1654,8 +1663,8 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         }
         let (routine, item) = match wanted {
             // What the items can't have would become a `None` here.
-            _ if let (Some(from), Some(to)) = (self.choices(self.f.ty(item)), self.choices(wanted))
-                && !from.iter().all(|ty| to.contains(ty)) =>
+            _ if let Some(from) = self.choices(self.f.ty(item))
+                && self.choices(wanted).is_none_or(|to| !from.iter().all(|ty| to.contains(ty))) =>
             {
                 (Routine::ListHasObject, self.boxed(item))
             }
@@ -1666,7 +1675,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             }
             // A union of many types is on the heap.
             Type::Ref(_) if self.choices(wanted).is_some() => (Routine::ListHasObject, self.fit(item, wanted)),
-            Type::Ref(_) => (Routine::ListHasObject, self.as_row(item, wanted).unwrap_or(item)),
+            Type::Ref(_) => (Routine::ListHasObject, self.as_row(item, wanted).unwrap_or_else(|| self.boxed(item))),
             _ => (Routine::ListHasInt, self.widen(item)),
         };
         self.routine(routine, &[list, item, between[0], between[1]], Type::Int)
@@ -1691,7 +1700,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         if a == b || is_number(a) && is_number(b) {
             return true;
         }
-        if self.program.has_own_equals(a) || self.program.has_own_equals(b) {
+        if self.program.has_own_equals(a)
+            || self.program.has_own_equals(b)
+            || self.program.related_strangers([a, b]).is_some()
+        {
             return true;
         }
         let plain = [a, b].map(|ty| self.program.plain_types(ty));

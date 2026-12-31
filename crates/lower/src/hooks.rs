@@ -2,6 +2,7 @@
 //! other values how to show them, whether they are equal, their hash, and their order.
 
 use crate::build::Builder;
+use crate::forms::Compared;
 use crate::special::Own;
 use crate::text::Piece;
 use crate::{Constant, Program};
@@ -96,20 +97,16 @@ impl Program<'_, '_> {
                 }
                 Some(_) if code.like == Like::Float => Some((class, Hook::Real)),
                 Some(_) => Some((class, Hook::Plain)),
-                None => {
-                    let method = code.method(Sym::EQ)?;
-                    let is_told = checked.told_from_none.contains(&method);
-                    let gets_none = checked.unsure.contains(&method) && self.takes_none_for_others(method);
-                    (is_told || self.asks_about_others(class) && !gets_none).then_some((class, Hook::Others))
-                }
+                None => None,
             }
         };
         let count = self.tree.classes.len() as u16;
         let mut all: Vec<_> = (0..count).filter_map(hook_of).collect();
         // What stands for something can have an `__eq__` that takes other things too.
-        let has_both = |&&(class, hook): &&(u16, Hook)| hook != Hook::Others && self.asks_about_others(class);
-        let both: Vec<u16> = all.iter().filter(has_both).map(|one| one.0).collect();
-        all.extend(both.into_iter().map(|class| (class, Hook::Others)));
+        let has_others = |&class: &u16| self.kinds_for_runtime(class).is_some();
+        all.extend((0..count).filter(has_others).map(|class| (class, Hook::Others)));
+        let has_foreign = |&class: &u16| !self.foreign_versions(class).is_empty();
+        all.extend((0..count).filter(has_foreign).map(|class| (class, Hook::Foreign)));
         let layouts = self.layouts();
         let unions = layouts.iter().enumerate().filter(|(_, layout)| matches!(layout, Layout::Union(..)));
         let unions: Vec<usize> = unions.map(|(shape, _)| shape).collect();
@@ -208,10 +205,21 @@ impl Program<'_, '_> {
         hooked.special.filter(|_| is_own).map(|special| (special, sides.map(Ty::Class)))
     }
 
-    /// Whether the runtime can ask an `__eq__` that somebody wrote about something in a value.
-    pub(crate) fn can_ask_written(&self, ty: Type) -> bool {
-        let is_one = |hooked: &Hooked| hooked.hook == Hook::Equal && self.can_reach(hooked, ty);
-        self.hooks.iter().any(|h| is_one(h) && self.methods_of(h).into_iter().any(|method| self.is_written(method)))
+    /// Whether the runtime can ask an `__eq__` about something in a value so that somebody could notice
+    /// that, or in which order it happens.
+    pub(crate) fn can_notice_asking(&self, ty: Type) -> bool {
+        let is_one = |hooked: &&Hooked| hooked.hook == Hook::Equal && self.can_reach(hooked, ty);
+        let mut methods = self.hooks.iter().filter(is_one).flat_map(|hooked| self.methods_of(hooked));
+        methods.any(|method| self.is_written(method) && !self.only_compares_parts(method))
+    }
+
+    /// Whether an `__eq__` only compares attributes, and says no to everything that isn't of its class.
+    fn only_compares_parts(&self, method: u32) -> bool {
+        let class = self.tree.functions[method as usize].class;
+        let is_known = |class| matches!(self.forms.compared[class as usize], Compared::Fields(_));
+        class.is_some_and(is_known)
+            && self.checked.equalities.get(&method).is_none_or(|versions| versions.is_empty())
+            && self.checked.strangers.get(&method).is_none_or(|stranger| stranger.is_refused && stranger.open == 0)
     }
 
     /// Whether a method of the program is asked each time that something needs the hash of a
@@ -262,6 +270,7 @@ impl Program<'_, '_> {
             (Hook::Tell, _) => all(hooked.class, Sym::STR),
             (Hook::Number | Hook::Plain | Hook::Real, _) => vec![self.checked.known.plain_method(hooked.class)],
             (Hook::Others | Hook::Last, _) => vec![],
+            (Hook::Foreign, _) => self.foreign_versions(hooked.class).into_iter().map(|version| version.0).collect(),
             (Hook::Del, _) => self.checked.known.classes[hooked.class as usize].method(Sym::DEL).into_iter().collect(),
             (Hook::Weak, _) => self.checked.known.weak_end.into_iter().collect(),
             (Hook::Signal, _) => self.watcher().into_iter().collect(),
@@ -280,7 +289,8 @@ impl Program<'_, '_> {
         let object = Type::Ref(self.shape_of_class(hooked.class));
         let (params, returns) = match hooked.hook {
             Hook::Show | Hook::Tell | Hook::Real => (vec![object], Type::Text),
-            Hook::Hash | Hook::Number => (vec![object], Type::Int),
+            Hook::Hash | Hook::Number | Hook::Others => (vec![object], Type::Int),
+            Hook::Foreign => (vec![object, object], Type::Int),
             Hook::Plain => {
                 let method = self.checked.known.plain_method(hooked.class);
                 let plain = self.whole.signatures[method as usize].returns;
@@ -295,7 +305,7 @@ impl Program<'_, '_> {
                 )
             }
             Hook::Equal | Hook::Before => (vec![object, object], Type::Bool),
-            Hook::Others | Hook::End | Hook::Del | Hook::Weak | Hook::Last | Hook::Signal => (vec![object], Type::Bool),
+            Hook::End | Hook::Del | Hook::Weak | Hook::Last | Hook::Signal => (vec![object], Type::Bool),
         };
         Signature { params, returns: Some(returns) }
     }
@@ -338,8 +348,13 @@ impl Builder<'_, '_, '_> {
                 self.either(test, there, |b| b.is_like_none(special.name, (itself, object)))
             }
             (Hook::Others, _) => {
-                let can_be = self.program.answer_for_others(hooked.class) == Some(true);
-                self.constant(Constant::Bool(can_be))
+                let kinds = self.program.kinds_for_runtime(hooked.class).expect("that is why it is asked");
+                self.int(kinds.into())
+            }
+            (Hook::Foreign, _) => {
+                let shape = self.shape(params[1]);
+                let versions = self.program.foreign_versions(hooked.class);
+                self.ask_about_foreign((itself, hooked.class), (params[1], shape), &versions)
             }
             (Hook::Del, _) => {
                 self.end_object(hooked.class, itself);
@@ -406,7 +421,7 @@ impl Builder<'_, '_, '_> {
                 let of = |c: u16| known.classes[c as usize].method(Sym::HASH).unwrap_or(u32::MAX);
                 let hash = self.by_class(hooked.class, itself, of, |b, function| match function {
                     u32::MAX => Some(b.int(0)),
-                    _ => b.call_function(function, &[itself]),
+                    _ => b.hash_by(function, itself),
                 });
                 hash.expect("every path has a hash")
             }
@@ -414,6 +429,35 @@ impl Builder<'_, '_, '_> {
         if self.reachable {
             self.end(End::Return(Some(answer)));
         }
+    }
+
+    /// Asks the version of an `__eq__` that takes an object, if there is one for its shape.
+    fn ask_about_foreign(&mut self, itself: (Val, u16), other: (Val, Val), versions: &[(u32, u16)]) -> Val {
+        let Some((&(version, class), rest)) = versions.split_first() else { return self.int(foreign::UNKNOWN.into()) };
+        let shapes: Vec<u16> = self.program.made(class).collect();
+        let tests: Vec<Val> = shapes
+            .into_iter()
+            .map(|shape| {
+                let shape = self.int(shape.into());
+                self.compare_ints(Order::Eq, other.1, shape)
+            })
+            .collect();
+        let is_one = self.combine(Binary::Or, &tests);
+        let ask = |b: &mut Self| {
+            let object = b.unpacked(Ty::Class(class), other.0);
+            let object = b.enter_as(object, class, b.program.whole.signatures[version as usize].params[1]);
+            let found = b.answer_of(version, itself, object);
+            if !b.program.checked.declines.contains_key(&version) {
+                return b.widen(found);
+            }
+            let test = b.is_none(found, false);
+            let there = |b: &mut Self| {
+                let found = b.fit(found, Type::Bool);
+                b.widen(found)
+            };
+            b.either(test, there, |b| b.int(foreign::OPEN.into()))
+        };
+        self.either(is_one, ask, |b| b.ask_about_foreign(itself, other, rest))
     }
 
     /// A value whose parts are where those of an object would be.

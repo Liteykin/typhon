@@ -294,7 +294,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             specials: Default::default(),
             declines: Default::default(),
             unsure: Default::default(),
-            told_from_none: Default::default(),
+            strangers: Default::default(),
             equalities: Default::default(),
             details: HashMap::new(),
             guards: HashMap::new(),

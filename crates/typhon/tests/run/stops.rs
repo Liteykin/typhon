@@ -191,6 +191,18 @@ fn stops_where_python_would_go_further() {
             "an `__eq__` gets something",
         ),
         (
+            "import sys\nfrom enum import IntEnum\n\nclass Level(IntEnum):\n    LOW = 1\n\nclass A:\n    \
+             def __eq__(self, other: object) -> bool:\n        return type(other) is int\n\n\
+             def f(a: A | Level, b: A | Level) -> bool:\n    return a == b\n\nprint(1)\nprint(f(A(), Level(len(sys.argv))))\n",
+            "an `__eq__` gets something",
+        ),
+        (
+            "import sys\nfrom enum import Enum\n\nclass Color(Enum):\n    RED = 1\n\nclass A:\n    \
+             def __eq__(self, other: object) -> bool:\n        same = other\n        return isinstance(same, A)\n\n\
+             def f(a: A | Color, b: A | Color) -> bool:\n    return a == b\n\nprint(1)\nprint(f(A(), Color(len(sys.argv))))\n",
+            "an `__eq__` gets something",
+        ),
+        (
             "class A:\n    def __eq__(self, other: object) -> bool:\n        return isinstance(other, list)\n\n\
              class B(A):\n    def __eq__(self, other: object) -> bool:\n        return super().__eq__(other)\n\nprint(1)\n\
              xs: list[B | list[int]] = [B()]\nys: list[B | list[int]] = [[1]]\nprint(xs == ys)\n",
