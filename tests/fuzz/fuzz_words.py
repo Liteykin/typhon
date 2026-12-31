@@ -70,11 +70,12 @@ class Words:
 def ends_well(words: Words, seed: int) -> bool:
     with tempfile.TemporaryDirectory() as folder:
         words.write(Path(folder), seed)
-        done = run([TYPHON, "check", "main.py"], 60, cwd=folder, env=os.environ | {"TYPHON_CACHE_DIR": os.devnull})
+        how = [[], ["--strict"], ["--diff"]][seed % 3]
+        done = run([TYPHON, "check", *how, "main.py"], 60, cwd=folder, env=os.environ | {"TYPHON_CACHE_DIR": os.devnull})
         if done.returncode in (0, 2):
             return True
         files = "".join(f"# {path.relative_to(folder)}\n{path.read_text()}\n" for path in sorted(Path(folder).rglob("*.py")))
-        print(f"seed {seed} ends with {done.returncode}:\n{done.stderr[-1000:]}\n{files}")
+        print(f"seed {seed} with {how} ends with {done.returncode}:\n{done.stderr[-1000:]}\n{files}")
         return False
 
 

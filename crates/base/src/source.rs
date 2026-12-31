@@ -856,10 +856,12 @@ impl Source {
         self.slice(self.written_range(file))
     }
 
-    /// The text around a place, which can be what the user wrote or what the compiler made of it.
+    /// The text around a place, which can be what the user wrote or what the compiler made of it. The zero
+    /// bytes after a text belong to it.
     fn range_at(&self, byte: usize) -> Range<usize> {
         let file = self.file_of(byte as u32);
-        if byte > self.files[file].hi { self.written_range(file) } else { self.range(file) }
+        let written = self.written_range(file);
+        if byte < written.start { self.range(file) } else { written }
     }
 
     /// Where the text of a file is as the user wrote it.
@@ -912,9 +914,10 @@ impl Source {
         self.slice(self.range_at(at as usize).start..at as usize)
     }
 
-    /// Everything that follows a place in its file.
+    /// Everything that follows a place in its file. After its end, that is nothing.
     pub fn text_after(&self, at: u32) -> &str {
-        self.slice(at as usize..self.range_at(at as usize).end)
+        let at = at as usize;
+        self.slice(at..self.range_at(at).end.max(at))
     }
 
     /// The line number in its file, counted from 1, and the byte where that line starts.
@@ -977,5 +980,24 @@ mod tests {
         assert_eq!(source.line_text(start as usize + 7), "y = 2");
         assert_eq!(source.line_at(2), (2, 2));
         assert!(source.is_built_in(Span::new(source.range(1).start as u32, 0)));
+    }
+
+    /// Code that the compiler makes at the end of a file can have a place in the zero bytes after it.
+    #[test]
+    fn nothing_follows_the_end_of_a_file() {
+        let completed = || Text { text: "x: int = 1\ny: int = 2".into(), written: Some("x = 1\ny = 2".into()) };
+        let mut source = Source::new("main.py", completed());
+        source.add("one.py", "one", false, &completed());
+        for file in [Source::MAIN, Source::IMPORTED] {
+            let Range { start, end } = source.range(file);
+            for at in [end, end + 1, end + Source::PADDING - 1] {
+                assert_eq!(source.text_after(at as u32), "");
+                assert!(source.text_before(at as u32).starts_with(&completed().text));
+                assert_eq!(source.line_at(at as u32), (2, start + 11));
+            }
+            let written = (end + Source::PADDING) as u32;
+            assert_eq!([source.text_before(written), source.text_after(written)], ["", "x = 1\ny = 2"]);
+            assert_eq!(source.line_at(written + 7), (2, written as usize + 6));
+        }
     }
 }
