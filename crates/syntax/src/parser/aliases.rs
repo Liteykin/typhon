@@ -230,12 +230,10 @@ impl<'a> Parser<'a> {
     fn read_later(&mut self, name: Name) -> Result<()> {
         let source = self.source;
         if self.here().later.is_none() {
-            let start = source.range(self.file).start as u32;
             let mut later = HashMap::new();
-            let mut at = 0;
-            for line in source.text_of(self.file).split_inclusive('\n') {
+            let mut note = |text: &'a str, at: usize| {
                 let is_name = |c: char| c.is_alphanumeric() || c == '_';
-                let name = line.strip_prefix("type ").unwrap_or(line).trim_start();
+                let name = text.strip_prefix("type ").unwrap_or(text).trim_start();
                 let rest = name.trim_start_matches(is_name);
                 let name = &name[..name.len() - rest.len()];
                 let has_value = match rest.trim_start().as_bytes() {
@@ -243,10 +241,20 @@ impl<'a> Parser<'a> {
                     [b'[' | b':', ..] => true,
                     _ => false,
                 };
-                if has_value && !name.is_empty() && !line.starts_with(' ') {
-                    later.entry(self.tree.symbols.known(name)).or_insert(start + at);
+                if has_value && !name.is_empty() && !text.starts_with(' ') {
+                    later.entry(self.tree.symbols.known(name)).or_insert(at as u32);
                 }
-                at += line.len() as u32;
+            };
+            if Source::is_library(self.file) {
+                // Nobody has to look for the places where its statements start.
+                let [first_level, _] = typhon_base::library::Part::of_file(self.file);
+                first_level.for_each(|part| note(part.text(), library::span_of(source, part).lo as usize));
+            } else {
+                let mut at = source.range(self.file).start;
+                for line in source.text_of(self.file).split_inclusive('\n') {
+                    note(line, at);
+                    at += line.len();
+                }
             }
             self.here().later = Some(later);
         }

@@ -230,7 +230,7 @@ pub fn methods_of_class(source: &Source, class: Span) -> Vec<&'static str> {
 }
 
 /// Where a part of the library is. Those behind the functions for the formats of `struct` move.
-fn span_of(source: &Source, part: Part) -> Span {
+pub(super) fn span_of(source: &Source, part: Part) -> Span {
     let start = source.range(part.file()).start - FILES[part.file() - Source::PRELUDE].1;
     let place = part.place();
     Span::new((start + place.start) as u32, (start + place.end) as u32)
