@@ -887,3 +887,32 @@ pub fn end(cx: &mut Context) -> Ref {
 pub fn is_printable(letter: char) -> bool {
     if letter.is_ascii() { matches!(letter, ' '..='~') } else { unicode::has(unicode::PRINTABLE, letter) }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How often the program has to look for a character that isn't one of those it remembers.
+    fn searches(text: Text, places: impl Iterator<Item = usize>) -> usize {
+        let (mut cx, letters) = (Context::new(), text.str().chars().collect::<Vec<char>>());
+        let mut look = |place: usize| {
+            let is_new = cx.run.byte_of(text, place).is_none();
+            assert_eq!(code(&mut cx, text, place), letters[place] as i64, "{place} of {}", text.str());
+            is_new
+        };
+        places.filter(|&place| look(place)).count()
+    }
+
+    #[test]
+    fn words_are_found_at_once() {
+        let mut cx = Context::new();
+        for (word, most) in [("άλφα και ", 5), ("schön für ", 5), ("漢字仮名 ", 3), ("😀😀 or 😀 ", 5)]
+        {
+            let text = Text::of(new(&mut cx, &[word; 100]));
+            let count = text.length();
+            for searches in [searches(text, 0..count), searches(text, (0..count).rev())] {
+                assert!(searches <= 100 * most, "{searches} searches for {count} characters of {word}");
+            }
+        }
+    }
+}

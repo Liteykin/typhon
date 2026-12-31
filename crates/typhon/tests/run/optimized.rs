@@ -66,3 +66,39 @@ print(replaced(Node(Node(None)), Node(None), Node(None)) is None)
     let twice = nodes.replace("    node.next = next\n", "    other.next = next\n    node.next = next\n");
     assert_eq!(owners(&twice), 3, "{}", compiled(&twice, "replaced"));
 }
+
+#[cfg(unix)]
+#[test]
+fn objects_and_letters_need_no_runtime() {
+    let program = "\
+import sys
+
+class Node:
+    def __init__(self, value: int, next: Node | None) -> None:
+        self.value = value
+        self.next = next
+
+def turned(node: Node | None) -> Node | None:
+    done = None
+    while node is not None:
+        done = Node(node.value, done)
+        node = node.next
+    return done
+
+def count(text: str) -> int:
+    return len([index for index in range(len(text)) if text[index] == \"e\"])
+
+print(turned(Node(1, None)) is None, count(sys.argv[0]))
+";
+    let file = Temporary::new("optimized-objects.py");
+    file.write(program);
+    let text = text_for_clang(&file.0);
+    // Those of the program have such a name. All others only are the rare ways.
+    let own = text.split("\ndefine ").filter(|part| part.lines().next().is_some_and(|line| line.contains(" @f")));
+    let own: String = own.collect();
+    assert!(own.contains(" @new") && !own.contains("@typhon_New("), "{own}");
+    assert!(own.contains(" @drop"), "{own}");
+    // The letters next to the last one are read right there.
+    let [near, all] = ["load volatile i8", "@typhon_TextCode("].map(|part| own.matches(part).count());
+    assert!(near == all && all > 0, "{own}");
+}

@@ -1071,3 +1071,34 @@ pub fn find_circles(cx: &mut Context) {
     empty(cx);
     search_after(cx, if cfg!(debug_assertions) { FEW } else { FEW.max(count) });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lists::{blank, with_room};
+    use alloc::boxed::Box;
+
+    /// A list with lists, or an empty one.
+    fn list(cx: &mut Context, items: &[Ref]) -> Ref {
+        let list = with_room(cx, 1, items.len()).expect("there is enough memory");
+        for &item in items {
+            let place = blank(cx, list).expect("there is enough memory");
+            assert!(place.put_object(cx, item), "it is a list");
+        }
+        list.object()
+    }
+
+    #[test]
+    fn a_chain_is_freed_without_a_list() {
+        let mut cx = Context::new();
+        cx.objects = Some(Box::new(Objects::new(vec![Layout::Text, Layout::List(Type::Ref(typhon_abi::Shape(1)))])));
+        let chain = (0..1000).fold(list(&mut cx, &[]), |inner, _| list(&mut cx, &[inner]));
+        drop_object(&mut cx, chain);
+        assert_eq!((cx.heap.used(), cx.objects().open.capacity()), (0, 0));
+        // Only one of two can be the next.
+        let parts = [list(&mut cx, &[]), list(&mut cx, &[])];
+        let both = list(&mut cx, &parts);
+        drop_object(&mut cx, both);
+        assert!(cx.heap.used() == 0 && cx.objects().open.capacity() > 0);
+    }
+}

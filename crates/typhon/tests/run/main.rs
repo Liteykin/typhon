@@ -80,6 +80,19 @@ fn run_in(folder: &Path, command: &mut Command) -> Outcome {
     Outcome { out: text(result.stdout), err: text(result.stderr), code: result.status.code() }
 }
 
+/// The text that `clang` gets for a program. What stands in for `clang` here is a script, which
+/// Windows doesn't start.
+#[cfg(unix)]
+fn text_for_clang(file: &Path) -> String {
+    let path = std::env::var("PATH").expect("there is one");
+    let mut build = typhon();
+    build.env("PATH", format!("{ROOT}/tests/support/echo:{path}")).args(["build", "--emit", "asm"]);
+    let done = run(build.arg(file));
+    assert_eq!(done.code, Some(0), "{}", done.err);
+    assert!(done.out.contains("unnamed_addr"), "this isn't the text for `clang`");
+    done.out
+}
+
 fn run_typhon(command: &str, file: &Path) -> Outcome {
     run(typhon().arg(command).arg(file))
 }
