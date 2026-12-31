@@ -82,6 +82,10 @@ comprehension over a temporary list, the last item goes one step earlier or late
 - **The end of the stack.** A program that names `RecursionError` in an `except` counts its calls with Python's limit, or
   that of `sys.setrecursionlimit`, which makes every call slower. In others, functions can call each other some million
   times whatever the limit is, and then the program ends with a `RecursionError`. No `except Exception` catches that one.
+  A program whose functions set other limits than a single number of at least 1000 counts its calls as well, because
+  Python refuses a limit that they have reached. If an `import`, the body of a class, a special method or a function that
+  the library calls can set one too, only Python knows how many calls there are, and a limit below the last one stops
+  the program.
 - **The end of the memory.** A `MemoryError` can be caught for a list, a text or bytes of a size that no computer has.
 
 ## Async

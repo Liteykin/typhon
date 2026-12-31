@@ -13,6 +13,7 @@ use crate::generics::Open;
 use crate::hooks::has_hooks;
 use crate::inside::Native;
 use crate::lessons::Lessons;
+use crate::limits::Depth;
 use crate::literals::Literals;
 use crate::mixins::Rest;
 use crate::narrow::{Fact, Guarded, Paths};
@@ -283,6 +284,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             made: Default::default(),
             gives_new: Default::default(),
             counts_calls: false,
+            depth: Depth::Module,
             no_init: Default::default(),
             alike: Default::default(),
             ends_early: Default::default(),
@@ -564,6 +566,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         self.find_stops();
         self.check_natives();
         self.check_asked();
+        self.out.depth = self.find_depth();
         self.flow = module;
         self.check_module_calls();
         self.type_places();

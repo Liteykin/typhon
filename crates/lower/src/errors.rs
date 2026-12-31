@@ -160,6 +160,9 @@ impl Program<'_, '_> {
                     || self.checked.iterators.values().any(|i| i.by.is_some_and(|by| !self.is_kept(by))));
         // The variables that an exception leaves behind go away with it.
         errors.catches |= self.ends;
+        // Every call can fail then, also where nothing catches that.
+        let counts = self.counts_for_limit();
+        errors.catches |= counts;
         if !errors.catches {
             return errors;
         }
@@ -172,7 +175,7 @@ impl Program<'_, '_> {
         let has_objects = tree.classes.iter().any(|class| tree.name(class.name) == "UnsupportedOperation");
         let is_there = |f: &Failure| has_files && (has_objects || f.exception() != Some("UnsupportedOperation"));
         let can_be = |f: &&Failure| {
-            let is_counted = **f != Failure::TooDeep || self.checked.counts_calls;
+            let is_counted = **f != Failure::TooDeep || self.checked.counts_calls || counts;
             f.can_be_caught() && is_counted && (!f.is_about_files() || is_there(f))
         };
         for name in Failure::ALL.iter().filter(can_be).filter_map(|f| f.exception()) {

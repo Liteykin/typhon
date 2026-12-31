@@ -1,4 +1,4 @@
-//! Counting calls, for programs that handle a `RecursionError`.
+//! Counting calls, for programs that handle a `RecursionError` or set a limit in a function.
 //!
 //! Two variables at the end of those of the module say how deep the running function is and how deep
 //! the program may get. A call sets the first one for the function that it calls and puts it back
@@ -8,7 +8,9 @@
 
 use crate::build::Builder;
 use crate::{GENERATOR, HOOK, LAMBDA, Program};
+use typhon_check::{Depth, Use};
 use typhon_ir::*;
+use typhon_syntax::{BinaryOp, Expr, ExprId, Function};
 
 /// What Python starts with.
 const LIMIT: i64 = 1000;
@@ -28,8 +30,8 @@ impl Program<'_, '_> {
     /// Makes room for the two variables if somebody needs them.
     pub(crate) fn add_limits(&mut self) {
         let tree = self.tree;
-        let is_asked = |f: &typhon_syntax::Function| f.remarks.is_native && tree.name(f.name) == "RecursionLimit";
-        let counts = self.checked.counts_calls && self.errors.catches;
+        let is_asked = |f: &Function| f.remarks.is_native && tree.name(f.name) == "RecursionLimit";
+        let counts = self.errors.catches && (self.checked.counts_calls || self.counts_for_limit());
         if !counts && !tree.functions[..tree.prelude.functions as usize].iter().any(is_asked) {
             return;
         }
@@ -39,6 +41,31 @@ impl Program<'_, '_> {
         let first = self.globals.len() as u32;
         self.whole.first.extend([first, first + 1]);
         self.globals.extend([Type::Int; 2]);
+    }
+
+    /// Whether nothing else can say how deep the program is where it sets a limit. Python never gets
+    /// deeper than the last limit was, so one that is only raised can't be too low.
+    pub(crate) fn counts_for_limit(&self) -> bool {
+        let tree = self.tree;
+        let is_it = |callee| {
+            let Use::Function(function) = self.checked.scope.get(callee) else { return false };
+            function < tree.prelude.functions && self.name(function) == "setrecursionlimit"
+        };
+        let limits = tree.exprs.iter().filter_map(|expr| match *expr {
+            Expr::Call { callee, args } if is_it(callee) => Some(tree.args[args.range()].first()?.value),
+            _ => None,
+        });
+        let mut limits = limits.map(|limit| self.written_limit(limit));
+        let first = limits.next().flatten();
+        let is_raised = first.is_some_and(|limit| limit >= LIMIT) && limits.all(|limit| limit == first);
+        self.checked.depth == Depth::Counted && !is_raised
+    }
+
+    /// A limit that is written as a number or as a power like `10**6`.
+    fn written_limit(&self, id: ExprId) -> Option<i64> {
+        let Expr::Binary(BinaryOp::Pow, left, right) = self.tree[id] else { return self.tree.literal_int(id) };
+        let [base, power] = [left, right].map(|side| self.tree.literal_int(side));
+        base?.checked_pow(u32::try_from(power?).ok()?)
     }
 
     /// The variables, if a call of this function counts. The library works in another way than that
@@ -94,8 +121,13 @@ impl Builder<'_, '_, '_> {
         if self.reachable
             && let Some(limits) = self.program.limits_of(function)
         {
-            let own = self.own_depth(limits).1;
+            let mut own = self.own_depth(limits).1;
             self.check_depth(limits, own);
+            for _ in 1..self.calls_for(function) {
+                let one = self.int(1);
+                own = self.add(Op::Binary(Binary::Add, own, one), Type::Int);
+                self.check_depth(limits, own);
+            }
         }
     }
 
@@ -120,7 +152,15 @@ impl Builder<'_, '_, '_> {
     fn calls_inside(&self) -> i64 {
         let frame = |at: u32| &self.f.frames[at as usize];
         let around = std::iter::successors(Some(self.place.frame), |&at| frame(at).called.map(|place| place.frame));
-        around.filter(|&at| frame(at).called.is_some() && frame(at).function != HOOK).count() as i64
+        let is_call = |&at: &u32| frame(at).called.is_some() && frame(at).function != HOOK;
+        around.filter(is_call).map(|at| self.calls_for(frame(at).function)).sum()
+    }
+
+    /// How many calls Python needs to run a function. A `with` calls the methods of the object that
+    /// `@contextmanager` makes, and those go on with the generator.
+    fn calls_for(&self, function: u32) -> i64 {
+        let code = self.program.tree.functions.get(function as usize);
+        if code.is_some_and(|code| code.remarks.is_manager) { 2 } else { 1 }
     }
 
     /// `RecursionLimit` of the library.
@@ -128,18 +168,18 @@ impl Builder<'_, '_, '_> {
         self.add(Op::Load(self.program.limits.expect("this asks for it").limit), Type::Int)
     }
 
-    /// Without the variables, nobody could see the new limit.
     pub fn set_recursion_limit(&mut self, limit: Val) {
-        if let Some(limits) = self.program.limits {
-            self.add(Op::Store(limits.limit, limit), Type::Nothing);
-        }
+        let variable = self.program.limits.expect("this asks for it too").limit;
+        self.add(Op::Store(variable, limit), Type::Nothing);
     }
 
-    /// How deep the program is, or as deep as the module if nobody counts.
+    /// How deep the program is, or 0 if nobody knows.
     pub fn recursion_depth(&mut self) -> Val {
-        match self.program.limits.filter(|limits| limits.counts) {
-            Some(limits) => self.add(Op::Load(limits.depth), Type::Int),
-            None => self.int(MODULE),
+        let limits = self.program.limits.filter(|limits| limits.counts);
+        match (self.program.checked.depth, limits) {
+            (Depth::Module, _) => self.int(MODULE),
+            (Depth::Counted, Some(limits)) => self.own_depth(limits).1,
+            _ => self.int(0),
         }
     }
 }

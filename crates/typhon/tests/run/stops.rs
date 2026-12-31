@@ -205,6 +205,21 @@ fn stops_where_python_would_go_further() {
              @f.register\ndef _(x: int) -> str:\n    return \"int\"\n\nxs: list[object] = [1, True]\nfor x in xs:\n    print(f(x))\n",
             "add a version for its class",
         ),
+        (
+            "import sys\nfrom dataclasses import dataclass\n\n@dataclass\nclass A:\n    x: int\n\n    \
+             def __post_init__(self) -> None:\n        sys.setrecursionlimit(self.x)\n\nA(5000)\nprint(1)\nA(4)\n",
+            "a lower recursion limit, where",
+        ),
+        (
+            "import sys\n\ndef put(limit: int) -> int:\n    sys.setrecursionlimit(limit)\n    return limit\n\n\
+             print(1)\n\nclass A:\n    x = put(3)\n",
+            "a lower recursion limit, where",
+        ),
+        (
+            "import sys\nfrom functools import reduce\n\ndef put(limit: int, other: int) -> int:\n    \
+             sys.setrecursionlimit(limit)\n    return other\n\nprint(1)\nprint(reduce(put, [3, 4]))\n",
+            "a lower recursion limit, where",
+        ),
     ];
     let folder = std::env::temp_dir();
     for (i, (code, reason)) in cases.into_iter().enumerate() {
