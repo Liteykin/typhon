@@ -720,7 +720,7 @@ impl Types {
 
     /// Whether every value of a type, except `None`, is one of a built-in type.
     pub fn is_built_in(&self, ty: Ty, builtin: Builtin) -> bool {
-        let of = match self.sure(ty) {
+        let of = match self.opened(self.sure(ty)) {
             // A bool is an int too.
             Ty::Bool if builtin == Builtin::Int => return true,
             Ty::Function(_) | Ty::Lambda(_) | Ty::ClassOf(_) | Ty::Type(_) => Builtin::Callable,

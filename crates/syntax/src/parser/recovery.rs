@@ -90,7 +90,11 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        Ok(())
+        // Lines that something only went past can have a mistake too.
+        match &self.lexer.problem {
+            Some(problem) if self.lexer.is_after_mistake(self.tok) => Err(problem.clone()),
+            _ => Ok(()),
+        }
     }
 
     fn sizes(&self) -> Sizes {
@@ -151,7 +155,7 @@ impl<'a> Parser<'a> {
             return Err(problem);
         }
         // A token that can't be read explains more than what the parser expected instead.
-        let unreadable = (self.is(Kind::Error)).then(|| self.lexer.problem.take()).flatten();
+        let unreadable = self.lexer.is_after_mistake(self.tok).then(|| self.lexer.problem.take()).flatten();
         let (at, ends_file) = match &unreadable {
             // The lexer stops at such a token, so it can't say where it ends.
             Some(problem) => (problem.main.span.lo, self.lexer.is_open_text(problem.main.span.lo)),

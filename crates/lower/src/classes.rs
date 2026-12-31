@@ -274,6 +274,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                         known.item_with(dict, key.map(|text| &tree.texts[text as usize][..]))
                     }
                     list @ Ty::List(_) if !checked.is_slice(tree, index) => known.item(list),
+                    Ty::Union(_) => checked.of_a_kind.get(&id).copied(),
                     tuple => {
                         let (parts, at) = (known.parts(tuple)?, tree.literal_int(index)?);
                         parts.get(if at < 0 { at + parts.len() as i64 } else { at } as usize).copied()
@@ -806,7 +807,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let is_one = |ty: Ty, builtin| checked.known.is_built_in(ty, builtin);
         let is_built_in =
             wanted.iter().any(|&wanted| matches!(wanted, Ty::BuiltIn(b) if is_one(ty, b)) || wanted == ty);
-        let declared = match checked.known.sure(ty) {
+        let declared = match checked.known.opened(checked.known.sure(ty)) {
             Ty::Class(declared) if !is_built_in => declared,
             Ty::Function(number) if !is_built_in && !matches!(ty, Ty::Maybe(_)) => {
                 return self.is_called(value, self.takers(number, value), wanted);

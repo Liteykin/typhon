@@ -525,6 +525,7 @@ impl<'t, 'a> Checker<'t, 'a> {
         if self.clues.is_none() {
             self.check_whole(module);
         }
+        self.settle_left_out();
         let Checker { out: checked, problems, lessons, clues, widened, keeps, .. } = self;
         Outcome { checked, problems, lessons, clues, widened, keeps }
     }
