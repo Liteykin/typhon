@@ -1,0 +1,18 @@
+name: Feature Request
+description: Propose Python language/library support, diagnostics, or optimization work
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is missing or slow
+      description: Describe the Python feature, standard library module, or performance gap.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example Python code
+      render: python
+    validations:
+      required: false
