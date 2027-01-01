@@ -117,6 +117,35 @@ def owner_goes_first() -> list[str]:
     return names
 
 
+def copied(node: Node) -> Node:
+    """Lets go of nothing that was there before."""
+    copy = Node(node.name)
+    copy.children = [copied(child) for child in node.children]
+    return copy
+
+
+def far_away(node: Node) -> str:
+    """There are more places on the way to the last node than anybody wants to look at."""
+    last = node.children[0].children[0].children[0].children[0].children[0].children[0]
+    last = last.children[0].children[0].children[0].children[0].children[0].children[0]
+    last = last.children[0].children[0].children[0].children[0].children[0].children[0]
+    last = last.children[0].children[0].children[0].children[0].children[0].children[0]
+    last = last.children[0].children[0].children[0].children[0].children[0].children[0]
+    last = last.children[0].children[0].children[0].children[0].children[0].children[0]
+    copy = copied(node)
+    node.children = []
+    return last.name + copy.name
+
+
+def chain(length: int) -> Node:
+    node = Node("end")
+    for number in range(length):
+        above = Node(str(number))
+        above.children.append(node)
+        node = above
+    return node
+
+
 def one_place_two_names(nodes: list[Node]) -> str:
     """Both lists are the same one, so what is taken from one of them is gone from the other."""
     same = nodes
@@ -141,5 +170,6 @@ def added_to_a_set(words: set[str], word: str) -> str:
 for _ in range(3):
     print(set_again())
     print(through_two_places(Holder()), through_a_dictionary(Holder()))
+    print(far_away(chain(36)), far_away(chain(40)))
     print(owner_goes_first(), one_place_two_names([Node("i"), Node("j"), Node("k")]))
     print(added_to_a_set({made("o")}, "o"), added_to_a_set({made("p")}, "q"))
