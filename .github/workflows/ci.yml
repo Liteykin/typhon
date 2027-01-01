@@ -57,6 +57,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked
       - run: cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-msvc
+      - run: sh -n scripts/install.sh scripts/package.sh
       - run: python3 -m doctest scripts/notes.py
 
   test:

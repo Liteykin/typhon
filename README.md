@@ -133,7 +133,7 @@ changed](https://github.com/Liteykin/typhon/blob/metrics/speed.md).
 - [Python in Typhon](docs/language.md): what works, and where it differs
 - [The design](docs/spec.md), and the [roadmap](docs/roadmap.md)
 - [Speed](docs/performance.md), measured against CPython and Rust
-- [Testing](docs/testing.md), and [contributing](CONTRIBUTING.md)
+- [Testing](docs/testing.md), [contributing](CONTRIBUTING.md), and [security](SECURITY.md)
 - `typhon why` without a file prints all rules on one page, for people and AI models
 
 ## License

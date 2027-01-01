@@ -1,7 +1,13 @@
 # Contributing
 
-Thank you for helping. A change is small, does one thing, and has a test. How the tests work is in
-[docs/testing.md](docs/testing.md). AI agents also follow [AGENTS.md](AGENTS.md).
+For now, code contributions and pull requests are limited to the maintainer and invited collaborators. External pull
+requests are not accepted at this time.
+
+Anyone is welcome to open an issue ticket for bug reports or feature requests. For security issues, follow
+[SECURITY.md](SECURITY.md).
+
+A change is small, does one thing, and has a test. How the tests work is in [docs/testing.md](docs/testing.md). AI
+agents also follow [AGENTS.md](AGENTS.md).
 
 ## From an idea to `main`
 
@@ -18,9 +24,9 @@ There is one long-lived branch, `main`, and it always works.
 Before you push:
 
 ```sh
-cargo fmt --all
-cargo clippy --workspace --all-targets
-cargo test
+just format   # cargo fmt --all
+just check    # fmt check, clippy, shell syntax, doctests, CI checks
+just test     # cargo test --locked
 ```
 
 `ci` runs these on all systems that Typhon supports, as far as your change can affect them.
@@ -50,23 +56,6 @@ A `!` marks a change after which existing programs need a change too.
 
 The first sentence of the text says what the change does for somebody who uses Typhon. Every release lists its pull
 requests with their titles and these sentences.
-
-## Who worked on it
-
-The text of the pull request ends with a line for you:
-
-```text
-Co-authored-by: Your Name <you@users.noreply.github.com>
-```
-
-Nobody else belongs there. Everyone else who worked on it, AI models too, has such a line at the end of the commits
-instead. GitHub adds those lines when it merges, so that everyone is named once. The check `message` looks at this.
-
-AI is welcome, under three conditions:
-
-- **Use the newest model** that its maker offers.
-- **Name it** in the commits: `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>`.
-- **Answer for it.** You have read and tested everything, and can explain it.
 
 ## A new version
 

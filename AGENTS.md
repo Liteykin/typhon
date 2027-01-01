@@ -42,6 +42,8 @@ A new function of the runtime needs three lines: the `pub fn`, one in `runtime/s
 
 ## Commands
 
+Common workflows are also wrapped in `justfile` (`just doctor`, `just check`, `just format`, `just test`, `just test-part 1/3`, `just install`, `just measure`, `just coverage`).
+
 ```sh
 cargo build                                       # the compiler
 cargo run -- run program.py                       # compile in memory and run
@@ -100,8 +102,6 @@ possible. A place that explains the problem is marked too. A fix that is certain
   pull request, and the checks `ci` and `message` have to pass.
 - **[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)** for titles: `fix(runtime): give back the
   memory of a text that grows`.
-- **Everyone is named once.** The text of the pull request names the person, and the commits name the AI model,
-  which is the newest one of its maker.
 - **Merged means gone.** Its branch, its worktree and its build folder go away right after the merge.
 - **Releases** list every pull request since the last one, each with one line about what it did.
 

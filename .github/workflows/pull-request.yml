@@ -18,40 +18,24 @@ jobs:
     timeout-minutes: 5
     env:
       TITLE: ${{ github.event.pull_request.title }}
-      TEXT: ${{ github.event.pull_request.body }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      ASSOCIATION: ${{ github.event.pull_request.author_association }}
     steps:
+      - name: Pull requests are limited to collaborators
+        run: |
+          case "$ASSOCIATION" in
+            OWNER|COLLABORATOR|MEMBER) ;;
+            *)
+              if [ "$AUTHOR" != "dependabot[bot]" ]; then
+                echo '::error::Pull requests are currently limited to the maintainer and collaborators, see CONTRIBUTING.md'
+                exit 1
+              fi
+              ;;
+          esac
       - name: The title is a conventional commit
         run: |
           types='feat|fix|perf|refactor|test|docs|build|ci|chore|revert'
           if ! printf '%s\n' "$TITLE" | grep -qE "^($types)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$"; then
             echo '::error::Write the title like "fix(runtime): what it does", see CONTRIBUTING.md'
-            exit 1
-          fi
-      # GitHub adds the co-authors of the commits below the text when it merges, and counts them there.
-      - name: Everyone who worked on it is named once
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
-        run: |
-          people() {
-            grep -iE '^co-authored-by: [^<>]+ <[^<> ]+@[^<> ]+>[[:space:]]*$' | grep -oE '<.+>' | tr '[:upper:]' '[:lower:]' | sort -u
-          }
-          # What stands in a block of code is an example.
-          TEXT=$(printf '%s\n' "$TEXT" | sed '/^ *```/,/^ *```/d')
-          text=$(printf '%s\n' "$TEXT" | people || true)
-          commits=$(gh api --paginate "$COMMITS" --jq '.[].commit.message')
-          commits=$(printf '%s\n' "$commits" | people || true)
-          if [ "$(printf '%s\n' "$TEXT" | grep -ciE '^[[:space:]]*co-authored-by:')" -gt 1 ]; then
-            echo '::error::Name only yourself in the text. Everyone else, AI too, belongs in the commits, see CONTRIBUTING.md'
-            exit 1
-          fi
-          # An address that starts with `noreply@` belongs to an AI model, and the other one stands in the template.
-          if [ -z "$text" ] || printf '%s\n' "$text" | grep -qE '^<(noreply@|you@users\.noreply\.github\.com>)'; then
-            echo '::error::End the text with "Co-authored-by: Your Name <address>", and name yourself there, see CONTRIBUTING.md'
-            exit 1
-          fi
-          twice=$(comm -12 <(echo "$text") <(echo "$commits"))
-          if [ -n "$twice" ]; then
-            echo "::error::Take $twice out of the text: the commits name them already, and GitHub adds that"
             exit 1
           fi

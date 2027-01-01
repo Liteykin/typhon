@@ -1,0 +1,27 @@
+name: Bug Report
+description: Report a wrong answer, crash, or broken diagnostic in Typhon
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened
+      description: Describe the mismatch against CPython 3.15 or the compiler failure.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Python program
+      description: Smallest program that reproduces the issue on `typhon run` or `typhon build`.
+      render: python
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Output of `just doctor` or `typhon --version`, OS, and architecture.
+      placeholder: typhon 0.2.1, macOS arm64, clang 17
+    validations:
+      required: true
