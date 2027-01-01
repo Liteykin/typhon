@@ -376,8 +376,11 @@ impl Facts<'_> {
             self.set_attributes(region(object), |at| (at < FIELDS).then_some(header));
         }
         match does(routine) {
-            Does::Makes if routine == Routine::ListNew => {
+            Does::Makes if matches!(routine, Routine::ListNew | Routine::ListZeros) => {
                 self.set_length(region(v), numbers[1].at_least(0));
+                if routine == Routine::ListZeros {
+                    self.set_items(region(v), |_| Range::one(0));
+                }
             }
             Does::Makes => {
                 let set = set_first(f, v);

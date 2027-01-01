@@ -58,15 +58,24 @@ pub fn write_float(cx: &mut Context, to: List, at: i64, size: i64, is_little: i6
 }
 
 fn bits_of(data: &[u8], is_little: bool) -> u64 {
-    let join = |bits: u64, byte: &u8| bits << 8 | *byte as u64;
-    if is_little { data.iter().rev().fold(0, join) } else { data.iter().fold(0, join) }
+    match *data {
+        [a] => a as u64,
+        [a, b] => (if is_little { u16::from_le_bytes } else { u16::from_be_bytes })([a, b]) as u64,
+        [a, b, c, d] => (if is_little { u32::from_le_bytes } else { u32::from_be_bytes })([a, b, c, d]) as u64,
+        [a, b, c, d, e, f, g, h] => {
+            (if is_little { u64::from_le_bytes } else { u64::from_be_bytes })([a, b, c, d, e, f, g, h])
+        }
+        _ => {
+            let join = |bits: u64, byte: &u8| bits << 8 | *byte as u64;
+            if is_little { data.iter().rev().fold(0, join) } else { data.iter().fold(0, join) }
+        }
+    }
 }
 
 fn put(data: &mut [u8], is_little: bool, bits: u64) {
-    let size = data.len();
-    for (at, byte) in data.iter_mut().enumerate() {
-        *byte = (bits >> (8 * if is_little { at } else { size - 1 - at })) as u8;
-    }
+    let bytes = if is_little { bits.to_le_bytes() } else { bits.to_be_bytes() };
+    let start = if is_little { 0 } else { 8 - data.len() };
+    data.copy_from_slice(&bytes[start..start + data.len()]);
 }
 
 /// The size of the exponent of a small `float`, for the size of its fraction.

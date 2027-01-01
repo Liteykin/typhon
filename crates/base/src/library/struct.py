@@ -58,22 +58,34 @@ def calcsize(format: str, /) -> int:
     _unknown_format()
     return 0
 
-# These numbers don't fit into 64 bits with a sign.
-def _read_large[B: (bytes, bytearray)](data: B, at: int, is_little: int) -> int:
-    first, second = StructRead(data, at, 4, 0, is_little), StructRead(data, at + 4, 4, 0, is_little)
-    return second << 32 | first if is_little else first << 32 | second
+# These numbers can need more than 63 bits. Keeping the 64-bit literal out of the common path
+# keeps callers from switching to wide ints when values fit in 64 bits.
+def _high_bit(low: int) -> int:
+    return low + 9223372036854775808
 
-def _write_large(to: bytearray, at: int, is_little: int, value: int) -> None:
+def _read_large[B: (bytes, bytearray)](data: B, at: int, is_little: int) -> int:
+    value = StructRead(data, at, 8, 1, is_little)
+    return value if value >= 0 else _high_bit(value & 9223372036854775807)
+
+def _write_unsigned(to: bytearray, at: int, is_little: int, letter: str, value: int, clear: int) -> None:
+    if not 0 <= value <= 18446744073709551615:
+        if clear > 0:
+            _clear(to, at, clear)
+        _out_of_range(letter, "0", "18446744073709551615")
     high, low = value >> 32, value & 4294967295
     StructWrite(to, at, 4, is_little, low if is_little else high)
     StructWrite(to, at + 4, 4, is_little, high if is_little else low)
 
-def _write_float(to: bytearray, at: int, size: int, is_little: int, value: float) -> None:
+def _write_float(to: bytearray, at: int, size: int, is_little: int, value: float, clear: int) -> None:
     if StructWriteFloat(to, at, size, is_little, value) == 0:
+        if clear > 0:
+            _clear(to, at, clear)
         raise OverflowError(f"float too large to pack with {"f" if size == 4 else "e"} format")
 
-def _write_char(to: bytearray, at: int, value: bytes) -> None:
+def _write_char(to: bytearray, at: int, value: bytes, clear: int) -> None:
     if len(value) != 1:
+        if clear > 0:
+            _clear(to, at, clear)
         raise error("char format requires a bytes object of length 1")
     StructWrite(to, at, 1, 1, value[0])
 
@@ -93,7 +105,14 @@ def _write_counted(to: bytearray, at: int, size: int, value: bytes | bytearray) 
         StructWrite(to, at, 1, 1, min(len(value), size - 1, 255))
 
 def _clear(to: bytearray, at: int, size: int) -> None:
-    to[at:at + size] = bytes(size)
+    while size >= 8:
+        StructWrite(to, at, 8, 1, 0)
+        at += 8
+        size -= 8
+    while size > 0:
+        StructWrite(to, at, 1, 1, 0)
+        at += 1
+        size -= 1
 
 def _out_of_range(letter: str, lowest: str, highest: str) -> None:
     raise error(f"'{letter}' format requires {lowest} <= number <= {highest}")

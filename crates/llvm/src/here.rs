@@ -67,7 +67,7 @@ fn size_of_item(list: Type, layouts: &[Layout]) -> Option<usize> {
 pub fn here(f: &Function, live: &[bool], layouts: &[Layout]) -> Vec<Here> {
     let mut found: Vec<Here> = vec![];
     for v in f.all_blocks().flat_map(|block| f.body(block)).filter(|v| live[v.0 as usize]) {
-        if let Op::Runtime(Routine::ListNew, args) = f.op(v)
+        if let Op::Runtime(Routine::ListNew | Routine::ListZeros, args) = f.op(v)
             && let Op::Int(count @ 0..) = f.op(f.list(args)[1])
             && count <= MOST_BYTES as i64
             && let (Type::Ref(shape), Some(size)) = (f.ty(v), size_of_item(f.ty(v), layouts))
@@ -142,7 +142,7 @@ impl Translator<'_, '_> {
     /// Whether this was an operation of such a list, for which there is little to do.
     pub fn do_here(&mut self, v: Val) -> bool {
         let list = match self.f.op(v) {
-            Op::Runtime(Routine::ListNew, _) => v,
+            Op::Runtime(Routine::ListNew | Routine::ListZeros, _) => v,
             Op::Part(_, list) | Op::SetLength(list, _) => list,
             Op::Failed(of) => match self.f.op(of) {
                 Op::Runtime(Routine::ListGrow, args) => self.f.list(args)[0],
@@ -153,6 +153,19 @@ impl Translator<'_, '_> {
         };
         let Some(&here) = self.find_here(list) else { return false };
         let value = match self.f.op(v) {
+            Op::Runtime(Routine::ListZeros, _) => {
+                let bytes = here.initial * here.item_size;
+                if bytes > 0 {
+                    self.line(format_args!(
+                        "call void @llvm.memset.p0.i64(ptr %here{}, i8 0, i64 {bytes}, i1 false)",
+                        list.0
+                    ));
+                }
+                if here.grows() {
+                    self.line(format_args!("store i64 {}, ptr %herelen{}", here.initial, list.0));
+                }
+                return true;
+            }
             Op::Runtime(Routine::ListNew, _) if here.grows() => {
                 self.line(format_args!("store i64 {}, ptr %herelen{}", here.initial, list.0));
                 return true;

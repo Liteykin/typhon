@@ -308,6 +308,27 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         list
     }
 
+    /// A new list whose items are all zero bytes.
+    fn zero_list(&mut self, ty: Type, length: Val) -> Val {
+        let Type::Ref(shape) = ty else { unreachable!("this is the type of a list") };
+        let number = self.int(shape.0.into());
+        let list = self.routine(Routine::ListZeros, &[number, length], ty);
+        self.remember(list, What::Part(Part::Length), length);
+        list
+    }
+
+    /// Whether `item` is stored as all-zero bytes in a list of type `ty`.
+    fn is_zero_item(&self, ty: Type, item: Val) -> bool {
+        match (self.item_of_type(ty), self.f.op(item)) {
+            (Type::Int, Op::Int(0) | Op::Bool(false)) => true,
+            (Type::Bool, Op::Bool(false)) => true,
+            (Type::Float, Op::Int(0) | Op::Bool(false)) => true,
+            (Type::Float, Op::Float(value)) => value.to_bits() == 0,
+            (Type::Ref(_), Op::Null) => true,
+            _ => false,
+        }
+    }
+
     /// Looks for circles when a new list has all of its items. Before that, a `__del__` could change what
     /// they come from.
     fn with_all_items(&mut self, list: Val) -> Val {
@@ -388,6 +409,9 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         };
         let count = self.widen(count);
         let length = self.at_least_zero(count);
+        if self.is_zero_item(ty, item) {
+            return self.zero_list(ty, length);
+        }
         let list = self.new_list(ty, length);
         let zero = self.int(0);
         self.rounds(zero, High::Fixed(count), &[], &Mutations::default(), |b, index, _| {

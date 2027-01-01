@@ -385,6 +385,7 @@ exports! {
     TupleAs = copies::tuple_as(tuple: Ref, shape: usize, form: i64) -> Ref;
     ObjectDeepCopy = copies::deep_copy(object: Ref) -> Ref;
 
+    ListZeros = lists::zeros(shape: usize, length: i64) -> Ref;
     ListGrow = lists::grow(list: List);
     ListOpen = lists::open_gap(list: List, index: i64) -> i64;
     ListLast = lists::move_last(list: List, index: i64);

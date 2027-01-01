@@ -56,7 +56,7 @@ pub fn private_lists(f: &Function, live: &[bool], tested: &[bool], layouts: &[La
     for block in f.all_blocks().filter(|block| is_in_loop(*block)) {
         for v in f.body(block).filter(|v| live[v.0 as usize]) {
             if let Op::SetLength(list, _) = f.op(v)
-                && let Op::Runtime(Routine::ListNew, _) = f.op(list)
+                && let Op::Runtime(Routine::ListNew | Routine::ListZeros, _) = f.op(list)
                 && !tested[list.0 as usize]
                 && !found.contains(&list)
             {

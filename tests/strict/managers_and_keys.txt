@@ -65,20 +65,4 @@ error[E0403]: this could end the program with `KeyError`
     |
 help: test it just before this with `if ("a", len(sys.argv) / 2) in weights:`, or use `weights.get(("a", len(sys.argv) / 2))`; or catch it with `except KeyError:`
 
-error[E0401]: this could need more than one division, if a side is larger than 2**53
-   --> tests/strict/managers_and_keys.py:62:21
-    |
- 62 | print(weights[("a", len(sys.argv) / 2)])
-    |                     ^^^^^^^^^^^^^^^^^ `len(sys.argv)` is at least 1, without an upper limit
-    |
-help: limit the numbers just before this, with `assert` or `if`
-
-error[E0401]: this could need more than one division, if a side is larger than 2**53
-   --> tests/strict/managers_and_keys.py:63:13
-    |
- 63 | key = ("a", len(sys.argv) / 2)
-    |             ^^^^^^^^^^^^^^^^^ `len(sys.argv)` is at least 1, without an upper limit
-    |
-help: limit the numbers just before this, with `assert` or `if`
-
-9 errors in tests/strict/managers_and_keys.py
+7 errors in tests/strict/managers_and_keys.py

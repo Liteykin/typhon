@@ -151,6 +151,7 @@ impl<'a> Guards<'a> {
             | Routine::TextRepeat
             | Routine::ListOpen
             | Routine::ListNew
+            | Routine::ListZeros
             | Routine::TextPad
             | Routine::TextZeros
             | Routine::TextSplit

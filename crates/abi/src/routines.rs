@@ -280,6 +280,8 @@ routines! {
     TupleAs(Object, Int, Int) -> Object Fails;
     /// A new list of a shape and a length. Its items aren't set yet.
     ListNew(Int, Int) -> Object Fails;
+    /// A new list of a shape and a length, with all items zero.
+    ListZeros(Int, Int) -> Object Fails;
     ListGrow(Object) -> Nothing Fails;
     /// Makes a list one longer, with a gap where `insert` would put an item, and returns the place
     /// of the gap.
@@ -857,7 +859,7 @@ impl Routine {
             NotTrue => Raises::One("AssertionError"),
             NotOneLetter | WrongCount | NamesFit => Raises::One("TypeError"),
             // These take places and counts, which can be too large.
-            ListNew | ListRepeat | TextPad | TextRepeat | TextZeros => {
+            ListNew | ListZeros | ListRepeat | TextPad | TextRepeat | TextZeros => {
                 Raises::Several(&["MemoryError", "OverflowError"])
             }
             DigestStretch | DigestFill => Raises::One("MemoryError"),

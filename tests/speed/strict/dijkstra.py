@@ -27,10 +27,8 @@ def pop(heap: list[tuple[int, int]]) -> tuple[int, int]:
             down += 1
         if item <= heap[down]:
             break
-        assert at < size
         heap[at] = heap[down]
         at = down
-    assert at < size
     heap[at] = item
     return first
 

@@ -83,6 +83,7 @@ declare double @llvm.fabs.f64(double)
 declare double @llvm.arithmetic.fence.f64(double)
 declare i64 @llvm.umin.i64(i64, i64)
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
+declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
 declare i64 @llvm.ctlz.i64(i64, i1)
 declare i64 @llvm.ctpop.i64(i64)
 declare double @llvm.roundeven.f64(double)
@@ -200,7 +201,10 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
         let is_rare =
             matches!(routine, Routine::ListGrow) || routine.notes_place() || format!("{routine:?}").starts_with("Word");
         let pure = if is_rare { " cold" } else { pure };
-        let is_new = matches!(routine, Routine::New | Routine::NewEmpty | Routine::ListNew | Routine::MapNew);
+        let is_new = matches!(
+            routine,
+            Routine::New | Routine::NewEmpty | Routine::ListNew | Routine::ListZeros | Routine::MapNew
+        );
         let returns = format!("{}{}", if is_new { "noalias " } else { "" }, name(routine.returns()));
         let _ = writeln!(
             out,

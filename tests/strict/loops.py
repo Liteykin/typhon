@@ -116,8 +116,46 @@ def sums(size: int, rounds: int) -> int:
     return result
 
 
+def sift_one_based(heap: list[int], size: int) -> int:
+    assert 0 < size < len(heap)
+    top = heap[1]
+    tail = heap[size]
+    size -= 1
+    j = 1
+    while j * 2 <= size:
+        c = j * 2
+        if c < size and heap[c + 1] < heap[c]:
+            c += 1
+        if tail <= heap[c]:
+            break
+        heap[j] = heap[c]
+        j = c
+    heap[j] = tail
+    return top
+
+
+def sift_zero_based(heap: list[int]) -> int:
+    assert heap
+    first, item = heap[0], heap.pop()
+    size, at = len(heap), 0
+    if size == 0:
+        return first
+    while True:
+        down = 2 * at + 1
+        if down >= size:
+            break
+        if down + 1 < size and heap[down + 1] < heap[down]:
+            down += 1
+        if item <= heap[down]:
+            break
+        heap[at] = heap[down]
+        at = down
+    heap[at] = item
+    return first
+
+
 some = numbers(1000)
 print(best([i * 37 % 91 + 5 for i in range(40)], [i * 53 % 97 + 1 for i in range(40)], 1000))
 print(trace(multiply(matrix(20, 1.0), matrix(20, 2.0), 20)), each_third(some), smooth(100, 20), sums(100, 50))
 quicksort(some, 0, len(some) - 1)
-print(some[:3])
+print(some[:3], sift_one_based([0, 1, 3, 2, 5, 4], 5), sift_zero_based([1, 3, 2, 5, 4]))
