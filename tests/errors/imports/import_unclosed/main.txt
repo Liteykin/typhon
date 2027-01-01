@@ -1,0 +1,7 @@
+error[E0101]: this `(` is never closed
+  --> tests/errors/imports/import_unclosed/sizes.py:1:9
+   |
+ 1 | first = (1
+   |         ^ opened here
+
+1 error in tests/errors/imports/import_unclosed/sizes.py

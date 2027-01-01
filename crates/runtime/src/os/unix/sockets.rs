@@ -2,6 +2,7 @@
 
 use super::processes::set_flags;
 use super::{Path, text_at};
+use crate::late::late;
 use alloc::{string::String, vec, vec::Vec};
 use core::ffi::{CStr, c_char, c_int, c_uint};
 use core::ptr::{self, NonNull};
@@ -63,11 +64,15 @@ struct Service {
     protocol: *const c_char,
 }
 
-unsafe extern "C" {
+late! {
     pub safe fn listen(file: c_int, waiting: c_int) -> c_int;
     pub safe fn shutdown(file: c_int, how: c_int) -> c_int;
     safe fn socket(family: c_int, kind: c_int, protocol: c_int) -> c_int;
     safe fn socketpair(family: c_int, kind: c_int, protocol: c_int, files: &mut [c_int; 2]) -> c_int;
+    safe fn gai_strerror(number: c_int) -> *const c_char;
+}
+
+late! {
     fn bind(file: c_int, address: *const u8, size: c_uint) -> c_int;
     fn connect(file: c_int, address: *const u8, size: c_uint) -> c_int;
     fn accept(file: c_int, address: *mut u8, size: *mut c_uint) -> c_int;
@@ -93,7 +98,6 @@ unsafe extern "C" {
         service_size: c_uint,
         flags: c_int,
     ) -> c_int;
-    safe fn gai_strerror(number: c_int) -> *const c_char;
     fn gethostname(name: *mut u8, size: usize) -> c_int;
     fn getservbyname(name: Path, protocol: *const c_char) -> *const Service;
     fn getservbyport(port: c_int, protocol: *const c_char) -> *const Service;

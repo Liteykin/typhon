@@ -16,6 +16,38 @@ pub(super) struct Alias {
     is_recursive: bool,
 }
 
+/// All of them. The parser asks for each name whether it is one.
+#[derive(Default)]
+pub(super) struct Aliases {
+    all: Vec<Alias>,
+    /// By the number of a name, one more than the place of the last one that is called like that.
+    last: Vec<u32>,
+}
+
+impl Aliases {
+    pub fn has_some(&self) -> bool {
+        !self.all.is_empty()
+    }
+
+    fn find(&self, name: Sym) -> Option<usize> {
+        self.last.get(name.0 as usize)?.checked_sub(1).map(|at| at as usize)
+    }
+
+    fn add(&mut self, alias: Alias) {
+        let name = alias.name.0 as usize;
+        self.last.resize(self.last.len().max(name + 1), 0);
+        self.all.push(alias);
+        self.last[name] = self.all.len() as u32;
+    }
+
+    /// The names that are variables too, in the order of the program.
+    fn variables(&self) -> Vec<Sym> {
+        let is_it =
+            |&(at, alias): &(usize, &Alias)| alias.kind == Written::Variable && self.find(alias.name) == Some(at);
+        self.all.iter().enumerate().filter(is_it).map(|(_, alias)| alias.name).collect()
+    }
+}
+
 /// How somebody wrote it, which decides what it is as a value.
 #[derive(Clone, Copy, PartialEq)]
 enum Written {
@@ -145,7 +177,7 @@ impl<'a> Parser<'a> {
     fn add_variable(&mut self, name: Name) {
         let value = Span::new(self.ahead.lo, self.ahead.hi);
         let name = self.meaning(name.sym);
-        self.add_alias(Alias {
+        self.aliases.add(Alias {
             name,
             file: self.file,
             value,
@@ -153,11 +185,6 @@ impl<'a> Parser<'a> {
             kind: Written::Variable,
             is_recursive: false,
         });
-    }
-
-    fn add_alias(&mut self, alias: Alias) {
-        self.aliases.retain(|known| known.name != alias.name);
-        self.aliases.push(alias);
     }
 
     /// `[T] = ...` after a name. It is read once here to find what is wrong with it, and its type
@@ -177,12 +204,13 @@ impl<'a> Parser<'a> {
         let outer = std::mem::replace(&mut self.in_header, true);
         // An empty place says that it isn't complete, for those that mention it in itself.
         let value = Span::new(from, from);
-        self.add_alias(Alias { name: name.sym, file: self.file, value, params: vec![], kind, is_recursive: false });
+        self.aliases.add(Alias { name: name.sym, file: self.file, value, params: vec![], kind, is_recursive: false });
         let ty = self.annotation()?;
         self.in_header = outer;
         let end = self.add(Expr::NoneValue, from);
         self.tree.exprs[skip.index()] = Expr::Skip(end);
-        let alias = self.aliases.iter_mut().rfind(|alias| alias.name == name.sym).expect("it was just added");
+        let number = self.aliases.find(name.sym).expect("it was just added");
+        let alias = &mut self.aliases.all[number];
         alias.value.hi = self.last;
         alias.params = self.type_params.split_off(start.params);
         self.renamed.truncate(start.renamed);
@@ -202,12 +230,10 @@ impl<'a> Parser<'a> {
     fn read_later(&mut self, name: Name) -> Result<()> {
         let source = self.source;
         if self.here().later.is_none() {
-            let start = source.range(self.file).start as u32;
             let mut later = HashMap::new();
-            let mut at = 0;
-            for line in source.text_of(self.file).split_inclusive('\n') {
+            let mut note = |text: &'a str, at: usize| {
                 let is_name = |c: char| c.is_alphanumeric() || c == '_';
-                let name = line.strip_prefix("type ").unwrap_or(line).trim_start();
+                let name = text.strip_prefix("type ").unwrap_or(text).trim_start();
                 let rest = name.trim_start_matches(is_name);
                 let name = &name[..name.len() - rest.len()];
                 let has_value = match rest.trim_start().as_bytes() {
@@ -215,10 +241,20 @@ impl<'a> Parser<'a> {
                     [b'[' | b':', ..] => true,
                     _ => false,
                 };
-                if has_value && !name.is_empty() && !line.starts_with(' ') {
-                    later.entry(self.tree.symbols.known(name)).or_insert(start + at);
+                if has_value && !name.is_empty() && !text.starts_with(' ') {
+                    later.entry(self.tree.symbols.known(name)).or_insert(at as u32);
                 }
-                at += line.len() as u32;
+            };
+            if Source::is_library(self.file) {
+                // Nobody has to look for the places where its statements start.
+                let [first_level, _] = typhon_base::library::Part::of_file(self.file);
+                first_level.for_each(|part| note(part.text(), library::span_of(source, part).lo as usize));
+            } else {
+                let mut at = source.range(self.file).start;
+                for line in source.text_of(self.file).split_inclusive('\n') {
+                    note(line, at);
+                    at += line.len();
+                }
             }
             self.here().later = Some(later);
         }
@@ -267,7 +303,7 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn alias(&self, name: Sym) -> Option<usize> {
-        self.aliases.iter().position(|alias| alias.name == name)
+        self.aliases.find(name)
     }
 
     /// What a name stands for, if it is one for a type. The lexer is after it. In code that isn't
@@ -290,7 +326,7 @@ impl<'a> Parser<'a> {
             self.read_later(name)?;
         }
         let Some(number) = self.alias(sym) else { return Ok(None) };
-        let kind = self.aliases[number].kind;
+        let kind = self.aliases.all[number].kind;
         if !self.in_type && kind == Written::Variable {
             return Ok(None);
         }
@@ -310,12 +346,12 @@ impl<'a> Parser<'a> {
             }
             return Ok(Some(value));
         }
-        let alias = &mut self.aliases[number];
+        let alias = &mut self.aliases.all[number];
         alias.is_recursive |= alias.value.lo == alias.value.hi;
         if alias.is_recursive && self.in_type && kind != Written::New {
             return Ok(Some(self.add(Expr::Name(sym), span.lo)));
         }
-        let alias = &self.aliases[number];
+        let alias = &self.aliases.all[number];
         if alias.is_recursive || self.outside.iter().any(|outside| outside.alias == number) {
             return unsupported(&format!("`{text}`, which contains itself, as a value is"), span);
         }
@@ -397,14 +433,28 @@ impl<'a> Parser<'a> {
 
     /// `Number = int` is only a variable if somebody uses it as one, and not only in types.
     pub(super) fn aliases_or_variables(&mut self) {
-        for at in 0..self.aliases.len() {
-            let Alias { name, kind: Written::Variable, .. } = self.aliases[at] else { continue };
-            let is_it = |stmt: &Stmt| stmt.kind.sets().is_some_and(|(target, _)| target.sym == name);
-            let mut sets = self.tree.stmts.iter().enumerate().filter(|(_, stmt)| is_it(stmt)).map(|(at, _)| at);
-            let (Some(only), None) = (sets.next(), sets.next()) else { continue };
+        let names = self.aliases.variables();
+        if names.is_empty() {
+            return;
+        }
+        // How often each name is set and read, and the last statement that sets it.
+        let mut uses = vec![(0, 0, 0); self.tree.symbols.len()];
+        for (at, stmt) in self.tree.stmts.iter().enumerate() {
+            if let Some((target, _)) = stmt.kind.sets() {
+                let (sets, _, last) = &mut uses[target.sym.0 as usize];
+                (*sets, *last) = (*sets + 1, at);
+            }
+        }
+        for name in self.tree.exprs.iter().filter_map(|expr| expr.reads()) {
+            uses[name.0 as usize].1 += 1;
+        }
+        for name in names {
+            let (1, reads, only) = uses[name.0 as usize] else { continue };
             let StmtKind::Assign { value, .. } = self.tree.stmts[only].kind else { continue };
-            self.name_its_class(name, only, value);
-            if !self.tree.exprs.iter().any(|expr| expr.reads() == Some(name)) {
+            if reads == 0 || self.name_its_class(name, only, value) {
+                if let Some(other) = self.tree[value].reads() {
+                    uses[other.0 as usize].1 -= 1;
+                }
                 self.tree.stmts[only].kind = StmtKind::Pass;
                 self.tree.exprs[value.index()] = Expr::NoneValue;
             }
@@ -413,21 +463,21 @@ impl<'a> Parser<'a> {
 
     /// After `F = Fraction`, `F` is the class of the library itself. Those can be made in several
     /// ways, and only a call that names the class can choose one. For that, `F` has to have a value
-    /// wherever somebody uses it, so all of that comes after a statement that always runs.
-    fn name_its_class(&mut self, name: Sym, stmt: usize, value: ExprId) {
+    /// wherever somebody uses it, so all of that comes after a statement that always runs. Whether
+    /// nobody reads `F` after this.
+    fn name_its_class(&mut self, name: Sym, stmt: usize, value: ExprId) -> bool {
         let tree = &self.tree;
-        let Expr::Name(class) = tree[value] else { return };
+        let Expr::Name(class) = tree[value] else { return false };
         let is_it = |known: &Class| known.name.sym == class && Source::is_library(self.source.file_of(known.name.at));
         let lo = tree.stmt_spans[stmt].lo;
-        let start = self.source.range(self.source.file_of(lo)).start;
-        let always_runs = lo as usize == start || self.source.padded()[..lo as usize].ends_with('\n');
+        let always_runs = self.source.start_of_line(lo) == lo;
         if !tree.classes.iter().any(is_it) || !always_runs {
-            return;
+            return false;
         }
         let uses: Vec<usize> = (0..tree.exprs.len()).filter(|&at| tree.exprs[at].reads() == Some(name)).collect();
         // A file is in the tree where it is imported first, which is also when it runs.
         if !uses.iter().all(|&at| at > value.index()) || !self.locals(|sym| sym == name).is_empty() {
-            return;
+            return false;
         }
         for at in uses {
             self.tree.exprs[at] = match self.tree.exprs[at] {
@@ -435,6 +485,7 @@ impl<'a> Parser<'a> {
                 _ => Expr::Name(class),
             };
         }
+        true
     }
 
     /// Changes between what names mean in the text of an alias, and outside of it.

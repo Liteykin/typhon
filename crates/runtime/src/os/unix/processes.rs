@@ -5,6 +5,7 @@ use super::{
     NO_FOLDER, NOT_FOUND, Path, chdir, close, fail_with, last_error, leave, read, sysconf, text_at, variables,
     write_once,
 };
+use crate::late::late;
 use crate::os::again;
 use alloc::{ffi::CString, string::String, vec::Vec};
 use core::ffi::{CStr, c_char, c_int, c_uint};
@@ -31,6 +32,10 @@ const SET_FLAGS: c_int = 2;
 const CLOSE_ON_EXEC: c_int = 1;
 
 unsafe extern "C" {
+    fn fcntl(file: c_int, what: c_int, ...) -> c_int;
+}
+
+late! {
     pub safe fn dup2(file: c_int, new: c_int) -> c_int;
     pub safe fn kill(process: c_int, signal: c_int) -> c_int;
     pub safe fn killpg(group: c_int, signal: c_int) -> c_int;
@@ -60,16 +65,17 @@ unsafe extern "C" {
     pub safe fn alarm(seconds: c_uint) -> c_uint;
     // A program has one thread, which goes on in both processes.
     pub safe fn fork() -> c_int;
-
     safe fn pipe(files: &mut [c_int; 2]) -> c_int;
-    fn fcntl(file: c_int, what: c_int, ...) -> c_int;
     safe fn waitpid(process: c_int, status: Option<&mut c_int>, options: c_int) -> c_int;
-    pub fn execve(path: Path, arguments: *const *const c_char, environment: *const *const c_char) -> c_int;
     safe fn uname(parts: &mut [u8; 6 * system::PART]) -> c_int;
     safe fn getlogin() -> *const c_char;
     safe fn ttyname(file: c_int) -> *const c_char;
     safe fn ptsname(file: c_int) -> *const c_char;
     safe fn strsignal(number: c_int) -> *const c_char;
+}
+
+late! {
+    pub fn execve(path: Path, arguments: *const *const c_char, environment: *const *const c_char) -> c_int;
 }
 
 /// Another number for a file, which is at least `least`. Programs that this one starts don't get

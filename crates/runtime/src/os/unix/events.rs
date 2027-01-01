@@ -1,5 +1,7 @@
 //! Which files are ready: `poll`, `select`, and the queue that each system has for many of them.
 
+#[cfg(target_os = "macos")]
+use crate::late::late;
 use alloc::{vec, vec::Vec};
 use core::ffi::{c_int, c_ulong};
 
@@ -31,8 +33,11 @@ pub mod queue {
     const ADD: u16 = 1;
     const DELETE: u16 = 2;
 
-    unsafe extern "C" {
+    late! {
         safe fn kqueue() -> c_int;
+    }
+
+    late! {
         fn kevent(
             queue: c_int,
             changes: *const Event,

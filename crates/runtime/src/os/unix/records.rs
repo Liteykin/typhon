@@ -1,6 +1,7 @@
 //! Records of the system: terminals, limits, times, signals and users.
 
 use super::{Path, fail_with, ioctl, text_at};
+use crate::late::late;
 use alloc::{format, string::String, vec, vec::Vec};
 use core::ffi::{CStr, c_char, c_int, c_uint, c_ulong, c_void};
 
@@ -11,17 +12,10 @@ pub const LARGEST: usize = 1024;
 const TEXTS: [usize; 3] = if cfg!(target_os = "macos") { [40, 48, 56] } else { [24, 32, 40] };
 
 unsafe extern "C" {
-    fn tcgetattr(file: c_int, record: *mut c_void) -> c_int;
-    fn tcsetattr(file: c_int, when: c_int, record: *const c_void) -> c_int;
-    fn getrusage(who: c_int, record: *mut c_void) -> c_int;
-    fn getrlimit(what: c_int, record: *mut c_void) -> c_int;
-    fn setrlimit(what: c_int, record: *const c_void) -> c_int;
     fn fcntl(file: c_int, what: c_int, ...) -> c_int;
-    fn getitimer(which: c_int, record: *mut c_void) -> c_int;
-    fn setitimer(which: c_int, record: *const c_void, old: *mut c_void) -> c_int;
-    fn sigprocmask(how: c_int, record: *const c_void, old: *mut c_void) -> c_int;
-    fn sigwait(record: *const c_void, number: *mut c_int) -> c_int;
-    fn sigpending(record: *mut c_void) -> c_int;
+}
+
+late! {
     safe fn getpwnam(name: Path) -> *const u8;
     safe fn getpwuid(number: c_uint) -> *const u8;
     safe fn getpwent() -> *const u8;
@@ -32,6 +26,19 @@ unsafe extern "C" {
     safe fn getgrent() -> *const u8;
     safe fn setgrent();
     safe fn endgrent();
+}
+
+late! {
+    fn tcgetattr(file: c_int, record: *mut c_void) -> c_int;
+    fn tcsetattr(file: c_int, when: c_int, record: *const c_void) -> c_int;
+    fn getrusage(who: c_int, record: *mut c_void) -> c_int;
+    fn getrlimit(what: c_int, record: *mut c_void) -> c_int;
+    fn setrlimit(what: c_int, record: *const c_void) -> c_int;
+    fn getitimer(which: c_int, record: *mut c_void) -> c_int;
+    fn setitimer(which: c_int, record: *const c_void, old: *mut c_void) -> c_int;
+    fn sigprocmask(how: c_int, record: *const c_void, old: *mut c_void) -> c_int;
+    fn sigwait(record: *const c_void, number: *mut c_int) -> c_int;
+    fn sigpending(record: *mut c_void) -> c_int;
 }
 
 /// Reads a record, or changes something with the one in `own`. If there was an old one, it is there

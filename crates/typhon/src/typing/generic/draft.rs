@@ -55,7 +55,7 @@ pub struct Def {
 
 pub struct Draft {
     files: Vec<PathBuf>,
-    source: String,
+    source: Source,
     pub words: Vec<Word>,
     /// Where each word is in the original text.
     pub original: Vec<Span>,
@@ -102,7 +102,7 @@ impl Draft {
     pub fn new(source: &Source, group: &Group, whole: &HashSet<usize>) -> Option<Draft> {
         let mut draft = Draft {
             files: group.own_files(source),
-            source: source.padded().to_string(),
+            source: source.clone(),
             words: vec![],
             original: vec![],
             ends: vec![],
@@ -347,7 +347,7 @@ impl Draft {
         let mut places = vec![];
         for (index, word) in self.words.iter().enumerate() {
             let text = &mut texts[word.file];
-            text.push_str(&self.source[word.before.lo as usize..word.before.hi as usize]);
+            text.push_str(self.source.snippet(word.before));
             let start = text.len();
             text.push_str(&word.text);
             if !matches!(word.kind, Kind::Newline | Kind::End) {
@@ -519,7 +519,7 @@ impl Draft {
         }
         // The first line of a file has no line end before it that could be copied.
         if let Some(first) = words.first()
-            && !self.source[first.before.lo as usize..first.before.hi as usize].contains('\n')
+            && !self.source.snippet(first.before).contains('\n')
         {
             let end = Word { kind: Kind::Newline, text: "\n".into(), origin: None, copy: new, ..first.clone() };
             words.insert(0, Word { before: Span::new(0, 0), ..end });

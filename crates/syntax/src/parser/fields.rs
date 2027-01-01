@@ -200,8 +200,7 @@ impl<'a> Parser<'a> {
     /// annotations` makes of all types.
     fn type_as_text(&mut self, name: Name) -> Option<String> {
         let is_text = self.here().helpers.iter().any(|helper| helper.1 == Helper::Annotations);
-        let start = self.tree.name_span(name).hi as usize;
-        let rest = self.source.padded()[start..].trim_start().strip_prefix(':')?;
+        let rest = self.source.text_after(self.tree.name_span(name).hi).trim_start().strip_prefix(':')?;
         let mut depth = 0;
         let end = rest.find(|c: char| {
             depth += (c == '[') as i32 - (c == ']') as i32;

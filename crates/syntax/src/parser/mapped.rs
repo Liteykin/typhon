@@ -291,9 +291,8 @@ impl<'a> Parser<'a> {
 
     /// Whether a `lambda` starts here with parameters that are only names.
     fn is_short_lambda(&self) -> bool {
-        let start = self.tok.hi as usize;
         let is_name = |c: char| c == '_' || c == ',' || c == ' ' || c.is_alphanumeric();
-        let rest = || self.source.padded()[start..].trim_start_matches(is_name);
+        let rest = || self.source.text_after(self.tok.hi).trim_start_matches(is_name);
         self.is(Kind::Lambda) && self.ahead.kind != Kind::Colon && rest().starts_with(':')
     }
 

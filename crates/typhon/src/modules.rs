@@ -218,7 +218,7 @@ impl Search<'_> {
         // A module of a package is only looked for in the folder of the package.
         let package = name.rsplit_once('.').and_then(|(package, own)| {
             let file = &source.files()[source.module(package)?];
-            let path = Path::new(&file.path);
+            let path = Path::new(&*file.path);
             path.ends_with("__init__.py").then(|| path.with_file_name(own))
         });
         let own_name = name.replace('.', MAIN_SEPARATOR_STR);
@@ -282,7 +282,7 @@ impl Search<'_> {
         }
         for folder in self.before.iter().chain(&self.after).filter(|_| !name.contains('.')) {
             if let Some((other, ..)) = self.found(&folder.path.join(name))? {
-                return same_file(Path::new(&source.files()[file].path), &other);
+                return same_file(Path::new(&*source.files()[file].path), &other);
             }
         }
         Ok(())

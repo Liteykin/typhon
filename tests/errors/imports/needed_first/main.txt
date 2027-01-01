@@ -1,0 +1,9 @@
+error[E0901]: a file called like Python's `genericpath`, which something else needs, is not supported yet
+  --> tests/errors/imports/needed_first/genericpath.py:1:1
+   |
+ 1 | NAME = "me"
+   | ^
+   |
+help: give the file another name
+
+1 error in tests/errors/imports/needed_first/genericpath.py

@@ -58,11 +58,11 @@ impl<'s> Page<'s> {
 
     /// The rest of the text from a place on.
     fn after(&self, at: u32) -> &'s str {
-        &self.source.padded()[at as usize..self.source.range(self.file).end]
+        self.source.text_after(at)
     }
 
     fn before(&self, at: u32) -> &'s str {
-        &self.source.padded()[self.source.range(self.file).start..at as usize]
+        self.source.text_before(at)
     }
 
     fn end_of_line(&self, at: u32) -> u32 {
@@ -238,7 +238,7 @@ impl<'s> Page<'s> {
 /// Whether the class has several statements on its first line. These rare classes are left alone.
 fn has_long_line(source: &Source, tuple: &FoundTuple) -> bool {
     let Some(body) = &tuple.of.body else { return false };
-    let header = &source.padded()[tuple.of.call.lo as usize..];
+    let header = source.text_after(tuple.of.call.lo);
     let line = header.lines().next().unwrap_or(header);
     body.first.lo < tuple.of.call.lo + line.len() as u32 && line.contains(';')
 }

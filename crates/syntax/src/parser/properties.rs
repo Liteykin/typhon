@@ -75,7 +75,7 @@ impl<'a> Parser<'a> {
         }
         let file = self.files[self.file].modules.get(&self.tok.sym);
         if let (Some(&file), Kind::Dot) = (file, self.ahead.kind) {
-            let after = &self.source.padded()[self.ahead.hi as usize..];
+            let after = self.source.text_after(self.ahead.hi);
             let is_word = |c: char| c.is_alphanumeric() || c == '_';
             let is_it = after.trim_start().strip_prefix(name).is_some_and(|rest| !rest.starts_with(is_word));
             return is_it && self.source.files()[file].module == module;

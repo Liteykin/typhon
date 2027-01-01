@@ -1,5 +1,8 @@
 //! Source files and places in them.
 
+use crate::library::{self, FILES, OWN_PATHS, SAME};
+use crate::parts;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
@@ -36,90 +39,6 @@ impl Span {
     }
 }
 
-/// Systems have different signals.
-const SIGNALS: &str = if cfg!(target_os = "macos") {
-    include_str!("library/signals/macos.py")
-} else if cfg!(windows) {
-    include_str!("library/signals/windows.py")
-} else {
-    include_str!("library/signals/linux.py")
-};
-
-/// What `os` has only on this kind of system, and the numbers that differ.
-#[cfg(target_os = "macos")]
-const OS: &str =
-    concat!(include_str!("library/os.py"), include_str!("library/os/macos.py"), include_str!("library/os/unix.py"));
-#[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
-const OS: &str = concat!(
-    include_str!("library/os.py"),
-    include_str!("library/os/linux.py"),
-    include_str!("library/os/unix.py"),
-    "O_DIRECT = 0o40000\nO_DIRECTORY = 0o200000\nO_NOFOLLOW = 0o400000\nO_TMPFILE = 0o20200000\n"
-);
-#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-const OS: &str = concat!(
-    include_str!("library/os.py"),
-    include_str!("library/os/linux.py"),
-    include_str!("library/os/unix.py"),
-    "O_DIRECT = 0o200000\nO_DIRECTORY = 0o40000\nO_NOFOLLOW = 0o100000\nO_TMPFILE = 0o20040000\n"
-);
-#[cfg(windows)]
-const OS: &str = concat!(include_str!("library/os.py"), include_str!("library/os/windows.py"));
-
-#[cfg(target_os = "macos")]
-const POSIX: &str = concat!(include_str!("library/posix.py"), include_str!("library/posix/macos.py"));
-#[cfg(target_os = "linux")]
-const POSIX: &str = concat!(include_str!("library/posix.py"), include_str!("library/posix/linux.py"));
-#[cfg(windows)]
-const POSIX: &str = include_str!("library/posix.py");
-
-#[cfg(unix)]
-const SHUTIL: &str = concat!(include_str!("library/shutil.py"), include_str!("library/shutil/unix.py"));
-#[cfg(windows)]
-const SHUTIL: &str = concat!(include_str!("library/shutil.py"), include_str!("library/shutil/windows.py"));
-
-#[cfg(unix)]
-const PATHLIB: &str = concat!(
-    include_str!("library/pathlib.py"),
-    "\nclass _OwnPath(PurePosixPath): pass\n",
-    include_str!("library/pathlib/files.py"),
-    include_str!("library/pathlib/unix.py")
-);
-#[cfg(windows)]
-const PATHLIB: &str = concat!(
-    include_str!("library/pathlib.py"),
-    "\nclass _OwnPath(PureWindowsPath): pass\n",
-    include_str!("library/pathlib/files.py"),
-    include_str!("library/pathlib/windows.py")
-);
-
-#[cfg(unix)]
-const LOG_HANDLERS: &str =
-    concat!(include_str!("library/logging/handlers.py"), include_str!("library/logging/handlers/unix.py"));
-#[cfg(windows)]
-const LOG_HANDLERS: &str = include_str!("library/logging/handlers.py");
-
-/// They also have other numbers for failures.
-const ERRNO: &str =
-    if cfg!(windows) { include_str!("library/errno/windows.py") } else { include_str!("library/errno/unix.py") };
-
-/// Only some have users and groups that Python knows.
-const ACCOUNTS: &str =
-    if cfg!(windows) { include_str!("library/accounts/windows.py") } else { include_str!("library/accounts/unix.py") };
-
-/// How other programs start.
-const PROGRAMS: &str =
-    if cfg!(windows) { include_str!("library/programs/windows.py") } else { include_str!("library/programs/unix.py") };
-
-/// What the files of the library call the systems that have something this one doesn't.
-const OTHER_SYSTEMS: &[&str] = if cfg!(target_os = "macos") {
-    &["Linux", "Windows"]
-} else if cfg!(windows) {
-    &["macOS", "Linux", "Unix"]
-} else {
-    &["macOS", "Windows"]
-};
-
 /// What modules of this system don't have, by the files that others have for it.
 const ELSEWHERE: &[(&str, &str)] = if cfg!(target_os = "macos") {
     &[("os", include_str!("library/os/linux.py")), ("os", include_str!("library/os/windows.py"))]
@@ -133,258 +52,20 @@ const ELSEWHERE: &[(&str, &str)] = if cfg!(target_os = "macos") {
     &[("os", include_str!("library/os/macos.py")), ("os", include_str!("library/os/windows.py"))]
 };
 
-/// What Python brings along and is easiest to say in Python. A program only gets what it uses.
-const LIBRARY: [(&str, &str); 218] = [
-    ("builtins", include_str!("library/builtins.py")),
-    ("io", include_str!("library/io.py")),
-    // Nobody can import this one.
-    ("builtins.functions", include_str!("library/functions.py")),
-    ("builtins.bytes", include_str!("library/bytes.py")),
-    ("builtins.any", include_str!("library/any.py")),
-    ("builtins.values", include_str!("library/values.py")),
-    ("builtins.based", include_str!("library/based.py")),
-    ("builtins.enums", include_str!("library/enums.py")),
-    ("builtins.checks", include_str!("library/checks.py")),
-    ("builtins.formats", include_str!("library/formats.py")),
-    ("builtins.expat", include_str!("library/expat.py")),
-    ("builtins.mail", include_str!("library/mail.py")),
-    ("builtins.mail_headers", include_str!("library/mail_headers.py")),
-    ("builtins.mail_parser", include_str!("library/mail_parser.py")),
-    ("builtins.sax_sources", include_str!("library/sax_sources.py")),
-    ("builtins.dom", include_str!("library/dom.py")),
-    ("builtins.dom_names", include_str!("library/dom_names.py")),
-    ("builtins.elements", include_str!("library/elements.py")),
-    ("email", include_str!("library/email.py")),
-    ("email.base64mime", include_str!("library/email/base64mime.py")),
-    ("email.charset", include_str!("library/email/charset.py")),
-    ("email.encoders", include_str!("library/email/encoders.py")),
-    ("email.errors", include_str!("library/email/errors.py")),
-    ("email.feedparser", include_str!("library/email/feedparser.py")),
-    ("email.generator", include_str!("library/email/generator.py")),
-    ("email.header", include_str!("library/email/header.py")),
-    ("email.iterators", include_str!("library/email/iterators.py")),
-    ("email.message", include_str!("library/email/message.py")),
-    ("email.mime", include_str!("library/email/mime.py")),
-    ("email.mime.application", include_str!("library/email/mime/application.py")),
-    ("email.mime.audio", include_str!("library/email/mime/audio.py")),
-    ("email.mime.base", include_str!("library/email/mime/base.py")),
-    ("email.mime.image", include_str!("library/email/mime/image.py")),
-    ("email.mime.message", include_str!("library/email/mime/message.py")),
-    ("email.mime.multipart", include_str!("library/email/mime/multipart.py")),
-    ("email.mime.nonmultipart", include_str!("library/email/mime/nonmultipart.py")),
-    ("email.mime.text", include_str!("library/email/mime/text.py")),
-    ("email.parser", include_str!("library/email/parser.py")),
-    ("email.policy", include_str!("library/email/policy.py")),
-    ("email.quoprimime", include_str!("library/email/quoprimime.py")),
-    ("email.utils", include_str!("library/email/utils.py")),
-    ("antigravity", include_str!("library/antigravity.py")),
-    ("builtins.environ", include_str!("library/environ.py")),
-    ("sys", include_str!("library/sys.py")),
-    ("collections", include_str!("library/collections.py")),
-    ("collections.abc", include_str!("library/collections/abc.py")),
-    ("copy", include_str!("library/copy.py")),
-    ("copyreg", include_str!("library/copyreg.py")),
-    ("contextlib", include_str!("library/contextlib.py")),
-    ("array", include_str!("library/array.py")),
-    ("builtins.archives", include_str!("library/archives.py")),
-    ("cmd", include_str!("library/cmd.py")),
-    ("codecs", include_str!("library/codecs.py")),
-    ("compression", include_str!("library/compression.py")),
-    ("compression.zstd", include_str!("library/compression/zstd.py")),
-    ("contextvars", include_str!("library/contextvars.py")),
-    ("csv", include_str!("library/csv.py")),
-    ("atexit", include_str!("library/atexit.py")),
-    ("builtins.streams", include_str!("library/streams.py")),
-    ("builtins.wrapped", include_str!("library/wrapped.py")),
-    ("builtins.system", include_str!("library/system.py")),
-    ("builtins.signals", SIGNALS),
-    ("builtins.accounts", ACCOUNTS),
-    ("builtins.programs", PROGRAMS),
-    ("builtins.languages", include_str!("library/languages.py")),
-    ("builtins.moments", include_str!("library/moments.py")),
-    ("builtins.contexts", include_str!("library/contexts.py")),
-    ("builtins.abstract", include_str!("library/abstract.py")),
-    ("builtins.protocols", include_str!("library/protocols.py")),
-    ("builtins.typing", include_str!("library/typing.py")),
-    ("configparser", include_str!("library/configparser.py")),
-    ("dataclasses", include_str!("library/dataclasses.py")),
-    ("bz2", include_str!("library/bz2.py")),
-    ("calendar", include_str!("library/calendar.py")),
-    ("colorsys", include_str!("library/colorsys.py")),
-    ("curses", include_str!("library/curses.py")),
-    ("curses.ascii", include_str!("library/curses/ascii.py")),
-    ("decimal", include_str!("library/decimal.py")),
-    ("encodings", include_str!("library/encodings.py")),
-    ("encodings.aliases", include_str!("library/encodings/aliases.py")),
-    ("faulthandler", include_str!("library/faulthandler.py")),
-    ("fcntl", include_str!("library/fcntl.py")),
-    ("filecmp", include_str!("library/filecmp.py")),
-    ("fileinput", include_str!("library/fileinput.py")),
-    ("fractions", include_str!("library/fractions.py")),
-    ("functools", include_str!("library/functools.py")),
-    ("argparse", include_str!("library/argparse.py")),
-    ("asyncio", include_str!("library/asyncio.py")),
-    ("base64", include_str!("library/base64.py")),
-    ("binascii", include_str!("library/binascii.py")),
-    ("bisect", include_str!("library/bisect.py")),
-    ("datetime", include_str!("library/datetime.py")),
-    ("dbm", include_str!("library/dbm.py")),
-    ("dbm.dumb", include_str!("library/dbm/dumb.py")),
-    ("difflib", include_str!("library/difflib.py")),
-    ("doctest", include_str!("library/doctest.py")),
-    ("fnmatch", include_str!("library/fnmatch.py")),
-    ("gc", include_str!("library/gc.py")),
-    ("genericpath", include_str!("library/genericpath.py")),
-    ("getopt", include_str!("library/getopt.py")),
-    ("getpass", include_str!("library/getpass.py")),
-    ("gettext", include_str!("library/gettext.py")),
-    ("glob", include_str!("library/glob.py")),
-    ("graphlib", include_str!("library/graphlib.py")),
-    ("grp", include_str!("library/grp.py")),
-    ("gzip", include_str!("library/gzip.py")),
-    ("hashlib", include_str!("library/hashlib.py")),
-    ("heapq", include_str!("library/heapq.py")),
-    ("hmac", include_str!("library/hmac.py")),
-    ("html", include_str!("library/html.py")),
-    ("html.entities", include_str!("library/html/entities.py")),
-    ("html.parser", include_str!("library/html/parser.py")),
-    ("http", include_str!("library/http.py")),
-    ("ipaddress", include_str!("library/ipaddress.py")),
-    ("itertools", include_str!("library/itertools.py")),
-    ("errno", ERRNO),
-    ("json", include_str!("library/json.py")),
-    ("json.tool", include_str!("library/json/tool.py")),
-    ("cmath", include_str!("library/cmath.py")),
-    ("keyword", include_str!("library/keyword.py")),
-    ("linecache", include_str!("library/linecache.py")),
-    ("locale", include_str!("library/locale.py")),
-    ("logging", include_str!("library/logging.py")),
-    ("logging.handlers", LOG_HANDLERS),
-    ("lzma", include_str!("library/lzma.py")),
-    ("marshal", include_str!("library/marshal.py")),
-    ("math", include_str!("library/math.py")),
-    ("mimetypes", include_str!("library/mimetypes.py")),
-    ("mmap", include_str!("library/mmap.py")),
-    ("msvcrt", include_str!("library/msvcrt.py")),
-    ("netrc", include_str!("library/netrc.py")),
-    ("ntpath", include_str!("library/ntpath.py")),
-    ("numbers", include_str!("library/numbers.py")),
-    ("optparse", include_str!("library/optparse.py")),
-    ("os", OS),
-    ("pathlib", PATHLIB),
-    ("pathlib.types", include_str!("library/pathlib/types.py")),
-    ("pickle", include_str!("library/pickle.py")),
-    ("pickletools", include_str!("library/pickletools.py")),
-    ("platform", include_str!("library/platform.py")),
-    ("pdb", include_str!("library/pdb.py")),
-    ("plistlib", include_str!("library/plistlib.py")),
-    ("posix", POSIX),
-    ("posixpath", include_str!("library/posixpath.py")),
-    ("pprint", include_str!("library/pprint.py")),
-    ("pwd", include_str!("library/pwd.py")),
-    ("pyexpat", include_str!("library/pyexpat.py")),
-    ("pyexpat.errors", include_str!("library/pyexpat/errors.py")),
-    ("pyexpat.model", include_str!("library/pyexpat/model.py")),
-    ("queue", include_str!("library/queue.py")),
-    ("quopri", include_str!("library/quopri.py")),
-    ("random", include_str!("library/random.py")),
-    ("re", include_str!("library/re.py")),
-    ("builtins.raw", include_str!("library/raw.py")),
-    ("reprlib", include_str!("library/reprlib.py")),
-    ("resource", include_str!("library/resource.py")),
-    ("sched", include_str!("library/sched.py")),
-    ("secrets", include_str!("library/secrets.py")),
-    ("select", include_str!("library/select.py")),
-    ("selectors", include_str!("library/selectors.py")),
-    ("shlex", include_str!("library/shlex.py")),
-    ("shutil", SHUTIL),
-    ("shelve", include_str!("library/shelve.py")),
-    ("signal", include_str!("library/signal.py")),
-    ("socket", include_str!("library/socket.py")),
-    ("stat", include_str!("library/stat.py")),
-    ("string", include_str!("library/string.py")),
-    ("string.templatelib", include_str!("library/string/templatelib.py")),
-    ("statistics", include_str!("library/statistics.py")),
-    ("struct", include_str!("library/struct.py")),
-    ("subprocess", include_str!("library/subprocess.py")),
-    ("syslog", include_str!("library/syslog.py")),
-    ("tarfile", include_str!("library/tarfile.py")),
-    ("tempfile", include_str!("library/tempfile.py")),
-    ("termios", include_str!("library/termios.py")),
-    ("textwrap", include_str!("library/textwrap.py")),
-    ("this", include_str!("library/this.py")),
-    ("time", include_str!("library/time.py")),
-    ("timeit", include_str!("library/timeit.py")),
-    ("token", include_str!("library/token.py")),
-    ("tomllib", include_str!("library/tomllib.py")),
-    ("traceback", include_str!("library/traceback.py")),
-    ("tty", include_str!("library/tty.py")),
-    ("types", include_str!("library/types.py")),
-    ("unicodedata", include_str!("library/unicodedata.py")),
-    ("unittest", include_str!("library/unittest.py")),
-    ("urllib", include_str!("library/urllib.py")),
-    ("urllib.parse", include_str!("library/urllib/parse.py")),
-    ("uuid", include_str!("library/uuid.py")),
-    ("warnings", include_str!("library/warnings.py")),
-    ("wave", include_str!("library/wave.py")),
-    ("weakref", include_str!("library/weakref.py")),
-    ("webbrowser", include_str!("library/webbrowser.py")),
-    ("xml", include_str!("library/xml.py")),
-    ("xml.dom", include_str!("library/xml/dom.py")),
-    ("xml.dom.NodeFilter", include_str!("library/xml/dom/NodeFilter.py")),
-    ("xml.dom.domreg", include_str!("library/xml/dom/domreg.py")),
-    ("xml.dom.expatbuilder", include_str!("library/xml/dom/expatbuilder.py")),
-    ("xml.dom.minicompat", include_str!("library/xml/dom/minicompat.py")),
-    ("xml.dom.minidom", include_str!("library/xml/dom/minidom.py")),
-    ("xml.dom.pulldom", include_str!("library/xml/dom/pulldom.py")),
-    ("xml.dom.xmlbuilder", include_str!("library/xml/dom/xmlbuilder.py")),
-    ("xml.etree", include_str!("library/xml/etree.py")),
-    ("xml.etree.ElementInclude", include_str!("library/xml/etree/ElementInclude.py")),
-    ("xml.etree.ElementPath", include_str!("library/xml/etree/ElementPath.py")),
-    ("xml.etree.ElementTree", include_str!("library/xml/etree/ElementTree.py")),
-    ("xml.parsers", include_str!("library/xml/parsers.py")),
-    ("xml.sax", include_str!("library/xml/sax.py")),
-    ("xml.sax._exceptions", include_str!("library/xml/sax/_exceptions.py")),
-    ("xml.sax.expatreader", include_str!("library/xml/sax/expatreader.py")),
-    ("xml.sax.handler", include_str!("library/xml/sax/handler.py")),
-    ("xml.sax.saxutils", include_str!("library/xml/sax/saxutils.py")),
-    ("xml.sax.xmlreader", include_str!("library/xml/sax/xmlreader.py")),
-    ("xml.utils", include_str!("library/xml/utils.py")),
-    ("zipfile", include_str!("library/zipfile.py")),
-    ("zipfile._path", include_str!("library/zipfile/path.py")),
-    ("zlib", include_str!("library/zlib.py")),
-    ("zoneinfo", include_str!("library/zoneinfo.py")),
-];
-
-/// The module for the paths of this system, which programs know as `os.path`.
-const OWN_PATHS: &str = if cfg!(windows) { "ntpath" } else { "posixpath" };
-
-/// Modules of the library that are the same as another one.
-const SAME: &[(&str, &str)] = &[
-    ("compression.bz2", "bz2"),
-    ("compression.gzip", "gzip"),
-    ("compression.lzma", "lzma"),
-    ("compression.zlib", "zlib"),
-    ("os.path", OWN_PATHS),
-    ("xml.parsers.expat", "pyexpat"),
-    ("xml.parsers.expat.errors", "pyexpat.errors"),
-    ("xml.parsers.expat.model", "pyexpat.model"),
-];
-
 /// One file of a program.
 #[derive(Clone, PartialEq)]
 pub struct File {
     /// Where it is, as the user would write it.
-    pub path: String,
+    pub path: Cow<'static, str>,
     /// The name it is imported by. Empty for the file that is run.
-    pub module: String,
+    pub module: Cow<'static, str>,
     /// Whether this is the `__init__.py` of a folder.
     pub is_package: bool,
-    /// Its place in [`Source::padded`].
+    /// Its place among all files.
     lo: usize,
     hi: usize,
     /// If the compiler has added types to it: the length of what the user wrote. That comes after it
-    /// in [`Source::padded`], because it is what everybody gets to see.
+    /// there, because it is what everybody gets to see.
     written: Option<usize>,
 }
 
@@ -490,11 +171,12 @@ pub struct Source {
     files: Vec<File>,
     /// What each name in an `import` means. Some files have several, because folders can be seen
     /// from several places.
-    modules: HashMap<String, usize>,
+    modules: HashMap<Cow<'static, str>, usize>,
     /// The files of the library that somebody seems to import.
     wanted: Vec<usize>,
-    /// Their texts, each followed by [`Source::PADDING`] zero bytes.
-    padded: String,
+    /// The texts of the file that is run, of the library, and of all others, each followed by
+    /// [`Source::PADDING`] zero bytes. Places count through all three.
+    texts: [Cow<'static, str>; 3],
     /// The file with the examples in the docstrings of the one that is run, if it runs them.
     examples: Option<usize>,
     /// In the order of that file.
@@ -529,8 +211,8 @@ pub struct Source {
     presumes: bool,
     /// For each completed file: the parts that are the same as in what the user wrote.
     common: OnceLock<Vec<Vec<Common>>>,
-    /// Where the lines of [`Source::padded`] end.
-    line_ends: OnceLock<Vec<u32>>,
+    /// For each file: where its lines end, once somebody has asked.
+    line_ends: Vec<OnceLock<Vec<u32>>>,
 }
 
 /// A part of a text that is also in another one: where it starts in both, and its length.
@@ -555,7 +237,7 @@ impl Clone for Source {
             files: self.files.clone(),
             modules: self.modules.clone(),
             wanted: self.wanted.clone(),
-            padded: self.padded.clone(),
+            texts: self.texts.clone(),
             examples: self.examples,
             all_examples: self.all_examples.clone(),
             inserted: self.inserted.clone(),
@@ -583,7 +265,7 @@ impl Source {
     /// Whether this is the same program, with the same files at the same places.
     pub fn is_same(&self, other: &Source) -> bool {
         let ruled_out = |source: &Source| source.ruled_out.read().expect("nobody panics with this").clone();
-        self.padded == other.padded
+        self.texts == other.texts
             && self.files == other.files
             && self.modules == other.modules
             && self.wanted == other.wanted
@@ -596,7 +278,7 @@ impl Source {
 
     /// The lexer reads 8 bytes at a time and looks a few bytes ahead. With zeros after
     /// the end, it never has to ask whether they exist.
-    pub const PADDING: usize = 16;
+    pub const PADDING: usize = parts::PADDING;
 
     /// The file that is run.
     pub const MAIN: usize = 0;
@@ -607,7 +289,7 @@ impl Source {
     /// Functions that every program has without an import.
     pub const FUNCTIONS: usize = 3;
     /// The methods of `bytes`, and what makes some of a text.
-    pub const BYTES: usize = 4;
+    pub const BYTES: usize = parts::BYTES as usize;
     /// What operators do with an `Any`.
     pub const ANY: usize = 5;
     /// Kept ranges and slices, views of bytes, and complex numbers.
@@ -615,16 +297,16 @@ impl Source {
     /// What classes with a built-in type as their base get from it.
     pub const BASED: usize = 7;
     /// `Enum` and the like as types.
-    pub const ENUMS: usize = 8;
+    pub const ENUMS: usize = parts::ENUMS as usize;
     /// The first file that isn't a part of the compiler, apart from the one that is run.
-    pub const IMPORTED: usize = Source::PRELUDE + LIBRARY.len();
+    pub const IMPORTED: usize = Source::PRELUDE + FILES.len();
 
     pub fn new(path: impl Into<String>, text: impl Into<Text>) -> Source {
         let mut source = Source {
             files: vec![],
             modules: HashMap::new(),
             wanted: vec![],
-            padded: String::new(),
+            texts: [Cow::default(), Cow::Borrowed(library::TEXT), Cow::default()],
             examples: None,
             all_examples: vec![],
             inserted: vec![],
@@ -643,15 +325,12 @@ impl Source {
             added: vec![],
             presumes: false,
             common: OnceLock::new(),
-            line_ends: OnceLock::new(),
+            line_ends: vec![],
         };
-        let text = text.into();
-        let library: usize = LIBRARY.iter().map(|(_, text)| text.len() + Source::PADDING).sum();
-        let own = text.text.len() + text.written.as_ref().map_or(0, String::len) + 2 * Source::PADDING;
-        source.padded.reserve_exact(own + library);
-        source.add(path, "", false, &text);
-        for (module, text) in LIBRARY {
-            source.push("<built-in>".into(), module.to_string(), false, text);
+        source.add(path, "", false, &text.into());
+        let start = source.texts[0].len();
+        for (module, lo, hi) in FILES {
+            source.know("<built-in>".into(), module.into(), false, start + lo..start + hi);
         }
         for (name, module) in SAME {
             source.name(name, source.module(module).expect("it is a part of the library"));
@@ -664,7 +343,7 @@ impl Source {
         // The parser knows what is in these.
         let others = ["abc", "enum", "operator", "typing"];
         let is_open = |module: &&str| module.split('.').next() != Some("builtins");
-        let own = LIBRARY.iter().chain(SAME).map(|file| file.0);
+        let own = FILES.iter().map(|file| file.0).chain(SAME.iter().map(|same| same.0));
         let mut all: Vec<&str> = own.filter(is_open).chain(others).collect();
         all.sort_unstable();
         all
@@ -672,27 +351,59 @@ impl Source {
 
     /// Adds a file that others import.
     pub fn add(&mut self, path: impl Into<String>, module: impl Into<String>, is_package: bool, text: &Text) {
-        self.push(path.into(), module.into(), is_package, &text.text);
+        self.push(path.into().into(), module.into().into(), is_package, &text.text);
         if let Some(written) = &text.written {
             self.pad(written);
             self.files.last_mut().expect("it was just added").written = Some(written.len());
         }
     }
 
-    fn push(&mut self, path: String, module: String, is_package: bool, text: &str) {
-        let lo = self.padded.len();
+    fn push(&mut self, path: Cow<'static, str>, module: Cow<'static, str>, is_package: bool, text: &str) {
+        let lo = self.end();
         self.pad(text);
+        self.know(path, module, is_package, lo..lo + text.len());
+    }
+
+    /// Adds a file whose text is already there.
+    fn know(&mut self, path: Cow<'static, str>, module: Cow<'static, str>, is_package: bool, at: Range<usize>) {
         self.common = OnceLock::new();
         if !module.is_empty() {
             self.modules.insert(module.clone(), self.files.len());
         }
-        self.files.push(File { path, module, is_package, lo, hi: lo + text.len(), written: None });
+        self.files.push(File { path, module, is_package, lo: at.start, hi: at.end, written: None });
+        self.line_ends.push(OnceLock::new());
     }
 
+    /// Adds a text after all others. The library comes after the first file.
     fn pad(&mut self, text: &str) {
-        self.line_ends = OnceLock::new();
-        self.padded.push_str(text);
-        self.padded.extend(std::iter::repeat_n('\0', Source::PADDING));
+        let last = if self.files.len() > Source::PRELUDE { 2 } else { 0 };
+        let all = self.texts[last].to_mut();
+        all.push_str(text);
+        all.extend(std::iter::repeat_n('\0', Source::PADDING));
+    }
+
+    /// Where the next file starts.
+    fn end(&self) -> usize {
+        match self.files.len() {
+            0 => 0,
+            _ => self.texts.iter().map(|text| text.len()).sum(),
+        }
+    }
+
+    /// The texts around a place, and where they start.
+    fn around(&self, byte: usize) -> (&str, usize) {
+        let [first, library, others] = &self.texts;
+        let after = first.len() + library.len();
+        match byte {
+            _ if byte < first.len() => (first, 0),
+            _ if byte < after => (library, first.len()),
+            _ => (others, after),
+        }
+    }
+
+    fn slice(&self, at: Range<usize>) -> &str {
+        let (text, start) = self.around(at.start);
+        &text[at.start - start..at.end - start]
     }
 
     pub fn files(&self) -> &[File] {
@@ -702,8 +413,8 @@ impl Source {
     /// Adds code that runs the examples in the docstrings of the file that is run. Their places
     /// count from the start of the text.
     pub fn add_examples(&mut self, text: &str, mut examples: Vec<Example>) {
-        let (file, start) = (self.files.len(), self.padded.len() as u32);
-        self.push("<examples>".into(), String::new(), false, text);
+        let (file, start) = (self.files.len(), self.end() as u32);
+        self.push("<examples>".into(), "".into(), false, text);
         for example in &mut examples {
             let spans = example.lines.iter_mut().map(|line| &mut line.0).chain(&mut example.instead);
             spans.for_each(|span| *span = Span::new(span.lo + start, span.hi + start));
@@ -717,14 +428,14 @@ impl Source {
         self.kept = RwLock::default();
         let Some(file) = self.examples else { return };
         let old = self.range(file).start as u32;
-        let new = self.padded.len() as u32;
+        let new = self.end() as u32;
         let (mut text, mut done) = (String::new(), old);
         for (at, part) in texts {
-            text += &self.padded[done as usize..*at as usize];
+            text += self.slice(done as usize..*at as usize);
             text += part;
             done = *at;
         }
-        text += &self.padded[done as usize..self.range(file).end];
+        text += self.slice(done as usize..self.range(file).end);
         // Something can be inserted right before the end of a line, and after its start.
         let moved = |byte: u32, is_end: bool| {
             let before = texts.iter().filter(|(at, _)| *at < byte || is_end && *at == byte);
@@ -741,7 +452,7 @@ impl Source {
         for packed in self.packed.iter_mut().filter(|packed| (old..end).contains(&packed.call)) {
             (packed.call, packed.format) = (moved(packed.call, false), moved_span(packed.format));
         }
-        self.push("<examples>".into(), String::new(), false, &text);
+        self.push("<examples>".into(), "".into(), false, &text);
         self.examples = Some(self.files.len() - 1);
     }
 
@@ -768,8 +479,9 @@ impl Source {
     pub fn add_packed(&mut self, text: &str, mut packed: Vec<Packed>) {
         let file = self.module("struct").expect("it is a part of the library");
         let (at, more) = (self.files[file].hi, text.len());
-        self.line_ends = OnceLock::new();
-        self.padded.insert_str(at, text);
+        self.line_ends.fill_with(OnceLock::new);
+        let start = self.texts[0].len();
+        self.texts[1].to_mut().insert_str(at - start, text);
         self.files[file].hi += more;
         for file in &mut self.files[file + 1..] {
             (file.lo, file.hi) = (file.lo + more, file.hi + more);
@@ -794,8 +506,8 @@ impl Source {
 
     /// Adds the code that `timeit` runs. Its places count from the start of the text.
     pub fn add_timed(&mut self, text: &str, mut timed: Vec<Timed>, mut pieces: Vec<Piece>) {
-        let (file, start) = (self.files.len(), self.padded.len() as u32);
-        self.push("<timeit-src>".into(), String::new(), false, text);
+        let (file, start) = (self.files.len(), self.end() as u32);
+        self.push("<timeit-src>".into(), "".into(), false, text);
         timed.iter_mut().for_each(|timed| timed.start += start);
         pieces.iter_mut().for_each(|piece| piece.span = Span::new(piece.span.lo + start, piece.span.hi + start));
         self.pieces.extend(pieces);
@@ -804,8 +516,8 @@ impl Source {
 
     /// Adds the code in a text. Its places count from the start of the text.
     pub fn add_evaluated(&mut self, text: &str, call: Evaluated, pieces: Vec<Piece>) {
-        let (file, start) = (self.files.len(), self.padded.len() as u32);
-        self.push(call.name.clone(), String::new(), false, text);
+        let (file, start) = (self.files.len(), self.end() as u32);
+        self.push(call.name.clone().into(), "".into(), false, text);
         let moved = |span: Span| Span::new(span.lo + start, span.hi + start);
         self.pieces.extend(pieces.into_iter().map(|piece| Piece { span: moved(piece.span), ..piece }));
         self.evaluated.push(Evaluated { file, ..call });
@@ -940,8 +652,10 @@ impl Source {
         all.map(|line| Span::new(self.start_of_line(line.lo), line.hi + 1)).collect()
     }
 
-    fn start_of_line(&self, byte: u32) -> u32 {
-        self.padded[..byte as usize].rfind('\n').map_or(0, |end| end as u32 + 1)
+    /// Where the line starts that a place is in.
+    pub fn start_of_line(&self, byte: u32) -> u32 {
+        let before = self.text_before(byte);
+        byte - (before.len() - before.rfind('\n').map_or(0, |end| end + 1)) as u32
     }
 
     /// Where the user wrote what is at a place. That is somewhere else for code in texts, and in a
@@ -984,7 +698,7 @@ impl Source {
                 None if is_end => 0,
                 _ => common.get(next).map_or(len, |part| part.0),
             };
-            (start..=start + place).rev().find(|&at| self.padded.is_char_boundary(at)).unwrap_or(start) as u32
+            (start + self.slice(start..start + len).floor_char_boundary(place)) as u32
         };
         let first = old(span.lo, false);
         Span::new(first, old(span.hi, true).max(first))
@@ -993,7 +707,7 @@ impl Source {
     fn common_parts(&self, file: &File) -> Vec<Common> {
         let Some(len) = file.written else { return vec![] };
         let start = file.hi + Source::PADDING;
-        common_parts(&self.padded[start..start + len], &self.padded[file.lo..file.hi])
+        common_parts(self.slice(start..start + len), self.slice(file.lo..file.hi))
     }
 
     /// Notes that somebody seems to import a file. Then the parser doesn't have to start again
@@ -1017,7 +731,7 @@ impl Source {
 
     /// The name of a file's module in programs, which is another one than its own for `os.path`.
     pub fn shown_module(&self, file: usize) -> &str {
-        match self.files[file].module.as_str() {
+        match &*self.files[file].module {
             OWN_PATHS if Source::is_library(file) => "os.path",
             module => module,
         }
@@ -1025,7 +739,7 @@ impl Source {
 
     /// Gives a file another name for imports, unless that means something already.
     pub fn name(&mut self, module: &str, file: usize) {
-        self.modules.entry(module.to_string()).or_insert(file);
+        self.modules.entry(module.to_string().into()).or_insert(file);
     }
 
     /// Notes that the parser can take the `sys.path` whose last word is at this place of a file.
@@ -1053,16 +767,16 @@ impl Source {
 
     /// The full path of a file, as `__file__` gives it.
     pub fn full_path(&self, file: usize) -> String {
-        let path = &self.files[file].path;
+        let path: &str = &self.files[file].path;
         let is_own = file == Source::MAIN || self.added.iter().any(|folder| path.starts_with(folder));
         // Only modules of a program on Unix get the real names of their folders.
         let found = match () {
-            _ if is_own && Path::new(path).is_absolute() => return path.clone(),
+            _ if is_own && Path::new(path).is_absolute() => return path.to_string(),
             _ if cfg!(windows) => std::path::absolute(path),
             _ if is_own => std::env::current_dir().map(|folder| folder.join(path.strip_prefix("./").unwrap_or(path))),
             _ => std::fs::canonicalize(path),
         };
-        found.map_or_else(|_| path.clone(), |path| path.to_string_lossy().into_owned())
+        found.map_or_else(|_| path.to_string(), |path| path.to_string_lossy().into_owned())
     }
 
     pub fn path(&self) -> &str {
@@ -1105,13 +819,16 @@ impl Source {
     /// starts with a list, where `f(x)` is the parameter `x` of `f`.
     pub fn is_later(&self, file: usize, name: &str) -> bool {
         let kinds: &[&str] = if cfg!(windows) { &["Later", "Later on Windows"] } else { &["Later"] };
-        Source::is_library(file) && kinds.iter().any(|kind| self.listed(file, kind).any(|later| later == name))
+        Source::is_library(file)
+            && kinds.iter().any(|kind| parts::listed(self.text_of(file), kind).any(|later| later == name))
     }
 
     /// What a file of the library has that Python only knows on another system. If all of it is
     /// from there, that is the name of the module.
     pub fn of_other_system(&self, file: usize) -> impl Iterator<Item = &str> {
-        OTHER_SYSTEMS.iter().flat_map(move |system| self.listed(file, system))
+        parts::other_systems(std::env::consts::OS)
+            .iter()
+            .flat_map(move |system| parts::listed(self.text_of(file), system))
     }
 
     /// Whether a file that only another system has for this module defines a name.
@@ -1124,39 +841,36 @@ impl Source {
         ELSEWHERE.iter().any(|(of, text)| of == module && text.lines().any(defines))
     }
 
-    /// The names after `# kind:` in the first lines of a file.
-    fn listed(&self, file: usize, kind: &'static str) -> impl Iterator<Item = &str> {
-        let lines = self.text_of(file).lines().take_while(|line| line.starts_with("# "));
-        lines
-            .filter_map(move |line| line[2..].strip_prefix(kind)?.strip_prefix(": "))
-            .flat_map(|names| names.split(' '))
-    }
-
     /// All of a file of the library, whatever the program needs of it.
     pub fn library_text(file: usize) -> &'static str {
-        LIBRARY[file - Source::PRELUDE].1
+        let (_, lo, hi) = FILES[file - Source::PRELUDE];
+        &library::TEXT[lo..hi]
     }
 
     pub fn text_of(&self, file: usize) -> &str {
-        &self.padded[self.range(file)]
+        self.slice(self.range(file))
     }
 
     /// The text of a file as the user wrote it.
     pub fn written_text(&self, file: usize) -> &str {
-        let File { hi, written, .. } = self.files[file];
-        written.map_or(self.text_of(file), |len| &self.padded[hi + Source::PADDING..][..len])
+        self.slice(self.written_range(file))
     }
 
-    /// The text around a place, which can be what the user wrote or what the compiler made of it.
+    /// The text around a place, which can be what the user wrote or what the compiler made of it. The zero
+    /// bytes after a text belong to it.
     fn range_at(&self, byte: usize) -> Range<usize> {
-        let File { lo, hi, written, .. } = self.files[self.file_of(byte as u32)];
-        match written {
-            Some(len) if byte > hi => hi + Source::PADDING..hi + Source::PADDING + len,
-            _ => lo..hi,
-        }
+        let file = self.file_of(byte as u32);
+        let written = self.written_range(file);
+        if byte < written.start { self.range(file) } else { written }
     }
 
-    /// Where a file is in [`Source::padded`].
+    /// Where the text of a file is as the user wrote it.
+    fn written_range(&self, file: usize) -> Range<usize> {
+        let File { lo, hi, written, .. } = self.files[file];
+        written.map_or(lo..hi, |len| hi + Source::PADDING..hi + Source::PADDING + len)
+    }
+
+    /// Where a file is among all of them.
     pub fn range(&self, file: usize) -> Range<usize> {
         self.files[file].lo..self.files[file].hi
     }
@@ -1181,24 +895,38 @@ impl Source {
         Source::is_library(self.file_of(span.lo))
     }
 
-    pub fn padded(&self) -> &str {
-        &self.padded
+    /// Where the text around a place is, and that text with the zero bytes after it.
+    pub fn padded(&self, at: u32) -> (Range<usize>, &str) {
+        let Range { start, end } = self.range_at(at as usize);
+        (start..end, self.slice(start..end + Source::PADDING))
     }
 
+    /// The text between two places. A function that the compiler makes for a call can start there and end
+    /// in the library. Of that, this is only what comes before the other file.
     pub fn snippet(&self, span: Span) -> &str {
-        &self.padded[span.lo as usize..span.hi as usize]
+        let (text, start) = self.around(span.lo as usize);
+        let lo = span.lo as usize - start;
+        &text[lo..(span.hi as usize).saturating_sub(start).clamp(lo, text.len())]
     }
 
-    /// Everything that follows a place.
+    /// Everything before a place in its file.
+    pub fn text_before(&self, at: u32) -> &str {
+        self.slice(self.range_at(at as usize).start..at as usize)
+    }
+
+    /// Everything that follows a place in its file. After its end, that is nothing.
     pub fn text_after(&self, at: u32) -> &str {
-        &self.padded[at as usize..]
+        let at = at as usize;
+        self.slice(at..self.range_at(at).end.max(at))
     }
 
     /// The line number in its file, counted from 1, and the byte where that line starts.
     pub fn line_at(&self, byte: u32) -> (usize, usize) {
         let Range { start, end } = self.range_at(byte as usize);
-        let ends = self.line_ends.get_or_init(|| {
-            let bytes = self.padded.bytes().zip(0..);
+        let file = self.file_of(byte);
+        let ends = self.line_ends[file].get_or_init(|| {
+            let whole = self.files[file].lo..self.written_range(file).end;
+            let bytes = self.slice(whole.clone()).bytes().zip(whole.start as u32..);
             bytes.filter(|&(byte, _)| byte == b'\n').map(|(_, at)| at).collect()
         });
         let before = |place: usize| ends.partition_point(|&at| (at as usize) < place);
@@ -1217,7 +945,7 @@ impl Source {
     /// The line that starts at this byte.
     pub fn line_text(&self, start: usize) -> &str {
         let end = self.range_at(start).end;
-        self.padded[start..end].split('\n').next().unwrap_or("").trim_end_matches('\r')
+        self.slice(start..end).split('\n').next().unwrap_or("").trim_end_matches('\r')
     }
 }
 
@@ -1252,5 +980,24 @@ mod tests {
         assert_eq!(source.line_text(start as usize + 7), "y = 2");
         assert_eq!(source.line_at(2), (2, 2));
         assert!(source.is_built_in(Span::new(source.range(1).start as u32, 0)));
+    }
+
+    /// Code that the compiler makes at the end of a file can have a place in the zero bytes after it.
+    #[test]
+    fn nothing_follows_the_end_of_a_file() {
+        let completed = || Text { text: "x: int = 1\ny: int = 2".into(), written: Some("x = 1\ny = 2".into()) };
+        let mut source = Source::new("main.py", completed());
+        source.add("one.py", "one", false, &completed());
+        for file in [Source::MAIN, Source::IMPORTED] {
+            let Range { start, end } = source.range(file);
+            for at in [end, end + 1, end + Source::PADDING - 1] {
+                assert_eq!(source.text_after(at as u32), "");
+                assert!(source.text_before(at as u32).starts_with(&completed().text));
+                assert_eq!(source.line_at(at as u32), (2, start + 11));
+            }
+            let written = (end + Source::PADDING) as u32;
+            assert_eq!([source.text_before(written), source.text_after(written)], ["", "x = 1\ny = 2"]);
+            assert_eq!(source.line_at(written + 7), (2, written as usize + 6));
+        }
     }
 }

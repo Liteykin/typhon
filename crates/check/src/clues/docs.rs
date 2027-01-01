@@ -35,11 +35,10 @@ impl Clues {
 
 /// What follows the `:` of a function, and where that is.
 fn start_of_body<'a>(source: &'a Source, function: &Function) -> Option<(&'a str, usize)> {
-    let text = source.padded();
-    let header = function.header.hi as usize;
+    let text = source.text_after(function.header.hi);
     // A result that is already there comes first.
-    let start = header + text[header..].split('\n').next()?.find(':')? + 1;
-    Some((&text[start..], start))
+    let start = text.split('\n').next()?.find(':')? + 1;
+    Some((&text[start..], function.header.hi as usize + start))
 }
 
 /// `# type: (int, str) -> bool`, on the line of the `def` or on the next one.

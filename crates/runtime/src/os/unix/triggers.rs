@@ -1,11 +1,15 @@
 //! What the system does when a signal comes.
 
 use super::signals;
+use crate::late::late;
 use core::ffi::{c_int, c_void};
 
-unsafe extern "C" {
-    fn signal(number: c_int, action: usize) -> usize;
+late! {
     safe fn siginterrupt(number: c_int, ends_calls: c_int) -> c_int;
+}
+
+late! {
+    fn signal(number: c_int, action: usize) -> usize;
 }
 
 const USUAL: usize = 0;

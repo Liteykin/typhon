@@ -136,8 +136,12 @@ type Result<T> = std::result::Result<T, Box<Diagnostic>>;
 
 #[derive(Clone)]
 pub struct Lexer<'a> {
+    source: &'a Source,
+    /// The file and the zero bytes after it. Places in here count from its start, and those that others
+    /// get to see count from the start of all files.
     text: &'a str,
     bytes: &'a [u8],
+    start: usize,
     at: usize,
     /// Where the text ends and the padding starts.
     end: usize,
@@ -146,7 +150,7 @@ pub struct Lexer<'a> {
     /// Blocks that ended and haven't been reported yet.
     dedents: u32,
     /// Brackets that haven't been closed. Line breaks don't count inside them.
-    open: Vec<u32>,
+    open: Vec<usize>,
     /// The f-strings around this point.
     formats: Vec<Format>,
     /// The next token is a piece of an f-string.
@@ -177,7 +181,7 @@ fn is_in_name(c: char) -> bool {
 
 /// Where the lexer was before it looked into a string.
 pub struct Outside {
-    at: usize,
+    at: u32,
     line_start: bool,
     dedents: u32,
     in_text: bool,
@@ -188,11 +192,33 @@ pub struct Outside {
 
 impl<'a> Lexer<'a> {
     pub fn snippet(&self, span: Span) -> &'a str {
-        &self.text[span.lo as usize..span.hi as usize]
+        self.source.snippet(span)
     }
 
     pub fn text(&self, token: Token) -> &'a str {
-        &self.text[token.lo as usize..token.hi as usize]
+        self.source.snippet(Span::new(token.lo, token.hi))
+    }
+
+    /// The place among all files of a place in this one.
+    #[inline]
+    fn outer(&self, at: usize) -> u32 {
+        (self.start + at) as u32
+    }
+
+    /// The other way round, if it is in this file.
+    fn inner(&self, at: u32) -> Option<usize> {
+        (at as usize).checked_sub(self.start).filter(|&at| at <= self.end)
+    }
+
+    /// Goes to a place, which can be in another file.
+    fn go_to(&mut self, at: u32) {
+        let (own, text) = self.source.padded(at);
+        (self.text, self.bytes) = (text, text.as_bytes());
+        (self.start, self.end, self.at) = (own.start, own.len(), at as usize - own.start);
+    }
+
+    fn span(&self, lo: usize, hi: usize) -> Span {
+        Span::new(self.outer(lo), self.outer(hi))
     }
 
     /// Whether the line that goes on here ends with a `:`, and has a `case` below it.
@@ -200,7 +226,7 @@ impl<'a> Lexer<'a> {
         let mut last = 0;
         for (at, byte, depth) in self.skim(from) {
             if byte == b'\n' && depth == 0 {
-                let below = self.text[at..self.end].lines().find(|line| {
+                let below = self.source.text_after(at).lines().find(|line| {
                     let line = line.trim_start();
                     !line.is_empty() && !line.starts_with('#')
                 });
@@ -217,7 +243,7 @@ impl<'a> Lexer<'a> {
 
     /// Whether what follows a name, and maybe more after dots, is a `(`.
     pub fn is_called(&self, from: u32) -> bool {
-        let rest = &self.text[from as usize..self.end];
+        let rest = self.source.text_after(from);
         rest.trim_start_matches(|c| is_in_name(c) || c == '.' || c == ' ').starts_with('(')
     }
 
@@ -226,21 +252,21 @@ impl<'a> Lexer<'a> {
     pub fn is_around_all(&self, from: u32) -> bool {
         let end = self.skim(from).find(|&(_, byte, depth)| depth == 0 && byte == b')');
         end.is_none_or(|(at, ..)| {
-            let rest = self.text[at + 1..self.end].trim_start_matches([' ', '\t']);
+            let rest = self.source.text_after(at + 1).trim_start_matches([' ', '\t']);
             rest.starts_with([':', ',']) || rest.strip_prefix("as").is_some_and(|rest| !rest.starts_with(is_in_name))
         })
     }
 
     /// The text up to the end of this line.
     pub fn rest_of_line(&self, from: u32) -> &'a str {
-        let rest = &self.text[from as usize..self.end];
+        let rest = self.source.text_after(from);
         rest.split(['\n', ';']).next().unwrap_or(rest)
     }
 
     /// Where the statement at `from` ends.
     pub fn end_of_statement(&self, from: u32) -> u32 {
         let end = self.skim(from).find(|&(_, byte, depth)| depth == 0 && matches!(byte, b'\n' | b';'));
-        end.map_or(self.end, |end| end.0) as u32
+        end.map_or_else(|| from + self.source.text_after(from).len() as u32, |end| end.0)
     }
 
     /// Whether only names, `|` and what is in brackets follow in this statement.
@@ -270,7 +296,7 @@ impl<'a> Lexer<'a> {
         let mut before = ' ';
         for (at, byte, depth) in self.skim(from) {
             let is_word = |word: &str| {
-                let rest = &self.text[at..self.end];
+                let rest = self.source.text_after(at);
                 !is_in_name(before) && rest.strip_prefix(word).is_some_and(|rest| !rest.starts_with(is_in_name))
             };
             // The bracket around it ends, or the pattern does.
@@ -296,9 +322,9 @@ impl<'a> Lexer<'a> {
 
     /// The text from here on without comments and what is in strings, with how many more
     /// brackets are open than at the start.
-    fn skim(&self, from: u32) -> impl Iterator<Item = (usize, u8, i32)> {
-        let bytes = &self.bytes[..self.end];
-        let (mut at, mut depth) = (from as usize, 0);
+    fn skim(&self, from: u32) -> impl Iterator<Item = (u32, u8, i32)> {
+        let bytes = self.source.text_after(from).as_bytes();
+        let (mut at, mut depth) = (0, 0);
         std::iter::from_fn(move || {
             let here = at;
             let byte = *bytes.get(here)?;
@@ -306,7 +332,7 @@ impl<'a> Lexer<'a> {
             match byte {
                 b'(' | b'[' | b'{' => {
                     depth += 1;
-                    return Some((here, byte, depth - 1));
+                    return Some((from + here as u32, byte, depth - 1));
                 }
                 b')' | b']' | b'}' => depth -= 1,
                 b'#' => at = bytes[at..].iter().position(|&b| b == b'\n').map_or(bytes.len(), |end| at + end),
@@ -321,19 +347,42 @@ impl<'a> Lexer<'a> {
                 }
                 _ => {}
             }
-            Some((here, byte, depth))
+            Some((from + here as u32, byte, depth))
         })
     }
 
     /// Starts at the beginning of one of the files.
     pub fn new(source: &'a Source, file: usize) -> Lexer<'a> {
-        let std::ops::Range { start, end } = source.range(file);
-        let at = if source.text_of(file).starts_with('\u{feff}') { start + 3 } else { start };
+        let mut lexer = Lexer::around(source, source.range(file).start as u32);
+        lexer.at = if lexer.text.starts_with('\u{feff}') { 3 } else { 0 };
+        lexer.problem = lexer.check_encoding().err();
+        lexer
+    }
+
+    /// Starts at a line in the middle of a file, and jumps over some of the lines after it.
+    pub fn starting_at(source: &'a Source, file: usize, line: u32, left_out: Vec<Span>) -> Lexer<'a> {
+        let mut lexer = Lexer { left_out, ..Lexer::new(source, file) };
+        lexer.go_to(line);
+        lexer.left_out.reverse();
+        lexer
+    }
+
+    /// The words from `at` on, which is in the middle of a statement.
+    pub fn inside(source: &'a Source, at: u32) -> Lexer<'a> {
+        let lexer = Lexer::around(source, at);
+        // Whoever reads this knows where it ends, and may look at what comes after that.
+        Lexer { line_start: false, open: vec![lexer.at; 4], ..lexer }
+    }
+
+    /// Starts at a place of the text that is around it.
+    fn around(source: &'a Source, at: u32) -> Lexer<'a> {
         let mut lexer = Lexer {
-            text: source.padded(),
-            bytes: source.padded().as_bytes(),
-            at,
-            end,
+            source,
+            text: "",
+            bytes: &[],
+            start: 0,
+            at: 0,
+            end: 0,
             line_start: true,
             dedents: 0,
             open: vec![],
@@ -345,55 +394,32 @@ impl<'a> Lexer<'a> {
             limit: usize::MAX,
             left_out: vec![],
         };
-        lexer.problem = lexer.check_encoding().err();
+        lexer.go_to(at);
         lexer
     }
 
-    /// Starts at a line in the middle of a file, and jumps over some of the lines after it.
-    pub fn starting_at(source: &'a Source, file: usize, line: u32, left_out: Vec<Span>) -> Lexer<'a> {
-        let mut lexer = Lexer { at: line as usize, left_out, ..Lexer::new(source, file) };
-        lexer.left_out.reverse();
-        lexer
-    }
-
-    /// The words from `at` on, which is in the middle of a statement.
-    pub fn inside(&self, at: u32) -> Lexer<'a> {
-        Lexer {
-            at: at as usize,
-            line_start: false,
-            dedents: 0,
-            // Whoever reads this knows where it ends, and may look at what comes after that.
-            open: vec![at; 4],
-            formats: vec![],
-            in_text: false,
-            indents: vec![(0, 0)],
-            levels: vec![(0, 0)],
-            problem: None,
-            limit: usize::MAX,
-            left_out: vec![],
-            ..*self
-        }
-    }
-
-    /// Goes on inside of a string, up to `hi`.
+    /// Goes on inside of a string or of another place, which can be in another file, up to `hi`.
     pub fn enter(&mut self, lo: u32, hi: u32) -> Outside {
+        let at = self.outer(self.at);
+        self.go_to(lo);
         let outside = Outside {
-            at: std::mem::replace(&mut self.at, lo as usize),
+            at,
             line_start: std::mem::replace(&mut self.line_start, false),
             dedents: std::mem::replace(&mut self.dedents, 0),
             in_text: std::mem::replace(&mut self.in_text, false),
             open: self.open.len(),
-            limit: std::mem::replace(&mut self.limit, hi as usize),
+            limit: std::mem::replace(&mut self.limit, hi as usize - self.start),
             problem: self.problem.take(),
         };
-        self.open.push(lo);
+        self.open.push(self.at);
         outside
     }
 
     /// Goes back to where [`Lexer::enter`] was called. What was wrong in there has been told, or it
     /// is after the end of what was read.
     pub fn leave(&mut self, to: Outside) {
-        (self.at, self.line_start, self.dedents) = (to.at, to.line_start, to.dedents);
+        self.go_to(to.at);
+        (self.line_start, self.dedents) = (to.line_start, to.dedents);
         (self.in_text, self.limit, self.problem) = (to.in_text, to.limit, to.problem);
         self.open.truncate(to.open);
     }
@@ -409,10 +435,13 @@ impl<'a> Lexer<'a> {
     #[cold]
     pub fn skip_statement(&mut self, from: u32, at: u32, ends_file: bool, level: usize) {
         self.levels.truncate(level);
+        self.go_to(from);
+        // The mistake can be in another file, in the type that a name stands for.
+        let (from, at) = (self.at, self.inner(at).unwrap_or(self.at));
         let start_of = |at: usize| self.text[..at].rfind('\n').map_or(0, |end| end + 1);
         let width = |line: &str| line.len() - line.trim_start_matches([' ', '\t', '\u{c}']).len();
-        let (first, last) = (start_of(from as usize), start_of(at as usize));
-        let is_first = self.text[last..at as usize].trim_start().is_empty();
+        let (first, last) = (start_of(from), start_of(at));
+        let is_first = self.text[last..at].trim_start().is_empty();
         let most = width(&self.text[first..]);
         // The mistake can come right after a text that started many lines before.
         let (mut line, mut quote) = (first, None);
@@ -449,26 +478,27 @@ impl<'a> Lexer<'a> {
 
     /// Whether a mistake is the reason for this token, which can also be one after the last word.
     pub fn is_after_mistake(&self, token: Token) -> bool {
-        self.problem.is_some() && (token.kind == Kind::Error || token.lo as usize >= self.end)
+        self.problem.is_some() && (token.kind == Kind::Error || token.lo >= self.outer(self.end))
     }
 
-    fn never_closed(&self, at: u32) -> Box<Diagnostic> {
-        let title = format!("this `{}` is never closed", self.bytes[at as usize] as char);
-        Box::new(Diagnostic::new("E0101", title, Span::new(at, at + 1), "opened here"))
+    fn never_closed(&self, at: usize) -> Box<Diagnostic> {
+        let title = format!("this `{}` is never closed", self.bytes[at] as char);
+        Box::new(Diagnostic::new("E0101", title, self.span(at, at + 1), "opened here"))
     }
 
     /// The bracket that is missing its other half, if the statement at `from` is still inside of
     /// one where the line of the next statement starts. That one is at `at`.
     #[cold]
     pub fn open_before(&self, from: u32, at: u32) -> Option<Box<Diagnostic>> {
+        let (from, at) = (self.inner(from)?, self.inner(at)?);
         let open = *self.open.iter().rfind(|&&open| open < at)?;
-        let line = |at: u32| self.text[..at as usize].rfind('\n').map_or(0, |end| end + 1);
-        let width = |at: u32| {
-            let before = &self.text[line(at)..at as usize];
+        let line = |at: usize| self.text[..at].rfind('\n').map_or(0, |end| end + 1);
+        let width = |at: usize| {
+            let before = &self.text[line(at)..at];
             before.trim_start().is_empty().then_some(before.len())
         };
         let is_next = line(open) < line(at) && width(at)? <= width(from)?;
-        (is_next && self.bytes[open as usize] != b'"').then(|| self.never_closed(open))
+        (is_next && self.bytes[open] != b'"').then(|| self.never_closed(open))
     }
 
     /// Where the next line starts, and whether that is inside of a text with three quotes.
@@ -503,7 +533,7 @@ impl<'a> Lexer<'a> {
     /// Whether a text with three quotes starts here. If it has no end, nobody knows where the
     /// next statement is.
     pub fn is_open_text(&self, at: u32) -> bool {
-        let text = self.text[at as usize..].trim_start_matches(|c: char| c.is_ascii_alphabetic());
+        let text = self.source.text_after(at).trim_start_matches(|c: char| c.is_ascii_alphabetic());
         text.starts_with("\"\"\"") || text.starts_with("'''")
     }
 
@@ -519,7 +549,7 @@ impl<'a> Lexer<'a> {
 
     #[inline]
     fn token(&self, kind: Kind, lo: usize) -> Token {
-        Token { kind, sym: Sym(0), lo: lo as u32, hi: self.at as u32 }
+        Token { kind, sym: Sym(0), lo: self.outer(lo), hi: self.outer(self.at) }
     }
 
     /// Whether the next thing is a `(`.
@@ -552,7 +582,7 @@ impl<'a> Lexer<'a> {
                     self.at += 1;
                     if self.open.is_empty() {
                         self.line_start = true;
-                        return Token { hi: lo as u32, ..self.token(Kind::Newline, lo) };
+                        return Token { hi: self.outer(lo), ..self.token(Kind::Newline, lo) };
                     }
                 }
                 Group::Digit => return self.number(lo),
@@ -578,7 +608,7 @@ impl<'a> Lexer<'a> {
 
     #[cold]
     fn fail(&mut self, title: impl Into<String>, lo: usize, hi: usize, label: &str) -> Token {
-        self.stop(Box::new(Diagnostic::new("E0101", title, Span::new(lo as u32, hi as u32), label)))
+        self.stop(Box::new(Diagnostic::new("E0101", title, self.span(lo, hi), label)))
     }
 
     #[inline]
@@ -600,7 +630,7 @@ impl<'a> Lexer<'a> {
         }
         let sym = symbols.intern(&self.text[lo..at], start, hash);
         let kind = KEYWORDS.get(sym.0 as usize).map_or(Kind::Name, |k| k.1);
-        Token { kind, sym, lo: lo as u32, hi: at as u32 }
+        Token { kind, sym, lo: self.outer(lo), hi: self.outer(at) }
     }
 
     /// The rest of a name of 8 letters or more: its hash and its end.
@@ -642,12 +672,12 @@ impl<'a> Lexer<'a> {
             return token;
         }
         match byte {
-            b'(' | b'[' | b'{' => self.open.push(lo as u32),
+            b'(' | b'[' | b'{' => self.open.push(lo),
             b')' | b']' | b'}' => {
                 let open = self.open.pop();
                 let wanted = if byte == b')' { b'(' } else { byte - 2 };
-                if !open.is_some_and(|at| self.bytes[at as usize] == wanted) {
-                    return self.wrong_bracket(lo as u32, byte as char, open);
+                if !open.is_some_and(|at| self.bytes[at] == wanted) {
+                    return self.wrong_bracket(lo, byte as char, open);
                 }
             }
             _ => {}
@@ -671,13 +701,13 @@ impl<'a> Lexer<'a> {
     }
 
     #[cold]
-    fn wrong_bracket(&mut self, lo: u32, byte: char, open: Option<u32>) -> Token {
+    fn wrong_bracket(&mut self, lo: usize, byte: char, open: Option<usize>) -> Token {
         let Some(at) = open else {
-            return self.fail(format!("this `{byte}` was never opened"), lo as usize, lo as usize + 1, "");
+            return self.fail(format!("this `{byte}` was never opened"), lo, lo + 1, "");
         };
-        let title = format!("`{byte}` doesn't close `{}`", self.bytes[at as usize] as char);
-        let problem = Diagnostic::new("E0101", title, Span::new(lo, lo + 1), "closed here");
-        self.stop(Box::new(problem.also(Span::new(at, at + 1), "opened here")))
+        let title = format!("`{byte}` doesn't close `{}`", self.bytes[at] as char);
+        let problem = Diagnostic::new("E0101", title, self.span(lo, lo + 1), "closed here");
+        self.stop(Box::new(problem.also(self.span(at, at + 1), "opened here")))
     }
 
     /// Everything that is rare: comments, joined lines, the end, and mistakes.
@@ -716,7 +746,7 @@ impl<'a> Lexer<'a> {
             0 if lo >= self.end => return Some(self.finish()),
             _ => {
                 let c = self.text[lo..].chars().next().unwrap_or(' ');
-                let span = Span::new(lo as u32, (lo + c.len_utf8()) as u32);
+                let span = self.span(lo, lo + c.len_utf8());
                 return Some(self.stop(Box::new(if c.is_alphabetic() && !c.is_ascii() {
                     Diagnostic::unsupported("names with letters outside ASCII are", span)
                 } else {
@@ -775,8 +805,8 @@ impl<'a> Lexer<'a> {
             return Some(self.token(Kind::Dedent, self.at));
         }
         loop {
-            while let Some(left_out) = self.left_out.pop_if(|span| span.lo as usize == self.at) {
-                self.at = left_out.hi as usize;
+            while let Some(left_out) = self.left_out.pop_if(|span| span.lo as usize == self.start + self.at) {
+                self.at = left_out.hi as usize - self.start;
             }
             let lo = self.at;
             let mut width = 0;
@@ -925,13 +955,13 @@ impl<'a> Lexer<'a> {
 
     /// Whether a number is the imaginary part of a complex one, as in `3j`.
     pub fn is_imaginary(&self, token: Token) -> bool {
-        self.bytes[token.hi as usize - 1] | 32 == b'j'
+        self.text(token).ends_with(['j', 'J'])
     }
 
     /// The value of a whole number, or `None` when it needs more than 64 bits.
     #[inline]
     pub fn int_value(&self, token: Token) -> Option<u64> {
-        let digits = &self.bytes[token.lo as usize..token.hi as usize];
+        let digits = self.text(token).as_bytes();
         // Up to 18 plain digits can't overflow.
         if digits.len() <= 18 && digits.iter().all(u8::is_ascii_digit) {
             return Some(digits.iter().fold(0, |value, b| value * 10 + (b - b'0') as u64));
@@ -1050,7 +1080,7 @@ impl<'a> Lexer<'a> {
                 b'{' | b'}' => break,
                 _ if is_end => break,
                 b'\\' if !format.raw && next == b'N' => {
-                    let span = Span::new(self.at as u32, self.at as u32 + 2);
+                    let span = self.span(self.at, self.at + 2);
                     return self.stop(Box::new(Diagnostic::unsupported("names of characters are", span)));
                 }
                 // A brace after it still has its meaning.
@@ -1068,7 +1098,7 @@ impl<'a> Lexer<'a> {
         self.in_text = false;
         match self.bytes[lo] {
             b'{' => {
-                self.open.push(lo as u32);
+                self.open.push(lo);
                 format.level += 1;
                 self.at += 1;
                 self.token(Kind::OpenBrace, lo)
@@ -1081,7 +1111,7 @@ impl<'a> Lexer<'a> {
                 self.token(Kind::CloseBrace, lo)
             }
             _ if is_spec => {
-                let at = self.open.last().map_or(lo, |&at| at as usize);
+                let at = self.open.last().map_or(lo, |&at| at);
                 self.fail("this `{` is never closed", at, at + 1, "opened here")
             }
             _ => {
@@ -1094,7 +1124,7 @@ impl<'a> Lexer<'a> {
 
     /// The text that a piece of an f-string stands for.
     pub fn piece_value(&self, token: Token) -> Result<Cow<'a, str>> {
-        let text = self.unescape(self.text(token), token.sym.0 & 1 != 0, token.hi as usize)?;
+        let text = self.unescape(self.text(token), token.sym.0 & 1 != 0, token.hi)?;
         let is_spec = token.sym.0 & 2 != 0;
         if is_spec || !text.contains(['{', '}']) {
             return Ok(text);
@@ -1112,9 +1142,9 @@ impl<'a> Lexer<'a> {
     pub fn bytes_value(&self, token: Token) -> Result<Cow<'a, str>> {
         let (body, prefix, end) = self.between_quotes(token);
         if let Some((at, letter)) = body.char_indices().find(|(_, letter)| !letter.is_ascii()) {
-            let lo = end - body.len() + at;
+            let lo = end - (body.len() - at) as u32;
             let title = "bytes can only be written with ASCII characters";
-            let problem = Diagnostic::new("E0101", title, Span::new(lo as u32, (lo + letter.len_utf8()) as u32), "");
+            let problem = Diagnostic::new("E0101", title, Span::new(lo, lo + letter.len_utf8() as u32), "");
             return Err(Box::new(problem.help("`\"...\".encode()` gives the bytes of any text")));
         }
         let value = self.unescape(body, prefix.contains(['r', 'R']), end)?;
@@ -1130,16 +1160,16 @@ impl<'a> Lexer<'a> {
     }
 
     /// What is in a string, what comes before its quotes, and where the end of the first is.
-    fn between_quotes(&self, token: Token) -> (&'a str, &'a str, usize) {
+    fn between_quotes(&self, token: Token) -> (&'a str, &'a str, u32) {
         let text = self.text(token);
         let quoted = text.trim_start_matches(|c| c != '"' && c != '\'');
         let quote = &quoted[..1];
         let size = if quoted.len() >= 6 && quoted.starts_with(&quote.repeat(3)) { 3 } else { 1 };
-        (&quoted[size..quoted.len() - size], &text[..text.len() - quoted.len()], token.hi as usize - size)
+        (&quoted[size..quoted.len() - size], &text[..text.len() - quoted.len()], token.hi - size as u32)
     }
 
     /// Replaces the escapes in a piece of the source that ends at `end`.
-    fn unescape(&self, body: &'a str, raw: bool, end: usize) -> Result<Cow<'a, str>> {
+    fn unescape(&self, body: &'a str, raw: bool, end: u32) -> Result<Cow<'a, str>> {
         if !body.contains(['\\', '\r']) {
             return Ok(Cow::Borrowed(body));
         }
@@ -1152,7 +1182,7 @@ impl<'a> Lexer<'a> {
                     value.extend(rest.next());
                 }
                 '\\' => {
-                    let at = end - rest.as_str().len() - 1;
+                    let at = end - rest.as_str().len() as u32 - 1;
                     self.escape(&mut rest, &mut value, at)?;
                 }
                 // Python reads every line ending as `\n`.
@@ -1163,7 +1193,7 @@ impl<'a> Lexer<'a> {
         Ok(Cow::Owned(value))
     }
 
-    fn escape(&self, rest: &mut std::str::Chars, value: &mut String, at: usize) -> Result<()> {
+    fn escape(&self, rest: &mut std::str::Chars, value: &mut String, at: u32) -> Result<()> {
         let c = rest.next().unwrap_or(' ');
         fn code(rest: &mut std::str::Chars, size: usize) -> Option<char> {
             let digits = rest.as_str().get(..size).filter(|d| d.bytes().all(|b| b.is_ascii_hexdigit()))?;
@@ -1201,7 +1231,7 @@ impl<'a> Lexer<'a> {
             _ => None,
         };
         let Some(known) = known else {
-            let span = Span::new(at as u32, (at + 1 + c.len_utf8()) as u32);
+            let span = Span::new(at, at + 1 + c.len_utf8() as u32);
             let half = rest.as_str().get(..4).filter(|_| c == 'u').and_then(|code| u32::from_str_radix(code, 16).ok());
             if half.is_some_and(|code| (0xD800..0xE000).contains(&code)) {
                 return Err(Box::new(Diagnostic::unsupported("text with only half of a character is", span)));
@@ -1227,19 +1257,19 @@ impl<'a> Lexer<'a> {
                 let name = name.split(|c: char| !c.is_ascii_alphanumeric() && !"-_.".contains(c)).next().unwrap_or("");
                 let known = name.to_ascii_lowercase().replace('_', "-");
                 if self.text.starts_with('\u{feff}') && !known.starts_with("utf-8") {
-                    let span = Span::new(start, start + line.trim_end().len() as u32);
+                    let span = self.span(start, start + line.trim_end().len());
                     let title = "after a byte order mark, the encoding must be written `utf-8`";
                     return Err(Box::new(Diagnostic::new("E0101", title, span, "")));
                 }
                 if !name.is_empty() && !matches!(known.as_str(), "utf-8" | "utf8" | "ascii" | "us-ascii") {
-                    let span = Span::new(start, start + line.trim_end().len() as u32);
+                    let span = self.span(start, start + line.trim_end().len());
                     return Err(Box::new(Diagnostic::unsupported(&format!("the encoding `{name}` is"), span)));
                 }
             }
             if !code.trim().is_empty() && !code.starts_with('#') {
                 break;
             }
-            start += line.len() as u32;
+            start += line.len();
         }
         Ok(())
     }

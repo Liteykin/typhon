@@ -2086,8 +2086,7 @@ impl<'t, 'a> Checker<'t, 'a> {
 
     /// Whether a name is all that its statement sets, so that a type can follow it.
     pub(crate) fn stands_alone(&self, name: Span) -> bool {
-        let text = self.source.padded();
-        let (before, after) = (&text[..name.lo as usize], text[name.hi as usize..].trim_start());
+        let (before, after) = (self.source.text_before(name.lo), self.source.text_after(name.hi).trim_start());
         let line = before.rsplit(['\n', ';']).next().unwrap_or(before);
         line.trim().is_empty() && after.starts_with('=') && !after.starts_with("==") && !self.is_chained(name)
     }
@@ -2139,20 +2138,19 @@ impl<'t, 'a> Checker<'t, 'a> {
                 None => Some((name.after(), format!(": {ty}"))),
             };
         }
-        let text = self.source.padded();
-        let start = |span: &Span| text[..span.lo as usize].rfind('\n').map_or(0, |at| at + 1);
-        let is_first = |span: &&Span| text[start(span)..span.lo as usize].trim().is_empty();
+        let indent = |span: &Span| self.source.snippet(Span::new(self.source.start_of_line(span.lo), span.lo));
+        let is_first = |span: &&Span| indent(span).trim().is_empty();
         let is_around = |span: &&Span| span.lo <= name.lo && name.hi <= span.hi;
         let around = self.tree.stmt_spans.iter().filter(is_around).filter(is_first);
         let whole = around.min_by_key(|span| span.hi - span.lo)?;
         // These go on with the statement before them.
-        let word = text[whole.lo as usize..].split(|c: char| !c.is_alphanumeric()).next()?;
+        let word = self.source.text_after(whole.lo).split(|c: char| !c.is_alphanumeric()).next()?;
         if matches!(word, "elif" | "else" | "except" | "finally" | "case") {
             return None;
         }
-        let start = start(whole);
-        let line = format!("{}{}: {ty}\n", &text[start..whole.lo as usize], self.source.snippet(name));
-        Some((Span::new(start as u32, start as u32), line))
+        let line = format!("{}{}: {ty}\n", indent(whole), self.source.snippet(name));
+        let start = self.source.start_of_line(whole.lo);
+        Some((Span::new(start, start), line))
     }
 
     #[cold]

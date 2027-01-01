@@ -164,7 +164,7 @@ impl<'a> Parser<'a> {
         self.library_file(Source::VALUES)?;
         // What only uses some of them doesn't need all.
         const METHODS: [&str; 6] = ["get", "pop", "setdefault", "update", "clear", "popitem"];
-        let rest = self.source.padded()[self.tok.lo as usize..].strip_prefix('.');
+        let rest = self.source.text_after(self.tok.lo).strip_prefix('.');
         let method = rest.map(|rest| rest.split(|part: char| !part.is_alphanumeric()).next().unwrap_or_default());
         let is_part = self.is(Kind::OpenBracket) || method.is_some_and(|method| METHODS.contains(&method));
         let callee = self.of_library(Source::VALUES, if is_part { "_own_dict" } else { "_vars" });
@@ -217,7 +217,7 @@ impl<'a> Parser<'a> {
 
     /// The name in `["name"]`, if that comes next.
     fn item_name(&mut self) -> Result<Option<&'a str>> {
-        let is_over = self.source.padded()[self.ahead.hi as usize..].trim_start().starts_with(']');
+        let is_over = self.source.text_after(self.ahead.hi).trim_start().starts_with(']');
         if !self.is(Kind::OpenBracket) || self.ahead.kind != Kind::Str || !is_over {
             return Ok(None);
         }
@@ -230,7 +230,7 @@ impl<'a> Parser<'a> {
 
     /// In a function, `globals()["name"] = value` starts with `global name`.
     pub(super) fn sets_global(&mut self) -> Result<()> {
-        let rest = &self.source.padded()[self.tok.hi as usize..];
+        let rest = self.source.text_after(self.tok.hi);
         let name = rest.strip_prefix("()[").and_then(|rest| rest.split_once(']'));
         let Some((name, rest)) = name.filter(|_| self.in_function) else { return Ok(()) };
         let is_set = rest.trim_start().split_once('=').is_some_and(|(sign, rest)| {

@@ -106,6 +106,8 @@ pub(super) struct Names {
     pub known: HashMap<Sym, Sym>,
     /// What others can import from here, by what it stands for.
     given: HashMap<Sym, Given>,
+    /// Those that a `del` took away again.
+    gone: Vec<Sym>,
     /// Imported files.
     pub modules: HashMap<Sym, usize>,
     /// Parameters and variables of this function with the names of imported files.
@@ -262,8 +264,16 @@ impl<'a> Parser<'a> {
     fn offer(&mut self, name: Sym, what: Given) {
         // Only the code in texts imports from the main file.
         let is_import = self.file > Source::PRELUDE || self.source.timed_file().is_some();
-        if is_import && self.is_outside() {
+        if is_import && self.is_outside() && !self.goes_over {
             self.here().given.insert(name, what);
+            self.here().gone.retain(|&gone| gone != name);
+        }
+    }
+
+    /// Notes that `del` takes a name away. `from module import *` leaves it out then.
+    pub(super) fn take_away(&mut self, name: Sym) {
+        if self.is_outside() && self.depth == 0 {
+            self.here().gone.push(name);
         }
     }
 
@@ -275,7 +285,7 @@ impl<'a> Parser<'a> {
     /// that means something else everywhere else.
     #[cold]
     pub(super) fn need_own(&mut self, name: Name) -> Result<()> {
-        let rest = &self.source.padded()[name.at as usize..];
+        let rest = self.source.text_after(name.at);
         let written = rest.split(|c: char| c != '_' && !c.is_alphanumeric()).next().unwrap_or_default();
         let original = self.tree.name(name);
         if written != original {
@@ -328,9 +338,9 @@ impl<'a> Parser<'a> {
         if !self.has_known || self.is(Kind::Dot) {
             return;
         }
-        let name_of = |&file: &usize| self.source.files()[file].module.as_str();
+        let name_of = |&file: &usize| &*self.source.files()[file].module;
         let whole = self.files[self.file].modules.get(&self.ahead.sym).map(name_of);
-        let mut rest = &self.source.padded()[self.ahead.hi as usize..];
+        let mut rest = self.source.text_after(self.ahead.hi);
         // `collections.abc.Mapping`
         let inner = rest.strip_prefix(".abc").filter(|rest| whole == Some("collections") && rest.starts_with('.'));
         let partly = || PARTLY.into_iter().find(|&module| whole == Some(module));
@@ -477,7 +487,7 @@ impl<'a> Parser<'a> {
     /// module that nothing else has.
     pub(super) fn imported_here(&mut self, name: Token) -> Result<Token> {
         let is_text = self.ahead.kind == Kind::Str && self.tree.symbols.name(name.sym) == "__import__";
-        if !is_text || !self.source.padded()[self.ahead.hi as usize..].starts_with(").") {
+        if !is_text || !self.source.text_after(self.ahead.hi).starts_with(").") {
             return Ok(name);
         }
         self.advance();
@@ -801,7 +811,8 @@ impl<'a> Parser<'a> {
     fn import_all(&mut self, file: usize, at: u32) -> Result<()> {
         let names = &self.files[file];
         let mut all: Vec<(Sym, Sym)> = names.known.iter().map(|(&name, &own)| (own, name)).collect();
-        all.retain(|(own, name)| names.given.contains_key(own) && !self.tree.symbols.name(*name).starts_with('_'));
+        let is_there = |own: &Sym| names.given.contains_key(own) && !names.gone.contains(own);
+        all.retain(|(own, name)| is_there(own) && !self.tree.symbols.name(*name).starts_with('_'));
         all.sort_by_key(|(own, _)| own.0);
         for (_, sym) in all {
             let (id, name) = (self.open(), Name { sym, at });
@@ -844,6 +855,8 @@ impl<'a> Parser<'a> {
                 }
                 self.library_file(file)?;
                 self.run_import(file, span)?;
+            } else if self.in_library {
+                return self.other_file(file);
             } else if let Some(lazy) = self.lazy {
                 let problem = Diagnostic::unsupported("`lazy` for a file of your own is", lazy);
                 return Err(Box::new(problem.fix("read it right here", vec![(lazy, String::new())])));
@@ -880,9 +893,19 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    /// Something needs a file of the library, but the program has one with the same name. Python
+    /// takes that one too, and then something is missing in it.
+    fn other_file<T>(&self, file: usize) -> Result<T> {
+        let (start, module) = (self.source.range(file).start as u32, self.source.shown_module(file));
+        let title = format!("a file called like Python's `{module}`, which something else needs, is");
+        let problem = Diagnostic::unsupported(&title, Span::new(start, start));
+        Err(Box::new(problem.help("give the file another name")))
+    }
+
     /// Makes sure that a file of the library is there.
     pub(super) fn library_file(&mut self, file: usize) -> Result<()> {
         match self.in_library {
+            _ if !Source::is_library(file) => self.other_file(file),
             _ if file == Source::PRELUDE => self.need_prelude(),
             // It stays unread, so that the program can still ask for something in there.
             true if self.needed.get(file).is_none_or(Vec::is_empty) => Ok(()),

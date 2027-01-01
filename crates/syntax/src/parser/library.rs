@@ -1,31 +1,15 @@
 //! The library, of which a program only gets what it mentions.
 //!
 //! Most of it consists of functions that don't know each other. So before anything of it is
-//! read, this looks at which of its names are in the text of the program, and in the parts of
-//! the library that these need themselves. Everything else costs nothing.
+//! read, this looks at which of its names are in the text of the program, and at what the parts
+//! that these mean need themselves. Everything else costs nothing.
 
 use super::*;
 use std::collections::HashMap;
 use std::ops::Range;
-
-/// A definition in a file of the library, or an import. Its names are all that can be meant.
-struct Part<'a> {
-    names: Vec<&'a str>,
-    span: Span,
-    file: usize,
-    /// The class around a method that the program can do without, or before `date.min = ...`.
-    class: Option<usize>,
-    /// The file of the library that this imports.
-    module: Option<usize>,
-}
-
-impl Part<'_> {
-    /// Whether a word can mean this if it stands where only the names of these files are known. Those of
-    /// the first files are known everywhere, and nobody can say of which class a method is.
-    fn is_known(&self, files: Option<&[usize]>) -> bool {
-        self.class.is_some() || self.file <= Source::ENUMS || files.is_none_or(|files| files.contains(&self.file))
-    }
-}
+use typhon_base::library::{FILES, Name, Need, Part, SET_ARGUMENTS};
+pub(super) use typhon_base::parts::words;
+use typhon_base::parts::{self, Named};
 
 /// What the functions need that find attributes by their names.
 const BY_NAME: &str = "_second _missing _missing_in_class _no_place _empty _no_setter _no_deleter _refused _is_among \
@@ -45,39 +29,6 @@ const FLAGS: &str = "_flag_start _flag_all _flag_singles _flag_parts _flag_name 
 
 /// The modules that find attributes by their names, for programs that say this word.
 const FINDERS: &[(&str, &str)] = &[("argparse", ""), ("string", "Formatter")];
-
-/// What every exception has and few programs look at, with what that needs.
-const OF_ERRORS: [&str; 26] = [
-    "__cause__",
-    "__context__",
-    "__suppress_context__",
-    "__notes__",
-    "add_note",
-    "_notes",
-    "__traceback__",
-    "with_traceback",
-    "_calls",
-    "_count",
-    "_arguments",
-    "_shows_later",
-    "_make_texts",
-    "_take_parts",
-    "_values_in",
-    "_value_at",
-    "ErrorPlaces",
-    "ErrorPlace",
-    "ErrorPasses",
-    "ErrorForgets",
-    "ErrorNear",
-    "ErrorTrace",
-    "_code",
-    "_frame",
-    "_traceback",
-    "_calls_at",
-];
-
-/// Those of them whose calls are left out too.
-const RARE_LINES: [&str; 2] = ["_make_texts", "_take_parts"];
 
 /// What keeps the arguments of exceptions.
 const ARGUMENTS: &str = "_arguments _make_texts";
@@ -244,7 +195,7 @@ const OTHER_NAMES: &[(&str, &str)] = &[
 
 /// The name of a function in `bytes.py` says which method of which type it is.
 pub(super) fn method(name: &str) -> Option<(Builtin, &str)> {
-    let (of, method) = name.strip_prefix('_')?.split_once('_')?;
+    let (of, method) = parts::method(name)?;
     let of = match of {
         "bytes" => Builtin::Bytes,
         "bytearray" => Builtin::ByteArray,
@@ -252,8 +203,7 @@ pub(super) fn method(name: &str) -> Option<(Builtin, &str)> {
         "int" => Builtin::Int,
         "float" => Builtin::Float,
         // `bytes(...)` itself.
-        "new" => Builtin::Type,
-        _ => return None,
+        _ => Builtin::Type,
     };
     Some((of, method))
 }
@@ -266,12 +216,24 @@ pub fn methods_of_bytes() -> impl Iterator<Item = &'static str> {
 
 /// The names of all methods that the class of the library at this place has for programs, also
 /// of those that this one doesn't mention.
-pub fn methods_of_class(source: &Source, class: Span) -> Vec<&str> {
-    let mut all = vec![];
-    parts(source, source.file_of(class.lo), &mut all, |_| true);
-    let is_it = |part: &Part| part.class.is_none() && part.span.lo <= class.lo && class.hi <= part.span.hi;
-    let class = all.iter().position(is_it);
-    all.iter().filter(|part| part.class.is_some() && part.class == class).flat_map(|part| part.names.clone()).collect()
+pub fn methods_of_class(source: &Source, class: Span) -> Vec<&'static str> {
+    let file = source.file_of(class.lo);
+    let [first_level, methods] = Part::of_file(file);
+    let mut all: Vec<Part> = first_level.collect();
+    let is_it = |part: &&Part| {
+        let span = span_of(source, **part);
+        part.class().is_none() && span.lo <= class.lo && class.hi <= span.hi
+    };
+    let class = all.iter().find(is_it).copied();
+    all.extend(methods);
+    all.into_iter().filter(|part| part.class().is_some() && part.class() == class).flat_map(Part::names).collect()
+}
+
+/// Where a part of the library is. Those behind the functions for the formats of `struct` move.
+pub(super) fn span_of(source: &Source, part: Part) -> Span {
+    let start = source.range(part.file()).start - FILES[part.file() - Source::PRELUDE].1;
+    let place = part.place();
+    Span::new((start + place.start) as u32, (start + place.end) as u32)
 }
 
 /// Whether text or a number has this method in the file with those of `bytes`.
@@ -294,233 +256,215 @@ fn opens_bytes(text: &str) -> bool {
         || text.match_indices('b').any(is_mode)
 }
 
-/// Where a word of the library stands.
-enum Named<'t> {
-    ForCompiler,
-    Alone,
-    /// After the dot of this, which is empty if it isn't a name.
-    After(&'t str),
+/// What a file has for others.
+pub(super) fn names(source: &Source, file: usize) -> Vec<&'static str> {
+    let [first_level, _] = Part::of_file(file);
+    let own = first_level.filter(|part| part.class().is_none() && !part.text().trim_end().ends_with(": ..."));
+    let others: Vec<&str> = source.of_other_system(file).collect();
+    own.flat_map(Part::names).filter(|name| !name.starts_with('_') && !others.contains(name)).collect()
 }
 
-/// Whether a part of the library makes bytes, or says that a function of the runtime does.
-fn makes_bytes(text: &str) -> bool {
-    ["bytes(", "bytearray(", "b\"", "-> bytes", "-> bytearray", "[bytes"].iter().any(|made| text.contains(made))
+/// Finds everything that is needed, starting with what a program mentions.
+struct Search<'s> {
+    source: &'s Source,
+    /// The files that something may be needed of.
+    is_in: [bool; Source::IMPORTED],
+    /// Whether something that it needs has an `Any`.
+    has_any: bool,
+    /// Whether the program can have bytes, and whether it has a `memoryview`.
+    has_bytes: bool,
+    has_views: bool,
+    /// The functions and classes for the formats of `struct` that this program has, the file they are in,
+    /// where their text starts, and what their names mean. Their numbers come after those of all others.
+    packed: Vec<parts::Part<'s>>,
+    packed_file: usize,
+    packed_start: usize,
+    packed_names: HashMap<&'s str, Vec<usize>>,
+    /// Which parts something leads to, and which of those are really needed.
+    is_found: Vec<bool>,
+    is_needed: Vec<bool>,
+    /// Which names have led to every method that they can mean.
+    is_known: Vec<bool>,
+    open: Vec<usize>,
 }
 
-/// Every word in a text that could be a name.
-pub(super) fn words(text: &str) -> impl Iterator<Item = &str> {
-    let is_part = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_';
-    let mut rest = text.as_bytes();
-    std::iter::from_fn(move || {
-        let start = rest.iter().position(is_part)?;
-        let word = &rest[start..];
-        let size = word.iter().position(|b| !is_part(b)).unwrap_or(word.len());
-        rest = &word[size..];
-        // It is all ASCII.
-        Some(std::str::from_utf8(&word[..size]).unwrap_or_default())
-    })
-}
-
-/// Where a line has texts that are only data. Those after what a type can follow may be names, and a
-/// line where a text has code in it, or where one starts or ends that has several lines, has none.
-fn texts(line: &str) -> Vec<Range<usize>> {
-    let (bytes, mut all, mut at) = (line.as_bytes(), vec![], 0);
-    while let Some(start) = (at..bytes.len()).find(|&at| matches!(bytes[at], b'"' | b'\'' | b'#')) {
-        let mut prefix = bytes[..start].iter().rev().take_while(|b| b.is_ascii_alphabetic());
-        if bytes[start] == b'#' {
-            break;
+impl<'s> Search<'s> {
+    fn new(source: &'s Source) -> Search<'s> {
+        // An own `struct` of the program has none of them.
+        let file = source.module("struct").filter(|&file| Source::is_library(file)).unwrap_or(Source::PRELUDE);
+        let own = Source::library_text(file).len();
+        let packed = parts::parts(&source.text_of(file)[own..], "struct");
+        let mut packed_names: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (index, part) in packed.iter().enumerate() {
+            part.names.iter().for_each(|name| packed_names.entry(name).or_default().push(Part::COUNT + index));
         }
-        if bytes[start..].starts_with(b"\"\"\"") || prefix.any(|b| matches!(b, b'f' | b'F' | b't' | b'T')) {
-            return vec![];
+        let count = Part::COUNT + packed.len();
+        Search {
+            source,
+            is_in: [false; Source::IMPORTED],
+            has_bytes: false,
+            has_any: false,
+            has_views: false,
+            packed,
+            packed_file: file,
+            packed_start: source.range(file).start + own,
+            packed_names,
+            is_found: vec![false; count],
+            is_needed: vec![false; count],
+            is_known: vec![false; Name::COUNT],
+            open: vec![],
         }
-        let mut end = start + 1;
-        while end < bytes.len() && bytes[end] != bytes[start] {
-            end += 1 + usize::from(bytes[end] == b'\\');
-        }
-        if !line[..start].trim_end().ends_with([':', '>', '|', '[']) {
-            all.push(start..end);
-        }
-        at = end + 1;
     }
-    all
-}
 
-/// What a part of the library needs by its words, each one with what is before its dot, if there is one.
-/// A line with only a comment counts for its names that start with `_`, because some are for the compiler,
-/// which nothing else says.
-fn needs(text: &str) -> impl Iterator<Item = (&str, Named<'_>)> {
-    text.lines().flat_map(|line| {
-        let is_comment = line.trim_start().starts_with('#');
-        let place = move |word: &str| word.as_ptr() as usize - line.as_ptr() as usize;
-        let texts = if is_comment { vec![] } else { texts(line) };
-        let named = move |word: &str| {
-            let before = &line[..place(word)];
-            let is_part = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.');
-            match before.strip_suffix('.') {
-                _ if is_comment => Named::ForCompiler,
-                None => Named::Alone,
-                Some(path) => Named::After(&path[path.trim_end_matches(is_part).len()..]),
-            }
-        };
-        let is_name = move |word: &&str| match is_comment {
-            true => word.starts_with('_'),
-            false => !texts.iter().any(|text| text.contains(&place(word))),
-        };
-        words(line).filter(is_name).map(move |word| (word, named(word)))
-    })
-}
-
-/// After an import of names that a file of the library has from another one, which has nothing for
-/// programs without any of these names.
-const IF_NAMED: &str = "  # if named";
-
-/// Everything on the first level of a file. Returns the files that it imports. `is_named` says
-/// whether the program has a name.
-fn parts<'a>(source: &'a Source, file: usize, all: &mut Vec<Part<'a>>, is_named: impl Fn(&str) -> bool) -> Vec<usize> {
-    let add = |all: &mut Vec<Part>, lo| {
-        all.push(Part { names: vec![], span: Span::new(lo, lo), file, class: None, module: None });
-    };
-    let is_no_name = |c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | ',' | ' ');
-    let (text, start) = (source.text_of(file), source.range(file).start);
-    let (first, mut at, mut is_decorated, mut imports) = (all.len(), 0, false, vec![]);
-    for line in text.split_inclusive('\n') {
-        let lo = (start + at) as u32;
-        at += line.len();
-        let begins = line.as_bytes()[0];
-        if !begins.is_ascii_alphabetic() && !matches!(begins, b'_' | b'@') {
-            continue;
+    fn find(&mut self, part: usize) {
+        if !std::mem::replace(&mut self.is_found[part], true) {
+            self.open.push(part);
         }
-        let line = match line.trim_end().strip_suffix(IF_NAMED) {
-            Some(line) if line.split(" import ").skip(1).flat_map(words).any(&is_named) => line,
-            Some(_) => {
-                // It still ends the part before it, but no word leads here.
-                add(all, lo);
+    }
+
+    /// The class of a part that is a method.
+    fn class_of(&self, part: usize) -> Option<usize> {
+        match Part::at(part) {
+            Some(part) => part.class().map(Part::index),
+            None => self.packed[part - Part::COUNT].class.map(|class| Part::COUNT + class),
+        }
+    }
+
+    /// Finds what a word can mean where only the names of these files are known. Those of the first
+    /// files are known everywhere, and nobody can say of which class a method is.
+    fn look_for(&mut self, word: &str, files: impl Fn(usize) -> bool) {
+        for part in Name::of(word).into_iter().flat_map(Name::parts) {
+            let file = part.file();
+            if self.is_in[file] && (part.class().is_some() || file <= Source::ENUMS || files(file)) {
+                self.find(part.index());
+            }
+        }
+        if !self.packed.is_empty() && self.is_in[self.packed_file] {
+            for part in self.packed_names.get(word).cloned().unwrap_or_default() {
+                if self.class_of(part).is_some() || files(self.packed_file) {
+                    self.find(part);
+                }
+            }
+        }
+    }
+
+    fn look(&mut self, text: &str) {
+        words(text).for_each(|word| self.look_for(word, |_| true));
+    }
+
+    /// Goes on with what everything needs that is needed.
+    fn follow(&mut self) {
+        // Methods of `bytes` in a program that doesn't seem to have any, and those of classes that nobody
+        // has needed yet.
+        let (mut waiting, mut early) = (vec![], vec![]);
+        while let Some(index) = self.open.pop() {
+            let part = Part::at(index);
+            if !self.has_views && part.is_some_and(|part| part.row().takes_view) {
                 continue;
             }
-            None => line,
-        };
-        if !std::mem::replace(&mut is_decorated, begins == b'@') {
-            add(all, lo);
-        }
-        let Some((part, before)) = all.split_last_mut() else { unreachable!("one was just added") };
-        part.names = match line.split_once("import ") {
-            Some((from, names)) if from.is_empty() || from.starts_with("from ") => {
-                let module = from.strip_prefix("from ").unwrap_or(names).trim();
-                part.module = source.module(module).filter(|&file| Source::is_library(file));
-                imports.extend(part.module);
-                names.split(',').filter_map(|name| words(name).last()).collect()
+            if !self.has_bytes && part.is_some_and(|part| part.file() == Source::BYTES) {
+                waiting.push(index);
+                continue;
             }
-            // `date.min = ...` is there for programs with a `min`.
-            _ => match line.split_once(" = ") {
-                Some((target, _)) if !target.contains(' ') => {
-                    let class = target.split_once('.').map(|(class, _)| class);
-                    part.class = class.and_then(|class| before.iter().rposition(|part| part.names == [class]));
-                    // `table["x"].size = ...` goes with the table.
-                    let mut words = words(target);
-                    (if part.class.is_some() { words.last() } else { words.next() }).into_iter().collect()
-                }
-                // `FIRST, SECOND = 1, 2` is there for programs with any of them.
-                Some((target, _)) if target.contains(", ") && !target.contains(is_no_name) => words(target).collect(),
-                _ => {
-                    let line = line.strip_prefix("type ").unwrap_or(line);
-                    words(line).find(|word| !matches!(*word, "async" | "def" | "class")).into_iter().collect()
-                }
-            },
-        };
-        if part.names == ["_traceback"] {
-            part.names.push("TracebackType");
-        }
-    }
-    // Each one ends where the next one starts.
-    let mut end = source.range(file).end as u32;
-    for part in all[first..].iter_mut().rev() {
-        part.span.hi = std::mem::replace(&mut end, part.span.lo);
-    }
-    for class in first..all.len() {
-        let is_class = |line: &str| line.starts_with("class ") && !line.contains("(Protocol");
-        if source.snippet(all[class].span).lines().find(|line| !line.starts_with('@')).is_some_and(is_class) {
-            methods(source, class, all);
-        }
-    }
-    imports
-}
-
-/// The methods of a class that the program only needs if somebody mentions their names. That
-/// isn't so for names that start with `_`, which are for Python or for the library itself. Only the
-/// `__del__` of a collection is just for programs that have one too, and can see in which order
-/// objects go away, a `__complex__` for those with complex numbers, and the attributes of exceptions
-/// for those that look at them.
-fn methods<'a>(source: &'a Source, class: usize, all: &mut Vec<Part<'a>>) {
-    let Part { span, file, .. } = all[class];
-    let add = |all: &mut Vec<Part<'a>>, name: &'a str, span: Span| {
-        all.push(Part { names: vec![name], span, file, class: Some(class), module: None });
-    };
-    // Files write what is left when they go away.
-    let is_rare = |name: &str| match name {
-        "__del__" => source.files()[file].module == "collections",
-        name => name == "__complex__" || OF_ERRORS.contains(&name),
-    };
-    let (mut at, mut start, mut open) = (span.lo, None, None);
-    for line in source.snippet(span).split_inclusive('\n') {
-        let lo = at;
-        at += line.len() as u32;
-        let call = line.trim_start().strip_prefix("self.").and_then(|rest| rest.split('(').next());
-        if let Some(call) = call.filter(|name| RARE_LINES.contains(name)) {
-            if let Some(name) = open {
-                let span = Span::new(start.replace(at).unwrap_or(lo), lo);
-                add(all, name, span);
+            if self.class_of(index).is_some_and(|class| !self.is_needed[class]) {
+                early.push(index);
+                continue;
             }
-            add(all, call, Span::new(lo, at));
-        }
-        // Everything else goes on with what is above it.
-        let Some(member) = line.strip_prefix("    ").filter(|rest| !rest.starts_with([' ', ')', ']', '\n'])) else {
-            continue;
-        };
-        if let Some(name) = open.take() {
-            let span = Span::new(start.take().unwrap_or(lo), lo);
-            add(all, name, span);
-        }
-        if member.starts_with('@') {
-            start.get_or_insert(lo);
-        } else {
-            let member = member.strip_prefix("async ").unwrap_or(member);
-            let name = member.strip_prefix("def ").and_then(|rest| words(rest).next());
-            let name = name.or(member.split_once(": ").map(|(name, _)| name).filter(|name| is_rare(name)));
-            // Many programs have some `args`, few mean those of an exception, and fewer set them.
-            let is_setter = || source.snippet(Span::new(start.unwrap_or(lo), lo)).contains(".setter");
-            let name = name.map(|name| match name {
-                "args" if file == Source::PRELUDE && is_setter() => "_make_texts",
-                "args" if [Source::PRELUDE, Source::FUNCTIONS].contains(&file) => "_arguments",
-                _ => name,
-            });
-            open = name.filter(|name| !name.starts_with('_') || is_rare(name));
-            start = open.and(start.or(Some(lo)));
+            self.is_needed[index] = true;
+            match part {
+                Some(part) => self.follow_part(part),
+                None => self.follow_packed(index - Part::COUNT),
+            }
+            if part.is_none_or(|part| part.row().has_members) {
+                let members = early.extract_if(.., |member| self.class_of(*member) == Some(index));
+                self.open.append(&mut members.collect());
+            }
+            if self.has_bytes {
+                self.open.append(&mut waiting);
+            }
         }
     }
-    if let (Some(name), Some(start)) = (open, start) {
-        add(all, name, Span::new(start, span.hi));
-    }
-}
 
-/// What a file has for others.
-pub(super) fn names(source: &Source, file: usize) -> Vec<&str> {
-    let mut all = vec![];
-    parts(source, file, &mut all, |_| true);
-    all.retain(|part| {
-        if part.class.is_some() {
-            return false;
+    fn follow_part(&mut self, part: Part) {
+        self.has_bytes |= part.row().makes_bytes;
+        self.has_any |= part.row().takes_any;
+        for need in part.needs() {
+            match need {
+                Need::Part(part) if self.is_in[part.file()] => self.find(part.index()),
+                Need::Part(_) => {}
+                Need::Name(name) => {
+                    if !std::mem::replace(&mut self.is_known[name.index()], true) {
+                        self.look_for(name.text(), |_| false);
+                    }
+                }
+            }
         }
-        !source.snippet(part.span).trim_end().ends_with(": ...")
-    });
-    let others: Vec<&str> = source.of_other_system(file).collect();
-    let is_there = |name: &&str| !name.starts_with('_') && !others.contains(name);
-    all.into_iter().flat_map(|part| part.names).filter(is_there).collect()
+    }
+
+    /// The same for a part that is only in this program. It has no imports, so no other file is before a dot.
+    fn follow_packed(&mut self, index: usize) {
+        let whole = self.packed[index].place.clone();
+        let methods = self.packed.iter().filter(|part| part.class == Some(index)).map(|part| part.place.clone());
+        let methods: Vec<Range<usize>> = methods.chain(std::iter::once(whole.end..whole.end)).collect();
+        let (source, mut lo) = (self.source, whole.start);
+        for method in methods {
+            let place = std::mem::replace(&mut lo, method.end)..method.start;
+            let text = source.snippet(self.packed_span(place));
+            self.has_bytes |= parts::makes_bytes(text);
+            for (word, stands) in parts::needs(text) {
+                let file = self.packed_file;
+                self.look_for(word, |other| match stands {
+                    Named::ForCompiler => true,
+                    Named::Alone => other == file,
+                    Named::After(_) => false,
+                });
+            }
+        }
+    }
+
+    fn packed_span(&self, place: Range<usize>) -> Span {
+        Span::new((self.packed_start + place.start) as u32, (self.packed_start + place.end) as u32)
+    }
+
+    /// What every exception has and this program doesn't look at.
+    fn unseen(&self) -> Vec<Span> {
+        let files = (Source::PRELUDE..Source::IMPORTED).filter(|&file| self.is_in[file]);
+        let parts = files.flat_map(Part::of_file).flatten();
+        let unseen = parts.filter(|part| part.row().is_of_errors && !self.is_needed[part.index()]);
+        let mut all: Vec<Span> = unseen.map(|part| span_of(self.source, part)).collect();
+        all.sort_unstable_by_key(|span| span.lo);
+        all
+    }
+
+    /// For each file: what the program needs of it, and which methods it can do without there.
+    fn needed(&self) -> Vec<Vec<(Span, Vec<Span>)>> {
+        let mut all = vec![vec![]; Source::IMPORTED];
+        for file in (Source::PRELUDE..Source::IMPORTED).filter(|&file| self.is_in[file]) {
+            let [first_level, _] = Part::of_file(file);
+            // The exceptions have functions for themselves, and others can have the same names.
+            let is_alone = |part: Part| file == Source::PRELUDE && !part.row().is_class;
+            for part in first_level.filter(|&part| self.is_needed[part.index()] && !is_alone(part)) {
+                let left_out = part.methods().filter(|method| !self.is_needed[method.index()]);
+                all[file].push((span_of(self.source, part), left_out.map(|part| span_of(self.source, part)).collect()));
+            }
+        }
+        for (index, part) in self.packed.iter().enumerate().filter(|(_, part)| part.class.is_none()) {
+            if self.is_needed[Part::COUNT + index] {
+                let methods = self.packed.iter().enumerate().filter(|(_, part)| part.class == Some(index));
+                let left_out = methods.filter(|(method, _)| !self.is_needed[Part::COUNT + method]);
+                let left_out = left_out.map(|(_, part)| self.packed_span(part.place.clone())).collect();
+                all[self.packed_file].push((self.packed_span(part.place.clone()), left_out));
+            }
+        }
+        all
+    }
 }
 
 impl Parser<'_> {
-    /// Finds out what of these files, and of those that they import, the program needs.
-    pub(super) fn find_needed(&mut self, files: &[usize]) {
-        let (source, mut all) = (self.source, vec![]);
+    /// Finds out what of these files, and of those that they import, the program needs. Whether that
+    /// has an `Any`, and nobody has asked for what one needs.
+    pub(super) fn find_needed(&mut self, files: &[usize]) -> bool {
+        let source = self.source;
         let mut read = vec![Source::PRELUDE, Source::FUNCTIONS];
         let own = (0..source.files().len()).filter(|&file| !Source::is_library(file));
         let any_file_has = |is_there: fn(&str) -> bool| own.clone().any(|file| is_there(source.text_of(file)));
@@ -550,67 +494,32 @@ impl Parser<'_> {
         let parsers = source.module("argparse");
         let finders = FINDERS.iter().filter(|(_, word)| own.clone().any(|file| source.text_of(file).contains(word)));
         let finders: Vec<usize> = finders.filter_map(|(module, _)| source.module(module)).collect();
+        let mut search = Search::new(source);
+        let is_named = |part: Part| {
+            !part.row().is_if_named
+                || part.names().any(|name| own.clone().any(|own| source.text_of(own).contains(name)))
+        };
         let (mut at, first) = (0, read.len());
         while let Some(&file) = read.get(at) {
-            if !read[..at].contains(&file) {
-                read.extend(parts(source, file, &mut all, |name| {
-                    own.clone().any(|own| source.text_of(own).contains(name))
-                }));
-                read.extend([Source::ANY, Source::VALUES].into_iter().filter(|_| finders.contains(&file)));
-                read.extend(Some(Source::BYTES).filter(|&bytes| file == Source::IO || file > bytes));
-            }
             at += 1;
-        }
-        // Classes don't have what is only there on another system.
-        let elsewhere: Vec<(usize, &str, &str)> = (read.iter())
-            .flat_map(|&file| source.of_other_system(file).map(move |name| (file, name)))
-            .filter_map(|(file, name)| name.split_once('.').map(|(class, member)| (file, class, member)))
-            .collect();
-        let is_here = |part: &Part| match part.class {
-            Some(class) if !elsewhere.is_empty() => {
-                !elsewhere.contains(&(part.file, all[class].names[0], part.names[0]))
+            if std::mem::replace(&mut search.is_in[file], true) {
+                continue;
             }
-            _ => true,
-        };
+            let [first_level, _] = Part::of_file(file);
+            for (part, (name, module)) in first_level.filter_map(|part| Some((part, part.import()?))) {
+                if !is_named(part) {
+                    // No word leads here.
+                    search.is_found[part.index()] = true;
+                } else if source.module(name) == Some(module) {
+                    read.push(module);
+                }
+            }
+            read.extend([Source::ANY, Source::VALUES].into_iter().filter(|_| finders.contains(&file)));
+            read.extend(Some(Source::BYTES).filter(|&bytes| file == Source::IO || file > bytes));
+        }
         // The methods of `bytes` wait until there can be some. Many files have them if the program wants that.
-        let mut has_bytes = read[..first].contains(&Source::BYTES)
-            || read.contains(&Source::IO) && own.clone().any(|file| opens_bytes(source.text_of(file)));
-        let mut waiting = vec![];
-        let mut named: HashMap<&str, Vec<usize>> = HashMap::new();
-        // Most words are none of these. A few bits of each are enough to see that.
-        let mut hints = [0u64; 64];
-        let hint = |word: &str| {
-            let bytes = word.as_bytes();
-            let mixed = bytes[0] as usize * 31 + bytes[bytes.len() - 1] as usize * 7 + bytes.len();
-            (mixed / 64 % 64, 1u64 << (mixed % 64))
-        };
-        for (index, part) in all.iter().enumerate().filter(|(_, part)| is_here(part)) {
-            // Everybody calls a method of `bytes` by another name.
-            let methods = part.names.iter().filter(|_| part.file == Source::BYTES).filter_map(|name| method(name));
-            for name in part.names.iter().copied().chain(methods.map(|(_, name)| name)) {
-                named.entry(name).or_default().push(index);
-                let (at, bit) = hint(name);
-                hints[at] |= bit;
-            }
-        }
-        let mut needed = vec![false; all.len()];
-        let mut open = vec![];
-        let mut look_for = |word: &str, files: Option<&[usize]>, open: &mut Vec<usize>| {
-            let (at, bit) = hint(word);
-            if hints[at] & bit != 0
-                && let Some(found) = named.get(word)
-            {
-                let found = found.iter().filter(|&&part| all[part].is_known(files));
-                open.extend(found.filter(|&&part| !std::mem::replace(&mut needed[part], true)));
-            }
-        };
-        // The methods of each class, and which of them somebody mentions before the class itself.
-        let mut methods: HashMap<usize, Vec<usize>> = HashMap::new();
-        let is_inside = |part: &Part| part.class.is_some_and(|class| part.span.lo < all[class].span.hi);
-        for (index, part) in all.iter().enumerate().filter(|(_, part)| is_inside(part)) {
-            methods.entry(part.class.unwrap_or_default()).or_default().push(index);
-        }
-        let (mut is_read, mut early) = (vec![false; all.len()], vec![]);
+        search.has_bytes = read[..first].contains(&Source::BYTES)
+            || search.is_in[Source::IO] && own.clone().any(|file| opens_bytes(source.text_of(file)));
         // Who imports `os` can say `os.path` too.
         let is_within = |inner: usize, outer: usize| {
             source
@@ -622,196 +531,115 @@ impl Parser<'_> {
         let within = others.iter().filter(|&&inner| direct.iter().any(|&outer| is_within(inner, outer)));
         let direct: Vec<usize> = direct.iter().chain(within).copied().collect();
         for word in own.clone().flat_map(|file| words(source.text_of(file))) {
-            look_for(word, Some(&direct), &mut open);
+            search.look_for(word, |file| direct.contains(&file));
         }
-        let mut look = |text: &str, open: &mut Vec<usize>| words(text).for_each(|word| look_for(word, None, open));
         // The checker finds out which of these somebody calls.
-        for name in all.iter().filter(|part| part.file == Source::ANY).flat_map(|part| &part.names) {
-            look(name, &mut open);
+        if search.is_in[Source::ANY] {
+            let parts = Part::of_file(Source::ANY).into_iter().flatten();
+            parts.flat_map(Part::names).for_each(|name| search.look(name));
         }
-        source.packed().iter().for_each(|packed| look(&packed.name, &mut open));
+        source.packed().iter().for_each(|packed| search.look(&packed.name));
         for used in &self.used {
             match used {
                 Used::Kind(_) => {}
-                Used::Trace(_) => look("__traceback__", &mut open),
-                Used::Part(name) => look(name, &mut open),
+                Used::Trace(_) => search.look("__traceback__"),
+                Used::Part(name) => search.look(name),
             }
         }
         let any_file = |is_there: fn(&str) -> bool| own.clone().any(|file| is_there(source.text_of(file)));
-        let sets_args = |text: &str| ["self.args = ", "self.args: "].iter().any(|written| text.contains(written));
-        let is_set = any_file(|text| text.contains("setattr("))
-            || read.iter().any(|&file| file != Source::PRELUDE && sets_args(source.text_of(file)));
+        let sets_args = |&file: &usize| file != Source::PRELUDE && search.is_in[file];
+        let is_set = any_file(|text| text.contains("setattr(")) || SET_ARGUMENTS.iter().any(sets_args);
         if source.needs_arguments() || is_set && any_file(|text| text.contains(".args")) {
-            look(ARGUMENTS, &mut open);
+            search.look(ARGUMENTS);
         }
         if any_file(|text| text.contains(".args") && READING.iter().any(|word| text.contains(word))) {
-            look("_take_parts", &mut open);
+            search.look("_take_parts");
         }
         if parsers.is_some_and(|file| read.contains(&file)) {
-            look(OF_PARSERS, &mut open);
+            search.look(OF_PARSERS);
         }
         if finders.iter().any(|file| read.contains(file)) {
-            look(BY_NAME, &mut open);
+            search.look(BY_NAME);
         }
         if templates.is_some() {
-            look("Template Interpolation", &mut open);
+            search.look("Template Interpolation");
         }
         if any_file(values::keeps_range) {
-            look("_range", &mut open);
+            search.look("_range");
         }
         if any_file(values::has_any_class) {
-            look("_type", &mut open);
+            search.look("_type");
         }
         if source.needs_classes() {
-            look(
-                "_HeldClass _held_class _kind_of_held _module_of_held _type_of_held _is_instance _is_subclass",
-                &mut open,
-            );
-            look(BY_NAME, &mut open);
+            search.look("_HeldClass _held_class _kind_of_held _module_of_held _type_of_held _is_instance _is_subclass");
+            search.look(BY_NAME);
             if any_file(values::has_any) || source.needs_any() {
-                look("_is_instance_of_any _is_subclass_of_any _as_any", &mut open);
+                search.look("_is_instance_of_any _is_subclass_of_any _as_any");
             }
         }
         if any_file(values::has_descriptors) {
-            look("_no_descriptor", &mut open);
-            look(BY_NAME, &mut open);
+            search.look("_no_descriptor");
+            search.look(BY_NAME);
         }
         if files.contains(&Source::VALUES) || any_file(|text| text.contains("Ellipsis")) {
-            look("_Ellipsis slice", &mut open);
+            search.look("_Ellipsis slice");
         }
         if files.contains(&Source::VALUES) || any_file(|text| text.contains("compile")) {
-            look("_code_object", &mut open);
+            search.look("_code_object");
         }
         if files.contains(&Source::ENUMS) {
-            look("_Enum", &mut open);
+            search.look("_Enum");
             for name in ["_IntEnum", "_StrEnum", "_Flag", "_IntFlag"] {
                 if own.clone().any(|file| words(source.text_of(file)).any(|word| word == &name[1..])) {
-                    look(name, &mut open);
+                    search.look(name);
                 }
             }
         }
         if any_file(values::has_imaginary) {
-            look("complex", &mut open);
+            search.look("complex");
         }
         if any_file(values::has_complex) {
             // A list of them can have something that is equal to an `int`.
             let names = "_is_in _is_not_in _find_equal _count_equal _remove_equal".split(' ');
             let names = names.chain(any_file(|text| text.contains("sum(")).then_some("_sum_complex"));
-            names.for_each(|name| look(name, &mut open));
+            names.for_each(|name| search.look(name));
         }
-        based.into_iter().for_each(|name| look(name, &mut open));
+        based.into_iter().for_each(|name| search.look(name));
         if !self.kept_parts.all.is_empty() {
-            look("_iter _Iterator _iter_of _is_among _is_not_among", &mut open);
+            search.look("_iter _Iterator _iter_of _is_among _is_not_among");
         }
         self.has_tables = any_file(fields::asks_for_fields);
         if self.has_tables {
-            look("Field MISSING _fields_in", &mut open);
-            look(BY_NAME, &mut open);
+            search.look("Field MISSING _fields_in");
+            search.look(BY_NAME);
         }
         self.sets_output = any_file(|text| redirected::output_set(text).is_some());
         if self.sets_output {
-            look(redirected::NAMES, &mut open);
+            search.look(redirected::NAMES);
         }
         let own = (0..source.files().len()).filter(|&file| !Source::is_library(file));
         self.replaced = own.clone().flat_map(|file| replaced::all_in(source.text_of(file))).collect();
-        self.replaced.iter().for_each(|one| look(one.names, &mut open));
+        self.replaced.iter().for_each(|one| search.look(one.names));
         if files.iter().any(|&file| source.files()[file].module == opened::RAW) {
             // An object that writes to another file has a `__del__`, and that makes a program larger.
             for (class, name) in opened::NAMES {
                 if own.clone().any(|file| source.text_of(file).contains(class)) {
-                    look(name, &mut open);
+                    search.look(name);
                 }
             }
         }
         for (written, names) in OTHER_NAMES {
             let is_there = |file: usize| !Source::is_library(file) && source.text_of(file).contains(written);
             if (0..source.files().len()).any(is_there) {
-                look(names, &mut open);
+                search.look(names);
             }
         }
-        let has_views = any_file(values::has_views);
-        let takes_view = |part: &Part| {
-            let head = source.snippet(part.span).lines().next();
-            part.file != Source::VALUES && head.is_some_and(|line| line.contains("memoryview"))
-        };
-        let mut inner_ones = vec![];
-        while let Some(part) = open.pop() {
-            if !has_views && takes_view(&all[part]) {
-                continue;
-            }
-            let Part { file, class, module, .. } = all[part];
-            if file == Source::BYTES && !has_bytes {
-                waiting.push(part);
-                continue;
-            }
-            if class.is_some_and(|class| !is_read[class]) {
-                early.push(part);
-                continue;
-            }
-            is_read[part] = true;
-            // The module that a path in this file leads to. Those inside of others, like `os.path`, are there
-            // once the outer one has imported something from them.
-            let mut module_of = |path: &str, open: &mut Vec<usize>| {
-                let (name, inside) = path.split_once('.').unwrap_or((path, ""));
-                let of_file = named.get(name)?.iter().map(|&at| &all[at]).filter(|part| part.file == file);
-                let mut imports = of_file.filter(|part| source.snippet(part.span).starts_with("import "));
-                let module = imports.find_map(|part| part.module)?;
-                if inside.is_empty() {
-                    return Some(module);
-                }
-                let inner = source.module(&format!("{}.{inside}", source.files()[module].module));
-                let Some(inner) = inner.filter(|&file| Source::is_library(file)) else { return Some(module) };
-                if !inner_ones.contains(&inner) {
-                    inner_ones.push(inner);
-                    open.extend(all.iter().position(|part| part.file == module && part.module == Some(inner)));
-                }
-                Some(inner)
-            };
-            let mut look_in = |lo: u32, hi: u32| {
-                let text = source.snippet(Span::new(lo, hi));
-                has_bytes |= file > Source::BYTES && makes_bytes(text) || module == Some(Source::BYTES);
-                if text.contains("file=") {
-                    // `print` calls this.
-                    look_for("write", None, &mut open);
-                }
-                for (word, stands) in needs(text) {
-                    let of = match stands {
-                        Named::ForCompiler => {
-                            look_for(word, None, &mut open);
-                            continue;
-                        }
-                        Named::Alone => module.or(Some(file)),
-                        Named::After(path) => module_of(path, &mut open),
-                    };
-                    look_for(word, Some(of.as_slice()), &mut open);
-                }
-            };
-            let mut lo = all[part].span.lo;
-            for method in methods.get(&part).into_iter().flatten().map(|&method| all[method].span) {
-                look_in(std::mem::replace(&mut lo, method.hi), method.lo);
-            }
-            look_in(lo, all[part].span.hi);
-            open.extend(early.extract_if(.., |waits| all[*waits].class == Some(part)));
-            if has_bytes {
-                open.append(&mut waiting);
-            }
-        }
-        let is_unseen = |(index, part): &(usize, &Part)| {
-            !is_read[*index] && part.names.first().is_some_and(|name| OF_ERRORS.contains(name))
-        };
-        self.unseen = all.iter().enumerate().filter(is_unseen).map(|(_, part)| part.span).collect();
-        self.unseen.sort_unstable_by_key(|span| span.lo);
-        self.needed = vec![vec![]; Source::IMPORTED];
-        // The exceptions have functions for themselves, and others can have the same names.
-        let is_alone = |part: &Part| part.file == Source::PRELUDE && !source.snippet(part.span).starts_with("class ");
-        for (index, part) in all.iter().enumerate().filter(|(index, part)| is_read[*index] && !is_inside(part)) {
-            if is_alone(part) {
-                continue;
-            }
-            let methods = methods.get(&index).into_iter().flatten();
-            let left_out = methods.filter(|&&method| !is_read[method]).map(|&method| all[method].span).collect();
-            self.needed[part.file].push((part.span, left_out));
-        }
+        search.has_views = any_file(values::has_views);
+        search.follow();
+
+        self.unseen = search.unseen();
+        self.needed = search.needed();
+        search.has_any && !search.is_in[Source::ANY]
     }
 
     /// Reads what the program needs of the file that this is in.

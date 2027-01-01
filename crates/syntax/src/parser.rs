@@ -193,6 +193,10 @@ fn read(source: &Source, is_partly: bool) -> (Tree<'_>, Vec<Diagnostic>) {
         }
     };
     if let Err(problem) = result {
+        // Nothing of the program is there yet, and what there is of the library isn't complete.
+        if parser.in_library {
+            parser = start();
+        }
         parser.note(*problem);
     }
     parser.tree.guards.sort_by_key(|guard| (guard.from.index(), std::cmp::Reverse(guard.to.index())));
@@ -326,6 +330,8 @@ struct Parser<'a> {
     /// What the bodies of the classes around this point can use, and whether this point can.
     scopes: Vec<nested::Scope>,
     sees_scope: bool,
+    /// Where a comprehension says what it goes over. Nobody else sees these names.
+    goes_over: bool,
     /// The hidden name of the class inside of another one that is read next.
     inside: Option<Sym>,
     /// `self` or `cls` in the method around this point.
@@ -383,7 +389,7 @@ struct Parser<'a> {
     has_tables: bool,
     /// Each `InitVar` of a data class.
     passed_on: Vec<fields::Passed>,
-    aliases: Vec<aliases::Alias>,
+    aliases: aliases::Aliases,
     /// The names of attributes that only the library can mention.
     library_names: HashMap<Sym, Sym>,
     aliases_as_values: Vec<aliases::AsValue>,
@@ -564,6 +570,7 @@ impl<'a> Parser<'a> {
             class_name: None,
             scopes: vec![],
             sees_scope: false,
+            goes_over: false,
             inside: None,
             own_object: None,
             last_function: None,
@@ -594,7 +601,7 @@ impl<'a> Parser<'a> {
             has_options: false,
             has_tables: false,
             passed_on: vec![],
-            aliases: vec![],
+            aliases: aliases::Aliases::default(),
             aliases_as_values: vec![],
             outside: vec![],
             library_names: Default::default(),
@@ -785,7 +792,12 @@ impl<'a> Parser<'a> {
     /// Reads what the program needs of the library, and is ready for the text again.
     fn library(&mut self, files: &[usize]) -> Result<()> {
         self.in_library = true;
-        self.find_needed(files);
+        let mut files = files.to_vec();
+        if self.find_needed(&files) {
+            // The parser would only see it after everything else, and start over.
+            files.push(Source::ANY);
+            self.find_needed(&files);
+        }
         self.has_prelude = !self.needed[Source::PRELUDE].is_empty() || files.contains(&Source::PRELUDE);
         if self.has_prelude {
             self.exceptions()?;
@@ -1791,6 +1803,7 @@ impl<'a> Parser<'a> {
                 let is_last = matches!(self.ahead.kind, Kind::Comma | Kind::Newline | Kind::End | Kind::Semicolon);
                 if self.is(Kind::Name) && is_last {
                     let name = self.variable("the name of a variable")?;
+                    self.take_away(name.sym);
                     self.close(id, StmtKind::Forget(name));
                 } else {
                     let place = self.operators(COMPARE + 1)?;
@@ -2625,7 +2638,7 @@ impl<'a> Parser<'a> {
                     return self.after(value, start.lo);
                 }
                 let found = self.of_module(start)?;
-                if (!self.aliases.is_empty() || self.in_type && !found.sym.has_meaning())
+                if (self.aliases.has_some() || self.in_type && !found.sym.has_meaning())
                     && let Some(value) =
                         self.behind_alias(Name { sym: found.sym, at: start.lo }, found.hi != start.hi)?
                 {
@@ -2982,7 +2995,10 @@ impl<'a> Parser<'a> {
             if self.is(Kind::Name) && self.files[self.file].modules.contains_key(&self.tok.sym) {
                 return unsupported("the name of an imported module for something else in here is", self.span());
             }
-            let (target, names) = self.loop_target()?;
+            let outer = std::mem::replace(&mut self.goes_over, true);
+            let found = self.loop_target();
+            self.goes_over = outer;
+            let (target, names) = found?;
             self.expect(Kind::In)?;
             let named = self.tree.named.len();
             let start_of_items = self.tok.lo;
