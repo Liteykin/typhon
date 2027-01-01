@@ -372,7 +372,17 @@ impl Objects {
                 Expr::Call { callee, args } => match checked.scope.get(callee) {
                     Use::Function(function) => {
                         each_call(found, function);
-                        let into = match tree.name(tree.functions[function as usize].name) {
+                        let callee = &tree.functions[function as usize];
+                        if !callee.remarks.is_native {
+                            continue;
+                        }
+                        let into = match tree.name(callee.name) {
+                            name @ ("Take" | "Put") => {
+                                let list = tree.args[args.start as usize].value;
+                                change(found, name_of(list), checked.ty(list), ITEMS);
+                                lose(found, checked.ty(list), name == "Take", false);
+                                continue;
+                            }
                             "JsonRead" | "JsonGoesOn" | "JsonTake" | "PickleRead" | "PatternUnpack" => &[1][..],
                             "PatternRead" => &[2],
                             "PatternTake" => &[5],
