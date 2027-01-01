@@ -45,9 +45,19 @@ jobs:
             echo '::error::Name only yourself in the text. Everyone else, AI too, belongs in the commits, see CONTRIBUTING.md'
             exit 1
           fi
-          # An address that starts with `noreply@` belongs to an AI model, and the other one stands in the template.
-          if [ -z "$text" ] || printf '%s\n' "$text" | grep -qE '^<(noreply@|you@users\.noreply\.github\.com>)'; then
+          # Addresses starting with `noreply@` or ending with `[bot]@users.noreply.github.com` belong to AI models/bots; the other stands in the template.
+          if [ -z "$text" ] || printf '%s\n' "$text" | grep -qE '^<(noreply@|you@users\.noreply\.github\.com>|.*\[bot\]@users\.noreply\.github\.com>)'; then
             echo '::error::End the text with "Co-authored-by: Your Name <address>", and name yourself there, see CONTRIBUTING.md'
+            exit 1
+          fi
+          # Verify commit co-authors use an exact model name and verified provider/bot address.
+          commit_lines=$(gh api --paginate "$COMMITS" --jq '.[].commit.message' | grep -iE '^co-authored-by:' || true)
+          if printf '%s\n' "$commit_lines" | grep -qiE '<noreply@google\.com>'; then
+            echo '::error::Use <176961590+gemini-code-assist[bot]@users.noreply.github.com> for Gemini co-authors, see CONTRIBUTING.md'
+            exit 1
+          fi
+          if printf '%s\n' "$commit_lines" | grep -qiE '^co-authored-by:[[:space:]]*(gemini|claude|openai|gpt|codex|chatgpt)[[:space:]]*<'; then
+            echo '::error::Name the specific AI model version (e.g. "Claude Opus 5.6", "GPT-6.3 Astra", or "Gemini Neon"), not only the family name, see CONTRIBUTING.md'
             exit 1
           fi
           twice=$(comm -12 <(echo "$text") <(echo "$commits"))

@@ -18,9 +18,9 @@ There is one long-lived branch, `main`, and it always works.
 Before you push:
 
 ```sh
-cargo fmt --all
-cargo clippy --workspace --all-targets
-cargo test
+just format   # cargo fmt --all
+just check    # fmt check, clippy, shell syntax, doctests, CI checks
+just test     # cargo test --locked
 ```
 
 `ci` runs these on all systems that Typhon supports, as far as your change can affect them.
@@ -65,7 +65,10 @@ instead. GitHub adds those lines when it merges, so that everyone is named once.
 AI is welcome, under three conditions:
 
 - **Use the newest model** that its maker offers.
-- **Name it** in the commits: `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>`.
+- **Name the exact model** in the commits (not only the family name):
+  - `Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>`
+  - `Co-authored-by: GPT-6.3 Astra <noreply@openai.com>`
+  - `Co-authored-by: Gemini Neon <176961590+gemini-code-assist[bot]@users.noreply.github.com>`
 - **Answer for it.** You have read and tested everything, and can explain it.
 
 ## A new version
