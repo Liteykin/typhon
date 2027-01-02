@@ -257,6 +257,34 @@ pub struct Part {
     at: u32,
 }
 
+/// Consecutive integer fields at the start of one shape.
+pub struct IntegerFields {
+    shape: u16,
+    count: usize,
+}
+
+impl IntegerFields {
+    pub fn from_parts(parts: &[Part]) -> Option<Self> {
+        let shape = parts.first()?.shape;
+        let all = parts
+            .iter()
+            .enumerate()
+            .all(|(i, part)| part.shape == shape && part.ty == Type::Int && part.at as usize == i * size_of::<i64>());
+        all.then_some(Self { shape, count: parts.len() })
+    }
+
+    /// Like `Place::view`, this needs the caller to have ruled out large integers.
+    pub fn read(&self, fields: Fields<'_>) -> impl Iterator<Item = i64> {
+        assert_eq!(fields.shape, self.shape as usize);
+        (0..self.count).map(move |i| {
+            let at = fields.at.wrapping_add(i * size_of::<i64>());
+            let place = Place { ty: Type::Int, at };
+            let View::Int(value) = place.view() else { unreachable!("the part is an integer") };
+            value
+        })
+    }
+}
+
 impl Part {
     pub fn all(cx: &mut Context, shape: usize) -> Vec<Part> {
         let (types, mut next) = (cx.shapes()[shape].layout.fields(), 0);

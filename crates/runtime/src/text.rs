@@ -247,6 +247,18 @@ fn others(word: u64) -> usize {
     (word >> 7 & !(word >> 6) & 0x0101_0101_0101_0101).count_ones() as usize
 }
 
+/// Bitmask of bytes in a 16-byte chunk that start a UTF-8 character (signed `i8 > -65`).
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+fn starts_mask_16(chunk: &[u8; 16]) -> u32 {
+    use core::arch::x86_64::{_mm_cmpgt_epi8, _mm_loadu_si128, _mm_movemask_epi8, _mm_set1_epi8};
+    // SAFETY: SSE2 is baseline on x86_64 and `chunk` points to 16 valid bytes.
+    unsafe {
+        let v = _mm_loadu_si128(chunk.as_ptr().cast());
+        _mm_movemask_epi8(_mm_cmpgt_epi8(v, _mm_set1_epi8(-65))) as u32
+    }
+}
+
 fn is_start(bytes: &[u8], at: usize) -> bool {
     bytes.get(at).is_none_or(|byte| byte & 0xC0 != 0x80)
 }
@@ -254,6 +266,13 @@ fn is_start(bytes: &[u8], at: usize) -> bool {
 /// Where the character starts that is so many after the first one that starts from `at` on.
 #[inline]
 fn forward(bytes: &[u8], mut at: usize, mut count: usize) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    while count >= 16
+        && let Some(chunk) = bytes.get(at..).and_then(|rest| rest.first_chunk::<16>())
+    {
+        count -= starts_mask_16(chunk).count_ones() as usize;
+        at += 16;
+    }
     while count >= 8
         && let Some(word) = bytes.get(at..).and_then(|rest| rest.first_chunk())
     {
@@ -274,6 +293,13 @@ fn forward(bytes: &[u8], mut at: usize, mut count: usize) -> usize {
 
 /// Where the character starts that is so many before `at`.
 fn back(bytes: &[u8], mut at: usize, mut count: usize) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    while count > 16
+        && let Some(chunk) = bytes[..at].last_chunk::<16>()
+    {
+        count -= starts_mask_16(chunk).count_ones() as usize;
+        at -= 16;
+    }
     while count > 8
         && let Some(word) = bytes[..at].last_chunk()
     {
@@ -289,6 +315,26 @@ fn back(bytes: &[u8], mut at: usize, mut count: usize) -> usize {
 
 /// The number of characters. Most texts are short, so this goes in small steps.
 pub fn characters(text: &str) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    {
+        let bytes = text.as_bytes();
+        if bytes.len() >= 32 {
+            let (blocks, tail) = bytes.as_chunks::<32>();
+            let mut count = 0usize;
+            for block in blocks {
+                let (lo, hi) = block.split_at(16);
+                // Pack two 16-byte SSE2 masks into one `u32` so one popcnt counts 32 bytes.
+                let m0 = starts_mask_16(lo.try_into().unwrap());
+                let m1 = starts_mask_16(hi.try_into().unwrap());
+                count += (m0 | (m1 << 16)).count_ones() as usize;
+            }
+            let (words, rest) = tail.as_chunks::<8>();
+            let last = rest.iter().fold(0, |word, &byte| word << 8 | u64::from(byte));
+            return count + tail.len()
+                - words.iter().map(|&word| others(u64::from_ne_bytes(word))).sum::<usize>()
+                - others(last);
+        }
+    }
     let (words, rest) = text.as_bytes().as_chunks::<8>();
     let last = rest.iter().fold(0, |word, &byte| word << 8 | u64::from(byte));
     text.len() - words.iter().map(|&word| others(u64::from_ne_bytes(word))).sum::<usize>() - others(last)

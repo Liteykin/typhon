@@ -150,6 +150,9 @@ mod tests {
         }
         assert_eq!(number_in("[Other 2] text"), None);
         assert_eq!([-3, -5, -10061, -9999, 9].map(meaning), [NOT_FOUND, FORBIDDEN, 10061, WRONG_ARGUMENT, 9]);
-        assert_eq!(describe(-2), "[WinError 2] The system cannot find the file specified");
+        // Windows supplies the message in the user's language.
+        let system = format!("{}", std::io::Error::from_raw_os_error(2));
+        let message = system.strip_suffix(" (os error 2)").expect("the system error includes its number");
+        assert_eq!(describe(-2), format!("[WinError 2] {}", message.trim_end_matches('.')));
     }
 }

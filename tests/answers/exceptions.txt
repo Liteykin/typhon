@@ -1,4 +1,4 @@
-tests/answers/exceptions.py: 1900 bytes of machine code, 1 of 4 checks proven unnecessary
+tests/answers/exceptions.py: 1916 bytes of machine code, 1 of 4 checks proven unnecessary
 
 Nothing inside a loop is checked or slow.
 
@@ -56,7 +56,7 @@ def first(xs: list[int]) -> int
 the module's own code
   --> tests/answers/exceptions.py:1
 
-        code 952 bytes
+        code 968 bytes
        calls safe, logged, first, part
       prints yes
     can fail ValueError, line 5

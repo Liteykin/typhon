@@ -65,8 +65,6 @@ pub struct Context {
     pub(crate) result: Word,
     pub(crate) has_result: bool,
     pub(crate) larges: Option<Box<Larges>>,
-    /// The module variables whose values need more than 64 bits, or null.
-    globals: *mut Vec<Word>,
     pub(crate) objects: Option<Box<Objects>>,
     /// The message of a failure, if it depends on the values.
     message: Option<Message>,
@@ -117,6 +115,7 @@ pub const TAKEN: usize = offset_of!(Context, taken);
 /// The offset of the point where a wide version starts.
 pub const POINT: usize = offset_of!(Context, point);
 /// The offset of the number that isn't 0 while objects have large numbers.
+pub const CONTEXT_SEED: usize = offset_of!(Context, seed);
 pub const LARGE: usize = offset_of!(Context, large);
 /// The offset of the number that isn't 0 when the next object that can be in a circle has to come
 /// from [`Routine::New`].
@@ -181,7 +180,6 @@ impl Context {
             result: Word::ZERO,
             has_result: false,
             larges: None,
-            globals: core::ptr::null_mut(),
             objects: None,
             message: None,
             arguments: None,
@@ -229,20 +227,13 @@ impl Context {
         }
     }
 
-    /// The module variables whose values need more than 64 bits, by their number.
-    pub(crate) fn globals(&mut self) -> &mut Vec<Word> {
-        if self.globals.is_null() {
-            self.globals = Box::into_raw(Box::default());
-        }
-        // SAFETY: only this function sets the pointer.
-        unsafe { &mut *self.globals }
-    }
-
     /// The number of allocations that are left after a program has ended normally, without those of
     /// its variables. It should be 0.
     pub(crate) fn leaks(&mut self, variables: &[usize]) -> usize {
-        for value in core::mem::take(self.globals()) {
-            word::drop(self, value);
+        if let Some(larges) = &mut self.larges {
+            for value in core::mem::take(&mut larges.globals) {
+                word::drop(self, value);
+            }
         }
         for &value in variables {
             if self.heap.has(value) {

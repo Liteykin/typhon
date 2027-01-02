@@ -43,10 +43,16 @@ fn main() -> ExitCode {
         Command::Help => say!("{HELP}"),
         Command::Version => say!("typhon {}\n", env!("CARGO_PKG_VERSION")),
         Command::Run(path, mut args) => {
-            args.insert(0, path.clone());
-            return match load(&path) {
+            let source = load(&path);
+            args.insert(0, path);
+            let status = match source {
                 Ok(source) => run::run(&source, args),
-                Err(problem) => usage(&problem),
+                Err(problem) => return usage(&problem),
+            };
+            // Windows also has statuses that don't fit in the single byte of an ExitCode.
+            return match status {
+                Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or_else(|_| std::process::exit(code))),
+                Err(code) => code,
             };
         }
         Command::Build { path, output, emit, strict } => {

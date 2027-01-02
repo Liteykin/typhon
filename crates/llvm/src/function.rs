@@ -972,6 +972,114 @@ impl<'t, 'p> Translator<'t, 'p> {
         self.line(format_args!("store {ty} {value}, ptr {to}, !tbaa !{note}"));
     }
 
+    fn fast_map_find_object(&mut self, v: Val, list: &[Val], args: &[String]) -> bool {
+        let Type::Ref(shape) = self.f.ty(list[0]) else { return false };
+        let Some((entry_size, _)) = self.constants.identity_maps.get(shape.0 as usize).copied().flatten() else {
+            return false;
+        };
+        if !self.constants.needs_map_find_place.contains(&entry_size) {
+            self.constants.needs_map_find_place.push(entry_size);
+        }
+        self.line(format_args!(
+            "%v{} = call {OWN} i64 @map_find_place_{entry_size}(ptr {}, ptr {})",
+            v.0, args[0], args[1]
+        ));
+        true
+    }
+
+    fn fast_map_place_object(&mut self, v: Val, list: &[Val], args: &[String]) -> bool {
+        let Type::Ref(shape) = self.f.ty(list[0]) else { return false };
+        let Some((entry_size, is_dict)) = self.constants.identity_maps.get(shape.0 as usize).copied().flatten() else {
+            return false;
+        };
+        if is_dict && entry_size > 32 {
+            return false;
+        }
+        if !self.constants.needs_map_place_identity.contains(&(entry_size, is_dict)) {
+            self.constants.needs_map_place_identity.push((entry_size, is_dict));
+        }
+        let dict_flag = usize::from(is_dict);
+        self.line(format_args!(
+            "%v{} = call {OWN} i64 @map_place_identity_{entry_size}_{dict_flag}(ptr {}, ptr {})",
+            v.0, args[0], args[1]
+        ));
+        if !self.tested[v.0 as usize] {
+            let test = self.has_failed();
+            self.stop_if(&test, v, None);
+        }
+        true
+    }
+
+    fn fast_map_place_text(&mut self, v: Val, list: &[Val], args: &[String]) -> bool {
+        let Type::Ref(shape) = self.f.ty(list[0]) else { return false };
+        let Some((entry_size, is_dict)) = self.constants.text_maps.get(shape.0 as usize).copied().flatten() else {
+            return false;
+        };
+        if is_dict && entry_size > 32 {
+            return false;
+        }
+        if !self.constants.needs_map_place_text.contains(&(entry_size, is_dict)) {
+            self.constants.needs_map_place_text.push((entry_size, is_dict));
+        }
+        let dict_flag = usize::from(is_dict);
+        self.line(format_args!(
+            "%v{} = call {OWN} i64 @map_place_text_{entry_size}_{dict_flag}(ptr {}, ptr {})",
+            v.0, args[0], args[1]
+        ));
+        if !self.tested[v.0 as usize] {
+            let test = self.has_failed();
+            self.stop_if(&test, v, None);
+        }
+        true
+    }
+
+    fn fast_map_place_int(&mut self, v: Val, list: &[Val], args: &[String]) -> bool {
+        let Type::Ref(shape) = self.f.ty(list[0]) else { return false };
+        let Some(entry_size) = self.constants.int_dicts.get(shape.0 as usize).copied().flatten() else {
+            return false;
+        };
+        if entry_size > 32 {
+            return false;
+        }
+        if !self.constants.needs_map_place_int.contains(&entry_size) {
+            self.constants.needs_map_place_int.push(entry_size);
+        }
+        self.line(format_args!(
+            "%v{} = call {OWN} i64 @map_place_int_{entry_size}(ptr {}, i64 {})",
+            v.0, args[0], args[1]
+        ));
+        if !self.tested[v.0 as usize] {
+            let test = self.has_failed();
+            self.stop_if(&test, v, None);
+        }
+        true
+    }
+
+    fn fast_map_find(&mut self, v: Val, which: Routine, list: &[Val], args: &[String]) -> bool {
+        let (map, key) = (&args[0], &args[1]);
+        let found = if which == Routine::MapFindText
+            && let Type::Ref(shape) = self.f.ty(list[0])
+            && let Some((entry_size, _)) = self.constants.text_maps.get(shape.0 as usize).copied().flatten()
+        {
+            if !self.constants.needs_map_find_text.contains(&entry_size) {
+                self.constants.needs_map_find_text.push(entry_size);
+            }
+            self.value(format_args!("call {OWN} i64 @map_find_text_{entry_size}(ptr {map}, ptr {key})"))
+        } else if which == Routine::MapFindInt
+            && let Type::Ref(shape) = self.f.ty(list[0])
+            && let Some(entry_size) = self.constants.int_dicts.get(shape.0 as usize).copied().flatten()
+        {
+            if !self.constants.needs_map_find_int.contains(&entry_size) {
+                self.constants.needs_map_find_int.push(entry_size);
+            }
+            self.value(format_args!("call {OWN} i64 @map_find_int_{entry_size}(ptr {map}, i64 {key})"))
+        } else {
+            return false;
+        };
+        self.same(v, &found);
+        true
+    }
+
     /// Changes how many owners an object has, if there is one.
     fn count_owner(&mut self, v: Val, which: Routine, object: &str, can_be_code: bool) {
         let (some, after) = (self.new_label("some"), self.new_label("after"));
@@ -1241,6 +1349,24 @@ impl<'t, 'p> Translator<'t, 'p> {
                 let hidden = self.hide(&bits);
                 self.line(format_args!("%v{} = bitcast i64 {hidden} to double", v.0));
             }
+            Routine::ListNew
+                if !self.program.acts_at_ends()
+                    && !self.can_leave(v)
+                    && self.known(list[1]) == Some(0)
+                    && let Some(room) = self.append_count(v) =>
+            {
+                // ListNew counts the reserved items. Expose only the initialized prefix as they are appended.
+                let address = self.runtime(v, Routine::ListNew, &[args[0].clone(), room.to_string()]);
+                let length = self.field(&address, layout::PARTS[Part::Length as usize]);
+                self.line(format_args!("store i64 0, ptr {length}"));
+                self.same(v, &address);
+            }
+            Routine::MapFindInt | Routine::MapFindText
+                if !self.can_leave(v) && self.fast_map_find(v, which, list, &args) => {}
+            Routine::MapPlaceText if !self.can_leave(v) && self.fast_map_place_text(v, list, &args) => {}
+            Routine::MapPlaceInt if !self.can_leave(v) && self.fast_map_place_int(v, list, &args) => {}
+            Routine::MapFindObject if !self.can_leave(v) && self.fast_map_find_object(v, list, &args) => {}
+            Routine::MapPlaceObject if !self.can_leave(v) && self.fast_map_place_object(v, list, &args) => {}
             Routine::Letter => self.text_letter(v, list[0], &args),
             Routine::TextEqual | Routine::TextCompare if self.compare_literal(v, which, list, &args) => {}
             Routine::TextCode => self.text_code(v, &args),

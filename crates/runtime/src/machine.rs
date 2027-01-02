@@ -38,6 +38,14 @@ pub struct Machine {
     wholes: Vec<u64>,
 }
 
+impl Drop for Machine {
+    fn drop(&mut self) {
+        // SAFETY: the mapping still holds the initialized context. No program is running on
+        // its stack, and dropping the mapping itself only releases the underlying pages.
+        unsafe { core::ptr::drop_in_place(self.context()) };
+    }
+}
+
 /// Where a program had to stop.
 #[derive(Clone, Debug)]
 pub struct Stop {

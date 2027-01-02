@@ -56,6 +56,15 @@ const THERE: u32 = 1 << 31;
 /// The number of places that are tested together. A processor can't predict how many steps it takes
 /// to find a key, and each wrong prediction costs more than testing all of them.
 const GROUP: usize = 4;
+
+// The generated probes read one full group and share the runtime's table layout.
+const _: () = assert!(GROUP == 4);
+pub const MAP_FACTOR: u64 = FACTORS[0];
+pub const MAP_MARKS: usize = core::mem::offset_of!(Map, marks);
+pub const MAP_TABLE: usize = core::mem::offset_of!(Map, table);
+pub const MAP_SIZE: usize = core::mem::offset_of!(Map, size);
+pub const MAP_GONE: usize = core::mem::offset_of!(Map, gone);
+pub const MAP_IS_SORTED: usize = core::mem::offset_of!(Map, is_sorted);
 /// The sizes and steps of CPython's tables.
 const SMALLEST: usize = 8;
 const IN_A_ROW: usize = 9;
@@ -827,13 +836,7 @@ impl Map {
 
     /// Makes a new table with at least `least` places. With CPython's order, it has more.
     #[cold]
-    fn rebuild(
-        &mut self,
-        cx: &mut Context,
-        shape: &Shape,
-        least: usize,
-        hash: impl Fn(&mut Context, At) -> Result<u64>,
-    ) -> Result<()> {
+    fn rebuild<K: Keys>(&mut self, cx: &mut Context, shape: &Shape, least: usize) -> Result<()> {
         let is_exact = shape.is_exact();
         let mut size = SMALLEST;
         while size < least + is_exact as usize {
@@ -843,12 +846,12 @@ impl Map {
             return Err(Failure::OutOfMemory);
         }
         // A method of the program can fail, so it is called before anything changes.
-        let known: Option<Result<Vec<u64>>> = cx.has_hooks().then(|| {
+        let known: Option<Result<Vec<u64>>> = (K::CAN_ASK && cx.has_hooks()).then(|| {
             let mut places: Vec<usize> = self.places().collect();
             if !is_exact {
                 places.sort_unstable();
             }
-            places.into_iter().map(|place| hash(cx, self.key(shape, place))).collect()
+            places.into_iter().map(|place| hash_of::<K>(cx, shape, self.key(shape, place))).collect()
         });
         let known = known.transpose()?;
         self.close_gaps(shape);
@@ -864,7 +867,7 @@ impl Map {
             let place = if is_exact { in_table.next().expect("a set has no gaps") } else { index };
             let hash = match &known {
                 Some(known) => known[index],
-                None => hash(cx, self.key(shape, place))?,
+                None => hash_of::<K>(cx, shape, self.key(shape, place))?,
             };
             let mut search = Search::new(hash, size, is_exact);
             while table[search.at] != 0 {
@@ -943,10 +946,10 @@ fn slot_for(hash: u64, place: usize, size: usize) -> u32 {
 /// Adds a key that isn't there yet, and returns the index of its entry.
 fn add<K: Keys>(cx: &mut Context, shape: &Shape, map: &mut Map, key: At, hash: u64, at: usize) -> Result<usize> {
     let is_exact = shape.is_exact();
-    let (mut at, rehash) = (at, |cx: &mut Context, key: At| hash_of::<K>(cx, shape, key));
+    let mut at = at;
     let is_full = map.size == 0 || !is_exact && map.list.length().max(map.used + map.gone as usize) >= map.limit();
     if is_full {
-        map.rebuild(cx, shape, if is_exact { 0 } else { 3 * map.used }, rehash)?;
+        map.rebuild::<K>(cx, shape, if is_exact { 0 } else { 3 * map.used })?;
         at = map.free_slot(hash, is_exact);
     }
     let (place, size, of_key) = (map.list.length(), shape.size, shape.size_of_key());
@@ -977,7 +980,7 @@ fn add<K: Keys>(cx: &mut Context, shape: &Shape, map: &mut Map, key: At, hash: u
     map.table()[at] = slot_for(hash, place, map.size as usize);
     (map.used, map.version, map.is_sorted) = (map.used + 1, map.version + 1, false);
     if is_exact && !reuses && 5 * (map.used + map.gone as usize) >= 3 * (map.size as usize - 1) {
-        map.rebuild(cx, shape, larger(map.used), rehash)?;
+        map.rebuild::<K>(cx, shape, larger(map.used))?;
     }
     Ok(place)
 }
@@ -1264,7 +1267,7 @@ pub fn reserve(cx: &mut Context, object: Ref, more: i64) {
     } else if shape.is_exact() {
         make_room(cx, shape, map, all)
     } else if all > map.limit() {
-        map.rebuild(cx, shape, all.div_ceil(2) * 3, |cx, key| hash_of::<Any>(cx, shape, key))
+        map.rebuild::<Any>(cx, shape, all.div_ceil(2) * 3)
     } else {
         Ok(())
     };
@@ -1275,8 +1278,8 @@ pub fn reserve(cx: &mut Context, object: Ref, more: i64) {
 fn make_room(cx: &mut Context, shape: &Shape, map: &mut Map, used: usize) -> Result<()> {
     let is_small = 5 * (used + map.gone as usize) >= 3 * (map.size.max(SMALLEST as u32) as usize - 1);
     match map.size {
-        _ if is_small => map.rebuild(cx, shape, 2 * used, |cx, key| hash_of::<Any>(cx, shape, key)),
-        0 => map.rebuild(cx, shape, 0, |_, _| Ok(0)),
+        _ if is_small => map.rebuild::<Any>(cx, shape, 2 * used),
+        0 => map.rebuild::<Any>(cx, shape, 0),
         _ => Ok(()),
     }
 }
@@ -1292,11 +1295,10 @@ fn tidied(cx: &mut Context, object: Ref) -> Result<()> {
     let (shape, map) = open(cx, object);
     if !shape.is_exact() {
         // The order of the entries is always right here.
-        let rehash = |cx: &mut Context, key: At| hash_of::<Any>(cx, shape, key);
         if map.has_gaps() && cx.has_hooks() && object.is_open() {
             return Err(Failure::ShownAndChanged);
         }
-        return if map.has_gaps() { map.rebuild(cx, shape, map.size as usize, rehash) } else { Ok(()) };
+        return if map.has_gaps() { map.rebuild::<Any>(cx, shape, map.size as usize) } else { Ok(()) };
     }
     if map.is_sorted {
         return Ok(());
@@ -1654,7 +1656,7 @@ fn reduced(cx: &mut Context, set: Ref, other: Ref, how: i64) -> Result<()> {
     new.into_iter().for_each(|new| _ = lose(cx, new));
     result?;
     if shape.is_exact() && map.size > 0 && map.gone > (map.size - 1) / 4 {
-        map.rebuild(cx, shape, larger(map.used), |cx, key| hash_of::<Any>(cx, shape, key))?;
+        map.rebuild::<Any>(cx, shape, larger(map.used))?;
     }
     Ok(())
 }

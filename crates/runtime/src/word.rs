@@ -730,21 +730,42 @@ pub fn give(cx: &mut Context, value: Word) -> i64 {
 /// The value of a module variable. The lowest number means that the real one is in the
 /// context.
 pub fn load(cx: &mut Context, index: usize, value: i64) -> Word {
-    if value == i64::MIN { cx.globals()[index].keep() } else { new(cx, value) }
+    if value == i64::MIN { cx.larges().globals[index].keep() } else { new(cx, value) }
 }
 
 /// What to write into a module variable. If that is the lowest number, the real one is
 /// in the context.
 pub fn store(cx: &mut Context, index: usize, value: Word) -> i64 {
     if let Some(plain) = fits(value).filter(|&plain| plain > i64::MIN) {
+        if let Some(old) = cx.larges.as_mut().and_then(|larges| larges.globals.get_mut(index)) {
+            core::mem::replace(old, Word::ZERO).drop(cx);
+        }
         return plain;
     }
-    let globals = cx.globals();
-    globals.resize(globals.len().max(index + 1), Word(0));
+    let globals = &mut cx.larges().globals;
+    globals.resize(globals.len().max(index + 1), Word::ZERO);
     core::mem::replace(&mut globals[index], value.keep()).drop(cx);
     i64::MIN
 }
 
 impl Word {
     pub const ZERO: Word = Word(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Context, Word, load, store};
+
+    #[test]
+    fn overwriting_a_module_variable_releases_its_large_number() {
+        let cx = &mut Context::new();
+        let large = Word::new(cx, 1 << 90);
+        let value = store(cx, 3, large);
+        large.drop(cx);
+        let saved = load(cx, 3, value);
+        assert_eq!(store(cx, 3, Word::ZERO), 0);
+        assert_eq!(saved.big().unwrap().owners.get(), 1);
+        saved.drop(cx);
+        assert_eq!(cx.heap.used(), 0);
+    }
 }

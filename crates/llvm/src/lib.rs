@@ -13,6 +13,7 @@ mod here;
 mod index;
 mod known;
 mod late;
+mod maps;
 mod module;
 mod parts;
 mod sums;

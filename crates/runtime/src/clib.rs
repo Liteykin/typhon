@@ -1,4 +1,4 @@
-//! Functions of the C library that don't need the system: mathematics, and searching bytes.
+//! Functions of the C library for memory, mathematics and searching bytes.
 
 #[cfg(any(windows, test))]
 use alloc::vec;
@@ -7,6 +7,11 @@ use core::ffi::{c_int, c_void};
 // Windows has several C libraries. CPython uses this one, and the last digits depend on it.
 #[cfg_attr(windows, link(name = "ucrtbase", kind = "raw-dylib"))]
 unsafe extern "C" {
+    pub fn malloc(size: usize) -> *mut c_void;
+    pub fn calloc(count: usize, size: usize) -> *mut c_void;
+    pub fn realloc(memory: *mut c_void, size: usize) -> *mut c_void;
+    pub fn free(memory: *mut c_void);
+
     fn memchr(all: *const c_void, byte: c_int, size: usize) -> *const c_void;
     #[cfg(unix)]
     fn memmem(all: *const c_void, size: usize, part: *const c_void, part_size: usize) -> *const c_void;

@@ -4,6 +4,7 @@
 use crate::fresh::Fresh;
 use crate::function::{Translator, Version, doubts, taken};
 use crate::known::Lists;
+use crate::maps::{emit_map_helpers, identity_maps, scalar_maps};
 use std::collections::HashMap;
 use std::fmt::Write;
 use typhon_base::{Source, Span};
@@ -88,6 +89,7 @@ declare i64 @llvm.ctpop.i64(i64)
 declare double @llvm.roundeven.f64(double)
 declare double @llvm.floor.f64(double)
 declare double @llvm.sqrt.f64(double)
+declare i32 @llvm.cttz.i32(i32, i1 immarg)
 declare i64 @llvm.vector.reduce.or.v2i64(<2 x i64>)
 
 define i32 @main() {
@@ -129,6 +131,8 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
         facts(all.collect(), module, &program.hook_functions(), &program.signatures, globals, program.layouts());
     let lists: Vec<_> = bodies.iter().map(|body| (body.number, &body.before, &body.f)).collect();
     let lists = Lists::new(program, &lists);
+    let identity_maps = identity_maps(program.layouts(), &program.hooks);
+    let (text_maps, int_dicts) = scalar_maps(program.layouts());
     let mut constants = Constants {
         program,
         source,
@@ -142,6 +146,15 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
         notes: vec![],
         noted: HashMap::new(),
         lists,
+        identity_maps,
+        text_maps,
+        int_dicts,
+        needs_map_find_place: vec![],
+        needs_map_place_identity: vec![],
+        needs_map_find_text: vec![],
+        needs_map_place_text: vec![],
+        needs_map_find_int: vec![],
+        needs_map_place_int: vec![],
     };
     for Body { number: function, before, f: ir, ranges, .. } in &bodies {
         if cfg!(debug_assertions) {
@@ -182,6 +195,10 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
     for &routine in Routine::ALL {
         let asks = routine.asks() && !program.hooks.is_empty();
         let mut params: String = routine.params().iter().map(|&ty| format!(", {}", name(ty))).collect();
+        // Zeroing the payload never saves the object. Later calls cannot use it to move a private list's items.
+        if routine == Routine::Clean {
+            params += " nocapture";
+        }
         if routine.notes_place() {
             params += ", ptr";
         }
@@ -211,6 +228,7 @@ pub fn text(program: &typhon_lower::Program, source: &Source) -> String {
     for (index, &ty) in program.globals.iter().enumerate() {
         let _ = writeln!(out, "@g{index} = internal global {} {}", name(ty), zero(ty));
     }
+    emit_map_helpers(&mut constants, &mut functions);
     let register = if cfg!(target_arch = "aarch64") { "sp" } else { "rsp" };
     out = out + "\n" + &constants.out + "\n" + &constants.functions + &functions + END;
     let _ = writeln!(out, "attributes #0 = {{ {FOLLOWED} }}\n!2 = !{{!\"{register}\"}}");
@@ -317,6 +335,24 @@ pub struct Constants<'p> {
     notes: Vec<Note>,
     noted: HashMap<Note, usize>,
     pub lists: Lists,
+    /// For each map shape whose keys use pure identity equality (`Places`), `Some((entry_size, is_dict))`.
+    pub identity_maps: Vec<Option<(usize, bool)>>,
+    /// For each map shape with `Type::Text` keys, `Some((entry_size, is_dict))`.
+    pub text_maps: Vec<Option<(usize, bool)>>,
+    /// For each `Layout::Dict(Type::Int, _)` shape (never exact), `Some(entry_size)`.
+    pub int_dicts: Vec<Option<usize>>,
+    /// Entry sizes for which `@map_find_place_{size}` is needed.
+    pub needs_map_find_place: Vec<usize>,
+    /// `(entry_size, is_dict)` pairs for which `@map_place_identity_{size}_{dict}` is needed.
+    pub needs_map_place_identity: Vec<(usize, bool)>,
+    /// Entry sizes for which `@map_find_text_{size}` is needed.
+    pub needs_map_find_text: Vec<usize>,
+    /// `(entry_size, is_dict)` pairs for which `@map_place_text_{size}_{dict}` is needed.
+    pub needs_map_place_text: Vec<(usize, bool)>,
+    /// Entry sizes for which `@map_find_int_{size}` is needed.
+    pub needs_map_find_int: Vec<usize>,
+    /// Entry sizes for which `@map_place_int_{size}` is needed (dicts only).
+    pub needs_map_place_int: Vec<usize>,
 }
 
 /// A fact for LLVM's optimizer.

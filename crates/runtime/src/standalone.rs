@@ -309,17 +309,10 @@ mod tests {
 /// What Rust needs from a program that doesn't use its standard library.
 #[cfg(standalone)]
 mod rust {
+    use crate::clib::{free, malloc, realloc};
     use crate::os::{complain, leave};
     use core::alloc::{GlobalAlloc, Layout};
     use core::cell::UnsafeCell;
-    use core::ffi::c_void;
-
-    #[cfg_attr(windows, link(name = "ucrtbase", kind = "raw-dylib"))]
-    unsafe extern "C" {
-        fn malloc(size: usize) -> *mut c_void;
-        fn realloc(memory: *mut c_void, size: usize) -> *mut c_void;
-        fn free(memory: *mut c_void);
-    }
 
     /// Numbers are written into small pieces of memory that are soon needed again. So freed pieces
     /// stay here, in a list for each size in steps of 16 bytes, and each of them has the address of

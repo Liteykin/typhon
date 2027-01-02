@@ -10,7 +10,7 @@
 
 use crate::function::Translator;
 use std::fmt::Write;
-use typhon_ir::{Block, End, Function, Layout, Op, Part, Routine, Target, Type, Val, layout, place};
+use typhon_ir::{Binary, Block, End, Function, Layout, Op, Part, Routine, Target, Type, Val, layout, place};
 
 /// One of these lists, and whether it is still private at the start of each block.
 pub struct Private {
@@ -27,8 +27,10 @@ const PARTS: [(Part, &str, &str); 3] =
 
 /// What an operation means for a list.
 enum Use {
-    /// It doesn't use the list, or only reads it.
+    /// It doesn't need the length in memory.
     None,
+    /// It reads the length without changing the list's storage.
+    Reads,
     /// It changes only the list.
     Changes,
     /// Other code can access the list from here on.
@@ -44,6 +46,7 @@ fn use_of(f: &Function, op: Op, list: Val) -> Use {
         _ if !is_used => Use::None,
         Op::Part(..) | Op::SetLength(..) => Use::None,
         Op::Runtime(Routine::Drop, _) => Use::Ends,
+        Op::Runtime(Routine::Clean, _) => Use::Reads,
         Op::Runtime(Routine::ListGrow | Routine::ListClear, _) => Use::Changes,
         _ => Use::Shares,
     }
@@ -110,6 +113,57 @@ fn private_at_start(f: &Function, live: &[bool], list: Val) -> Vec<bool> {
 }
 
 impl Translator<'_, '_> {
+    /// Reserve once if a counted loop appends to a fresh list on every trip. A conditional
+    /// append or an early exit could otherwise reserve much more than the program needs.
+    pub fn append_count(&self, list: Val) -> Option<i64> {
+        let f = self.f;
+        if !self.private.iter().any(|p| p.list == list && p.is_lazy) {
+            return None;
+        }
+        let home = f.home(list);
+        let End::Jump(start) = f.block(home).end else { return None };
+        let l = f.loops.iter().find(|l| l.header == start.block)?;
+        let c = l.counter?;
+        let (Op::Int(low), Op::Int(high), Op::Int(1)) = (f.op(c.low), f.op(c.high), f.op(c.step)) else { return None };
+        let count = high.checked_sub(low)?;
+        if !(1..=layout::MOST_ITEMS as i64).contains(&count)
+            || f.body(home).any(|v| v.0 > list.0 && f.op(v).has_effect())
+        {
+            return None;
+        }
+        let last = Block(l.end.0 - 1);
+        let End::Branch(_, again, done) = f.block(last).end else { return None };
+        if again.block != l.header || done.block != l.end {
+            return None;
+        }
+        let mut appends = false;
+        for block in (l.header.0..l.end.0).map(Block) {
+            let end = f.block(block).end;
+            if block != last
+                && (!matches!(end, End::Jump(_) | End::Branch(..))
+                    || end.targets().any(|to| to.block <= block || to.block > last))
+            {
+                return None;
+            }
+            for v in f.body(block) {
+                match f.op(v) {
+                    Op::SetLength(target, len) if target == list && block == last && !appends => {
+                        let Op::Binary(Binary::Add, old, one) = f.op(len) else { return None };
+                        if f.op(old) != Op::Part(Part::Length, list) || f.op(one) != Op::Int(1) {
+                            return None;
+                        }
+                        appends = true;
+                    }
+                    Op::Runtime(Routine::ListGrow, args) if f.list(args)[0] == list => {}
+                    Op::Put(items, ..) if f.op(items) == Op::Part(Part::Items, list) => {}
+                    op if op.has_effect() => return None,
+                    _ => {}
+                }
+            }
+        }
+        appends.then_some(count)
+    }
+
     /// The variables for the parts, at the start of the function.
     pub fn write_variables(&self, text: &mut String) {
         for private in &self.private {
@@ -141,7 +195,7 @@ impl Translator<'_, '_> {
     pub fn write_lengths_for(&mut self, v: Val) {
         for list in self.only_ours.clone() {
             let used = use_of(self.f, self.f.op(v), list);
-            if matches!(used, Use::Changes | Use::Shares) {
+            if matches!(used, Use::Reads | Use::Changes | Use::Shares) {
                 self.write_length(list);
             }
             if matches!(used, Use::Shares | Use::Ends) {
@@ -193,7 +247,7 @@ impl Translator<'_, '_> {
         let f = self.f;
         if self.private.iter().any(|p| p.list == v) {
             self.only_ours.push(v);
-            self.read_parts(v);
+            self.read_parts(v, v);
         }
         if let Op::SetLength(list, length) = f.op(v)
             && let Some(variable) = self.variable(Part::Length, list)
@@ -203,14 +257,27 @@ impl Translator<'_, '_> {
         }
         for list in self.only_ours.clone() {
             if matches!(use_of(f, f.op(v), list), Use::Changes) {
-                self.read_parts(list);
+                self.read_parts(list, v);
             }
         }
     }
 
-    fn read_parts(&mut self, list: Val) {
+    fn read_parts(&mut self, list: Val, operation: Val) {
         let address = self.get(list);
         for (part, name, ty) in PARTS {
+            // Growth moves the items but never changes their count. Keeping the original
+            // length lets LLVM count the items and the rounds of a loop with one variable.
+            if part == Part::Length {
+                match self.f.op(operation) {
+                    Op::Runtime(Routine::ListGrow, _) => continue,
+                    Op::Runtime(Routine::ListNew, args) => {
+                        let count = self.get(self.f.list(args)[1]);
+                        self.line(format_args!("store i64 {count}, ptr %list{}length", list.0));
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
             let note = self.constants.memory_note(place::place(self.f, Op::Part(part, list)));
             let from = self.field(&address, layout::PARTS[part as usize]);
             let value = self.value(format_args!("load {ty}, ptr {from}, !tbaa !{note}"));

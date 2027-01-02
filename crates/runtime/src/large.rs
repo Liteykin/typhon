@@ -17,7 +17,7 @@ use crate::objects::{Header, Ref, start_of};
 use crate::word::{self, Word};
 use alloc::{boxed::Box, vec::Vec};
 use core::cell::Cell;
-use typhon_abi::layout::MOST_PARTS;
+use typhon_abi::{Layout, layout::MOST_PARTS};
 
 /// The value of [`Context::large`] if it isn't 0. No small word looks like this.
 const SOME: u64 = 1 << 62;
@@ -27,6 +27,8 @@ const FEW: usize = 16;
 /// All large numbers in objects.
 #[derive(Default)]
 pub struct Larges {
+    /// The module variables whose values need more than 64 bits, by their number.
+    pub(crate) globals: Vec<Word>,
     /// The large numbers of each object.
     owned: Addresses<Owned>,
     /// Further parts of a result, until the caller takes them.
@@ -41,7 +43,7 @@ struct Owned {
 }
 
 impl Context {
-    fn larges(&mut self) -> &mut Larges {
+    pub(crate) fn larges(&mut self) -> &mut Larges {
         self.larges.get_or_insert_with(Box::default)
     }
 
@@ -80,12 +82,12 @@ pub fn alone(word: Word) -> Alone {
     Alone(word::fits(word).filter(|&number| !is_address(number)).unwrap_or_else(|| word.address()))
 }
 
-/// All ints in an object, including those behind the last item, because an item can be there before
-/// the list has its new length. Unused ones can have any value.
+/// Only the entries up to the length have initialized integer fields. This includes the
+/// zeroed gaps of a dictionary, but never the spare capacity of its buffer.
 fn ints<'i>(cx: &mut Context, object: Ref) -> impl Iterator<Item = &'i Cell<i64>> + use<'i> {
     let shape = &cx.shapes()[object.shape_number()];
     let (from, count) = match start_of(cx, object) {
-        Some(list) => (list.items(), list.room()),
+        Some(list) => (list.items(), list.length()),
         None => (object.fields().cast_mut(), 1),
     };
     let places = (0..count).flat_map(move |index| shape.ints().iter().map(move |at| index * shape.size + at));
@@ -118,7 +120,14 @@ fn tidy(cx: &mut Context, object: Ref) {
         return;
     }
     let mut words = core::mem::take(&mut owned.words);
-    // If an unused place looks like an address, a number is kept for longer.
+    // An append writes each part before it publishes the new length. Earlier parts of this
+    // item can own the most recent words even though the scan cannot see the item yet.
+    let shape = &cx.shapes()[object.shape_number()];
+    let pending = match shape.layout {
+        Layout::List(_) | Layout::Row(_) => shape.ints().len().saturating_sub(1),
+        _ => 0,
+    };
+    let settled = words.len().saturating_sub(pending);
     let (mut there, mut count) = (Addresses::default(), 0);
     for number in ints(cx, object) {
         if is_address(number.get()) {
@@ -126,8 +135,10 @@ fn tidy(cx: &mut Context, object: Ref) {
         }
         count += 1;
     }
+    let mut index = 0;
     words.retain(|&word| {
-        let stays = there.remove(word.address() as usize).is_some();
+        let stays = index >= settled || there.remove(word.address() as usize).is_some();
+        index += 1;
         if !stays {
             word::drop(cx, word);
         }

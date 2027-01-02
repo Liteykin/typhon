@@ -72,6 +72,15 @@ pub fn write_out(f: &mut Function) {
         let is_list = |v: Val| known(v).is_some_and(|number| found[number as usize].list == v);
         let mut fits = None;
         match op {
+            Op::Runtime(Routine::Clean, args)
+                if let &[list] = f.list(args)
+                    && let Some(number) = known(list)
+                    && found[number as usize].list == list
+                    && found[number as usize].width.is_none() =>
+            {
+                about.push((v, list));
+                continue;
+            }
             Op::Part(Part::Items | Part::Length, list) | Op::Failed(list) if is_list(list) => {
                 about.push((v, list));
                 if let Op::Part(Part::Items, _) = op {
@@ -142,7 +151,7 @@ mod tests {
 
     /// A function that makes `[5, 7]`, and then does something with it.
     fn made(more: &[(Op, Type)]) -> Function {
-        let mut f = Function { lists: vec![Val(0), Val(1)], ..Function::default() };
+        let mut f = Function { lists: vec![Val(0), Val(1), Val(2)], ..Function::default() };
         let (int, nothing) = (Type::Int, Type::Nothing);
         let start = [
             (Op::Int(9), int),
@@ -151,10 +160,11 @@ mod tests {
             (Op::Part(Part::Items, Val(2)), Type::Address),
             (Op::Int(0), int),
             (Op::Int(5), int),
+            (Op::Runtime(Routine::Clean, List { start: 2, len: 1 }), nothing),
             (Op::Put(Val(3), Val(4), Val(5), Slot::WHOLE), nothing),
             (Op::Int(1), int),
             (Op::Int(7), int),
-            (Op::Put(Val(3), Val(7), Val(8), Slot::WHOLE), nothing),
+            (Op::Put(Val(3), Val(8), Val(9), Slot::WHOLE), nothing),
         ];
         for &(op, ty) in start.iter().chain(more) {
             f.ops.push(op);
@@ -169,10 +179,11 @@ mod tests {
 
     #[test]
     fn what_is_written_out_becomes_a_table() {
-        let f = made(&[(Op::Part(Part::Length, Val(2)), Type::Int), (Op::At(Val(3), Val(7), Slot::WHOLE), Type::Int)]);
+        let f = made(&[(Op::Part(Part::Length, Val(2)), Type::Int), (Op::At(Val(3), Val(8), Slot::WHOLE), Type::Int)]);
         assert_eq!(f.tables, [[5i64, 7].map(i64::to_le_bytes).concat()]);
-        assert_eq!((f.op(Val(2)), f.op(Val(10))), (Op::Table(0), Op::Int(2)));
-        assert_eq!((f.op(Val(9)), f.op(Val(11))), (Op::Gone, Op::At(Val(2), Val(7), Slot::WHOLE)));
+        assert_eq!((f.op(Val(2)), f.op(Val(11))), (Op::Table(0), Op::Int(2)));
+        assert_eq!(f.op(Val(6)), Op::Gone);
+        assert_eq!((f.op(Val(10)), f.op(Val(12))), (Op::Gone, Op::At(Val(2), Val(8), Slot::WHOLE)));
     }
 
     #[test]
@@ -180,13 +191,14 @@ mod tests {
         let nothing = Type::Nothing;
         // Set twice, set to something that isn't a constant, longer than two items, and used by
         // another operation.
-        assert!(made(&[(Op::Put(Val(3), Val(4), Val(8), Slot::WHOLE), nothing)]).tables.is_empty());
+        assert!(made(&[(Op::Put(Val(3), Val(4), Val(9), Slot::WHOLE), nothing)]).tables.is_empty());
+        assert!(made(&[(Op::Runtime(Routine::Clean, List { start: 2, len: 1 }), nothing)]).tables.is_empty());
         assert!(
-            made(&[(Op::Load(0), Type::Int), (Op::Put(Val(3), Val(10), Val(8), Slot::WHOLE), nothing)])
+            made(&[(Op::Load(0), Type::Int), (Op::Put(Val(3), Val(11), Val(9), Slot::WHOLE), nothing)])
                 .tables
                 .is_empty()
         );
-        assert!(made(&[(Op::SetLength(Val(2), Val(7)), nothing)]).tables.is_empty());
+        assert!(made(&[(Op::SetLength(Val(2), Val(8)), nothing)]).tables.is_empty());
         assert!(made(&[(Op::Store(0, Val(2)), nothing)]).tables.is_empty());
         assert!(made(&[(Op::Part(Part::Room, Val(2)), Type::Int)]).tables.is_empty());
     }

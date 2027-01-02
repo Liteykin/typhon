@@ -14,7 +14,7 @@ use typhon_syntax::entry;
 
 /// Runs a program with these arguments, and ends with its exit status. The first argument is its own
 /// name.
-pub fn run(source: &Source, arguments: Vec<String>) -> ExitCode {
+pub fn run(source: &Source, arguments: Vec<String>) -> Result<i32, ExitCode> {
     let cache = Cache::new(source);
     // The program with all of its missing types. This is rarely needed if the program was compiled
     // before.
@@ -29,7 +29,7 @@ pub fn run(source: &Source, arguments: Vec<String>) -> ExitCode {
             });
             let native = match compiled {
                 Ok(native) => native,
-                Err((source, problems)) => return report(&source, &problems),
+                Err((source, problems)) => return Err(report(&source, &problems)),
             };
             if let Some(cache) = &cache {
                 cache.keep(&native);
@@ -95,8 +95,7 @@ pub fn run(source: &Source, arguments: Vec<String>) -> ExitCode {
     if let (Some(cache), Some(wider)) = (&cache, native.wider()) {
         cache.keep(wider);
     }
-    // An `ExitCode` only has room for a byte, and Windows has more.
-    std::process::exit(status)
+    Ok(status)
 }
 
 /// Finds the missing types of a program that was compiled before.

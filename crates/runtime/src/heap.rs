@@ -4,10 +4,12 @@
 //! it back takes a few instructions. A program has a single heap and a single thread, so no locks
 //! are needed.
 
+use crate::clib;
 use crate::memory::Mapping;
-use alloc::alloc::{Layout, alloc, alloc_zeroed, dealloc, handle_alloc_error, realloc};
+use alloc::alloc::{Layout, handle_alloc_error};
 use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
+use alloc::vec::Vec;
 use core::mem::{MaybeUninit, offset_of};
 use core::ptr::null_mut;
 
@@ -38,8 +40,27 @@ pub struct Heap {
     next: usize,
     end: usize,
     chunk: usize,
-    /// Only debug builds have this.
-    watched: Option<Box<Watched>>,
+    /// Only a program that runs inside the compiler has to return its memory to the process.
+    storage: Option<Box<Storage>>,
+}
+
+#[derive(Default)]
+struct Storage {
+    chunks: Vec<Mapping>,
+    /// Large pieces can outlive the stack if the program stops early. The C allocator
+    /// already knows their sizes, so each entry only needs an address.
+    large: BTreeSet<usize>,
+    /// Only debug builds also check that the program gives back the small pieces.
+    small: Option<Box<Watched>>,
+}
+
+impl Drop for Storage {
+    fn drop(&mut self) {
+        for &address in &self.large {
+            // SAFETY: only live allocations from the C allocator remain.
+            unsafe { clib::free(address as *mut _) };
+        }
+    }
 }
 
 /// What a debug build knows about the pieces, for finding leaks.
@@ -52,7 +73,7 @@ struct Watched {
 
 impl Heap {
     pub const fn new() -> Heap {
-        Heap { free: [null_mut(); SIZES], next: 0, end: 0, chunk: 0, watched: None }
+        Heap { free: [null_mut(); SIZES], next: 0, end: 0, chunk: 0, storage: None }
     }
 
     /// The offset of the address of the first free piece for so many bytes.
@@ -63,25 +84,44 @@ impl Heap {
 
     /// The number of pieces in use, in a debug build.
     pub fn used(&self) -> usize {
+        let Some(storage) = &self.storage else { return 0 };
         // Compiled code always takes the first of two that are ready, but maybe not the second.
         let ready = self.free.iter().filter(|first| !first.is_null()).count();
-        self.watched.as_ref().map_or(0, |watched| watched.used.len() - ready)
+        storage.large.len() + storage.small.as_ref().map_or(0, |small| small.used.len() - ready)
     }
 
     /// Whether this is the address of a piece in use, in a debug build.
     pub fn has(&self, address: usize) -> bool {
-        self.watched.as_ref().is_some_and(|watched| watched.used.contains(&address))
+        self.storage.as_ref().is_some_and(|storage| {
+            storage.large.contains(&address)
+                || storage.small.as_ref().is_some_and(|small| small.used.contains(&address))
+        })
     }
 
     fn watched(&mut self) -> &mut Watched {
-        self.watched.get_or_insert_with(|| Box::new(Watched { used: BTreeSet::new(), free: [null_mut(); SIZES] }))
+        self.storage
+            .get_or_insert_default()
+            .small
+            .get_or_insert_with(|| Box::new(Watched { used: BTreeSet::new(), free: [null_mut(); SIZES] }))
     }
 
-    /// Keeps track of a piece in a debug build.
     #[inline(always)]
-    fn note(&mut self, memory: *mut u8) -> *mut u8 {
-        if cfg!(debug_assertions) {
-            self.watched().used.insert(memory as usize);
+    fn tracked(&mut self, size: usize) -> Option<&mut BTreeSet<usize>> {
+        if cfg!(standalone) {
+            None
+        } else if size > LARGEST {
+            Some(&mut self.storage.get_or_insert_default().large)
+        } else if cfg!(debug_assertions) {
+            Some(&mut self.watched().used)
+        } else {
+            None
+        }
+    }
+
+    #[inline(always)]
+    fn note(&mut self, memory: *mut u8, size: usize) -> *mut u8 {
+        if let Some(used) = self.tracked(size) {
+            used.insert(memory as usize);
         }
         memory
     }
@@ -119,11 +159,11 @@ impl Heap {
         let first = *self.first(index);
         if first.is_null() {
             let new = self.cut(index * STEP);
-            return self.note(new);
+            return self.note(new, size);
         }
         // SAFETY: only `give_back` puts pieces on the list, and it writes this first.
         *self.first(index) = unsafe { (*first).next };
-        self.note(first.cast())
+        self.note(first.cast(), size)
     }
 
     /// The same for a size that the program chose, which can be more than there is.
@@ -135,8 +175,8 @@ impl Heap {
     /// The same with zeros everywhere. Large pieces only take up space where they are touched.
     pub fn try_get_zeros(&mut self, size: usize) -> Option<*mut u8> {
         if size > LARGEST {
-            // SAFETY: the size isn't zero.
-            return self.system(unsafe { alloc_zeroed(layout(size)) });
+            // SAFETY: the size isn't zero. The C allocator aligns memory to 16 bytes.
+            return self.system(unsafe { clib::calloc(1, size) }.cast(), size);
         }
         let memory = self.get(size);
         // SAFETY: there is room for this much, and nothing else accesses it.
@@ -146,25 +186,25 @@ impl Heap {
 
     /// Memory from the system, if it has that much.
     fn large(&mut self, size: usize) -> Option<*mut u8> {
-        // SAFETY: the size isn't zero.
-        self.system(unsafe { alloc(layout(size)) })
+        // SAFETY: the size isn't zero. The C allocator aligns memory to 16 bytes.
+        self.system(unsafe { clib::malloc(size) }.cast(), size)
     }
 
-    fn system(&mut self, memory: *mut u8) -> Option<*mut u8> {
-        (!memory.is_null()).then(|| self.note(memory))
+    fn system(&mut self, memory: *mut u8, size: usize) -> Option<*mut u8> {
+        (!memory.is_null()).then(|| self.note(memory, size))
     }
 
     /// Returns memory of another size with the same contents, as far as they fit. The old memory is
     /// given back, unless there isn't enough for the new one. `memory` can be null if `old` is 0.
     pub fn resize(&mut self, memory: *mut u8, old: usize, new: usize) -> Option<*mut u8> {
         if old > LARGEST && new > LARGEST {
-            // SAFETY: `large` made it with the same layout.
-            let moved = unsafe { realloc(memory, layout(old), new) };
+            // SAFETY: this is a live allocation from the C allocator, and the size isn't zero.
+            let moved = unsafe { clib::realloc(memory.cast(), new) }.cast::<u8>();
             if moved.is_null() {
                 return None;
             }
-            self.forget(memory);
-            return Some(self.note(moved));
+            self.forget(memory, old);
+            return Some(self.note(moved, new));
         }
         self.replace(memory, old.min(new), old, new)
     }
@@ -191,10 +231,9 @@ impl Heap {
     }
 
     #[inline(always)]
-    fn forget(&mut self, memory: *mut u8) {
-        if cfg!(debug_assertions) {
-            let known = self.watched().used.remove(&(memory as usize));
-            assert!(known, "this memory was given back twice");
+    fn forget(&mut self, memory: *mut u8, size: usize) {
+        if let Some(used) = self.tracked(size) {
+            assert!(used.remove(&(memory as usize)), "this memory was given back twice");
         }
     }
 
@@ -202,8 +241,14 @@ impl Heap {
     fn cut(&mut self, size: usize) -> *mut u8 {
         if self.next + size > self.end {
             self.chunk = (self.chunk * 2).clamp(FIRST_CHUNK, LAST_CHUNK);
-            let chunk = Mapping::new(self.chunk).keep();
-            (self.next, self.end) = (chunk.start, chunk.end);
+            let chunk = Mapping::new(self.chunk);
+            let range = chunk.range();
+            (self.next, self.end) = (range.start, range.end);
+            if cfg!(standalone) {
+                chunk.keep();
+            } else {
+                self.storage.get_or_insert_default().chunks.push(chunk);
+            }
         }
         let start = self.next;
         self.next += size;
@@ -216,10 +261,10 @@ impl Heap {
     /// The memory must not be used any more.
     #[inline]
     pub unsafe fn give_back(&mut self, memory: *mut u8, size: usize) {
-        self.forget(memory);
+        self.forget(memory, size);
         if size > LARGEST {
-            // SAFETY: `large` made it with the same layout.
-            return unsafe { dealloc(memory, layout(size)) };
+            // SAFETY: this is a live allocation from the C allocator.
+            return unsafe { clib::free(memory.cast()) };
         }
         if cfg!(debug_assertions) {
             // SAFETY: the caller gave up the memory. The pattern exposes code that still reads it.
@@ -234,4 +279,28 @@ impl Heap {
 
 fn layout(size: usize) -> Layout {
     Layout::from_size_align(size, STEP).expect("nothing is that large")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LARGEST, STEP};
+    use crate::Machine;
+
+    #[test]
+    fn the_machine_owns_only_live_allocations() {
+        let mut machine = Machine::new(0, &[]);
+        let heap = &mut machine.context().heap;
+        let small = heap.get(STEP);
+        assert_eq!(heap.storage.as_ref().unwrap().chunks.len(), 1);
+        let large = heap.resize(small, STEP, 2 * LARGEST).unwrap();
+        assert!(!heap.has(small as usize));
+        let grown = heap.resize(large, 2 * LARGEST, 4 * LARGEST).unwrap();
+        assert!(heap.has(grown as usize));
+        assert_eq!(heap.used(), 1);
+        let _small = heap.resize(grown, 4 * LARGEST, STEP).unwrap();
+        assert!(!heap.has(grown as usize));
+        // When the program stops early, both kinds of memory can still be in use.
+        let other = heap.try_get_zeros(2 * LARGEST).unwrap();
+        assert!(heap.has(other as usize));
+    }
 }

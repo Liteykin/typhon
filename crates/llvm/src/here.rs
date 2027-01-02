@@ -99,7 +99,7 @@ pub fn here(f: &Function, live: &[bool], layouts: &[Layout]) -> Vec<Here> {
                 Op::SetLength(list, length) if is_list(list) => {
                     found.iter_mut().find(|h| h.list == list).is_some_and(|h| h.append(f, v, length))
                 }
-                Op::Runtime(Routine::ListGrow, _) => true,
+                Op::Runtime(Routine::ListGrow | Routine::Clean, _) => true,
                 Op::Part(..) | Op::Failed(_) | Op::Runtime(Routine::Drop, _) | Op::At(..) => true,
                 Op::Put(_, _, a, _) => whose[a.0 as usize].is_none(),
                 _ => false,
@@ -148,13 +148,19 @@ impl Translator<'_, '_> {
                 Op::Runtime(Routine::ListGrow, args) => self.f.list(args)[0],
                 _ => of,
             },
-            Op::Runtime(Routine::Drop | Routine::ListGrow, args) => self.f.list(args)[0],
+            Op::Runtime(Routine::Drop | Routine::ListGrow | Routine::Clean, args) => self.f.list(args)[0],
             _ => return false,
         };
         let Some(&here) = self.find_here(list) else { return false };
         let value = match self.f.op(v) {
             Op::Runtime(Routine::ListNew, _) if here.grows() => {
                 self.line(format_args!("store i64 {}, ptr %herelen{}", here.initial, list.0));
+                return true;
+            }
+            Op::Runtime(Routine::Clean, _) => {
+                // A switch to wide integers can copy the list before all its items are set.
+                let bytes = here.initial * here.item_size;
+                self.line(format_args!("store [{bytes} x i8] zeroinitializer, ptr %here{}, align 16", list.0));
                 return true;
             }
             Op::SetLength(_, length) => {

@@ -304,6 +304,24 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         let Type::Ref(shape) = ty else { unreachable!("this is the type of a list") };
         let number = self.int(shape.0.into());
         let list = self.routine(Routine::ListNew, &[number, length], ty);
+        if self.f.op(length) != Op::Int(0)
+            && let Layout::List(item) | Layout::Row(item) = self.program.layouts()[shape.0 as usize]
+        {
+            // Storing the first large number inspects the other integers, including any
+            // items the loop has yet to fill. An exception can also free a partial list.
+            let errors = &self.program.errors;
+            let has_ints = match item {
+                Type::Value(_) => {
+                    let mut parts = vec![];
+                    layout::parts(self.program.layouts(), item, &mut parts);
+                    parts.contains(&Type::Int)
+                }
+                _ => item == Type::Int,
+            };
+            if has_ints || (errors.catches || errors.raises) && self.holds_objects(item) {
+                self.routine(Routine::Clean, &[list], Type::Nothing);
+            }
+        }
         self.remember(list, What::Part(Part::Length), length);
         list
     }
@@ -344,7 +362,6 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             // If a value fails, only the list has to go away, and not each value before it.
             let length = self.int(items.len() as i64);
             let list = self.new_list(ty, length);
-            self.clean(list);
             for (index, &item) in items.iter().enumerate() {
                 let value = self.argument(item);
                 let place = self.int(index as i64);
@@ -928,7 +945,6 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             _ => self.at_least_zero(length),
         };
         let list = self.new_list(ty, length);
-        self.clean(list);
         self.go_over(source, &[], changes, &mut |b, item, round, _| {
             let item = body(b, item);
             b.fill(list, round.expect("the source has places"), item);

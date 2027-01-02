@@ -33,6 +33,8 @@ pub const LETTERS: u32 = 1 << 15;
 
 /// The [`place`] of the size of a text in bytes, and of its capacity.
 pub const SIZES: u32 = LETTERS + 1;
+/// The marks of a dictionary or set.
+pub const MAP_MARKS: u32 = LETTERS + 2;
 
 /// The [`place`] of the number of owners.
 pub const HEADER: u32 = 5;

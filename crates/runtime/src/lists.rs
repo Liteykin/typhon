@@ -650,6 +650,8 @@ pub fn open_gap(cx: &mut Context, list: List, index: i64) -> i64 {
     unsafe {
         let gap = start.items().add(place * size);
         gap.add(size).copy_from(gap, (length - place) * size);
+        // Storing a large integer can inspect the new item before its first field is written.
+        gap.write_bytes(0, size);
         start.set_length(length + 1);
     }
     place as i64

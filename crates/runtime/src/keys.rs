@@ -9,7 +9,7 @@ use crate::lists::List;
 use crate::maps::{self, TupleHash, hash_float, hash_int, hash_of_bytes, hash_text};
 use crate::objects::Ref;
 use crate::text::{self, Text};
-use crate::values::{Fields, Part, Place, View};
+use crate::values::{Fields, IntegerFields, Part, Place, View};
 use crate::{Context, bytes, hooks};
 use alloc::vec::Vec;
 use typhon_abi::layout::Equality;
@@ -19,8 +19,9 @@ use typhon_abi::{HASH_OF_NONE, Layout, Type};
 pub enum Way {
     /// Each one is only equal to itself.
     Itself,
+    Integers(IntegerFields),
     /// By these parts, one after the other.
-    Parts(Vec<Part>),
+    Parts(Vec<(Part, bool)>),
     /// It is `None`, or what comes after the part that says so.
     Maybe(Part),
     /// One of these, each with the number that says that it is this one, or `None` without any.
@@ -69,8 +70,23 @@ fn find_way(cx: &mut Context, number: usize) -> Way {
     match (&shape.layout, &parts[..]) {
         _ if !parts.iter().all(is_known) => Way::Long,
         (Layout::Maybe(_), &[_, part]) => Way::Maybe(part),
-        _ => Way::Parts(parts),
+        _ if let Some(fields) = IntegerFields::from_parts(&parts) => Way::Integers(fields),
+        _ => Way::Parts(parts.into_iter().map(|part| (part, identity_field(cx, part.ty()))).collect()),
     }
+}
+
+/// Inspect the layouts directly. A recursive field can lead back to the class being classified.
+fn identity_field(cx: &mut Context, ty: Type) -> bool {
+    let Type::Ref(shape) = ty else { return false };
+    let root_of = |layout: &Layout| if let Layout::Class { root, .. } = layout { Some(*root) } else { None };
+    let Some(root) = root_of(&cx.shapes()[shape.0 as usize].layout) else { return false };
+    (0..cx.shapes().len()).all(|other| {
+        let layout = &cx.shapes()[other].layout;
+        root_of(layout) != Some(root)
+            || (!hooks::decides_about_keys(cx, other)
+                && !bytes::is_it(layout)
+                && matches!(layout, Layout::Class { equality: Equality::Identity, .. }))
+    })
 }
 
 /// Numbers of any size and single bytes are never here.
@@ -145,10 +161,22 @@ fn hash_parts(cx: &mut Context, key: View, deepest: usize) -> Option<i64> {
     };
     let deepest = deepest.checked_sub(1)?;
     match how {
+        Way::Integers(parts) => {
+            let mut hash = TupleHash::default();
+            for value in parts.read(fields) {
+                hash.add(hash_int(value));
+            }
+            Some(hash.finish())
+        }
         Way::Parts(parts) => {
             let mut hash = TupleHash::default();
-            for &part in parts {
-                hash.add(hash_below(cx, fields.part(part), deepest)?);
+            for &(part, identity) in parts {
+                let field = fields.part(part);
+                if identity && let View::Object(object) = field.view() {
+                    hash.add(if object.is_none() { HASH_OF_NONE } else { hash_of_place(object) });
+                } else {
+                    hash.add(hash_below(cx, field, deepest)?);
+                }
             }
             Some(hash.finish())
         }
@@ -274,9 +302,16 @@ fn same_parts(cx: &mut Context, a: View, b: View, deepest: usize) -> Option<bool
     };
     let deepest = deepest.checked_sub(1)?;
     match how {
+        Way::Integers(parts) => Some(parts.read(x).eq(parts.read(y))),
         Way::Parts(parts) => {
-            for &part in parts {
-                if !are_same_below(cx, x.part(part), y.part(part), deepest)? {
+            for &(part, identity) in parts {
+                let (a, b) = (x.part(part), y.part(part));
+                let same = if identity && let (View::Object(a), View::Object(b)) = (a.view(), b.view()) {
+                    a == b
+                } else {
+                    are_same_below(cx, a, b, deepest)?
+                };
+                if !same {
                     return Some(false);
                 }
             }

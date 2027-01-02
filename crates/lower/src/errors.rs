@@ -406,19 +406,6 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         self.check(holds, failure);
     }
 
-    /// Empties a new list that isn't filled right away. If an exception comes in between, what
-    /// is there so far goes away along with the rest.
-    pub fn clean(&mut self, list: Val) {
-        let Type::Ref(shape) = self.f.ty(list) else { unreachable!("this is a list") };
-        let errors = &self.program.errors;
-        if let Layout::List(item) | Layout::Row(item) = self.program.layouts()[shape.0 as usize]
-            && self.holds_objects(item)
-            && (errors.catches || errors.raises)
-        {
-            self.routine(Routine::Clean, &[list], Type::Nothing);
-        }
-    }
-
     /// Where an exception from here goes, if it is one of this very class or could be any.
     fn way(&self, class: Option<u16>) -> Way {
         self.way_out_of(self.tries.len(), class)
