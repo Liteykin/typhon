@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 414 352"
+  width="414" height="352" role="img">
+<title>How much of Python works</title>
+<style>
+text { font: 15px system-ui, -apple-system, "Segoe UI", "Noto Sans", Arial, sans-serif; fill: #1f2328 }
+.title { font-size: 17px; font-weight: 600 }
+.number { font-weight: 600; text-anchor: end }
+.of { font-size: 14px; fill: #59636e; text-anchor: end }
+.note { font-size: 13px; fill: #59636e }
+.track { fill: #cce3fd }
+.line { fill: #d1d9e0 }
+.bar, circle { fill: #257de0 }
+polyline { fill: none; stroke: #59636e; stroke-width: 1.5; stroke-linejoin: round }
+</style>
+<text x="0" y="18" class="title">How much of Python works</text>
+<text x="0" y="56" class="name">Syntax</text><text x="336" y="56" class="of">105 of 105</text><text x="390" y="56" class="number">100 %</text><rect class="track" y="66" width="390" height="4" rx="2"/><rect class="bar" y="66" width="390.0" height="4" rx="2"/>
+<text x="0" y="96" class="name">Built-in functions and types</text><text x="336" y="96" class="of">76 of 76</text><text x="390" y="96" class="number">100 %</text><rect class="track" y="106" width="390" height="4" rx="2"/><rect class="bar" y="106" width="390.0" height="4" rx="2"/>
+<text x="0" y="136" class="name">Methods of built-in types</text><text x="336" y="136" class="of">242 of 242</text><text x="390" y="136" class="number">100 %</text><rect class="track" y="146" width="390" height="4" rx="2"/><rect class="bar" y="146" width="390.0" height="4" rx="2"/>
+<text x="0" y="176" class="name">Exceptions</text><text x="336" y="176" class="of">71 of 71</text><text x="390" y="176" class="number">100 %</text><rect class="track" y="186" width="390" height="4" rx="2"/><rect class="bar" y="186" width="390.0" height="4" rx="2"/>
+<text x="0" y="216" class="name">Special methods</text><text x="336" y="216" class="of">99 of 99</text><text x="390" y="216" class="number">100 %</text><rect class="track" y="226" width="390" height="4" rx="2"/><rect class="bar" y="226" width="390.0" height="4" rx="2"/>
+<text x="0" y="256" class="name">Modules with all of their names</text><text x="336" y="256" class="of">111 of 276</text><text x="390" y="256" class="number">40 %</text><rect class="track" y="266" width="390" height="4" rx="2"/><rect class="bar" y="266" width="156.8" height="4" rx="2"/>
+<text x="0" y="296" class="name">Names in modules</text><text x="336" y="296" class="of">3,735 of 6,780</text><text x="390" y="296" class="number">55 %</text><rect class="track" y="306" width="390" height="4" rx="2"/><rect class="bar" y="306" width="214.8" height="4" rx="2"/>
+<text x="0" y="334" class="note">Compared with CPython 3.15</text>
+</svg>

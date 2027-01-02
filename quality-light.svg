@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 414 352"
+  width="414" height="352" role="img">
+<title>Quality</title>
+<style>
+text { font: 15px system-ui, -apple-system, "Segoe UI", "Noto Sans", Arial, sans-serif; fill: #1f2328 }
+.title { font-size: 17px; font-weight: 600 }
+.number { font-weight: 600; text-anchor: end }
+.of { font-size: 14px; fill: #59636e; text-anchor: end }
+.note { font-size: 13px; fill: #59636e }
+.track { fill: #cce3fd }
+.line { fill: #d1d9e0 }
+.bar, circle { fill: #257de0 }
+polyline { fill: none; stroke: #59636e; stroke-width: 1.5; stroke-linejoin: round }
+</style>
+<text x="0" y="18" class="title">Quality</text>
+<text x="0" y="56" class="name">Rust code that tests reach</text><text x="390" y="56" class="number">96.9 %</text><polyline points="222.0,53.5 225.0,53.5 228.1,53.2 231.1,52.9 234.2,49.4 237.2,49.1 240.3,49.1 243.3,49.1 246.4,49.1 249.4,49.1 252.5,49.1 255.5,49.1 258.6,49.1 261.6,49.1 264.7,49.1 267.7,48.8 270.8,48.8 273.8,48.8 276.9,48.5 279.9,48.5 283.0,48.5 286.0,48.5"/><circle cx="286.0" cy="48.5" r="2"/><rect class="line" y="67.5" width="390" height="1"/>
+<text x="0" y="96" class="name">Tests that match CPython</text><text x="390" y="96" class="number">1,758</text><polyline points="222.0,98.0 225.0,98.0 228.1,96.6 231.1,95.3 234.2,89.8 237.2,86.9 240.3,86.3 243.3,85.9 246.4,85.3 249.4,85.2 252.5,85.2 255.5,85.1 258.6,84.9 261.6,84.9 264.7,84.9 267.7,84.3 270.8,84.3 273.8,84.3 276.9,84.2 279.9,84.0 283.0,84.0 286.0,84.0"/><circle cx="286.0" cy="84.0" r="2"/><rect class="line" y="107.5" width="390" height="1"/>
+<text x="0" y="136" class="name">Blocks of unsafe code</text><text x="390" y="136" class="number">367</text><polyline points="222.0,138.0 225.0,138.0 228.1,138.0 231.1,138.0 234.2,138.0 237.2,134.3 240.3,134.3 243.3,134.3 246.4,124.2 249.4,124.2 252.5,124.2 255.5,124.2 258.6,124.2 261.6,124.2 264.7,124.2 267.7,124.2 270.8,124.2 273.8,124.2 276.9,124.0 279.9,124.0 283.0,124.0 286.0,124.0"/><circle cx="286.0" cy="124.0" r="2"/><rect class="line" y="147.5" width="390" height="1"/>
+<text x="0" y="176" class="name">Largest file</text><text x="390" y="176" class="number">3,621 lines</text><polyline points="222.0,171.7 225.0,171.7 228.1,171.4 231.1,171.4 234.2,171.4 237.2,170.4 240.3,170.3 243.3,170.3 246.4,170.5 249.4,170.5 252.5,170.5 255.5,170.5 258.6,170.5 261.6,170.5 264.7,170.5 267.7,170.5 270.8,170.5 273.8,170.5 276.9,170.5 279.9,170.5 283.0,170.5 286.0,170.5"/><circle cx="286.0" cy="170.5" r="2"/><rect class="line" y="187.5" width="390" height="1"/>
+<text x="0" y="216" class="name">Instructions of 12 programs</text><text x="390" y="216" class="number">1.42 × Rust</text><polyline points="222.0,204.0 225.0,204.0 228.1,204.1 231.1,204.1 234.2,204.1 237.2,209.5 240.3,209.5 243.3,209.5 246.4,209.5 249.4,209.5 252.5,209.5 255.5,209.5 258.6,209.5 261.6,209.5 264.7,209.5 267.7,209.6 270.8,209.6 273.8,209.6 276.9,217.1 279.9,218.0 283.0,218.0 286.0,218.0"/><circle cx="286.0" cy="218.0" r="2"/><rect class="line" y="227.5" width="390" height="1"/>
+<text x="0" y="256" class="name">Instructions to run “hello”</text><text x="390" y="256" class="number">7.14 M</text><polyline points="222.0,258.0 225.0,258.0 228.1,257.8 231.1,257.8 234.2,257.8 237.2,245.1 240.3,245.1 243.3,245.1 246.4,244.5 249.4,244.5 252.5,244.5 255.5,244.5 258.6,244.5 261.6,244.5 264.7,244.5 267.7,244.0 270.8,244.0 273.8,244.0 276.9,244.0 279.9,244.0 283.0,244.0 286.0,244.0"/><circle cx="286.0" cy="244.0" r="2"/><rect class="line" y="267.5" width="390" height="1"/>
+<text x="0" y="296" class="name">A finished “hello”</text><text x="390" y="296" class="number">67.8 KB</text><polyline points="222.0,291.0 225.0,291.0 228.1,291.0 231.1,291.0 234.2,291.0 237.2,291.0 240.3,291.0 243.3,291.0 246.4,291.0 249.4,291.0 252.5,291.0 255.5,291.0 258.6,291.0 261.6,291.0 264.7,291.0 267.7,291.0 270.8,291.0 273.8,291.0 276.9,291.0 279.9,291.0 283.0,291.0 286.0,291.0"/><circle cx="286.0" cy="291.0" r="2"/><rect class="line" y="307.5" width="390" height="1"/>
+<text x="0" y="334" class="note">Measured on ARM64 Linux at 2f80b064, 2 Jan 2027</text>
+</svg>
