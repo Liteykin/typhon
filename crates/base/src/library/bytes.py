@@ -35,6 +35,8 @@ def LettersWrap(text: bytes, first: int, width: int, end: int) -> bytes: ...
 def _codec(name: str, coder: str) -> int:
     if name in ("utf-8", "utf8", "UTF-8"):
         return 0
+    if name == "ascii":
+        return 1
     codec = CodecNumber(name)
     if codec == -1:
         raise LookupError("unknown encoding: " + name)
@@ -112,9 +114,7 @@ def _bytes_decode[B: (bytes, bytearray)](data: B, encoding: str = "utf-8", error
     start = 0
     if codec == 3:
         start = 3 if data[:3] == b"\xef\xbb\xbf" else 0
-    wrong = BytesFault(data, start)
-    if codec == 1:
-        wrong = _beyond_ascii(data, start)
+    wrong = _beyond_ascii(data, start) if codec == 1 else BytesFault(data, start)
     if wrong == size:
         return BytesText(data, start, size, 1)
     parts: list[str] = []

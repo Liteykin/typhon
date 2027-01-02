@@ -40,9 +40,9 @@ pub(crate) const SMALL: Range = Range::new(-(1 << 62), (1 << 62) - 1);
 pub struct Growth {
     /// One of its own operations can have a large result.
     grows: bool,
-    /// The functions it calls, whether they get ints that aren't constants, and whether the fast
-    /// version calls them too.
-    calls: Vec<(u32, bool, bool)>,
+    /// The functions it calls, whether they get ints that aren't constants, whether the fast
+    /// version calls them too, and whether they return an int.
+    calls: Vec<(u32, bool, bool, bool)>,
     /// The module variables with ints that it reads and writes.
     loads: Vec<u32>,
     stores: Vec<u32>,
@@ -75,7 +75,12 @@ impl Growth {
             // What the fast version never does can still happen in the wide one.
             match before.op(v) {
                 Op::Call(callee, args) => {
-                    growth.calls.push((callee, before.list(args).iter().any(varies), f.op(v) == before.op(v)));
+                    growth.calls.push((
+                        callee,
+                        before.list(args).iter().any(varies),
+                        f.op(v) == before.op(v),
+                        before.ty(v) == Type::Int,
+                    ));
                 }
                 Op::Store(global, a) if varies(&a) => growth.stores.push(global),
                 Op::Load(global) if live[v.0 as usize] && f.ty(v) == Type::Int => growth.loads.push(global),
@@ -197,7 +202,7 @@ pub fn outlook(functions: &[(u32, &Growth)], hooks: &[(Hook, u32)], count: usize
         for &(function, growth) in functions {
             if growth.grows
                 || growth.makes
-                || growth.calls.iter().any(|c| c.2 && (all.leaves[c.0 as usize] || all.fills[c.0 as usize]))
+                || growth.calls.iter().any(|c| c.2 && (c.3 && all.leaves[c.0 as usize] || all.fills[c.0 as usize]))
                 || growth.loads.iter().chain(&growth.stores).any(|&g| all.globals[g as usize])
                 || runs_filling(growth)
             {
@@ -1138,7 +1143,7 @@ impl<'f> Widen<'f> {
             return self.call(routine, &args);
         }
         let failure = match routine {
-            Routine::ListNew | Routine::ListRepeat | Routine::TextRepeat => Failure::CountTooLarge,
+            Routine::ListNew | Routine::ListZeros | Routine::ListRepeat | Routine::TextRepeat => Failure::CountTooLarge,
             Routine::ListOpen
             | Routine::ListLast
             | Routine::TextPad

@@ -1072,34 +1072,20 @@ impl<'t, 'p> Translator<'t, 'p> {
 
     /// Operations on words that rarely need the routine. `None` if this one always does.
     fn word_routine(&mut self, v: Val, which: Routine, list: &[Val], args: &[String]) -> Option<()> {
+        if let Some(helper) = self.constants.word(which) {
+            let typed: Vec<String> =
+                args.iter().zip(which.params()).map(|(arg, &ty)| format!("{} {arg}", name(ty))).collect();
+            let returns = which.returns();
+            let gives = if returns == Type::Nothing { String::new() } else { format!("%v{} = ", v.0) };
+            self.line(format_args!("{gives}call {OWN} {} {helper}({})", name(returns), typed.join(", ")));
+            return Some(());
+        }
         let known = |this: &Self, index: usize| match this.f.op(list[index]) {
             Op::Unary(Unary::IntToWord, int) => this.known(int),
             _ => None,
         };
         let all: Vec<&str> = args.iter().map(|a| &**a).collect();
         let (fast, test) = match which {
-            Routine::WordAdd | Routine::WordSub | Routine::WordAnd | Routine::WordOr | Routine::WordXor => {
-                let op = match which {
-                    Routine::WordAdd => "add",
-                    Routine::WordSub => "sub",
-                    Routine::WordAnd => "and",
-                    Routine::WordOr => "or",
-                    _ => "xor",
-                };
-                let result = self.value(format_args!("{op} i64 {}, {}", args[0], args[1]));
-                let test = self.are_small(&[&args[0], &args[1], &result]);
-                (result, test)
-            }
-            Routine::WordMul => {
-                let (x, y) = (&args[0], &args[1]);
-                let both =
-                    self.value(format_args!("call {{ i64, i1 }} @llvm.smul.with.overflow.i64(i64 {x}, i64 {y})"));
-                let over = self.value(format_args!("extractvalue {{ i64, i1 }} {both}, 1"));
-                let product = self.value(format_args!("extractvalue {{ i64, i1 }} {both}, 0"));
-                let small = self.are_small(&[x, y, &product]);
-                let fits = self.value(format_args!("xor i1 {over}, true"));
-                (product, self.value(format_args!("and i1 {small}, {fits}")))
-            }
             Routine::WordShr if known(self, 1).is_some_and(|by| (0..64).contains(&by)) => {
                 let result = self.value(format_args!("ashr i64 {}, {}", args[0], args[1]));
                 (result, self.are_small(&all[..1]))
@@ -1108,35 +1094,9 @@ impl<'t, 'p> Translator<'t, 'p> {
                 self.word_divide(v, which, args, known(self, 1).filter(|by| *by > 0));
                 return Some(());
             }
-            // The difference of two small numbers always fits.
-            Routine::WordCompare => {
-                let result = self.value(format_args!("sub i64 {}, {}", args[0], args[1]));
-                (result, self.are_small(&all))
-            }
             Routine::WordToFloat => {
                 let result = self.value(format_args!("sitofp i64 {} to double", args[0]));
                 (result, self.are_small(&all))
-            }
-            Routine::WordNew | Routine::WordInto | Routine::WordAnswer => (args[0].clone(), self.are_small(&all)),
-            Routine::WordGive => {
-                let large = self.large();
-                (args[0].clone(), self.are_small(&[&args[0], &large]))
-            }
-            Routine::WordLoad
-            | Routine::WordStore
-            | Routine::WordGet
-            | Routine::WordSet
-            | Routine::WordExtra
-            | Routine::WordMore => (args[1].clone(), self.are_small(&all[1..])),
-            Routine::WordKeep | Routine::WordDrop => {
-                let small = self.are_small(&all);
-                let (rare, after) = (self.new_label("rare"), self.new_label("after"));
-                self.line(format_args!("br i1 {small}, label %{after}, label %{rare}"));
-                self.start(rare);
-                self.runtime(v, which, args);
-                self.line(format_args!("br label %{after}"));
-                self.start(after);
-                return Some(());
             }
             _ => return None,
         };
@@ -1212,8 +1172,8 @@ impl<'t, 'p> Translator<'t, 'p> {
                 ) =>
             {
                 // Most functions end with letting go of what they have. To repeat the code there
-                // costs more time to compile than it saves.
-                let is_once = self.f.depth(self.f.home(self.now)) == 0;
+                // costs more time to compile than it saves. Wide versions are cold too.
+                let is_once = self.is_wide() || self.f.depth(self.f.home(self.now)) == 0;
                 let how = if is_once { " noinline" } else { "" };
                 self.line(format_args!("call {OWN} void {loser}(ptr {}){how}", args[0]));
                 self.leave_if_large(v);

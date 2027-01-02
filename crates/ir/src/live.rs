@@ -153,7 +153,11 @@ pub(crate) fn uses_at_end(f: &Function, end: End, live: &[bool], mut each: impl 
 pub(crate) fn asked(f: &Function, v: Val) -> Option<Val> {
     match f.op(v) {
         Op::Within(index, _) if let Op::Select(_, _, plain) = f.op(index) => Some(plain),
-        Op::Runtime(Routine::ListNew, args) if let Op::Select(_, count, _) = f.op(f.list(args)[1]) => Some(count),
+        Op::Runtime(Routine::ListNew | Routine::ListZeros, args)
+            if let Op::Select(_, count, _) = f.op(f.list(args)[1]) =>
+        {
+            Some(count)
+        }
         _ => None,
     }
 }

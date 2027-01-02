@@ -642,6 +642,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
                 New | NewEmpty
                     | NewError
                     | ListNew
+                    | ListZeros
                     | ListCopy
                     | ListConcat
                     | ListRepeat

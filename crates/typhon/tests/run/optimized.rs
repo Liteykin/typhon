@@ -120,3 +120,135 @@ print(longest([\"a\", \"bcd\"]), first([\"a\" * len(\"abc\")]))
     let first = compiled(words, "first");
     assert!(first.contains("runtime Keep("), "{first}");
 }
+
+#[test]
+fn zero_lists_use_calloc_and_skip_fill_loop() {
+    let program = "\
+def zeros(n: int) -> list[int]:
+    return [0] * n
+
+def neg_zeros(n: int) -> list[float]:
+    return [-0.0] * n
+
+print(len(zeros(4)), len(neg_zeros(4)))
+";
+    let zeros = compiled(program, "zeros");
+    assert!(zeros.contains("runtime ListZeros(") && !zeros.contains("runtime ListNew("), "{zeros}");
+    let neg_zeros = compiled(program, "neg_zeros");
+    assert!(neg_zeros.contains("runtime ListNew(") && !neg_zeros.contains("runtime ListZeros("), "{neg_zeros}");
+}
+
+#[test]
+fn struct_q_pack_into_avoids_clear_and_wide_on_fast_path() {
+    let program = "\
+import struct
+
+def write_u64(buf: bytearray, at: int, value: int) -> None:
+    struct.pack_into('<Q', buf, at, value)
+
+out = bytearray(16)
+write_u64(out, 0, 42)
+print(out[:8].hex())
+";
+    let write = compiled(program, "write_u64");
+    assert!(write.contains("runtime StructWrite("), "{write}");
+    assert!(!write.contains("runtime ListSplice("), "{write}");
+    assert!(!write.contains("18446744073709551615"), "{write}");
+}
+
+#[test]
+fn heap_sift_down_bounds_and_scale_are_proven() {
+    let program = "\
+def sift_one(m: int, size: int) -> int:
+    heap = [0] * (m + 2)
+    if size <= 0:
+        return 0
+    tail = heap[size]
+    size -= 1
+    j = 1
+    while j * 2 <= size:
+        c = j * 2
+        if c < size and heap[c + 1] < heap[c]:
+            c += 1
+        if tail <= heap[c]:
+            break
+        heap[j] = heap[c]
+        j = c
+    heap[j] = tail
+    return heap[1]
+
+def sift_zero(heap: list[int]) -> int:
+    first, item = heap[0], heap.pop()
+    size, at = len(heap), 0
+    if size == 0:
+        return first
+    while True:
+        down = 2 * at + 1
+        if down >= size:
+            break
+        if down + 1 < size and heap[down + 1] < heap[down]:
+            down += 1
+        if item <= heap[down]:
+            break
+        heap[at] = heap[down]
+        at = down
+    heap[at] = item
+    return first
+
+print(sift_one(5, 3), sift_zero([1, 3, 2, 5, 4]))
+";
+    let one = compiled(program, "sift_one");
+    // Only `tail = heap[size]` outside the sift-down loop remains unchecked.
+    assert_eq!(one.matches(" within ").count(), 1, "{one}");
+    assert!(!one.contains("*!"), "{one}");
+    let zero = compiled(program, "sift_zero");
+    // Only `heap[0]` before `heap.pop()` remains unchecked.
+    assert_eq!(zero.matches(" within ").count(), 1, "{zero}");
+    assert!(!zero.contains("*!"), "{zero}");
+}
+
+#[cfg(unix)]
+#[test]
+fn wide_functions_share_word_helpers() {
+    let program = "\
+import sys
+
+def work(n: int) -> int:
+    total = 0
+    for i in range(n):
+        total = total + i * 3 - 1
+    return total
+
+print(work(len(sys.argv) + 10))
+";
+    let file = Temporary::new("optimized-wide-words.py");
+    file.write(program);
+    let text = text_for_clang(&file.0);
+    assert!(text.contains("define internal fastcc i64 @word_WordAdd("), "{text}");
+    let wide: String = text
+        .split("\ndefine ")
+        .filter(|part| part.lines().next().is_some_and(|line| line.contains(" @w") && !line.contains(" @word_")))
+        .collect();
+    assert!(wide.contains("@word_WordAdd("), "{wide}");
+    assert!(!wide.contains("@typhon_WordAdd("), "{wide}");
+}
+
+#[test]
+fn equality_chain_does_not_exhaust_bounds_proof() {
+    let program = "\
+def sum_four(a: list[int], b: list[int], c: list[int], d: list[int]) -> int:
+    n = len(a)
+    if len(b) != n or len(c) != n or len(d) != n:
+        return 0
+    if len(b) != len(c) or len(c) != len(d) or len(d) != len(a):
+        return 0
+    total = 0
+    for i in range(n):
+        total += a[i] + b[i] + c[i] + d[i]
+    return total
+
+print(sum_four([1, 2], [3, 4], [5, 6], [7, 8]))
+";
+    let ir = compiled(program, "sum_four");
+    assert!(!ir.contains(" within "), "{ir}");
+}

@@ -84,10 +84,12 @@ pub struct Position {
     text: usize,
     character: usize,
     byte: usize,
+    /// This many ASCII characters start here. Both ends are known byte boundaries.
+    ascii: usize,
 }
 
 impl Position {
-    pub const NONE: Position = Position { text: 0, character: 0, byte: 0 };
+    pub const NONE: Position = Position { text: 0, character: 0, byte: 0, ascii: 0 };
 }
 
 /// What the runtime keeps for programs with text.
@@ -180,20 +182,28 @@ impl Text {
         }
     }
 
-    /// The same if this place was the last one, or comes right after it. Most go through a text one
-    /// character after the other, or look at the same one again.
+    /// One UTF-8 character elsewhere in a text needn't slow down each ASCII character.
+    /// Keep a short run of known byte offsets, including the boundary just after it.
     #[inline(always)]
     fn near_byte_of(self, cx: &mut Context, place: usize) -> Option<usize> {
         let position = &mut cx.position;
-        let ahead = place.wrapping_sub(position.character);
-        if position.text != self.address() || ahead > 1 {
+        if position.text != self.address() {
             return None;
         }
-        // The first byte of a character says how many there are, by its highest bits.
-        let first = self.str().as_bytes().get(position.byte).map_or(0, |byte| byte.leading_ones());
-        position.byte += ahead * first.max(1) as usize;
+        let ahead = place.wrapping_sub(position.character);
+        if ahead <= position.ascii {
+            return Some(position.byte + ahead);
+        }
+        if ahead != position.ascii + 1 {
+            return None;
+        }
+        let bytes = self.str().as_bytes();
+        let last = position.byte + position.ascii;
+        let next = last + bytes.get(last)?.leading_ones().max(1) as usize;
+        position.byte = next;
         position.character = place;
-        Some(position.byte)
+        position.ascii = ascii_in(&bytes[next..], 64).len();
+        Some(next)
     }
 
     #[inline(never)]
@@ -204,13 +214,14 @@ impl Text {
         }
         let position = &mut cx.position;
         if position.text != self.address() || position.character.abs_diff(place) > place {
-            *position = Position { text: self.address(), character: 0, byte: 0 };
+            *position = Position { text: self.address(), character: 0, byte: 0, ascii: 0 };
         }
         if position.character.abs_diff(place) > self.length() - place {
             (position.character, position.byte) = (self.length(), self.size());
         }
         position.byte = self.next_to(position.byte, position.character, place);
         position.character = place;
+        position.ascii = 0;
         position.byte
     }
 
@@ -226,6 +237,11 @@ impl Text {
     pub fn between<'t>(self, cx: &mut Context, start: usize, stop: usize) -> &'t str {
         if self.is_ascii() {
             return &self.str()[start..stop];
+        }
+        let p = &cx.position;
+        if p.text == self.address() && start >= p.character && stop <= p.character + p.ascii {
+            let offset = p.byte - p.character;
+            return &self.str()[offset + start..offset + stop];
         }
         // Whoever cuts a piece out goes on at its end, and has mostly just been there.
         let end = self.byte_of(cx, stop);

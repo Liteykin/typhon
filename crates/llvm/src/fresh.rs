@@ -10,11 +10,11 @@
 //! call: only its result is known to be apart from all other objects, and a loop that changes the
 //! object can keep it in registers because of that.
 
-use crate::module::{Constants, OWN, RUNTIME};
+use crate::module::{Constants, OWN, RUNTIME, name};
 use std::fmt::Write;
 use typhon_ir::layout::{self, BYTES, FOREVER, Layout, NOTED, OWNERS, ROOM};
-use typhon_ir::{Shape, Type, place};
-use typhon_runtime::{LARGEST_PIECE, LAST_TEXT, PIECE, WANTS_SEARCH, free_pieces};
+use typhon_ir::{Routine, Shape, Type, place};
+use typhon_runtime::{LARGE, LARGEST_PIECE, LAST_TEXT, PIECE, WANTS_SEARCH, free_pieces};
 
 /// Accesses to memory before this and after it stay apart. An object can start where another one
 /// was, and LLVM takes the attributes of different classes for different places.
@@ -25,6 +25,7 @@ const BARRIER: &str = "call void asm sideeffect \"\", \"r\"(ptr %o) nounwind mem
 pub struct Fresh {
     makes: Vec<u16>,
     frees: Vec<u16>,
+    words: Vec<Routine>,
 }
 
 impl Constants<'_> {
@@ -173,6 +174,25 @@ done:
         );
         code
     }
+
+    /// A shared helper for a word routine that rarely needs the runtime. Wide functions call this
+    /// instead of repeating the small-word check and fallback branch at every operation.
+    pub fn word(&mut self, which: Routine) -> Option<String> {
+        let body = word_body(which)?;
+        if !self.fresh.words.contains(&which) {
+            self.fresh.words.push(which);
+            let names = ["%a", "%b"];
+            let params: Vec<String> =
+                which.params().iter().zip(names).map(|(&ty, n)| format!("{} {n}", name(ty))).collect();
+            let _ = write!(
+                self.functions,
+                "define internal {OWN} {} @word_{which:?}({}) cold noinline #0 {{\n{body}}}\n\n",
+                name(which.returns()),
+                params.join(", "),
+            );
+        }
+        Some(format!("@word_{which:?}"))
+    }
 }
 
 /// The same function for a text, whose only mark says that it is a part of the program.
@@ -247,4 +267,95 @@ fn header(shape: u16) -> i64 {
 
 fn context(offset: usize) -> String {
     format!("getelementptr (i8, ptr @typhon_context, i64 {offset})")
+}
+
+/// The body of a shared helper for a word routine that never fails.
+fn word_body(which: Routine) -> Option<String> {
+    let names = ["%a", "%b"];
+    let args: String = which.params().iter().zip(names).map(|(&ty, n)| format!(", {} {n}", name(ty))).collect();
+    let returns = name(which.returns());
+    let mut code = String::new();
+    let (test, fast) = match which {
+        Routine::WordAdd | Routine::WordSub | Routine::WordAnd | Routine::WordOr | Routine::WordXor => {
+            let op = match which {
+                Routine::WordAdd => "add",
+                Routine::WordSub => "sub",
+                Routine::WordAnd => "and",
+                Routine::WordOr => "or",
+                _ => "xor",
+            };
+            let _ = writeln!(code, "  %r = {op} i64 %a, %b");
+            code += &small_test(&["%a", "%b", "%r"]);
+            ("%small", Some("%r"))
+        }
+        Routine::WordMul => {
+            code += "  %both = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %a, i64 %b)\n\
+                     \x20 %over = extractvalue { i64, i1 } %both, 1\n\
+                     \x20 %r = extractvalue { i64, i1 } %both, 0\n";
+            code += &small_test(&["%a", "%b", "%r"]);
+            code += "  %fits = xor i1 %over, true\n  %ok = and i1 %small, %fits\n";
+            ("%ok", Some("%r"))
+        }
+        Routine::WordCompare => {
+            code += "  %r = sub i64 %a, %b\n";
+            code += &small_test(&["%a", "%b"]);
+            ("%small", Some("%r"))
+        }
+        Routine::WordNew | Routine::WordInto | Routine::WordAnswer => {
+            code += &small_test(&["%a"]);
+            ("%small", Some("%a"))
+        }
+        Routine::WordGive => {
+            let _ = writeln!(code, "  %large = load i64, ptr {}", context(LARGE));
+            code += &small_test(&["%a", "%large"]);
+            ("%small", Some("%a"))
+        }
+        Routine::WordLoad
+        | Routine::WordStore
+        | Routine::WordGet
+        | Routine::WordSet
+        | Routine::WordExtra
+        | Routine::WordMore => {
+            code += &small_test(&["%b"]);
+            ("%small", Some("%b"))
+        }
+        Routine::WordKeep | Routine::WordDrop => {
+            code += &small_test(&["%a"]);
+            ("%small", None)
+        }
+        _ => return None,
+    };
+    let _ = match fast {
+        Some(fast) => write!(
+            code,
+            "  br i1 {test}, label %fast, label %slow, !prof !1\n\
+             fast:\n  ret {returns} {fast}\n\
+             slow:\n  %s = call {RUNTIME}{returns} @typhon_{which:?}(ptr @typhon_context{args}) cold\n  ret {returns} %s\n"
+        ),
+        None => write!(
+            code,
+            "  br i1 {test}, label %fast, label %slow, !prof !1\n\
+             fast:\n  ret void\n\
+             slow:\n  call {RUNTIME}void @typhon_{which:?}(ptr @typhon_context{args}) cold\n  ret void\n"
+        ),
+    };
+    Some(code)
+}
+
+/// Tests whether every word in `words` is a small inline integer (`%small`).
+fn small_test(words: &[&str]) -> String {
+    let offset = 1i64 << 62;
+    let mut code = String::new();
+    let mut all = String::new();
+    for (index, word) in words.iter().enumerate() {
+        let _ = writeln!(code, "  %m{index} = add i64 {word}, {offset}");
+        if index == 0 {
+            all = "%m0".into();
+        } else {
+            let _ = writeln!(code, "  %o{index} = or i64 {all}, %m{index}");
+            all = format!("%o{index}");
+        }
+    }
+    let _ = writeln!(code, "  %small = icmp sge i64 {all}, 0");
+    code
 }

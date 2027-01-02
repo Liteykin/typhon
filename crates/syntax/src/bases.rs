@@ -35,6 +35,9 @@ pub(crate) struct Bases {
     /// The copies, by the class that is written and the base that it has there.
     copies: HashMap<(u32, Option<u32>), u32>,
     problems: Vec<Diagnostic>,
+    /// Set by `line`, which may inspect a class before it is added to `tree.classes` and ignores
+    /// diagnostics (`settle` reports them once every class is in place).
+    silent: bool,
 }
 
 impl Bases {
@@ -59,7 +62,8 @@ impl Bases {
 
     /// The classes in which Python looks for something of a class: itself, and all above it.
     pub fn line(tree: &Tree, class: u32) -> Vec<u32> {
-        match Bases::default().order(tree, class) {
+        let mut bases = Bases { silent: true, ..Bases::default() };
+        match bases.order(tree, class) {
             Some(order) => {
                 order.iter().filter_map(|one| if let Above::Class(one) = one { Some(*one) } else { None }).collect()
             }
@@ -91,8 +95,10 @@ impl Bases {
             });
         }
         if let Some(twice) = (1..bases.len()).find(|&at| bases[..at].contains(&bases[at])) {
-            let title = format!("duplicate base class {}", tree.name_above(bases[twice]));
-            self.problems.push(Diagnostic::new("E0304", title, tree.span_of_base(class, twice), ""));
+            if !self.silent {
+                let title = format!("duplicate base class {}", tree.name_above(bases[twice]));
+                self.problems.push(Diagnostic::new("E0304", title, tree.span_of_base(class, twice), ""));
+            }
             return None;
         }
         left.push(bases);
@@ -101,11 +107,13 @@ impl Bases {
             left.retain(|line| !line.is_empty());
             let is_free = |next: &Above| left.iter().all(|line| !line[1..].contains(next));
             let Some(next) = left.iter().map(|line| line[0]).find(is_free) else {
-                let is_base = |above: Above, class: Above| match (above, class) {
-                    (Above::Class(above), Above::Class(class)) => self.is_above(above, class),
-                    (above, _) => !matches!(above, Above::Class(_)),
-                };
-                self.problems.push(tree.no_order(class, left, is_base));
+                if !self.silent {
+                    let is_base = |above: Above, class: Above| match (above, class) {
+                        (Above::Class(above), Above::Class(class)) => self.is_above(above, class),
+                        (above, _) => !matches!(above, Above::Class(_)),
+                    };
+                    self.problems.push(tree.no_order(class, left, is_base));
+                }
                 return None;
             };
             left.iter_mut().filter(|line| line[0] == next).for_each(|line| _ = line.remove(0));
@@ -114,15 +122,20 @@ impl Bases {
         if order.last() != Some(&Above::Object) {
             order.push(Above::Object);
         }
-        if let Some(problem) = self.two_kinds(tree, class, &order) {
-            self.problems.push(problem);
+        if let Some((first, second, at)) = self.two_kinds(tree, class, &order) {
+            if !self.silent {
+                let names =
+                    [first, second].map(|one| tree.name(tree.classes[one as usize].name).trim_start_matches('_'));
+                let title = format!("`{}` and `{}` can't be the base of one class", names[0], names[1]);
+                self.problems.push(Diagnostic::new("E0304", title, tree.span_of_base(class, at), ""));
+            }
             return None;
         }
         Some(order)
     }
 
     /// An object can only be of one built-in type, or an exception.
-    fn two_kinds(&self, tree: &Tree, class: u32, order: &[Above]) -> Option<Diagnostic> {
+    fn two_kinds(&self, tree: &Tree, class: u32, order: &[Above]) -> Option<(u32, u32, usize)> {
         // The class that comes next isn't among them yet.
         let of_library = |one: u32| (one as usize) < tree.classes.len() && tree.is_only_base(one);
         let is_kind = |one: u32| one == 0 || of_library(one);
@@ -136,9 +149,7 @@ impl Bases {
             _ => false,
         };
         let at = tree.written_bases(class).position(|base| has(second, tree.above(class, base)))?;
-        let names = [first, second].map(|one| tree.name(tree.classes[one as usize].name).trim_start_matches('_'));
-        let title = format!("`{}` and `{}` can't be the base of one class", names[0], names[1]);
-        Some(Diagnostic::new("E0304", title, tree.span_of_base(class, at), ""))
+        Some((first, second, at))
     }
 
     fn is_above(&self, above: u32, class: u32) -> bool {

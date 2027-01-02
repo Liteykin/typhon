@@ -88,7 +88,7 @@ fn cost(program: &Program, ir: &Function, routine: Routine, args: &[Val], result
         FloorDivide | Remainder => "calls C's `fmod`, because rounding down is exact in Python",
 
         New | NewEmpty => "makes an object",
-        ListNew => "makes a list",
+        ListNew | ListZeros => "makes a list",
         ListCopy => "copies the whole list",
         ListSlice => "copies these items into a new list",
         ListConcat => "copies both lists into a new one",

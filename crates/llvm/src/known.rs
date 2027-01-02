@@ -84,7 +84,7 @@ fn changes(f: &Function, op: Op, layouts: &[Layout], is_new: impl Fn(Val) -> boo
 }
 
 fn is_made_here(f: &Function, list: Val) -> bool {
-    matches!(f.op(list), Op::Runtime(Routine::ListNew, _))
+    matches!(f.op(list), Op::Runtime(Routine::ListNew | Routine::ListZeros, _))
 }
 
 impl Lists {

@@ -1,0 +1,9 @@
+error[E0304]: Cannot create a consistent method resolution order (MRO) for bases A, B
+   --> tests/errors/enums/no_order.py:14:7
+    |
+ 14 | class C(A, B):
+    |       ^
+    |
+help: `B` has to come before `A`, which is its own base
+
+1 error in tests/errors/enums/no_order.py

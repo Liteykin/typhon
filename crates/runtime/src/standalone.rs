@@ -317,6 +317,7 @@ mod rust {
     #[cfg_attr(windows, link(name = "ucrtbase", kind = "raw-dylib"))]
     unsafe extern "C" {
         fn malloc(size: usize) -> *mut c_void;
+        fn calloc(count: usize, size: usize) -> *mut c_void;
         fn realloc(memory: *mut c_void, size: usize) -> *mut c_void;
         fn free(memory: *mut c_void);
     }
@@ -353,6 +354,22 @@ mod rust {
                 }
                 *first = piece.cast::<*mut u8>().read();
                 piece
+            }
+        }
+
+        #[inline(never)]
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            // SAFETY: large pieces come straight from `calloc`, so the OS hands back zero pages on
+            // demand; small cached pieces are zeroed in place.
+            unsafe {
+                if list_for(layout.size()).is_none() {
+                    return calloc(1, layout.size()).cast();
+                }
+                let memory = self.alloc(layout);
+                if !memory.is_null() {
+                    memory.write_bytes(0, layout.size());
+                }
+                memory
             }
         }
 

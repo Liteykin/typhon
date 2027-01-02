@@ -181,29 +181,49 @@ impl Item {
         }
     }
 
-    /// The statements that write `value` into `to`.
-    fn write(self, at: &str, value: &str, is_little: bool, indent: &str, text: &mut String) {
+    /// The statements that write `value` into `to`. If `clear` is set, the buffer wasn't cleared
+    /// upfront, so an error clears that many remaining bytes from `at` before raising.
+    fn write(self, at: &str, value: &str, is_little: bool, clear: Option<&str>, indent: &str, text: &mut String) {
         let is_little = is_little as i32;
-        let line = match self {
+        let left = clear.unwrap_or("0");
+        match self {
             Item::Number { letter, size, is_signed } => {
                 let bits = 8 * size as u32 - is_signed as u32;
+                if bits == 64 {
+                    let _ = writeln!(text, "{indent}if 0 <= {value} <= 9223372036854775807:");
+                    let _ = writeln!(text, "{indent}    StructWrite(to, {at}, 8, {is_little}, {value})");
+                    let _ = writeln!(text, "{indent}else:");
+                    let _ = writeln!(
+                        text,
+                        "{indent}    _write_unsigned(to, {at}, {is_little}, \"{letter}\", {value}, {left})"
+                    );
+                    return;
+                }
                 let highest = u64::MAX >> (64 - bits);
                 let lowest = if is_signed { -(highest as i128) - 1 } else { 0 };
                 let _ = writeln!(text, "{indent}if not {lowest} <= {value} <= {highest}:");
-                let _ = writeln!(text, "{indent}    _out_of_range(\"{letter}\", \"{lowest}\", \"{highest}\")");
-                if bits == 64 {
-                    format!("_write_large(to, {at}, {is_little}, {value})")
-                } else {
-                    format!("StructWrite(to, {at}, {size}, {is_little}, {value})")
+                if let Some(left) = clear {
+                    let _ = writeln!(text, "{indent}    _clear(to, {at}, {left})");
                 }
+                let _ = writeln!(text, "{indent}    _out_of_range(\"{letter}\", \"{lowest}\", \"{highest}\")");
+                let _ = writeln!(text, "{indent}StructWrite(to, {at}, {size}, {is_little}, {value})");
             }
-            Item::Real { size } => format!("_write_float(to, {at}, {size}, {is_little}, {value})"),
-            Item::Truth => format!("StructWrite(to, {at}, 1, 1, 1 if {value} else 0)"),
-            Item::Char => format!("_write_char(to, {at}, {value})"),
-            Item::Text { size } => format!("_write_text(to, {at}, {size}, {value})"),
-            Item::Counted { size } => format!("_write_counted(to, {at}, {size}, {value})"),
-        };
-        let _ = writeln!(text, "{indent}{line}");
+            Item::Real { size } => {
+                let _ = writeln!(text, "{indent}_write_float(to, {at}, {size}, {is_little}, {value}, {left})");
+            }
+            Item::Truth => {
+                let _ = writeln!(text, "{indent}StructWrite(to, {at}, 1, 1, 1 if {value} else 0)");
+            }
+            Item::Char => {
+                let _ = writeln!(text, "{indent}_write_char(to, {at}, {value}, {left})");
+            }
+            Item::Text { size } => {
+                let _ = writeln!(text, "{indent}_write_text(to, {at}, {size}, {value})");
+            }
+            Item::Counted { size } => {
+                let _ = writeln!(text, "{indent}_write_counted(to, {at}, {size}, {value})");
+            }
+        }
     }
 }
 
@@ -284,6 +304,20 @@ impl Format {
         self.count() > MOST_VALUES
     }
 
+    /// Whether every byte is overwritten by a fixed-width item that can only fail in its own check.
+    /// Such formats skip clearing the whole region up front in `pack_into`, and clear the tail on
+    /// error instead.
+    fn is_dense(&self) -> bool {
+        let mut at = 0;
+        for run in &self.runs {
+            if run.at != at || !matches!(run.item, Item::Number { .. } | Item::Real { .. } | Item::Char) {
+                return false;
+            }
+            at += run.count * run.size;
+        }
+        self.size > 0 && at == self.size
+    }
+
     /// The items of a format that isn't long, with their places.
     fn items(&self) -> Vec<(Item, usize)> {
         self.runs.iter().flat_map(|run| (0..run.count).map(|at| (run.item, run.at + at * run.size))).collect()
@@ -296,6 +330,7 @@ impl Format {
         let result = self.result();
         self.write_reading(number, &result, text);
         self.write_writing(number, text);
+        let clear_upfront = if self.is_dense() { String::new() } else { format!("    _clear(buffer, at, {size})\n") };
         for Values { types, each, all, given } in &ways {
             let check = |function: &str| match all.is_empty() {
                 true => String::new(),
@@ -309,8 +344,7 @@ impl Format {
     return bytes(to)
 def _pack_into_{number}{types}(format: str, buffer: bytearray, offset: int{each}, /{all}) -> None:
 {}    at = _start(len(buffer), offset, {size}, True)
-    _clear(buffer, at, {size})
-    _put_{number}(buffer, at{given})
+{clear_upfront}    _put_{number}(buffer, at{given})
 ",
                 check("pack"),
                 check("pack_into"),
@@ -409,13 +443,15 @@ class _Struct_{number}(Struct):
 
     /// The function that writes them.
     fn write_writing(&self, number: usize, text: &mut String) {
+        let dense = self.is_dense();
         if let ([run], true) = (&self.runs[..], self.is_long()) {
             let kind = run.item.param();
             let types = if kind == "T" { "[T]" } else { "" };
             let _ =
                 writeln!(text, "def _put_{number}{types}(to: bytearray, at: int, values: tuple[{kind}, ...]) -> None:");
             let _ = writeln!(text, "    place = at + {}\n    for value in values:", run.at);
-            run.item.write("place", "value", self.is_little, "        ", text);
+            let clear = dense.then(|| format!("at + {} - place", self.size));
+            run.item.write("place", "value", self.is_little, clear.as_deref(), "        ", text);
             let _ = writeln!(text, "        place += {}", run.size);
             return;
         }
@@ -423,7 +459,8 @@ class _Struct_{number}(Struct):
         let Values { types, each, .. } = Values::each(&items);
         let _ = writeln!(text, "def _put_{number}{types}(to: bytearray, at: int{each}) -> None:");
         for (index, (item, at)) in items.iter().enumerate() {
-            item.write(&format!("at + {at}"), &format!("v{index}"), self.is_little, "    ", text);
+            let clear = dense.then(|| (self.size - *at).to_string());
+            item.write(&format!("at + {at}"), &format!("v{index}"), self.is_little, clear.as_deref(), "    ", text);
         }
         if items.is_empty() {
             text.push_str("    pass\n");

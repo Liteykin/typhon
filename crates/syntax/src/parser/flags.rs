@@ -71,9 +71,13 @@ impl<'a> Parser<'a> {
         let before = &self.members.as_ref().expect("an enum is being read").all;
         let known: Option<Vec<i64>> = before.iter().map(|member| member.known).collect();
         let Some(known) = known else {
-            let problem =
-                Diagnostic::unsupported("`auto()` after a value that has to be computed is", Span::new(lo, self.last));
-            return Err(Box::new(problem.help("write the value")));
+            // Computed members already have a saved value. Their union has the same highest
+            // bit as the largest member, even if the last member is smaller.
+            let previous: Vec<_> = before.iter().map(|member| member.value).collect();
+            let values: Vec<_> = previous.into_iter().map(|value| self.value_again(value)).collect();
+            let list = self.list_expr(&values, lo);
+            let all = self.flag_call("_flag_all", &[list], lo);
+            return Ok(self.flag_call("_flag_above", &[all], lo));
         };
         let bits = known.into_iter().max().map_or(0, |most| 64 - most.unsigned_abs().leading_zeros());
         if bits > 62 {

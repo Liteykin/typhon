@@ -79,7 +79,7 @@ pub(crate) fn does(routine: Routine) -> Does {
         ListOpen | ListExtend | ListCopy | ListConcat | ListRepeat | ListSlice | ListReplace | ListClear | ListHide
         | ListShow | MapCopy | MapMerge | SetCombine | SetReduce => Does::Shares,
         ObjectCopy | ObjectDeepCopy => Does::Copies,
-        New | NewEmpty | ListNew | MapNew => Does::Makes,
+        New | NewEmpty | ListNew | ListZeros | MapNew => Does::Makes,
         TextSplit | TextSplitLast | TextLines => Does::Texts,
         MapPlaceInt => Does::AddsInt,
         MapPlaceRaw | MapPlaceText | MapPlaceParts | MapPlaceObject | MapPlaceWord | MapPlaceWords => Does::Adds,

@@ -566,6 +566,13 @@ pub unsafe fn new(cx: &mut Context, shape: usize, length: i64) -> Ref {
     new.0
 }
 
+/// A new list whose items are all zeros.
+pub fn zeros(cx: &mut Context, shape: usize, length: i64) -> Ref {
+    let length = usize::try_from(length).unwrap_or(usize::MAX);
+    let Some(new) = with_length(cx, shape, length) else { return too_much(cx) };
+    new.0
+}
+
 /// A list of texts that is filled one by one.
 pub struct Texts(List);
 

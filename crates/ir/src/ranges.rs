@@ -295,6 +295,9 @@ const MOST_GUESSES: usize = 32;
 /// The first number plus the second is at most the third.
 type Below = (Val, i64, Val);
 
+/// `(param, scaled, k, gap, limit)` means `param * k + gap <= limit`.
+type ScaledBelow = (Val, Val, i64, i64, Val);
+
 struct Pass<'g> {
     given: &'g [Range],
     /// Whether ints can have any size. Otherwise, an operation whose result doesn't fit has no
@@ -320,6 +323,9 @@ struct Pass<'g> {
     /// The same for the parameters of each block where ways come together: what was known on the
     /// first way. A guess is dropped unless all other ways confirm it.
     guesses: Vec<Vec<Below>>,
+    /// Scaled loop-header guesses `(param, scaled_in_header, k, gap, limit)` meaning
+    /// `param * k + gap <= limit` holds on every edge entering the header.
+    scaled_guesses: Vec<Vec<ScaledBelow>>,
     /// The walk in which the guesses of each block were made.
     guessed: Vec<u32>,
     walks: u32,
@@ -327,6 +333,8 @@ struct Pass<'g> {
     collected: Vec<bool>,
     /// Whether a loop relied on a guess in this walk that turned out to be wrong.
     dropped: bool,
+    /// Whether each operation is followed by [`Op::Failed`].
+    tested: Vec<bool>,
     /// The jumps between blocks, if the function has indexes to prove.
     edges: Option<Edges>,
     /// The operation that reads the length of each list.
@@ -370,6 +378,26 @@ fn not_below_zero(f: &Function, length: Val) -> Option<Val> {
     }
 }
 
+/// Whether `v` computes `x * k` (or `x << s`) for a literal constant `k >= 2`.
+fn scale_of_op(f: &Function, v: Val) -> Option<(Val, i64)> {
+    let Op::Binary(op, x, y) = f.op(v) else { return None };
+    if f.ty(v) != Type::Int {
+        return None;
+    }
+    match op {
+        Binary::Mul | Binary::CheckedMul => match (f.op(x), f.op(y)) {
+            (_, Op::Int(k)) if k >= 2 => Some((x, k)),
+            (Op::Int(k), _) if k >= 2 => Some((y, k)),
+            _ => None,
+        },
+        Binary::Shl | Binary::CheckedShl => match f.op(y) {
+            Op::Int(s) if (1..63).contains(&s) => Some((x, 1i64 << s)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Whether a choice between two ints takes the smaller one, or the larger one.
 fn picks_less(f: &Function, test: Val, x: Val, y: Val) -> Option<bool> {
     let Op::Compare(order, a, b) = f.op(test) else { return None };
@@ -394,6 +422,12 @@ impl<'g> Pass<'g> {
             Op::Part(Part::Length, list) => Some((list, Val(v as u32))),
             _ => None,
         };
+        let mut tested = vec![false; count];
+        for op in &f.ops {
+            if let Op::Failed(a) = *op {
+                tested[a.0 as usize] = true;
+            }
+        }
         let looping = if f.loops.is_empty() { 0 } else { count };
         Pass {
             given,
@@ -412,10 +446,12 @@ impl<'g> Pass<'g> {
             trail: vec![],
             below: vec![],
             guesses: vec![],
+            scaled_guesses: vec![],
             guessed: vec![0; f.blocks.len()],
             walks: 0,
             collected: vec![false; f.blocks.len()],
             dropped: false,
+            tested,
             edges: has_indexes.then(|| Edges::new(f)),
             lengths: f.ops.iter().enumerate().filter(|_| has_indexes).filter_map(length).collect(),
             fuel: Cell::new(0),
@@ -431,6 +467,7 @@ impl<'g> Pass<'g> {
         self.range.fill(Range::NONE);
         self.around.fill(Range::NONE);
         self.guesses.clear();
+        self.scaled_guesses.clear();
     }
 
     /// Walks over the function until nothing changes.
@@ -449,11 +486,12 @@ impl<'g> Pass<'g> {
             if carried(f).all(|p| self.range[p].within(self.incoming[p])) {
                 return;
             }
-            let (around, was, guesses) = (self.around.clone(), self.narrowing, self.guesses.clone());
+            let (around, was, guesses, scaled) =
+                (self.around.clone(), self.narrowing, self.guesses.clone(), self.scaled_guesses.clone());
             carried(f).for_each(|p| self.around[p] = self.incoming[p]);
             self.narrowing = true;
             if !self.walk_and_check(f) {
-                (self.around, self.narrowing, self.guesses) = (around, was, guesses);
+                (self.around, self.narrowing, self.guesses, self.scaled_guesses) = (around, was, guesses, scaled);
                 return;
             }
         }
@@ -479,7 +517,9 @@ impl<'g> Pass<'g> {
 
     fn walk(&mut self, f: &mut Function, last: bool, each: &mut impl FnMut(Fact)) {
         self.walks += 1;
-        self.guesses.resize(if self.edges.is_some() { f.blocks.len() } else { 0 }, vec![]);
+        let blocks = if self.edges.is_some() { f.blocks.len() } else { 0 };
+        self.guesses.resize(blocks, vec![]);
+        self.scaled_guesses.resize(blocks, vec![]);
         self.incoming.fill(Range::NONE);
         self.reached.fill(false);
         self.reached[0] = true;
@@ -587,6 +627,18 @@ impl<'g> Pass<'g> {
         for index in 0..self.guesses.get(block.0 as usize).filter(|_| !is_moving).map_or(0, Vec::len) {
             self.limit_below(self.guesses[block.0 as usize][index]);
         }
+        for index in 0..self.scaled_guesses.get(block.0 as usize).map_or(0, Vec::len) {
+            let (p, _, k, gap, limit) = self.scaled_guesses[block.0 as usize][index];
+            let lo = self.get(p).lo;
+            if lo >= 0
+                && let Some(gap) = gap.checked_add(if lo >= 1 { k - 1 } else { 0 })
+            {
+                self.below.push((p, gap, limit));
+                if !is_moving {
+                    self.limit_below((p, gap, limit));
+                }
+            }
+        }
     }
 
     fn limit_below(&mut self, (v, gap, limit): Below) {
@@ -651,36 +703,156 @@ impl<'g> Pass<'g> {
         let is_loop = self.headers[block].is_some();
         let is_first = self.guessed[block] != self.walks && (!is_loop || !self.collected[block]);
         let mut guesses = std::mem::take(&mut self.guesses[block]);
+        let mut scaled = std::mem::take(&mut self.scaled_guesses[block]);
         if is_first {
             self.guessed[block] = self.walks;
             self.collected[block] = true;
             guesses.clear();
+            scaled.clear();
             let parent = f.block(to.block).parent;
-            for (p, &arg) in ints() {
-                let known =
-                    self.below.iter().filter(|(v, ..)| self.is_same(f, *v, arg)).map(|&(_, gap, limit)| (gap, limit));
-                // For constants, the ranges are enough.
-                let itself = (!matches!(f.op(arg), Op::Int(_))).then_some((0, arg));
-                for (gap, limit) in known.chain(itself) {
-                    if f.home(limit) <= parent {
-                        guesses.push((p, gap, limit));
-                    }
-                    let same = ints().filter(|(q, a)| **a == limit && *q != p);
-                    guesses.extend(same.map(|(q, _)| (p, gap, q)));
+            let mut add_guess = |p: Val, gap: i64, limit: Val| {
+                if matches!(f.op(limit), Op::Int(_)) {
+                    return;
                 }
-                if let Op::Int(low) = f.op(arg) {
-                    let above = ints().filter(|(q, a)| *q != p && matches!(f.op(**a), Op::Int(high) if low <= high));
-                    guesses.extend(above.map(|(q, _)| (p, 0, q)));
+                if let Some(existing) = guesses.iter_mut().find(|g| g.0 == p && g.2 == limit) {
+                    existing.1 = existing.1.max(gap);
+                } else {
+                    guesses.push((p, gap, limit));
+                }
+            };
+            for (p, &arg) in ints() {
+                let mut known: Vec<(i64, Val)> = vec![];
+                let arg_const = match f.op(arg) {
+                    Op::Int(k) => Some(k),
+                    _ => None,
+                };
+                let shifted = self.exact_sum(f, arg).and_then(|(x, y, is_sub)| {
+                    let r = self.get(y);
+                    (r.lo == r.hi && (!self.endless || r.is_bounded())).then_some((x, r.lo, is_sub))
+                });
+                for &(v, gap, limit) in &self.below {
+                    let const_below = arg_const.is_some_and(|k| {
+                        matches!(f.op(v), Op::Int(m) if m == k)
+                            || !is_loop && gap > 0 && {
+                                let r = self.get(v);
+                                !r.is_empty() && (!self.endless || r.lo > i64::MIN) && k <= r.lo
+                            }
+                    });
+                    if self.is_same(f, v, arg) || const_below {
+                        known.push((gap, limit));
+                    } else if let Some((x, d, is_sub)) = shifted
+                        && self.is_same(f, v, x)
+                    {
+                        let adjusted = if is_sub { gap.checked_add(d) } else { gap.checked_sub(d) };
+                        if let Some(adjusted) = adjusted.filter(|&g| g >= 0) {
+                            known.push((adjusted, limit));
+                        }
+                    }
+                }
+                // For constants, the ranges are enough.
+                if arg_const.is_none() {
+                    known.push((0, arg));
+                }
+                if !is_loop {
+                    let direct = known.len();
+                    for index in 0..direct {
+                        let (gap, limit) = known[index];
+                        if let Some((x, y, true)) = self.exact_sum(f, limit)
+                            && self.get(y).lo >= 0
+                            && let Some(gap) = gap.checked_add(self.get(y).lo)
+                        {
+                            known.push((gap, x));
+                        }
+                    }
+                    let expanded = known.len();
+                    for index in 0..expanded {
+                        let (gap, limit) = known[index];
+                        for &(v, more, upper) in &self.below {
+                            if v == limit
+                                && let Some(total) = gap.checked_add(more)
+                            {
+                                known.push((total, upper));
+                            }
+                        }
+                    }
+                }
+                for (gap, limit) in known {
+                    if f.home(limit) <= parent {
+                        add_guess(p, gap, limit);
+                    }
+                    for (q, _) in ints().filter(|(q, a)| **a == limit && *q != p) {
+                        add_guess(p, gap, q);
+                    }
+                }
+                if let Some(low) = arg_const {
+                    for (q, _) in ints().filter(|(q, a)| *q != p && matches!(f.op(**a), Op::Int(high) if low <= high)) {
+                        add_guess(p, 0, q);
+                    }
                 }
             }
-            guesses.truncate(MOST_GUESSES);
+            if is_loop {
+                for sv in f.body(to.block) {
+                    let Some((p, k)) = scale_of_op(f, sv) else { continue };
+                    let Some((_, &arg)) = ints().find(|(param, _)| *param == p) else { continue };
+                    let arg_scaled = match f.op(arg) {
+                        Op::Int(a) => a.checked_mul(k),
+                        _ => None,
+                    };
+                    for &(v, gap, limit) in &self.below {
+                        if f.home(limit) > parent || matches!(f.op(limit), Op::Int(_)) {
+                            continue;
+                        }
+                        let matches_edge = arg_scaled.is_some_and(|ak| matches!(f.op(v), Op::Int(m) if m == ak))
+                            || self.exact_scale(f, v) == Some((arg, k));
+                        if matches_edge && !scaled.iter().any(|s| s.1 == sv && s.4 == limit) {
+                            scaled.push((p, sv, k, gap, limit));
+                        }
+                    }
+                }
+                scaled.truncate(MOST_GUESSES);
+            }
+            if guesses.len() > MOST_GUESSES {
+                // Keep strict bounds (`a + gap <= b`, gap > 0) ahead of equalities when truncating.
+                guesses.sort_by_key(|g| g.1 <= 0);
+                guesses.truncate(MOST_GUESSES);
+            }
         } else {
             let brought = |v: Val| f.params(to.block).position(|p| p == v).map_or(v, |i| args[i]);
-            let before = guesses.len();
-            guesses.retain(|&(p, gap, limit)| self.is_below(f, brought(p), gap, brought(limit)));
-            self.dropped |= is_loop && guesses.len() < before;
+            let mut changed = false;
+            guesses.retain_mut(|(p, gap, limit)| {
+                let (bp, blim) = (brought(*p), brought(*limit));
+                if self.is_below(f, bp, *gap, blim) {
+                    return true;
+                }
+                changed = true;
+                for smaller in [1, 0] {
+                    if smaller < *gap && self.is_below(f, bp, smaller, blim) {
+                        *gap = smaller;
+                        return true;
+                    }
+                }
+                false
+            });
+            self.dropped |= is_loop && changed;
+            if is_loop && !scaled.is_empty() {
+                let before_s = scaled.len();
+                scaled.retain(|&(p, _, k, gap, limit)| {
+                    let (bp, blim) = (brought(p), brought(limit));
+                    let bp_scaled = match f.op(bp) {
+                        Op::Int(a) => a.checked_mul(k),
+                        _ => None,
+                    };
+                    self.below.iter().any(|&(v, g, l)| {
+                        let same_lhs = bp_scaled.is_some_and(|ak| matches!(f.op(v), Op::Int(m) if m == ak))
+                            || self.exact_scale(f, v) == Some((bp, k));
+                        same_lhs && gap.checked_sub(g).is_some_and(|d| self.is_below(f, l, d, blim))
+                    })
+                });
+                self.dropped |= scaled.len() < before_s;
+            }
         }
         self.guesses[block] = guesses;
+        self.scaled_guesses[block] = scaled;
         self.below.truncate(mark);
     }
 
@@ -692,6 +864,24 @@ impl<'g> Pass<'g> {
             Op::Binary(Binary::Or, a, b) if !holds => self.when(f, b, false, v, self.when(f, a, false, v, range)),
             Op::Compare(order, a, b) if has_order(f.ty(a)) => {
                 let order = if holds { order } else { order.opposite() };
+                let scale = |side: Val, order: Order, other: Val| -> Option<Range> {
+                    let (x, k) = self.exact_scale(f, side)?;
+                    if x != v {
+                        return None;
+                    }
+                    let scaled = self.get(side).where_(order, self.get(other), self.endless);
+                    if scaled.is_empty() {
+                        return Some(Range::NONE);
+                    }
+                    let hi = if self.endless && scaled.hi == i64::MAX { i64::MAX } else { scaled.hi.div_euclid(k) };
+                    let lo = if self.endless && scaled.lo == i64::MIN {
+                        i64::MIN
+                    } else {
+                        let ceil = (scaled.lo as i128 + k as i128 - 1).div_euclid(k as i128);
+                        ceil.clamp(i64::MIN as i128, i64::MAX as i128) as i64
+                    };
+                    Some(range.and(Range::new(lo, hi)))
+                };
                 if v == a {
                     range.where_(order, self.get(b), self.endless)
                 } else if v == b {
@@ -704,6 +894,8 @@ impl<'g> Pass<'g> {
                     }
                     let most = square.max(0).isqrt();
                     range.and(Range::new(-most, most))
+                } else if let Some(narrowed) = scale(a, order, b).or_else(|| scale(b, order.flipped(), a)) {
+                    narrowed
                 } else {
                     range
                 }
@@ -750,11 +942,11 @@ impl<'g> Pass<'g> {
             }
             Op::Compare(_, a, b) if has_order(f.ty(a)) => {
                 self.learn_order(f, test, holds);
-                let root = match f.op(a) {
-                    Op::Binary(_, x, _) if f.op(a).is_square_of(x) => x,
-                    _ => a,
+                let inner = |side: Val| match f.op(side) {
+                    Op::Binary(_, x, _) if f.op(side).is_square_of(x) => x,
+                    _ => self.exact_scale(f, side).map_or(side, |(x, _)| x),
                 };
-                for v in [root, a, b] {
+                for v in [inner(a), inner(b), a, b] {
                     let old = self.get(v);
                     let new = self.when(f, test, holds, v, old);
                     if new != old && !new.is_empty() {
@@ -783,6 +975,7 @@ impl<'g> Pass<'g> {
             }
             // The mark of an object that lacks an attribute can be asked for twice.
             Op::Get(..) => self.narrow(test, Range::new(holds.into(), holds.into())),
+            Op::Failed(a) if !holds => self.learn_allocated(f, a),
             _ => {
                 for (v, range) in self.floats_when(f, test, holds).into_iter().flatten() {
                     let old = self.get(v);
@@ -805,21 +998,66 @@ impl<'g> Pass<'g> {
                 Order::Le => self.note_below(f, (a, 0, b)),
                 Order::Ge => self.note_below(f, (b, 0, a)),
                 Order::Eq => [(a, 0, b), (b, 0, a)].into_iter().for_each(|both| self.note_below(f, both)),
-                Order::Ne => {}
+                Order::Ne => {
+                    let (ra, rb) = (self.get(a), self.get(b));
+                    let keep = |v: Val| !matches!(f.op(v), Op::Int(n) if n != 0);
+                    if !ra.is_empty() && !rb.is_empty() {
+                        if (!self.endless || ra.lo > i64::MIN && rb.hi < i64::MAX) && ra.lo >= rb.hi && keep(b) {
+                            self.note_below(f, (b, 1, a));
+                        } else if (!self.endless || rb.lo > i64::MIN && ra.hi < i64::MAX) && rb.lo >= ra.hi && keep(a) {
+                            self.note_below(f, (a, 1, b));
+                        }
+                    }
+                }
             },
             _ => {}
         }
     }
 
-    /// If `i + 1` is below something, that says more about `i` too.
+    /// If `i + 1` or `i * 2` is below something, that says more about `i` too.
     fn note_below(&mut self, f: &Function, (a, gap, b): Below) {
         self.below.push((a, gap, b));
-        if let Some((x, y, is_difference)) = self.exact_sum(f, a) {
-            let y = self.get(y);
-            let more = if is_difference { y.hi.checked_neg() } else { Some(y.lo) };
-            if let Some(gap) = more.filter(|_| y.is_bounded()).and_then(|more| gap.checked_add(more)) {
-                self.below.push((x, gap, b));
+        let (a, gap) = match self.exact_sum(f, a) {
+            Some((x, y, is_difference)) => {
+                let y = self.get(y);
+                let more = if is_difference { y.hi.checked_neg() } else { Some(y.lo) };
+                match more.filter(|_| y.is_bounded()).and_then(|more| gap.checked_add(more)) {
+                    Some(gap) => {
+                        self.below.push((x, gap, b));
+                        (x, gap)
+                    }
+                    None => return,
+                }
             }
+            None => (a, gap),
+        };
+        if let Some((x, k)) = self.exact_scale(f, a)
+            && self.get(x).lo >= 0
+            && let Some(gap) = gap.checked_add(if self.get(x).lo >= 1 { k - 1 } else { 0 })
+        {
+            self.below.push((x, gap, b));
+        }
+    }
+
+    /// After a list allocation succeeds, its length is within [`Range::LENGTH`].
+    fn learn_allocated(&mut self, f: &Function, v: Val) {
+        let Op::Runtime(Routine::ListNew | Routine::ListZeros, args) = f.op(v) else { return };
+        let length = f.list(args)[1];
+        let mut narrow_upper = |x: Val, bound: Range| {
+            let old = self.get(x);
+            let new = old.and(bound);
+            if new != old && !new.is_empty() {
+                self.narrow(x, new);
+                for index in 0..self.below.len() {
+                    if self.below[index].2 == x && new.hi < old.hi {
+                        self.limit_below(self.below[index]);
+                    }
+                }
+            }
+        };
+        narrow_upper(length, Range::LENGTH);
+        if let Some(count) = not_below_zero(f, length) {
+            narrow_upper(count, Range::new(i64::MIN, Range::LENGTH.hi));
         }
     }
 
@@ -865,6 +1103,9 @@ impl<'g> Pass<'g> {
             self.path.push((block, [self.trail.len(), self.below.len()]));
             if let Some(guesses) = self.guesses.get(block.0 as usize) {
                 self.below.extend_from_slice(guesses);
+            }
+            if let Some(scaled) = self.scaled_guesses.get(block.0 as usize) {
+                self.below.extend(scaled.iter().map(|&(_, sv, _, gap, limit)| (sv, gap, limit)));
             }
             // With a single way in, the test on that way holds here.
             if self.jumps[block.0 as usize] == 1
@@ -1038,6 +1279,9 @@ impl<'g> Pass<'g> {
             Op::Unary(Unary::Moved, a) => self.get(a),
             // Only these routines can return `None` as an object.
             Op::Runtime(routine, list) if f.ty(v).is_ref() => {
+                if matches!(routine, Routine::ListNew | Routine::ListZeros) && !self.tested[v.0 as usize] {
+                    self.learn_allocated(f, v);
+                }
                 let is_there = match routine {
                     Routine::ErrorArguments | Routine::TupleAs => false,
                     Routine::ObjectCopy => self.get(f.list(list)[0]).lo > 0,
@@ -1120,12 +1364,13 @@ impl<'g> Pass<'g> {
     /// Whether `a + gap` is certainly at most `b`.
     fn is_below(&self, f: &Function, a: Val, gap: i64, b: Val) -> bool {
         self.fuel.set(100);
-        self.prove(f, a, gap as i128, b, 6)
+        self.prove(f, a, gap as i128, b, 6, [Val(0); 6], 0)
     }
 
     /// Proves `a + gap <= b` from the ranges, from tests on the way here, or from how the two are
     /// calculated.
-    fn prove(&self, f: &Function, a: Val, gap: i128, b: Val, depth: u32) -> bool {
+    #[allow(clippy::too_many_arguments)]
+    fn prove(&self, f: &Function, a: Val, gap: i128, b: Val, depth: u32, mut seen: [Val; 6], len: usize) -> bool {
         let (a, b) = (self.chosen(f, a), self.chosen(f, b));
         let is_known = |range: Range| !range.is_empty() && !(self.endless && !range.is_bounded());
         let (low, high) = (self.get(a), self.get(b));
@@ -1137,8 +1382,12 @@ impl<'g> Pass<'g> {
         }
         let (Some(depth), Some(fuel)) = (depth.checked_sub(1), self.fuel.get().checked_sub(1)) else { return false };
         self.fuel.set(fuel);
-        let from = |x: Val, gap: i128| self.prove(f, x, gap, b, depth);
-        let to = |x: Val, gap: i128| self.prove(f, a, gap, x, depth);
+        seen[len] = a;
+        let next = len + 1;
+        let from = |x: Val, gap: i128| {
+            !seen[..next].contains(&self.chosen(f, x)) && self.prove(f, x, gap, b, depth, seen, next)
+        };
+        let to = |x: Val, gap: i128| self.prove(f, a, gap, x, depth, seen, len);
         let least = |v: Val| Some(self.get(v).lo as i128).filter(|&lo| lo != i64::MIN as i128);
         let most = |v: Val| Some(self.get(v).hi as i128).filter(|&hi| hi != i64::MAX as i128);
         if self.below.iter().any(|&(x, more, y)| self.is_same(f, x, a) && from(y, gap - more as i128)) {
@@ -1160,7 +1409,7 @@ impl<'g> Pass<'g> {
         let by_middle = || {
             let Some((x, y)) = self.middle(f, a) else { return false };
             let from_larger = |x: Val, y: Val| {
-                let apart = [1, 0].into_iter().find(|&apart| self.prove(f, x, apart, y, depth));
+                let apart = [1, 0].into_iter().find(|&apart| self.prove(f, x, apart, y, depth, [Val(0); 6], 0));
                 apart.is_some_and(|apart| from(y, gap - apart))
             };
             from_larger(x, y) || from_larger(y, x)
@@ -1235,28 +1484,69 @@ impl<'g> Pass<'g> {
         is_known(a)
             && lists.iter().all(|&list| {
                 let length = match f.op(list) {
-                    Op::Runtime(Routine::ListNew, args) => {
+                    Op::Runtime(Routine::ListNew | Routine::ListZeros, args) => {
                         // `[x] * n` is never shorter than `n`.
                         let length = f.list(args)[1];
                         Some(not_below_zero(f, length).unwrap_or(length)).filter(|&length| is_known(length))
                     }
                     _ => self.lengths.get(&list).copied().filter(|_| is_known(list)),
                 };
-                length.is_some_and(|length| self.prove(f, a, gap, length, depth))
+                length.is_some_and(|length| self.prove(f, a, gap, length, depth, [Val(0); 6], 0))
             })
     }
 
-    /// Whether these are the same number, even if it was added up twice.
+    /// Whether these are the same number, even if it was computed twice.
     fn is_same(&self, f: &Function, a: Val, b: Val) -> bool {
-        let is_sum = |v: Val| matches!(f.op(v), Op::Binary(..));
-        let is_number = |v: Val, w: Val| v == w || self.get(v).lo == self.get(v).hi && self.get(v) == self.get(w);
+        let is_number = |v: Val, w: Val| {
+            v == w
+                || self.get(v).lo == self.get(v).hi
+                    && (!self.endless || self.get(v).is_bounded())
+                    && self.get(v) == self.get(w)
+        };
         a == b
-            || is_sum(a)
-                && is_sum(b)
+            || matches!(f.op(a), Op::Binary(..))
+                && matches!(f.op(b), Op::Binary(..))
                 && match (self.exact_sum(f, a), self.exact_sum(f, b)) {
                     (Some((x, y, how)), Some((v, w, same))) => x == v && how == same && is_number(y, w),
-                    _ => false,
+                    _ => {
+                        matches!((self.exact_scale(f, a), self.exact_scale(f, b)), (Some((x, k)), Some((v, m))) if x == v && k == m)
+                    }
                 }
+    }
+
+    /// A positive constant multiple `x * k` (or `x << s`) that doesn't wrap around.
+    fn exact_scale(&self, f: &Function, v: Val) -> Option<(Val, i64)> {
+        let Op::Binary(op, x, y) = f.op(v) else { return None };
+        if f.ty(v) != Type::Int {
+            return None;
+        }
+        let constant = |w: Val| {
+            let r = self.get(w);
+            (r.lo == r.hi && (!self.endless || r.is_bounded())).then_some(r.lo)
+        };
+        let (x, k, checked) = match op {
+            Binary::Mul | Binary::CheckedMul => {
+                let checked = op == Binary::CheckedMul;
+                if let Some(k) = constant(y).filter(|&k| k >= 2) {
+                    (x, k, checked)
+                } else {
+                    let k = constant(x).filter(|&k| k >= 2)?;
+                    (y, k, checked)
+                }
+            }
+            Binary::Shl | Binary::CheckedShl => {
+                let shift = constant(y).filter(|&s| (1..63).contains(&s))?;
+                (x, 1i64 << shift, op == Binary::CheckedShl)
+            }
+            _ => return None,
+        };
+        let a = self.get(x);
+        if a.is_empty() {
+            return None;
+        }
+        let fits = checked
+            || (!self.endless || a.is_bounded()) && a.lo.checked_mul(k).is_some() && a.hi.checked_mul(k).is_some();
+        fits.then_some((x, k))
     }
 
     /// The two numbers that `v` is halfway between.
