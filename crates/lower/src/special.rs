@@ -101,7 +101,9 @@ impl Builder<'_, '_, '_> {
     pub fn operate(&mut self, special: Special, left: Val, right: Val, sides: [Ty; 2]) -> Val {
         let is_equality = matches!(special.name, Sym::EQ | Sym::NE);
         let result = match is_equality {
-            true if special.is_partial => self.partial_equality(special.name, (left, sides[0]), (right, sides[1])),
+            true if special.is_partial || self.program.meets_foreign(special.name, sides) => {
+                self.partial_equality(special.name, (left, sides[0]), (right, sides[1]))
+            }
             true => self.own_equality(special, (left, sides[0]), (right, sides[1])),
             false => self.in_turn(special, left, right),
         };
@@ -119,13 +121,19 @@ impl Builder<'_, '_, '_> {
                 let right = b.fit(right, sure[1]);
                 b.in_turn(special, left, right)
             };
-            if !matches!(r, Ty::Maybe(_)) || special.is_swapped {
+            if !matches!(r, Ty::Maybe(_)) {
                 return there(self);
             }
             // The other side has no method if it is `None`.
             let test = self.is_none(right, false);
-            let alone = Special { other: None, ..special };
-            return self.either(test, there, |b| b.in_turn(alone, left, right));
+            let alone = match special.is_swapped {
+                true => special.other.map(|(class, name)| Special::new(class, name)),
+                false => Some(Special { other: None, ..special }),
+            };
+            return self.either(test, there, |b| match alone {
+                Some(alone) => b.in_turn(alone, left, right),
+                None => is_same(b, false),
+            });
         }
         let test = self.is_none(left, false);
         self.either(
@@ -154,18 +162,20 @@ impl Builder<'_, '_, '_> {
     }
 
     /// `==` or `!=` between objects of which only some have a method for it.
-    fn partial_equality(&mut self, name: Sym, (left, l): (Val, Ty), (right, r): (Val, Ty)) -> Val {
-        for ((value, ty), other) in [((left, l), (right, r)), ((right, r), (left, l))] {
+    pub fn partial_equality(&mut self, name: Sym, (left, l): (Val, Ty), (right, r): (Val, Ty)) -> Val {
+        let sides = [(left, l), (right, r)];
+        for (index, (value, ty)) in sides.into_iter().enumerate() {
             if let Ty::Maybe(_) = ty {
                 let sure = self.program.checked.known.sure(ty);
                 let test = self.is_none(value, false);
                 return self.either(
                     test,
                     |b| {
-                        let value = b.fit(value, b.program.machine(Some(sure)));
-                        b.partial_equality(name, (value, sure), other)
+                        let mut sides = sides;
+                        sides[index] = (b.fit(value, b.program.machine(Some(sure))), sure);
+                        b.partial_equality(name, sides[0], sides[1])
                     },
-                    |b| b.is_like_none(name, other),
+                    |b| b.is_like_none(name, sides[1 - index]),
                 );
             }
         }
@@ -201,7 +211,14 @@ impl Builder<'_, '_, '_> {
                     let is_own = b.is_instance(other.0, other.1, &[own as u16]);
                     let ask = |b: &mut Self| b.ask_one(question, function, other.0);
                     b.either(is_own, ask, |b| {
-                        let equal = b.equal_plain(object, other.0);
+                        let is_like_it = |class: &u16| known.classes[*class as usize].plain().is_some();
+                        let all: Vec<u16> = known.family(other.1).filter(is_like_it).collect();
+                        if all.is_empty() {
+                            return b.without_answer(question);
+                        }
+                        let stands = b.is_instance(other.0, other.1, &all);
+                        let compare = |b: &mut Self| b.equal_plain(object, other.0);
+                        let equal = b.either(stands, compare, |b| b.constant(Constant::Bool(false)));
                         let yes = |b: &mut Self| b.constant(Constant::Bool(name == Sym::EQ));
                         b.either(equal, yes, |b| b.without_answer(question))
                     })
@@ -238,9 +255,20 @@ impl Builder<'_, '_, '_> {
         let Question { name, sides, next } = question;
         let mut classes = self.program.checked.known.classes.iter();
         let own = if classes.any(|c| c.method(Sym::NE) == Some(function)) { Sym::NE } else { Sym::EQ };
-        let found = self.call_function(function, &[sides[next].0, other]).expect("the checker wants a value here");
+        let found = self.answer_of(function, sides[next], other);
         if !self.program.checked.declines.contains_key(&function) {
-            return self.answer_to(name, own, found);
+            let class = self.program.tree.functions[function as usize].class.expect("it is a method") as u16;
+            let (object, declared) = sides[1 - next];
+            // `None` has no answer of its own.
+            let knows = match self.f.op(object) != Op::Null && self.program.leaves_strangers(function) {
+                true => self.is_instance(object, declared, &[class]),
+                false => self.constant(Constant::Bool(true)),
+            };
+            if self.f.op(knows) == Op::Bool(true) {
+                return self.answer_to(name, own, found);
+            }
+            let is_over = self.combine(Binary::Or, &[found, knows]);
+            return self.either(is_over, |b| b.answer_to(name, own, found), |b| b.without_answer(question));
         }
         let test = self.is_none(found, false);
         let there = |b: &mut Self| {
@@ -267,7 +295,8 @@ impl Builder<'_, '_, '_> {
 
     /// What a method says about something that this version can't give it.
     fn never_equal(&mut self, question: Question, function: u32) -> Val {
-        if self.program.checked.unsure.contains(&function) {
+        let kinds = self.program.kinds_refused(function);
+        if kinds & kind::OBJECT != 0 {
             let tree = self.program.tree;
             // Nothing in the code asks what a routine wants to know.
             let is_asked = self.f.frames[0].function != HOOK;
@@ -276,11 +305,27 @@ impl Builder<'_, '_, '_> {
                 let never = b.constant(Constant::Bool(false));
                 b.check(never, Failure::OtherEqual);
             });
+        } else if kinds & kind::ASKED != 0 {
+            let none = self.zero(self.program.whole.signatures[function as usize].params[1]);
+            return self.ask_one(question, function, none);
         }
-        match self.program.checked.declines.contains_key(&function) {
+        match self.program.leaves_strangers(function) {
             true => self.without_answer(question),
             false => self.constant(Constant::Bool(question.name != Sym::EQ)),
         }
+    }
+
+    /// What an `__eq__` or `__ne__` returns, which can have more parameters with a default.
+    pub fn answer_of(&mut self, function: u32, (object, class): (Val, u16), other: Val) -> Val {
+        let values = self.complete(function, class, object, &[Some(other)]);
+        self.call_function(function, &values).expect("the checker wants a value here")
+    }
+
+    /// What a `__hash__` returns, which can have parameters with a default.
+    pub fn hash_by(&mut self, function: u32, object: Val) -> Option<Val> {
+        let class = self.program.tree.functions[function as usize].class.expect("it is a method") as u16;
+        let values = self.complete(function, class, object, &[]);
+        self.call_function(function, &values)
     }
 
     /// Calls an `__eq__`. `unknown` is for `NotImplemented`.
@@ -291,7 +336,8 @@ impl Builder<'_, '_, '_> {
         other: Val,
         unknown: impl FnOnce(&mut Self) -> Val,
     ) -> Val {
-        let found = self.call_function(function, &[object, other]).expect("the checker wants a value here");
+        let class = self.program.tree.functions[function as usize].class.expect("it is a method") as u16;
+        let found = self.answer_of(function, (object, class), other);
         if !self.program.checked.declines.contains_key(&function) {
             return found;
         }
@@ -598,7 +644,7 @@ impl Builder<'_, '_, '_> {
                         return Some(b.hash_of(plain, ty.expect("it says what it returns")));
                     }
                     if found & BY_PARTS == 0 {
-                        let found = b.call_function(found, &[value])?;
+                        let found = b.hash_by(found, value)?;
                         let found = b.widen(found);
                         return Some(b.routine(Routine::HashGiven, &[found], Type::Int));
                     }

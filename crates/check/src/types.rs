@@ -143,8 +143,8 @@ pub struct Class {
     pub of: Vec<u16>,
     /// The classes that have this one as a base, directly or not.
     pub below: Vec<u16>,
-    /// For a protocol, Python's own types that have everything it names.
-    pub built_in: Vec<Builtin>,
+    /// For a protocol, Python's own types and the enums that have everything it names.
+    pub built_in: Vec<Ty>,
     /// Its attributes. Those of its base come first, in the same order as there.
     pub fields: Vec<Field>,
     pub init: Option<u32>,

@@ -179,6 +179,8 @@ pub(crate) struct Checker<'t, 'a> {
     pub keys: Vec<(ExprId, Ty, Option<u32>)>,
     /// The same for what is only looked for. It doesn't have to be a key.
     pub sought: Vec<(ExprId, Ty)>,
+    /// The types of values that the program compares with each other.
+    pub meetings: Vec<(Ty, Ty)>,
     /// Calls whose values must not have everything in them that their types allow, and the
     /// function that each is in.
     pub natives: Vec<(Span, Ty, Native, Option<u32>)>,
@@ -294,6 +296,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             specials: Default::default(),
             declines: Default::default(),
             unsure: Default::default(),
+            strangers: Default::default(),
             equalities: Default::default(),
             details: HashMap::new(),
             guards: HashMap::new(),
@@ -402,6 +405,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             asked_for_one: vec![],
             keys: vec![],
             sought: vec![],
+            meetings: vec![],
             natives: vec![],
             has_own_views: false,
             taken: Default::default(),
@@ -524,6 +528,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             self.share_names();
         }
         self.check_keys();
+        self.learn_meetings();
         self.check_views();
         self.note_uses();
         self.find_viewed();
@@ -531,6 +536,7 @@ impl<'t, 'a> Checker<'t, 'a> {
             self.check_whole(module);
         }
         self.settle_left_out();
+        self.forget_meetings();
         let Checker { out: checked, problems, lessons, clues, widened, keeps, .. } = self;
         Outcome { checked, problems, lessons, clues, widened, keeps }
     }
@@ -734,6 +740,9 @@ impl<'t, 'a> Checker<'t, 'a> {
             types.push(if has_problem { Ty::Unknown } else { self.parameter(param, false) });
         }
         self.any_object = None;
+        if let (Some(class), Sym::EQ, [_, other, ..]) = (function.class, function.name.sym, &mut types[..]) {
+            *other = self.with_met(function, class as u16, *other);
+        }
         let params = types;
         // A missing return type is reported after the body, which can suggest one.
         let returns = match function.returns {

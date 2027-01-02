@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use typhon_base::Source;
-use typhon_check::{Checked, Class, Kind, Origin, Ty};
+use typhon_check::{Checked, Class, Kind, Origin, Ty, Use};
 use typhon_ir::layout::{self, Equality, MOST_PARTS};
 use typhon_ir::{Layout, Shape, Type};
 use typhon_syntax::{
@@ -29,16 +29,29 @@ pub struct Forms {
     /// Shapes with a part that is always `None`, and which one: the place in a class or a tuple, 0 for
     /// the items of a list or a set and for the keys of a dictionary, and 1 for its values.
     nothings: HashSet<(u16, u32)>,
+    /// What the `__eq__` of each class compares.
+    pub compared: Vec<Compared>,
+}
+
+/// What an `__eq__` compares.
+pub enum Compared {
+    /// These attributes of both objects, or all of them if nobody wrote an `__eq__`. Everything is
+    /// equal to itself, and nobody notices whether it was asked.
+    Fields(Vec<u32>),
+    /// Something else.
+    Unknown,
 }
 
 impl Forms {
     pub fn new(tree: &Tree, checked: &Checked) -> Forms {
         let known = &checked.known;
         let count = known.shapes().count();
+        let compared: Vec<Compared> =
+            (0..known.classes.len() as u16).map(|class| what_is_compared(tree, checked, class)).collect();
         let methods = same_methods(tree, checked);
         let mut find = Find {
             checked,
-            plain: plain_classes(tree, checked, &methods),
+            plain: plain_classes(tree, checked, &compared, &methods),
             found: vec![None; count],
             open: vec![],
             inside: vec![],
@@ -55,7 +68,7 @@ impl Forms {
             let nothings = (0..).zip(parts(ty)).filter(|part| part.1 == Some(Ty::None));
             nothings.map(move |(index, _)| (shape, index))
         });
-        let mut all = Forms { forms, layouts: vec![], nothings: nothings.collect() };
+        let mut all = Forms { forms, layouts: vec![], nothings: nothings.collect(), compared };
         all.share_rows(checked);
         let layout = |ty| match ty {
             Ty::Str => Layout::Text,
@@ -293,7 +306,7 @@ fn same_methods(tree: &Tree, checked: &Checked) -> HashMap<u16, u16> {
 }
 
 /// Which classes have objects that nobody changes, and nobody can tell from a copy.
-fn plain_classes(tree: &Tree, checked: &Checked, methods: &HashMap<u16, u16>) -> Vec<bool> {
+fn plain_classes(tree: &Tree, checked: &Checked, compared: &[Compared], methods: &HashMap<u16, u16>) -> Vec<bool> {
     let known = &checked.known;
     let is_constant = |id: ExprId| match tree[id] {
         Expr::Float(_) | Expr::Bool(_) | Expr::Str(_) | Expr::NoneValue => true,
@@ -339,10 +352,11 @@ fn plain_classes(tree: &Tree, checked: &Checked, methods: &HashMap<u16, u16>) ->
     }
     // Without `__eq__`, an object is only equal to itself. And what is inside of something else
     // is always equal to itself, which a method may see differently.
-    let compares_parts: Vec<bool> = known.classes.iter().map(|class| compares_parts(tree, class)).collect();
     let is_clear = |number: u16| {
         let mut is_clear = true;
-        known.each_class(Ty::Class(number), |inside| is_clear &= compares_parts[inside as usize]);
+        known.each_class(Ty::Class(number), |inside| {
+            is_clear &= matches!(compared[inside as usize], Compared::Fields(_));
+        });
         is_clear
     };
     let seen = RefCell::new(HashSet::new());
@@ -430,40 +444,64 @@ fn plain_classes(tree: &Tree, checked: &Checked, methods: &HashMap<u16, u16>) ->
     plain
 }
 
-/// Whether an own `__eq__` only compares the attributes of both objects, so that everything is
-/// equal to itself, and nobody notices whether it was asked.
-fn compares_parts(tree: &Tree, class: &Class) -> bool {
-    let Some(method) = class.method(Sym::EQ) else { return true };
+fn what_is_compared(tree: &Tree, checked: &Checked, own: u16) -> Compared {
+    let known = &checked.known;
+    let class = &known.classes[own as usize];
+    let Some(method) = class.method(Sym::EQ) else { return Compared::Fields((0..class.fields.len() as u32).collect()) };
     let method = &tree.functions[method as usize];
-    let [this, other] = tree.params(method) else { return false };
+    let [this, other] = tree.params(method) else { return Compared::Unknown };
     let (this, other) = (this.name.sym, other.name.sym);
     let part = |id: ExprId, of: Sym| match tree[id] {
         Expr::Attribute { object, name } if matches!(tree[object], Expr::Name(sym) if sym == of) => {
-            class.fields.iter().any(|f| f.name.sym == name).then_some(name)
+            class.fields.iter().position(|field| field.name.sym == name)
         }
         _ => None,
     };
-    let is_test = |id: ExprId| match tree[id] {
-        Expr::Compare(CompareOp::Eq, a, b) => part(a, this).is_some_and(|name| part(b, other) == Some(name)),
-        Expr::Call { callee, .. } => callee.builtin() == Some(Builtin::IsInstance),
+    let is_own = |id: ExprId| match tree[id] {
+        Expr::Name(name) => match checked.scope.get(name) {
+            Use::Class(other) => {
+                let generic = |class: u16| tree.classes[class as usize].generic;
+                known.root(other) == known.root(own) || generic(other).is_some() && generic(other) == generic(own)
+            }
+            _ => name.builtin().is_none(),
+        },
+        Expr::Call { callee, .. } => callee.builtin() == Some(Builtin::Type),
         _ => false,
     };
-    let all = |id: ExprId| match tree[id] {
-        Expr::And(items) => tree.items[items.range()].iter().all(|&id| is_test(id)),
-        _ => is_test(id),
+    let mut places = vec![];
+    let mut is_test = |id: ExprId| match tree[id] {
+        Expr::Compare(CompareOp::Eq, a, b) => {
+            let place = part(a, this);
+            places.extend(place.map(|place| place as u32));
+            place.is_some() && part(b, other) == place
+        }
+        Expr::Call { callee, args } if callee.builtin() == Some(Builtin::IsInstance) => {
+            let classes = tree.args[args.range()][1].value;
+            match tree[classes] {
+                Expr::Tuple(items) => tree.items[items.range()].iter().any(|&class| is_own(class)),
+                _ => is_own(classes),
+            }
+        }
+        _ => false,
     };
     // `if not isinstance(other, …): return NotImplemented`
-    let is_other = |id: ExprId| matches!(tree[id], Expr::Unary(UnaryOp::Not, inner) if !matches!(tree[inner], Expr::Compare(..)) && is_test(inner));
     let mut is_early = false;
-    (method.body.0.0..method.body.1.0).all(|at| match tree[StmtId(at)].kind {
+    let is_clear = (method.body.0.0..method.body.1.0).all(|at| match tree[StmtId(at)].kind {
         StmtKind::If { test, .. } => {
-            is_early = is_other(test);
+            is_early = match tree[test] {
+                Expr::Unary(UnaryOp::Not, inner) => !matches!(tree[inner], Expr::Compare(..)) && is_test(inner),
+                _ => false,
+            };
             is_early
         }
         StmtKind::Return(Some(_)) if core::mem::take(&mut is_early) => true,
-        StmtKind::Return(Some(value)) => all(value),
+        StmtKind::Return(Some(value)) => match tree[value] {
+            Expr::And(items) => tree.items[items.range()].iter().all(|&id| is_test(id)),
+            _ => is_test(value),
+        },
         _ => false,
-    })
+    });
+    if is_clear { Compared::Fields(places) } else { Compared::Unknown }
 }
 
 /// The object whose attribute a statement sets.

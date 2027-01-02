@@ -346,6 +346,7 @@ impl Checker<'_, '_> {
         if !(matches!(found, Ty::Maybe(_)) && sure == wanted || is_family) {
             self.fit(key, wanted, None);
         }
+        self.meet(found, wanted);
         self.sought.push((key, found));
     }
 

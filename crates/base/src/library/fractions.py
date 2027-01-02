@@ -201,6 +201,8 @@ class Fraction:
             return self._numerator == other and self._denominator == 1
         if isinstance(other, float):
             return other - other == 0.0 and (self._numerator, self._denominator) == _ratio(other)
+        if isinstance(other, complex):
+            return other.imag == 0.0 and self == other.real
         return False
 
     def __add__(self, other: Fraction) -> Fraction:

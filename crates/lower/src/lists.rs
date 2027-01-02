@@ -1060,6 +1060,12 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
 
     /// `parts.count(value)` or `parts.index(value)`, for a tuple with a known number of parts.
     fn look_in_parts(&mut self, method: ListMethod, tuple: Val, wanted: Val) -> Val {
+        if method != ListMethod::Count && self.asks_in_turn(wanted, tuple) {
+            let [place, none] = [self.first_part(wanted, tuple, 0), self.int(-1)];
+            let is_there = self.compare_ints(Order::Ne, place, none);
+            self.check_saying(is_there, Failure::NotInList, "tuple.index(x): x not in tuple");
+            return place;
+        }
         let (tests, unclear) = self.equal_to_parts(wanted, tuple);
         self.has_no_nan(unclear);
         let mut found = self.int(0);
@@ -1086,16 +1092,38 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     fn equal_to_parts(&mut self, item: Val, tuple: Val) -> (Vec<(u32, Val)>, Option<Val>) {
         let count = self.tuple_parts(self.f.ty(tuple)).map_or(0, |parts| parts.len()) as u32;
         let (mut tests, mut unclear) = (vec![], vec![]);
+        let asks_part = self.asks_in_turn(item, tuple);
         for index in 0..count {
             let part = self.field(tuple, index);
             if self.could_match(item, part) {
-                let found = self.matches(item, part, true);
+                let (a, b) = if asks_part { (part, item) } else { (item, part) };
+                let found = self.matches(a, b, true);
                 tests.push((index, found.equal));
                 unclear.extend(found.unclear);
             }
         }
         let unclear = (!unclear.is_empty()).then(|| self.combine(Binary::Or, &unclear));
         (tests, unclear)
+    }
+
+    /// Whether an `__eq__` that gets a value or the parts of a tuple could tell if that happened
+    /// after a part that is equal.
+    fn asks_in_turn(&self, item: Val, tuple: Val) -> bool {
+        [item, tuple].iter().any(|&value| self.program.can_notice_asking(self.f.ty(value)))
+    }
+
+    /// The place of the first part of a tuple that is equal to a value, or -1.
+    fn first_part(&mut self, item: Val, tuple: Val, from: u32) -> Val {
+        let count = self.tuple_parts(self.f.ty(tuple)).map_or(0, |parts| parts.len()) as u32;
+        if from == count {
+            return self.int(-1);
+        }
+        let part = self.field(tuple, from);
+        if !self.could_match(item, part) {
+            return self.first_part(item, tuple, from + 1);
+        }
+        let is_it = self.is_same_item(part, item);
+        self.either(is_it, |b| b.int(from.into()), |b| b.first_part(item, tuple, from + 1))
     }
 
     /// Python also finds an object that is the same one, equal or not.
@@ -1121,8 +1149,8 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     /// How many items are equal to a value.
     fn count(&mut self, list: Val, wanted: Val) -> Val {
         let ty = self.item_type(list);
-        if let Some((is_there, wanted)) = self.wider(wanted, ty) {
-            return self.unless_none(is_there, |b| b.count(list, wanted));
+        if let Some(found) = self.look_for_none(wanted, ty, 0, &mut |b, wanted| b.count(list, wanted)) {
+            return found;
         }
         let wanted = self.fit(wanted, ty);
         if ty == Type::Float {
@@ -1132,7 +1160,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         }
         let start = self.int(0);
         self.go_over(&Source::List(list), &[start], &Mutations::default(), &mut |b, item, _, count| {
-            let is_equal = b.compare(CompareOp::Eq, item, wanted);
+            let is_equal = match b.is_union(item) || b.is_union(wanted) {
+                true => b.equal_unions(CompareOp::Eq, item, wanted, true),
+                false => b.compare(CompareOp::Eq, item, wanted),
+            };
             let one = b.widen(is_equal);
             vec![b.emit(Op::Binary(Binary::Add, count[0], one), Type::Int)]
         })[0]
@@ -1535,6 +1566,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             return self.each_choice(list, &mut |b, list| b.compare(op, item, list));
         }
         if self.tuple_parts(self.f.ty(list)).is_some() {
+            if self.asks_in_turn(item, list) {
+                let [place, none] = [self.first_part(item, list, 0), self.int(-1)];
+                return self.compare_ints(if is { Order::Ne } else { Order::Eq }, place, none);
+            }
             let (tests, unclear) = self.equal_to_parts(item, list);
             let tests: Vec<Val> = tests.into_iter().map(|test| test.1).collect();
             let found = self.combine(Binary::Or, &tests);
@@ -1547,7 +1582,9 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             return if is { found } else { self.emit(Op::Unary(Unary::Not, found), Type::Bool) };
         }
         let wanted = if self.is_map(list) { self.key_type(list) } else { self.item_type(list) };
-        let is_asked = self.is_map(list) && self.asks_for_hash(self.f.ty(item));
+        let types = self.choices(self.f.ty(item)).unwrap_or_default();
+        let is_asked = types.iter().any(|&ty| self.only_known_later(ty, wanted))
+            || self.is_map(list) && self.asks_for_hash(self.f.ty(item));
         if self.is_union(item) && self.choices(wanted).is_none() && !is_asked {
             let found = self.union_in(item, wanted, &mut |b, item| b.contains(item, list, true));
             return if is { found } else { self.not(found) };
@@ -1570,22 +1607,49 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         self.answer(found, is)
     }
 
+    /// Whether something can be equal to something of another type because of the class that one of
+    /// them has while the program runs.
+    pub(crate) fn only_known_later(&self, ty: Type, other: Type) -> bool {
+        let program = self.program;
+        ty != other
+            && (program.has_equals(ty) || program.has_equals(other) || program.related_strangers([ty, other]).is_some())
+            && self.can_match(ty, other)
+    }
+
     /// Whether both have bytes.
     fn have_bytes(&self, a: Val, b: Val) -> bool {
         self.has_bytes(self.f.ty(a)) && self.has_bytes(self.f.ty(b))
     }
 
-    /// For a value that can be `None`, unlike the items of a list: whether it is there, and
-    /// what it is then.
-    fn wider(&mut self, value: Val, item: Type) -> Option<(Val, Val)> {
-        let there = self.is_maybe(self.f.ty(value)).filter(|_| self.is_maybe(item).is_none())?;
-        Some((self.field(value, 0), self.fit(value, there)))
-    }
-
-    /// What was found, or 0 because nobody looks for `None`.
-    fn unless_none(&mut self, is_there: Val, find: impl FnOnce(&mut Self) -> Val) -> Val {
-        let (found, zero) = (find(self), self.int(0));
-        self.emit(Op::Select(is_there, found, zero), Type::Int)
+    /// Looks for a value that can be `None` among items of another type. `None` is the same one in
+    /// every type, so it is the `None` of the items, or `nowhere` if they are never `None`. Everything
+    /// else is looked for without it. Nothing if the items can have such a value as it is.
+    pub fn look_for_none(
+        &mut self,
+        value: Val,
+        item: Type,
+        nowhere: i64,
+        find: &mut dyn FnMut(&mut Self, Val) -> Val,
+    ) -> Option<Val> {
+        let ty = self.f.ty(value);
+        let sure = self.is_maybe(ty)?;
+        if ty == item || self.choices(item).is_some_and(|all| all.contains(&sure)) {
+            return None;
+        }
+        let (there, nothing) = (self.new_block(), self.new_block());
+        let is_there = self.field(value, 0);
+        self.end(End::Branch(is_there, self.target(there), self.target(nothing)));
+        self.start(there);
+        let value = self.fit(value, sure);
+        let one = (find(self, value), self.block);
+        self.start(nothing);
+        let other = if self.can_be_none(item) {
+            let none = self.zero(item);
+            find(self, none)
+        } else {
+            self.int(nowhere)
+        };
+        Some(self.meet_with_value(&[(one.1, one.0), (self.block, other)]))
     }
 
     /// The two places that have the whole list between them.
@@ -1596,10 +1660,16 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
     /// Where between two places in a list an item is, plus one, or 0.
     fn place_of(&mut self, list: Val, item: Val, between: [Val; 2]) -> Val {
         let wanted = self.item_type(list);
-        if let Some((is_there, item)) = self.wider(item, wanted) {
-            return self.unless_none(is_there, |b| b.place_of(list, item, between));
+        if let Some(place) = self.look_for_none(item, wanted, 0, &mut |b, item| b.place_of(list, item, between)) {
+            return place;
         }
         let (routine, item) = match wanted {
+            // What the items can't have would become a `None` here.
+            _ if let Some(from) = self.choices(self.f.ty(item))
+                && self.choices(wanted).is_none_or(|to| !from.iter().all(|ty| to.contains(ty))) =>
+            {
+                (Routine::ListHasObject, self.boxed(item))
+            }
             Type::Float => (Routine::ListHasFloat, item),
             Type::Value(_) => {
                 let item = self.fit(item, wanted);
@@ -1607,7 +1677,7 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
             }
             // A union of many types is on the heap.
             Type::Ref(_) if self.choices(wanted).is_some() => (Routine::ListHasObject, self.fit(item, wanted)),
-            Type::Ref(_) => (Routine::ListHasObject, self.as_row(item, wanted).unwrap_or(item)),
+            Type::Ref(_) => (Routine::ListHasObject, self.as_row(item, wanted).unwrap_or_else(|| self.boxed(item))),
             _ => (Routine::ListHasInt, self.widen(item)),
         };
         self.routine(routine, &[list, item, between[0], between[1]], Type::Int)
@@ -1615,12 +1685,8 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
 
     /// Whether two values can be equal at all, which depends on their types.
     fn could_match(&self, a: Val, b: Val) -> bool {
-        let is_null = |v: Val| self.f.op(v) == Op::Null;
-        let takes_none = |v: Val| self.f.ty(v).is_ref() || self.is_maybe(self.f.ty(v)).is_some() || self.is_union(v);
-        if is_null(a) || is_null(b) {
-            return takes_none(a) && takes_none(b);
-        }
-        self.can_match(self.f.ty(a), self.f.ty(b))
+        let (a, b) = (self.f.ty(a), self.f.ty(b));
+        self.can_be_none(a) && self.can_be_none(b) || self.can_match(a, b)
     }
 
     /// The same for two types, without `None`.
@@ -1636,7 +1702,10 @@ impl<'c, 'a> Builder<'_, 'c, 'a> {
         if a == b || is_number(a) && is_number(b) {
             return true;
         }
-        if self.program.has_own_equals(a) || self.program.has_own_equals(b) {
+        if self.program.has_own_equals(a)
+            || self.program.has_own_equals(b)
+            || self.program.related_strangers([a, b]).is_some()
+        {
             return true;
         }
         let plain = [a, b].map(|ty| self.program.plain_types(ty));

@@ -70,10 +70,7 @@ impl Builder<'_, '_, '_> {
     }
 
     fn class_behind(&self, value: Val) -> Option<u16> {
-        match self.f.ty(value) {
-            Type::Ref(shape) | Type::Value(shape) => self.program.class_with(shape),
-            _ => None,
-        }
+        self.program.class_behind(self.f.ty(value))
     }
 
     fn is_number_or_text(&self, class: u16) -> bool {

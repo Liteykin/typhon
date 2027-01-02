@@ -21,8 +21,8 @@ pub(crate) struct Protocols {
     pub all: Vec<(u16, Vec<u16>)>,
     /// What else gets to a place for one: values of Python's own types, and members of enums.
     pub others: HashMap<u16, Vec<Ty>>,
-    /// Python's own types that have everything a protocol names.
-    pub built_in: Vec<(u16, Vec<Builtin>)>,
+    /// Python's own types and the enums that have everything a protocol names.
+    pub built_in: Vec<(u16, Vec<Ty>)>,
     pub is_new: bool,
     /// How often somebody has looked for them.
     pub looks: u32,
@@ -366,7 +366,12 @@ impl Checker<'_, '_> {
         let is_protocol =
             |&class: &u16| self.out.known.classes[class as usize].protocol != Protocol::No && self.has_all_types(class);
         let protocols: Vec<u16> = (0..count).filter(is_protocol).collect();
-        let built_in: Vec<_> = protocols.iter().map(|&class| (class, self.built_in_with(class))).collect();
+        let with_enums = |&protocol: &u16| {
+            let enums = (0..count).filter(|&class| self.tree.classes[class as usize].is_enum());
+            let enums = enums.filter(|&class| self.has_names_of(class, protocol)).map(Ty::Type);
+            (protocol, self.built_in_with(protocol).into_iter().map(Ty::BuiltIn).chain(enums).collect())
+        };
+        let built_in: Vec<_> = protocols.iter().map(with_enums).collect();
         self.lessons.is_new |= self.lessons.protocols.built_in != built_in;
         self.lessons.protocols.built_in = built_in;
         // Nothing has the type of one with an `Any`.
@@ -378,13 +383,7 @@ impl Checker<'_, '_> {
         let before: Vec<Vec<u16>> =
             protocols.iter().map(|&class| self.out.known.classes[class as usize].below.clone()).collect();
         for &protocol in &protocols {
-            let fits = |&class: &u16| {
-                self.can_fit(class, protocol)
-                    && match self.counted_as(protocol) {
-                        Some(name) => self.counts_as(class, protocol, name),
-                        None => self.lacks_name(class, protocol).is_none(),
-                    }
-            };
+            let fits = |&class: &u16| self.can_fit(class, protocol) && self.has_names_of(class, protocol);
             let of: Vec<u16> = (0..count).filter(fits).collect();
             // Nobody calls the methods of what only `isinstance` asks for.
             let is_called = self.counted_as(protocol).is_none();
@@ -438,6 +437,14 @@ impl Checker<'_, '_> {
             "Mapping" | "MutableMapping" => Some(Ty::BuiltIn(Builtin::Dict)),
             "Sequence" | "MutableSequence" | "Iterable" | "Collection" => Some(Ty::BuiltIn(Builtin::List)),
             _ => None,
+        }
+    }
+
+    /// Whether `isinstance` takes an object of a class for one that fits a protocol.
+    fn has_names_of(&self, class: u16, protocol: u16) -> bool {
+        match self.counted_as(protocol) {
+            Some(name) => self.counts_as(class, protocol, name),
+            None => self.lacks_name(class, protocol).is_none(),
         }
     }
 
@@ -533,10 +540,11 @@ impl Checker<'_, '_> {
     /// One of them that a class doesn't have.
     pub(crate) fn lacks_name(&self, class: u16, protocol: u16) -> Option<Name> {
         let known = &self.out.known;
-        let class = &known.classes[class as usize];
+        let (is_enum, class) = (self.tree.classes[class as usize].is_enum(), &known.classes[class as usize]);
         // Every object has a hash, unless something else makes it equal to others.
         let is_missing = |name: &Name| match name.sym {
             Sym::HASH if class.method(Sym::HASH).is_some_and(|hash| known.unhashed.has(hash)) => true,
+            Sym::HASH if is_enum && class.method(Sym::EQ).is_some() => class.method(Sym::HASH).is_none(),
             Sym::HASH if class.has_equality() => !class.data.is_some_and(|data| data.frozen),
             Sym::HASH if class.method(Sym::EQ).is_none() && class.protocol == Protocol::No => false,
             name => class.member(name).is_none(),

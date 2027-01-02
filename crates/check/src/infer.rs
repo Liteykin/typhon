@@ -420,7 +420,8 @@ impl Checker<'_, '_> {
             return self.plain(id);
         }
         let plain = self.out.known.maybe(plain);
-        let method = if self.is_based(sure) { Sym::AS_PLAIN } else { Sym::VALUE };
+        let has_plain = self.is_named_tuple(sure) || self.is_based(sure);
+        let method = if has_plain { Sym::AS_PLAIN } else { Sym::VALUE };
         self.plain_by(id, class, method, plain);
         plain
     }
@@ -1552,6 +1553,10 @@ impl Checker<'_, '_> {
             false => (l, r),
         };
         if let CompareOp::Eq | CompareOp::Ne | CompareOp::In | CompareOp::NotIn = op {
+            match is_equality {
+                true => self.meet(l, r),
+                false => self.meet_inside(l, r),
+            }
             self.ask(right, l, Sym::EQ);
             self.ask(right, r, Sym::EQ);
         }

@@ -229,6 +229,8 @@ pub fn compare_long(cx: &mut Context, a: Place, b: Place, wanted: Wanted) -> Res
                 _ => true,
             };
             match (left.next(cx), right.next(cx)) {
+                // The entries of a dictionary were found by their keys, so those have been compared.
+                (Some(_), Some(_)) if left.shape().is_dict() && left.given() % 2 == 1 => {}
                 (Some(x), Some(y)) if are_same_ints(x, y) => {}
                 (Some(x), Some(y)) => {
                     (a, b) = (x, y);
@@ -347,8 +349,8 @@ fn step<'p>(cx: &mut Context, a: Place<'p>, b: Place<'p>, (inside, is_part): (bo
         Layout::Class { equality, .. } => {
             // An object of a derived class isn't equal either, unless both are tuples.
             let is_tuple = |layout: &Layout| matches!(layout, Layout::Class { equality: Equality::Tuple, .. });
-            let same = x.object().is_none() || core::ptr::eq(shape, other);
-            same && equality != Equality::Identity || is_tuple(&shape.layout) && is_tuple(&other.layout)
+            core::ptr::eq(shape, other) && equality != Equality::Identity
+                || is_tuple(&shape.layout) && is_tuple(&other.layout)
         }
         // Python looks at the items of two tuples even if one of them has more.
         Layout::List(_) => wanted != Wanted::Equality || x.count() == y.count(),

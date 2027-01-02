@@ -18,7 +18,7 @@ pub mod reading;
 mod routines;
 
 use core::fmt::{Display, Formatter, Result};
-pub use hook::{HELD, Hook};
+pub use hook::{HELD, Hook, foreign, kind};
 pub use layout::Layout;
 pub use routines::{Failure, Raises, Routine};
 

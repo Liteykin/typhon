@@ -1199,7 +1199,13 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                 if name.is_operator() && self.f.ty(value) != wanted {
                     // Nothing is left to try for a call by name.
                     let holds = self.is_none(value, false);
-                    self.check(holds, Failure::NoOperator);
+                    match wanted {
+                        Type::Bool => {
+                            let text = self.text("NotImplemented should not be used in a boolean context".to_string());
+                            self.emit(Op::Check(holds, Failure::WrongType, Some(text)), Type::Nothing);
+                        }
+                        _ => self.check(holds, Failure::NoOperator),
+                    }
                     return Some(self.fit(value, wanted));
                 }
                 return Some(value);

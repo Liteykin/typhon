@@ -33,7 +33,8 @@ pub use refs::{ANY_PLACE, FIRST_PLACE, Loss, Shapes, VARIABLES, own_objects};
 pub use split::{first_parts, split, split_types};
 pub use tables::write_out;
 pub use typhon_abi::{
-    Failure, HASH_OF_NONE, HASH_START, HELD, Hook, Layout, Raises, Routine, Shape, Type, format, layout, reading,
+    Failure, HASH_OF_NONE, HASH_START, HELD, Hook, Layout, Raises, Routine, Shape, Type, foreign, format, kind, layout,
+    reading,
 };
 pub use vanish::vanish;
 pub use verify::verify;

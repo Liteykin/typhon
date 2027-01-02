@@ -96,6 +96,11 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
             let routine = if what == FIND { Routine::MapFindOther } else { Routine::MapTakeOther };
             return self.routine(routine, &args, Type::Int);
         }
+        if what != PLACE
+            && let Some(place) = self.look_for_none(key, ty, -1, &mut |b, key| b.with_key(what, map, key))
+        {
+            return place;
+        }
         if self.is_union(key) && self.choices(ty).is_none() && self.is_maybe(ty).is_none() {
             // A key of another type isn't there.
             return self.as_item(key, ty, crate::Constant::Int(-1), &mut |b, key| b.with_key(what, map, key));
@@ -148,8 +153,7 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
         match self.choices(other) {
             Some(others) => types.iter().any(|ty| !others.contains(ty)),
             None if self.is_maybe(other).is_none() && is_simple(other) => {
-                let is_plain = |ty: Type| !self.program.plain_types(ty).is_empty();
-                types.iter().any(|&ty| ty != other && (is_plain(ty) || is_plain(other)) && self.can_match(ty, other))
+                types.iter().any(|&ty| self.only_known_later(ty, other))
             }
             None => types.iter().any(|&ty| ty != other),
         }
@@ -172,28 +176,13 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
 
     /// Whether a class decides about the hash of its objects, or about what they are equal to.
     fn has_say(&self, ty: Type) -> bool {
-        let hooks = [Hook::Hash, Hook::Equal, Hook::Number, Hook::Plain, Hook::Real, Hook::Others];
-        hooks.into_iter().any(|hook| self.program.can_ask(hook, ty))
+        Hook::KEYS.into_iter().any(|hook| self.program.can_ask(hook, ty))
     }
 
-    /// The place of the entry with a key, or -1. `None` is only a key where the type says so.
+    /// The place of the entry with a key, or -1.
     fn find_key(&mut self, map: Val, key: Val) -> Val {
         if let Some(place) = self.recall(map, What::Place(key)) {
             return place;
-        }
-        let wanted = self.key_type(map);
-        if let (Some(_), None) = (self.is_maybe(self.f.ty(key)), self.is_maybe(wanted)) {
-            let is_there = self.field(key, 0);
-            let (there, after) = (self.new_block(), self.new_block());
-            let nowhere = self.int(-1);
-            let args = self.list(&[nowhere]);
-            self.end(End::Branch(is_there, self.target(there), Target { block: after, args }));
-            self.start(there);
-            let found = self.with_key(FIND, map, key);
-            let args = self.list(&[found]);
-            self.end(End::Jump(Target { block: after, args }));
-            self.start(after);
-            return self.param(Type::Int);
         }
         let place = self.with_key(FIND, map, key);
         self.remember(map, What::Place(key), place);
@@ -650,7 +639,10 @@ impl<'b, 'c, 'a> Builder<'b, 'c, 'a> {
 
     fn is_between(&mut self, item: Val, low: Val, high: Val) -> Val {
         let value = self.fit(item, Type::Int);
-        let tests = [self.order_numbers(Order::Ge, value, low), self.order_numbers(Order::Lt, value, high)];
+        let mut tests = vec![self.order_numbers(Order::Ge, value, low), self.order_numbers(Order::Lt, value, high)];
+        if self.is_maybe(self.f.ty(item)).is_some() {
+            tests.push(self.is_none(item, false));
+        }
         self.combine(Binary::And, &tests)
     }
 

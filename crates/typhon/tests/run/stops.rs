@@ -186,12 +186,35 @@ fn stops_where_python_would_go_further() {
             "a format for this number in an `Any`",
         ),
         (
-            "class A:\n    def __eq__(self, other: object) -> bool:\n        return True\n\nprint(1)\n\
+            "class A:\n    def __eq__(self, other: object) -> bool:\n        return other is not None\n\nprint(1)\n\
              xs: list[A | int] = [A()]\nys: list[A | int] = [1]\nprint(xs == ys)\n",
             "an `__eq__` gets something",
         ),
         (
+            "import sys\n\nclass A:\n    def __eq__(self, other: object) -> bool:\n        \
+             return hasattr(other, \"upper\")\n\ndef f(a: A, b: A | int) -> bool:\n    return [a] == [b]\n\n\
+             print(1)\nprint(f(A(), len(sys.argv)))\n",
+            "an `__eq__` gets something",
+        ),
+        (
+            "import sys\n\nclass A:\n    def __eq__(self, other: object) -> bool:\n        \
+             return hasattr(other, \"upper\")\n\ndef f(a: A, b: A | str) -> bool:\n    return a in [b]\n\n\
+             print(1)\nprint(f(A(), \"a\" * len(sys.argv)))\n",
+            "an `__eq__` gets something",
+        ),
+        (
+            "class A:\n    def __eq__(self, other: object) -> bool:\n        return isinstance(other, list)\n\n\
+             class B(A):\n    def __eq__(self, other: object) -> bool:\n        return super().__eq__(other)\n\nprint(1)\n\
+             xs: list[B | list[int]] = [B()]\nys: list[B | list[int]] = [[1]]\nprint(xs == ys)\n",
+            "an `__eq__` gets something",
+        ),
+        (
             "import sys\n\nprint(1)\nxs: list[object] = [2, 1 + len(sys.argv)]\nif xs[0] is xs[1]:\n    print(3)\n",
+            "depends on how they were made",
+        ),
+        (
+            "import sys\n\ndef f(n: int) -> int | None:\n    return n or None\n\nprint(1)\n\
+             print(f(len(sys.argv)) is f(len(sys.argv[1:]) + 1))\n",
             "depends on how they were made",
         ),
         ("import json\nprint(1)\ntext: str = json.loads('\"\\\\ud800\"')\n", "half of a surrogate pair"),

@@ -2,6 +2,7 @@
 
 use crate::Constant;
 use crate::build::{Builder, What};
+use crate::forms::Compared;
 use crate::shapes;
 use typhon_base::Span;
 use typhon_check::{Place, Ty, Use};
@@ -110,8 +111,16 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         if let Type::Int | Type::Float | Type::Bool = self.f.ty(value) {
             return self.constant(Constant::Bool(!is));
         }
+        if self.f.op(value) == Op::Null {
+            return self.constant(Constant::Bool(is));
+        }
         let null = self.emit(Op::Null, self.f.ty(value));
         self.emit(Op::Compare(if is { Order::Eq } else { Order::Ne }, value, null), Type::Bool)
+    }
+
+    /// Whether a type has room for `None`.
+    pub fn can_be_none(&self, ty: Type) -> bool {
+        ty.is_ref() || self.is_maybe(ty).is_some() || self.choices(ty).is_some()
     }
 
     /// For a type that can be `None` without being an object: what it is otherwise.
@@ -265,6 +274,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             }
             // The functions of the library take any number for a float.
             (.., Type::Float) if matches!(have, Type::Int | Type::Bool) => return self.float(value),
+            (.., Type::Int) if have == Type::Bool => return self.widen(value),
             _ => {}
         }
         if let Some(value) = self.as_function(value, wanted) {
@@ -333,13 +343,20 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         // that can be such tuples themselves would never come to an end here.
         let item = self.item_type(row);
         let can_have = |&part: &Type| part == item || self.choices(item).is_some_and(|all| all.contains(&part));
-        if parts.iter().all(can_have) {
+        let is_like_it = parts.iter().all(can_have);
+        if is_like_it && !self.f.ty(tuple).is_ref() {
             return None;
         }
         let count = parts.len() as u32;
-        let (length, wanted) = (self.part(Part::Length, row), self.int(count.into()));
-        let same = self.compare_ints(Order::Eq, length, wanted);
-        Some(self.either(same, |b| b.equal_from(tuple, row, 0..count), |b| b.constant(Constant::Bool(false))))
+        Some(self.equal_besides_none(tuple, row, |b, tuple, row| {
+            if is_like_it {
+                let tuple = b.as_row(tuple, b.f.ty(row)).expect("it is a tuple");
+                return b.compare(CompareOp::Eq, tuple, row);
+            }
+            let (length, wanted) = (b.part(Part::Length, row), b.int(count.into()));
+            let same = b.compare_ints(Order::Eq, length, wanted);
+            b.either(same, |b| b.equal_from(tuple, row, 0..count), |b| b.constant(Constant::Bool(false)))
+        }))
     }
 
     fn equal_from(&mut self, tuple: Val, row: Val, mut places: std::ops::Range<u32>) -> Val {
@@ -388,11 +405,79 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         self.emit(Op::Runtime(Routine::New, args), ty)
     }
 
+    /// Whether two values are equal. There is one `None` for all types, so two of them always are.
+    /// `there` compares the values without the possibility of `None`.
+    pub fn equal_besides_none(&mut self, a: Val, b: Val, there: impl FnOnce(&mut Self, Val, Val) -> Val) -> Val {
+        if ![a, b].iter().any(|&v| self.asks_about_none(v)) {
+            return self.same_besides_none(a, b, there);
+        }
+        let tests = [a, b].map(|v| self.is_none(v, false));
+        let inside = |build: &mut Self| build.without_none(a, b, there);
+        let first = |build: &mut Self| build.either(tests[1], inside, |build| build.equal_to_none(a));
+        self.either(tests[0], first, |build| build.equal_to_none(b))
+    }
+
+    /// The same where no `__eq__` is asked, because it is about the same object or there is none.
+    pub fn same_besides_none(&mut self, a: Val, b: Val, there: impl FnOnce(&mut Self, Val, Val) -> Val) -> Val {
+        let tests = [a, b].map(|v| self.is_none(v, false));
+        let inside = |build: &mut Self| build.without_none(a, b, there);
+        for (test, other, value) in [(tests[0], tests[1], b), (tests[1], tests[0], a)] {
+            match self.f.op(test) {
+                Op::Bool(true) => return self.either(other, inside, |build| build.constant(Constant::Bool(false))),
+                Op::Bool(false) => return self.is_none(value, true),
+                _ => {}
+            }
+        }
+        let both = self.both(tests[0], tests[1]);
+        let any = self.any(tests[0], tests[1]);
+        self.either(both, inside, |build| build.not(any))
+    }
+
+    /// Whether a value is equal to `None`. Only an `__eq__` of the program can say that of something else.
+    pub fn equal_to_none(&mut self, value: Val) -> Val {
+        if !self.asks_about_none(value) {
+            return self.is_none(value, true);
+        }
+        let yes = |build: &mut Self| build.constant(Constant::Bool(true));
+        if let Some(types) = self.choices(self.f.ty(value)) {
+            let places: Vec<usize> = (0..types.len()).filter(|&at| self.program.can_say_none(types[at])).collect();
+            let found = self.tag(value);
+            return self.holds_in((value, found), &places, Type::Text, Constant::Bool(false), &mut |build, part| {
+                let Some(part) = part else { return yes(build) };
+                build.equal_to_none(part)
+            });
+        }
+        let is_none = self.is_none(value, true);
+        self.either(is_none, yes, |build| {
+            let none = build.nothing();
+            if build.program.answers_whether_equal(build.f.ty(value)) {
+                return build.ask_whether_equal(value, none, true);
+            }
+            build.without_none(value, none, |build, object, none| build.equal_to_object(object, none))
+        })
+    }
+
+    /// Whether an `__eq__` of the program can be asked whether a value is equal to `None`.
+    fn asks_about_none(&self, value: Val) -> bool {
+        let ty = self.f.ty(value);
+        let sure = self.is_maybe(ty).unwrap_or(ty);
+        let types = self.choices(sure).unwrap_or(std::slice::from_ref(&sure));
+        types.iter().any(|&ty| self.program.can_say_none(ty))
+    }
+
+    /// Compares two values that are known to be there, in the types for that.
+    fn without_none(&mut self, a: Val, b: Val, there: impl FnOnce(&mut Self, Val, Val) -> Val) -> Val {
+        let [a, b] = [a, b].map(|v| self.is_maybe(self.f.ty(v)).map_or(v, |sure| self.fit(v, sure)));
+        there(self, a, b)
+    }
+
     /// Whether two values are equal, of which at least one has several parts.
     pub fn equal_values(&mut self, left: Val, right: Val, is: bool) -> Val {
-        if self.f.op(left) == Op::Null || self.f.op(right) == Op::Null {
-            let value = if self.f.op(left) == Op::Null { right } else { left };
-            return self.is_none(value, is);
+        for (value, other) in [(left, right), (right, left)] {
+            if self.f.op(value) == Op::Null {
+                let equal = self.equal_to_none(other);
+                return if is { equal } else { self.not(equal) };
+            }
         }
         if [left, right].iter().any(|&v| self.needs_routine(self.f.ty(v))) {
             let equal = self.equal_in_steps(left, right);
@@ -410,27 +495,8 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
     fn equal_in_steps(&mut self, a: Val, b: Val) -> Val {
         let types = [a, b].map(|v| self.f.ty(v));
         let no = |b: &mut Self| b.constant(Constant::Bool(false));
-        match types.map(|ty| self.is_maybe(ty)) {
-            [Some(x), Some(y)] => {
-                let there = [a, b].map(|v| self.field(v, 0));
-                let both = self.both(there[0], there[1]);
-                let any = self.emit(Op::Binary(Binary::Or, there[0], there[1]), Type::Bool);
-                let inside = |build: &mut Self| {
-                    let (a, b) = (build.fit(a, x), build.fit(b, y));
-                    build.compare(CompareOp::Eq, a, b)
-                };
-                return self.either(both, inside, |b| b.not(any));
-            }
-            [None, Some(_)] => return self.equal_in_steps(b, a),
-            [Some(x), None] => {
-                let there = self.field(a, 0);
-                let inside = |build: &mut Self| {
-                    let a = build.fit(a, x);
-                    build.compare(CompareOp::Eq, a, b)
-                };
-                return self.either(there, inside, no);
-            }
-            [None, None] => {}
+        if types.iter().any(|&ty| self.is_maybe(ty).is_some()) {
+            return self.equal_besides_none(a, b, |build, a, b| build.compare(CompareOp::Eq, a, b));
         }
         let is_plain = |ty| matches!(ty, Type::Value(_)) && !self.program.can_ask_itself(Hook::Equal, ty);
         let (true, Type::Value(shape)) = (types.into_iter().all(is_plain), types[0]) else {
@@ -439,16 +505,24 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         };
         let Some(count) = self.same_count(shape, types[1]) else { return self.add(Op::Bool(false), Type::Bool) };
         let parts: Vec<(Val, Val)> = (0..count).map(|index| (self.field(a, index), self.field(b, index))).collect();
-        let needs_routine = |&(a, _): &(Val, Val)| self.needs_routine(self.f.ty(a)) && !self.is_union(a);
-        let (objects, others): (Vec<_>, Vec<_>) = parts.into_iter().partition(needs_routine);
+        // An `__eq__` can notice that it isn't asked because of a later part, or is in spite of an
+        // earlier one.
+        if types.iter().any(|&ty| self.program.can_notice_asking(ty)) {
+            return self.equal_in_turn(&parts, None);
+        }
+        let (objects, others): (Vec<_>, Vec<_>) = parts.into_iter().partition(|&(a, b)| self.is_object_pair(a, b));
         let others = others.into_iter().map(|(a, b)| self.matches(a, b, true)).collect();
         let Match { equal, unclear } = self.all_match(others);
-        let could_be = unclear.map_or(equal, |unclear| self.emit(Op::Binary(Binary::Or, equal, unclear), Type::Bool));
-        self.either(could_be, |b| b.equal_objects(&objects, unclear), no)
+        let could_be = unclear.map_or(equal, |unclear| self.any(equal, unclear));
+        self.either(could_be, |b| b.equal_in_turn(&objects, unclear), no)
     }
 
-    /// Whether pairs of objects are equal, one after the other.
-    fn equal_objects(&mut self, pairs: &[(Val, Val)], unclear: Option<Val>) -> Val {
+    fn is_object_pair(&self, a: Val, b: Val) -> bool {
+        self.needs_routine(self.f.ty(a)) && !self.is_union(a) && !self.is_union(b)
+    }
+
+    /// Whether pairs of values are equal, one after the other.
+    fn equal_in_turn(&mut self, pairs: &[(Val, Val)], unclear: Option<Val>) -> Val {
         let Some((&(a, b), rest)) = pairs.split_first() else {
             if let Some(unclear) = unclear {
                 let clear = self.not(unclear);
@@ -456,17 +530,21 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             }
             return self.constant(Constant::Bool(true));
         };
-        let equal = self.compare(CompareOp::Eq, a, b);
-        if rest.is_empty() && unclear.is_none() {
-            return equal;
+        let part = match self.is_object_pair(a, b) {
+            true => Match { equal: self.compare(CompareOp::Eq, a, b), unclear: None },
+            false => self.matches(a, b, true),
+        };
+        if rest.is_empty() && unclear.is_none() && part.unclear.is_none() {
+            return part.equal;
         }
-        self.either(equal, |b| b.equal_objects(rest, unclear), |b| b.constant(Constant::Bool(false)))
+        let could_be = part.unclear.map_or(part.equal, |here| self.any(part.equal, here));
+        let unclear = part.unclear.map_or(unclear, |here| Some(unclear.map_or(here, |other| self.any(other, here))));
+        self.either(could_be, |b| b.equal_in_turn(rest, unclear), |b| b.constant(Constant::Bool(false)))
     }
 
     /// Whether something in a list or the like is this value.
     pub fn is_same_item(&mut self, a: Val, b: Val) -> Val {
-        let is_null = self.f.op(a) == Op::Null || self.f.op(b) == Op::Null;
-        if is_null || self.needs_routine(self.f.ty(a)) && !self.is_union(a) {
+        if self.is_object_pair(a, b) {
             return self.compare(CompareOp::Eq, a, b);
         }
         let Match { equal, unclear } = self.matches(a, b, true);
@@ -480,6 +558,10 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
     /// Compares two values part by part. `inside` says whether they are parts themselves.
     pub fn matches(&mut self, a: Val, b: Val, inside: bool) -> Match {
         let types = (self.f.ty(a), self.f.ty(b));
+        if [a, b].iter().any(|&v| self.f.op(v) == Op::Null) || !self.can_match(types.0, types.1) {
+            let equal = self.equal_besides_none(a, b, |build, _, _| build.constant(Constant::Bool(false)));
+            return Match { equal, unclear: None };
+        }
         if self.is_union(a) || self.is_union(b) {
             let equal = self.equal_unions(CompareOp::Eq, a, b, inside);
             let floats = if inside { (self.float_in(a), self.float_in(b)) } else { (None, None) };
@@ -488,7 +570,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         }
         let maybes = (self.is_maybe(types.0), self.is_maybe(types.1));
         if maybes == (None, None) && self.has_stand_in(a, b) {
-            return Match { equal: self.equal_plain(a, b), unclear: None };
+            return Match { equal: self.equal_with_stand_in(a, b), unclear: None };
         }
         match (types, maybes) {
             (_, (Some(x), Some(y))) => {
@@ -498,13 +580,17 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                 let both = self.both(there.0, there.1);
                 let parts = self.matches(x, y, inside);
                 let equal = self.both(both, parts.equal);
-                let any = self.emit(Op::Binary(Binary::Or, there.0, there.1), Type::Bool);
+                let any = self.any(there.0, there.1);
                 let none = self.not(any);
-                let equal = self.emit(Op::Binary(Binary::Or, none, equal), Type::Bool);
+                let equal = self.any(none, equal);
                 Match { equal, unclear: parts.unclear.map(|unclear| self.both(both, unclear)) }
             }
             (_, (Some(_), None)) => self.matches(b, a, inside),
             (_, (None, Some(y))) => {
+                if types.0.is_ref() || self.program.has_own_equals(y) {
+                    let equal = self.equal_besides_none(a, b, |build, a, b| build.compare(CompareOp::Eq, a, b));
+                    return Match { equal, unclear: None };
+                }
                 let (there, value) = (self.field(b, 0), self.fit(b, y));
                 let parts = self.matches(a, value, inside);
                 let unclear = parts.unclear.map(|unclear| self.both(there, unclear));
@@ -514,7 +600,14 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
                 let Some(count) = self.same_count(shape, types.1) else {
                     return Match { equal: self.add(Op::Bool(false), Type::Bool), unclear: None };
                 };
-                let parts: Vec<Match> = (0..count)
+                let program = self.program;
+                let class = program.class_with(shape).filter(|_| types.0 == types.1);
+                let places = match class.map(|class| &program.forms.compared[class as usize]) {
+                    Some(Compared::Fields(places)) => places.clone(),
+                    _ => (0..count).collect(),
+                };
+                let parts: Vec<Match> = places
+                    .into_iter()
                     .map(|index| {
                         let (a, b) = (self.field(a, index), self.field(b, index));
                         self.matches(a, b, true)
@@ -567,8 +660,8 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
         let (mut same, mut any) = (None, None);
         for part in parts {
             let could_be = part.unclear.map_or(part.equal, |unclear| {
-                any = Some(any.map_or(unclear, |any| self.emit(Op::Binary(Binary::Or, any, unclear), Type::Bool)));
-                self.emit(Op::Binary(Binary::Or, part.equal, unclear), Type::Bool)
+                any = Some(any.map_or(unclear, |any| self.any(any, unclear)));
+                self.any(part.equal, unclear)
             });
             same = Some(same.map_or(could_be, |same| self.both(same, could_be)));
         }
@@ -621,7 +714,7 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             let part = self.matches(a, b, true);
             if let Some(here) = part.unclear {
                 let here = self.both(reached, here);
-                unclear = Some(unclear.map_or(here, |any| self.emit(Op::Binary(Binary::Or, any, here), Type::Bool)));
+                unclear = Some(unclear.map_or(here, |any| self.any(any, here)));
             }
             reached = self.both(reached, part.equal);
             equal.push(part.equal);
@@ -649,6 +742,10 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             answer = self.emit(Op::Select(equal, answer, here), Type::Bool);
         }
         answer
+    }
+
+    fn any(&mut self, a: Val, b: Val) -> Val {
+        self.emit(Op::Binary(Binary::Or, a, b), Type::Bool)
     }
 
     fn both(&mut self, a: Val, b: Val) -> Val {
@@ -939,6 +1036,11 @@ impl<'b, 'c> Builder<'b, 'c, '_> {
             // Without `__eq__`, an object is only equal to itself.
             return self.emit(Op::Compare(order, left, right), Type::Bool);
         }
+        self.ask_whether_equal(left, right, is)
+    }
+
+    /// Lets the runtime compare two objects, which knows the `__eq__` of each class.
+    fn ask_whether_equal(&mut self, left: Val, right: Val, is: bool) -> Val {
         let args = self.list(&[left, right]);
         let equal = self.emit(Op::Runtime(Routine::Equal, args), Type::Int);
         self.answer(equal, is)

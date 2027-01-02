@@ -217,10 +217,20 @@ impl Checker<'_, '_> {
     /// any of these comparisons has a test for.
     pub(crate) fn meaning_of_object(&mut self, function: &Function) -> Option<Ty> {
         let class = function.class? as u16;
+        let root = self.out.known.root(class);
+        let (from, to) = self.tree.classes[class as usize].methods;
         if !matches!(function.name.sym, Sym::EQ | Sym::NE) {
+            // One with another name takes whatever there is.
+            let is_same = |same: &(u32, Name, Sym)| {
+                same.0 == u32::from(class) && same.1.sym == Sym::EQ && same.2 == function.name.sym
+            };
+            if self.tree.same_methods.iter().any(is_same) {
+                let mut methods = from..to;
+                let method = methods.find(|&method| self.tree.functions[method as usize].name.sym == function.name.sym);
+                method.map(|method| self.tested_in_equality(method, root));
+            }
             return None;
         }
-        let root = self.out.known.root(class);
         let mut all = vec![self.out.known.maybe(Ty::Class(root))];
         for class in self.out.known.family(root).collect::<Vec<_>>() {
             let (from, to) = self.tree.classes[class as usize].methods;
@@ -277,65 +287,73 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// The types for which an `__eq__` has a test, apart from its own classes. Notes those that have
-    /// no test at all, and those that want something that this version can't give them.
+    /// The types for which an `__eq__` has a test, apart from its own classes. Notes those that
+    /// have to be asked about anything else too, and those that want something that this version
+    /// can't give them.
     fn tested_in_equality(&mut self, method: u32, root: u16) -> Vec<Ty> {
         let tree = self.tree;
         let code = &tree.functions[method as usize];
         let Some(other) = tree.params(code).get(1).map(|param| param.name.sym) else { return vec![] };
-        let is_other = |id: ExprId| matches!(tree[id], Expr::Name(name) if name == other);
-        let (mut found, mut is_unsure, mut is_open) = (vec![], true, false);
-        for expr in &tree.exprs[code.exprs.0 as usize..code.exprs.1 as usize] {
-            let (Expr::Call { args, .. } | Expr::Method { args, .. }) = *expr else { continue };
-            let args = &tree.args[args.range()];
-            match *expr {
-                Expr::Call { callee, .. } if callee == Sym::of(Builtin::Type) => {
-                    is_unsure &= !args.iter().any(|arg| is_other(arg.value));
-                }
-                // The method of a base decides.
-                Expr::Method { name: Sym::EQ | Sym::NE, .. } => {
-                    is_unsure &= !args[1..].iter().any(|a| is_other(a.value));
-                }
-                Expr::Call { callee, .. } if callee == Sym::of(Builtin::IsInstance) && is_other(args[0].value) => {
-                    is_unsure = false;
-                    for class in self.tested_classes(args[1].value) {
-                        match class {
-                            Ty::BuiltIn(Builtin::Int) => found.extend([Ty::Int, Ty::Bool]),
-                            Ty::BuiltIn(Builtin::Float) => found.push(Ty::Float),
-                            Ty::BuiltIn(Builtin::Bool) => found.push(Ty::Bool),
-                            Ty::BuiltIn(Builtin::Str) => found.push(Ty::Str),
-                            Ty::BuiltIn(Builtin::Bytes) => found.push(self.out.known.bytes()),
-                            Ty::BuiltIn(Builtin::ByteArray) => {
-                                found.push(self.out.known.sequence_of(Ty::Int, Kind::ByteArray));
-                            }
-                            Ty::Type(class) if self.is_foreign(class, root) => found.push(Ty::Class(class)),
-                            Ty::Type(class) => found.extend(self.all_crossed(class)),
-                            _ => {
-                                is_open = true;
-                                break;
-                            }
+        let stranger = self.meets_stranger(method);
+        let (mut found, mut is_open) = (vec![], false);
+        for id in (code.exprs.0..code.exprs.1).map(|id| ExprId::new(id as usize)) {
+            if let Expr::Method { name: Sym::EQ, args } = tree[id]
+                && let Some(Some(base)) = self.base_asked(method, &tree.args[args.range()])
+            {
+                found.extend(self.tested_in_equality(base, root));
+                // It has a test for something that gets no version.
+                is_open |= self.out.unsure.contains(&base) && self.out.strangers[&base].is_refused;
+            }
+            if let Some((classes, _)) = self.classes_tested(id, other) {
+                for class in self.tested_classes(classes) {
+                    match class {
+                        Ty::BuiltIn(Builtin::Int) => found.extend([Ty::Int, Ty::Bool]),
+                        Ty::BuiltIn(Builtin::Float) => found.push(Ty::Float),
+                        Ty::BuiltIn(Builtin::Bool) => found.push(Ty::Bool),
+                        Ty::BuiltIn(Builtin::Str) => found.push(Ty::Str),
+                        Ty::BuiltIn(Builtin::Bytes) => found.push(self.out.known.bytes()),
+                        Ty::BuiltIn(Builtin::ByteArray) => {
+                            found.push(self.out.known.sequence_of(Ty::Int, Kind::ByteArray));
+                        }
+                        Ty::Type(class) if self.is_foreign(class, root) => found.push(Ty::Class(class)),
+                        Ty::Type(class) => found.extend(self.all_crossed(class)),
+                        _ => {
+                            is_open = true;
+                            break;
                         }
                     }
                 }
-                _ => {}
             }
         }
-        if is_unsure || is_open {
+        self.out.strangers.insert(method, stranger);
+        if !stranger.is_refused || is_open {
             self.out.unsure.insert(method);
+        }
+        if self.is_open_to_all(method) {
             found.extend(self.lessons.compared.get(&code.name.at).into_iter().flatten());
         }
         found
     }
 
+    /// Whether an `__eq__` can say something about anything, or has no test for a class at all. Those
+    /// of the library only take what they are written for.
+    fn is_open_to_all(&self, method: u32) -> bool {
+        let has_no_test = self.out.strangers.get(&method).is_some_and(|stranger| !stranger.has_test);
+        let is_library = Source::is_library(self.tree.functions[method as usize].file as usize);
+        self.out.unsure.contains(&method) || has_no_test && !is_library
+    }
+
     /// Whether an `__eq__` takes an `object` and leaves it to somebody else to test that. Then it
     /// can be asked about whatever there is.
     fn takes_any_other(&self, function: u32) -> bool {
-        let tree = self.tree;
-        let code = &tree.functions[function as usize];
-        let ty = tree.params(code).get(1).and_then(|param| param.ty);
-        self.clues.is_none()
-            && self.out.unsure.contains(&function)
-            && ty.is_some_and(|ty| matches!(tree[ty], Expr::Name(Sym::OBJECT)))
+        let code = &self.tree.functions[function as usize];
+        self.clues.is_none() && self.is_open_to_all(function) && self.compares_objects(code)
+    }
+
+    /// Whether a comparison has an `object` for the other side.
+    pub(crate) fn compares_objects(&self, code: &Function) -> bool {
+        let ty = self.tree.params(code).get(1).and_then(|param| param.ty);
+        ty.is_some_and(|ty| matches!(self.tree[ty], Expr::Name(Sym::OBJECT)))
     }
 
     fn learn_compared(&mut self, function: u32, ty: Ty) {
@@ -668,9 +686,23 @@ impl Checker<'_, '_> {
                 }
                 let mut all = [l, r].into_iter().filter_map(|ty| known.class_number(ty));
                 let has_it = |c: u16| known.classes[c as usize].method(Sym::EQ).is_some();
-                if all.any(|class| !known.family(class).all(has_it))
-                    && let Some(special) = self.partial_equality(l, r, op == CompareOp::Ne)
-                {
+                let is_partial = all.any(|class| !known.family(class).all(has_it));
+                // Only the running program knows what a union has, and compares that in its own way. An
+                // object in there with a method of its own can be the first one to ask.
+                let has = |ty: Ty, name| known.alternatives(ty).iter().any(|&ty| known.any_special(ty, name));
+                let has_other_way = op == CompareOp::Ne && [l, r].iter().any(|&ty| has(ty, Sym::NE));
+                let in_turn = |ty: Ty| is_partial || !has_other_way && has(ty, Sym::EQ);
+                if [l, r].iter().any(|&ty| matches!(known.sure(ty), Ty::Union(_)) && in_turn(ty)) {
+                    self.meet(l, r);
+                    [l, r].into_iter().for_each(|ty| self.ask(right, ty, Sym::EQ));
+                    for (own, other) in [(l, r), (r, l)] {
+                        for part in self.out.known.alternatives(own) {
+                            self.accepts(right, part, Sym::EQ, other);
+                        }
+                    }
+                    return true;
+                }
+                if is_partial && let Some(special) = self.partial_equality(l, r, op == CompareOp::Ne) {
                     self.note_partial(right, special);
                     self.out.specials.insert(Place::Compared(right), special);
                     return true;

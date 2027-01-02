@@ -993,6 +993,8 @@ class Decimal:
             return self._is_same(_of_float(other))
         if isinstance(other, int):
             return self._is_same(_of_int(int(other)))
+        if isinstance(other, complex):
+            return other.imag == 0.0 and self == other.real
         RefuseLater(type(other).__name__ != "Fraction", "comparing a `Decimal` with a `Fraction` is not supported yet")
         return False
 

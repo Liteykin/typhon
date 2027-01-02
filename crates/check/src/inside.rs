@@ -359,6 +359,7 @@ impl Checker<'_, '_> {
         for class in inside.into_iter().filter(decides).collect::<Vec<_>>() {
             self.asked_or_turned(id, class, Sym::LT);
         }
+        self.meet(ty, ty);
         self.ask(id, ty, Sym::EQ);
     }
 
@@ -392,6 +393,7 @@ impl Checker<'_, '_> {
                 self.report_no_key(id, ty, hash);
                 continue;
             }
+            self.meet(ty, ty);
             self.ask(id, ty, Sym::HASH);
             self.ask(id, ty, Sym::EQ);
         }

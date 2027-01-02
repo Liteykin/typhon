@@ -2,6 +2,8 @@
 //! other values how to show them, whether they are equal, their hash, and their order.
 
 use crate::build::Builder;
+use crate::forms::Compared;
+use crate::shapes::shape_of;
 use crate::special::Own;
 use crate::text::Piece;
 use crate::{Constant, Program};
@@ -81,8 +83,32 @@ impl Program<'_, '_> {
         Some(function)
     }
 
-    /// The classes whose objects can be equal to something that isn't an object, if the runtime can
-    /// find both in the same place.
+    /// The classes of items that a search for a number, a text or a tuple from a union can find, as they
+    /// stand for one.
+    fn found_by_value(&self) -> Vec<u16> {
+        const NUMBERS: u8 = kind::BOOL | kind::INT | kind::FLOAT;
+        let layouts = self.layouts();
+        let kinds = |layout: &Layout| match layout {
+            Layout::Union(_, types) => types.iter().fold(0, |kinds, &ty| kinds | self.kind_of(ty)),
+            _ => 0,
+        };
+        let sought = layouts.iter().fold(0, |all, layout| all | kinds(layout)) & !kind::OBJECT;
+        let sought = if sought & NUMBERS != 0 { sought | NUMBERS } else { sought };
+        let item = |layout: &Layout| {
+            let (Layout::Dict(item, _) | Layout::Set(item) | Layout::List(item) | Layout::Row(item)) = *layout else {
+                return None;
+            };
+            let inside = shape_of(item).map(|shape| &layouts[shape as usize]);
+            self.class_behind(if let Some(Layout::Maybe(sure)) = inside { *sure } else { item })
+        };
+        let items: Vec<u16> = layouts.iter().filter_map(item).collect();
+        let is_item = |class: u16| items.iter().any(|&item| self.checked.known.is_below(class, item));
+        let is_sought = |class: u16| self.kind_of(Type::Ref(self.shape_of_class(class))) & sought != 0;
+        (0..self.tree.classes.len() as u16).filter(|&class| is_item(class) && is_sought(class)).collect()
+    }
+
+    /// The classes whose objects can be equal to something that isn't an object, or that tell it
+    /// from `None`, if the runtime can find both in the same place.
     fn stand_ins(&self) -> Vec<(u16, Hook)> {
         let checked = self.checked;
         let hook_of = |class: u16| {
@@ -96,15 +122,16 @@ impl Program<'_, '_> {
                 }
                 Some(_) if code.like == Like::Float => Some((class, Hook::Real)),
                 Some(_) => Some((class, Hook::Plain)),
-                None => self.asks_about_others(class).then_some((class, Hook::Others)),
+                None => None,
             }
         };
         let count = self.tree.classes.len() as u16;
         let mut all: Vec<_> = (0..count).filter_map(hook_of).collect();
         // What stands for something can have an `__eq__` that takes other things too.
-        let has_both = |&&(class, hook): &&(u16, Hook)| hook != Hook::Others && self.asks_about_others(class);
-        let both: Vec<u16> = all.iter().filter(has_both).map(|one| one.0).collect();
-        all.extend(both.into_iter().map(|class| (class, Hook::Others)));
+        let has_others = |&class: &u16| self.kinds_for_runtime(class).is_some();
+        all.extend((0..count).filter(has_others).map(|class| (class, Hook::Others)));
+        let has_foreign = |&class: &u16| !self.foreign_versions(class).is_empty();
+        all.extend((0..count).filter(has_foreign).map(|class| (class, Hook::Foreign)));
         let layouts = self.layouts();
         let unions = layouts.iter().enumerate().filter(|(_, layout)| matches!(layout, Layout::Union(..)));
         let unions: Vec<usize> = unions.map(|(shape, _)| shape).collect();
@@ -121,8 +148,12 @@ impl Program<'_, '_> {
                 let root = checked.known.root(class);
                 hashed.iter().any(|&other| checked.known.root(other) == root)
             };
+            let found = self.found_by_value();
             let is_needed = |class: u16| unions.iter().any(|&union| is_inside(union, class)) || is_hashed(class);
-            all.retain(|&(class, _)| is_needed(class) || is_written(class));
+            all.retain(|&(class, hook)| {
+                let stands = matches!(hook, Hook::Number | Hook::Real | Hook::Plain);
+                is_needed(class) || is_written(class) || stands && found.contains(&class)
+            });
             return all;
         }
         all.retain(|&(class, _)| is_written(class));
@@ -191,6 +222,46 @@ impl Program<'_, '_> {
         self.hooks.iter().any(|hooked| hooked.hook == hook && is_there(hooked))
     }
 
+    /// The `__eq__` that somebody wrote for objects of two types, with the classes of both. It can say
+    /// that an object isn't equal to itself, which the runtime takes for granted.
+    pub(crate) fn equality_of(&self, types: [Type; 2]) -> Option<(Special, [Ty; 2])> {
+        let known = &self.checked.known;
+        let class = |ty: Type| if let Type::Ref(shape) = ty { self.class_with(shape) } else { None };
+        let sides = [class(types[0])?, class(types[1])?];
+        let is_for = |hooked: &&Hooked| {
+            let is_one = |&side: &u16| known.root(side) == known.root(hooked.class);
+            hooked.hook == Hook::Equal && sides.iter().all(is_one)
+        };
+        let hooked = self.hooks.iter().find(is_for)?;
+        let says_bool = |&method: &u32| self.checked.signatures[method as usize].returns == Some(Ty::Bool);
+        let methods = self.methods_of(hooked);
+        let is_own = methods.iter().all(says_bool) && methods.iter().any(|&method| self.is_written(method));
+        hooked.special.filter(|_| is_own).map(|special| (special, sides.map(Ty::Class)))
+    }
+
+    /// Whether an `__eq__` can be asked about something in a value so that somebody could notice that,
+    /// or in which order it happens.
+    pub(crate) fn can_notice_asking(&self, ty: Type) -> bool {
+        let Some(shape) = shape_of(ty) else { return false };
+        let (known, inside) = (&self.checked.known, &self.shapes.reach[shape as usize]);
+        // Several classes are there together, below one that stands for all of them.
+        let is_there = |class: u16| [class, known.root(class)].map(|class| self.shape_of_class(class).0.into());
+        let method = |class: u16| known.classes[class as usize].method(Sym::EQ);
+        (0..self.tree.classes.len() as u16).any(|class| {
+            method(class).is_some_and(|method| self.is_written(method) && !self.only_compares_parts(method))
+                && is_there(class).iter().any(|&shape| inside.has(shape))
+        })
+    }
+
+    /// Whether an `__eq__` only compares attributes, and says no to everything that isn't of its class.
+    fn only_compares_parts(&self, method: u32) -> bool {
+        let class = self.tree.functions[method as usize].class;
+        let is_known = |class| matches!(self.forms.compared[class as usize], Compared::Fields(_));
+        class.is_some_and(is_known)
+            && self.checked.equalities.get(&method).is_none_or(|versions| versions.is_empty())
+            && self.checked.strangers.get(&method).is_none_or(|stranger| stranger.is_refused && stranger.open == 0)
+    }
+
     /// Whether a method of the program is asked each time that something needs the hash of a
     /// value. It could print something. A tuple only asks once, and remembers the answer.
     pub(crate) fn is_asked_for_each_hash(&self, ty: Type) -> bool {
@@ -203,6 +274,12 @@ impl Program<'_, '_> {
         let (Type::Ref(shape) | Type::Value(shape)) = ty else { return false };
         let inside = &self.shapes.reach[shape.0 as usize];
         hooked.near.iter().any(|shape| inside.has(shape))
+    }
+
+    /// Whether the runtime can ask an `__eq__` about the objects of a type.
+    pub(crate) fn answers_whether_equal(&self, ty: Type) -> bool {
+        let Type::Ref(shape) = ty else { return false };
+        self.hooks.iter().any(|hooked| hooked.hook == Hook::Equal && hooked.near.has(shape.0.into()))
     }
 
     fn near(&self, shapes: &[u16]) -> Set {
@@ -233,6 +310,7 @@ impl Program<'_, '_> {
             (Hook::Tell, _) => all(hooked.class, Sym::STR),
             (Hook::Number | Hook::Plain | Hook::Real, _) => vec![self.checked.known.plain_method(hooked.class)],
             (Hook::Others | Hook::Last, _) => vec![],
+            (Hook::Foreign, _) => self.foreign_versions(hooked.class).into_iter().map(|version| version.0).collect(),
             (Hook::Del, _) => self.checked.known.classes[hooked.class as usize].method(Sym::DEL).into_iter().collect(),
             (Hook::Weak, _) => self.checked.known.weak_end.into_iter().collect(),
             (Hook::Signal, _) => self.watcher().into_iter().collect(),
@@ -251,7 +329,8 @@ impl Program<'_, '_> {
         let object = Type::Ref(self.shape_of_class(hooked.class));
         let (params, returns) = match hooked.hook {
             Hook::Show | Hook::Tell | Hook::Real => (vec![object], Type::Text),
-            Hook::Hash | Hook::Number => (vec![object], Type::Int),
+            Hook::Hash | Hook::Number | Hook::Others => (vec![object], Type::Int),
+            Hook::Foreign => (vec![object, object], Type::Int),
             Hook::Plain => {
                 let method = self.checked.known.plain_method(hooked.class);
                 let plain = self.whole.signatures[method as usize].returns;
@@ -266,7 +345,7 @@ impl Program<'_, '_> {
                 )
             }
             Hook::Equal | Hook::Before => (vec![object, object], Type::Bool),
-            Hook::Others | Hook::End | Hook::Del | Hook::Weak | Hook::Last | Hook::Signal => (vec![object], Type::Bool),
+            Hook::End | Hook::Del | Hook::Weak | Hook::Last | Hook::Signal => (vec![object], Type::Bool),
         };
         Signature { params, returns: Some(returns) }
     }
@@ -309,8 +388,13 @@ impl Builder<'_, '_, '_> {
                 self.either(test, there, |b| b.is_like_none(special.name, (itself, object)))
             }
             (Hook::Others, _) => {
-                let can_be = self.program.answer_for_others(hooked.class) != Some(false);
-                self.constant(Constant::Bool(can_be))
+                let kinds = self.program.kinds_for_runtime(hooked.class).expect("that is why it is asked");
+                self.int(kinds.into())
+            }
+            (Hook::Foreign, _) => {
+                let shape = self.shape(params[1]);
+                let versions = self.program.foreign_versions(hooked.class);
+                self.ask_about_foreign((itself, hooked.class), (params[1], shape), &versions)
             }
             (Hook::Del, _) => {
                 self.end_object(hooked.class, itself);
@@ -377,7 +461,7 @@ impl Builder<'_, '_, '_> {
                 let of = |c: u16| known.classes[c as usize].method(Sym::HASH).unwrap_or(u32::MAX);
                 let hash = self.by_class(hooked.class, itself, of, |b, function| match function {
                     u32::MAX => Some(b.int(0)),
-                    _ => b.call_function(function, &[itself]),
+                    _ => b.hash_by(function, itself),
                 });
                 hash.expect("every path has a hash")
             }
@@ -385,6 +469,35 @@ impl Builder<'_, '_, '_> {
         if self.reachable {
             self.end(End::Return(Some(answer)));
         }
+    }
+
+    /// Asks the version of an `__eq__` that takes an object, if there is one for its shape.
+    fn ask_about_foreign(&mut self, itself: (Val, u16), other: (Val, Val), versions: &[(u32, u16)]) -> Val {
+        let Some((&(version, class), rest)) = versions.split_first() else { return self.int(foreign::UNKNOWN.into()) };
+        let shapes: Vec<u16> = self.program.made(class).collect();
+        let tests: Vec<Val> = shapes
+            .into_iter()
+            .map(|shape| {
+                let shape = self.int(shape.into());
+                self.compare_ints(Order::Eq, other.1, shape)
+            })
+            .collect();
+        let is_one = self.combine(Binary::Or, &tests);
+        let ask = |b: &mut Self| {
+            let object = b.unpacked(Ty::Class(class), other.0);
+            let object = b.enter_as(object, class, b.program.whole.signatures[version as usize].params[1]);
+            let found = b.answer_of(version, itself, object);
+            if !b.program.checked.declines.contains_key(&version) {
+                return b.widen(found);
+            }
+            let test = b.is_none(found, false);
+            let there = |b: &mut Self| {
+                let found = b.fit(found, Type::Bool);
+                b.widen(found)
+            };
+            b.either(test, there, |b| b.int(foreign::OPEN.into()))
+        };
+        self.either(is_one, ask, |b| b.ask_about_foreign(itself, other, rest))
     }
 
     /// A value whose parts are where those of an object would be.

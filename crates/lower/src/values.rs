@@ -901,7 +901,8 @@ impl Builder<'_, '_, '_> {
     }
 
     fn is_member(&self, value: Val) -> bool {
-        let Type::Value(shape) = self.f.ty(value) else { return false };
+        let ty = self.f.ty(value);
+        let Type::Value(shape) = self.is_maybe(ty).unwrap_or(ty) else { return false };
         matches!(self.program.layouts()[shape.0 as usize], Layout::Class { .. })
     }
 
@@ -956,18 +957,40 @@ impl Builder<'_, '_, '_> {
     /// or because of its `__eq__`.
     pub fn has_stand_in(&self, a: Val, b: Val) -> bool {
         let types = [self.f.ty(a), self.f.ty(b)];
-        types[0] != types[1] && types.iter().any(|&ty| self.program.has_equals(ty))
+        types[0] != types[1]
+            && (types.iter().any(|&ty| self.program.has_equals(ty)) || self.program.related_strangers(types).is_some())
     }
 
     /// Whether those two are equal.
+    pub fn equal_with_stand_in(&mut self, a: Val, b: Val) -> Val {
+        self.equal_besides_none(a, b, |build, a, b| {
+            match build.program.related_strangers([a, b].map(|v| build.f.ty(v))) {
+                Some(sides) => build.partial_equality(Sym::EQ, (a, Ty::Class(sides[0])), (b, Ty::Class(sides[1]))),
+                None => build.equal_plain(a, b),
+            }
+        })
+    }
+
+    /// The same if one of them stands for something, or if only one of them is an object.
     pub fn equal_plain(&mut self, a: Val, b: Val) -> Val {
         // What stands for something never asks further.
         let is_plain = |v: Val| !self.program.plain_types(self.f.ty(v)).is_empty();
         let is_first = is_plain(a) || !is_plain(b) && self.program.has_equals(self.f.ty(a));
         let (object, other) = if is_first { (a, b) } else { (b, a) };
+        self.equal_besides_none(object, other, |build, object, other| build.equal_to_object(object, other))
+    }
+
+    /// The same for an object that is there, which decides it.
+    pub fn equal_to_object(&mut self, object: Val, other: Val) -> Val {
+        let exact = self.program.telling_objects(self.f.ty(other)).filter(|_| self.f.op(other) != Op::Null);
         self.as_plain(object, Some(other), Constant::Bool(false), &mut |build, plain| {
-            let can_be = build.can_match(build.f.ty(plain), build.f.ty(other));
-            if can_be { build.compare(CompareOp::Eq, plain, other) } else { build.constant(Constant::Bool(false)) }
+            let compare = |b: &mut Self| match b.can_match(b.f.ty(plain), b.f.ty(other)) {
+                true => b.compare(CompareOp::Eq, plain, other),
+                false => b.constant(Constant::Bool(false)),
+            };
+            let Some((class, all)) = &exact else { return compare(build) };
+            let is_one = build.is_instance(other, *class, all);
+            build.either(is_one, |b| b.never_asked(), compare)
         })
     }
 
@@ -1013,7 +1036,7 @@ impl Builder<'_, '_, '_> {
         answer.expect("every path has an answer")
     }
 
-    /// What only unused code asks for has no code itself.
+    /// What only unused code asks for, or what nobody can answer, has no code.
     fn never_asked(&mut self) -> Val {
         let never = self.constant(Constant::Bool(false));
         self.check(never, Failure::OtherEqual);
@@ -1080,9 +1103,14 @@ impl Builder<'_, '_, '_> {
     fn ask_about_other(&mut self, method: u32, object: Val, other: Val) -> Val {
         let ty = self.f.ty(other);
         let program = self.program;
+        let is_none = self.f.op(other) == Op::Null;
         let takes_it = |&&version: &&u32| {
+            if is_none {
+                return matches!(program.checked.signatures[version as usize].params[1], Ty::Maybe(_));
+            }
             let takes = program.whole.signatures[version as usize].params[1];
-            takes == ty || self.choices(takes).is_some_and(|all| all.contains(&ty))
+            let sure = self.is_maybe(takes).unwrap_or(takes);
+            takes == ty || sure == ty || self.choices(sure).is_some_and(|all| all.contains(&ty))
         };
         let others = program.checked.equalities.get(&method).into_iter().flatten();
         if let Some(&version) = [&method].into_iter().chain(others).find(takes_it) {
@@ -1093,13 +1121,25 @@ impl Builder<'_, '_, '_> {
         if program.answer_for_others(class) == Some(false) {
             return self.constant(Constant::Bool(false));
         }
-        let is_like_one = !program.plain_types(ty).is_empty();
         // Then the value that the object stands for would decide.
         let is_left_open =
             checked.declines.contains_key(&method) && checked.known.classes[class as usize].plain().is_some();
-        if checked.unsure.contains(&method) || is_like_one || is_left_open {
+        let kinds = program.kinds_refused(method);
+        if !is_left_open && program.is_always_plain(ty) && kinds & kind::ALL != kind::ALL {
+            // Its test can hold for what the other object stands for.
+            return match checked.strangers.get(&method).is_some_and(|stranger| stranger.is_exact) {
+                true => self.never_asked(),
+                false => self.as_plain(other, None, Constant::Bool(false), &mut |build, plain| {
+                    build.ask_about_other(method, object, plain)
+                }),
+            };
+        }
+        if is_left_open || kinds & program.kind_of(ty) != 0 {
             let never = self.constant(Constant::Bool(false));
             self.check(never, Failure::OtherEqual);
+        } else if kinds & kind::ASKED != 0 {
+            let none = self.zero(program.whole.signatures[method as usize].params[1]);
+            return self.ask_for_equality(method, object, none, |b| b.constant(Constant::Bool(false)));
         }
         self.constant(Constant::Bool(false))
     }
@@ -1116,7 +1156,7 @@ impl Builder<'_, '_, '_> {
             && !self.is_union(right)
             && self.has_stand_in(left, right)
         {
-            let equal = self.equal_plain(left, right);
+            let equal = self.equal_with_stand_in(left, right);
             return if op == CompareOp::Eq { equal } else { self.not(equal) };
         }
         if let CompareOp::Eq | CompareOp::Ne = op
@@ -1152,20 +1192,21 @@ impl Builder<'_, '_, '_> {
         let is_value = |v| matches!(self.f.ty(v), Type::Value(_));
         let has_value = is_value(left) || is_value(right);
         match op {
+            CompareOp::Is | CompareOp::IsNot if self.f.op(right) == Op::Null && !self.f.ty(left).is_ref() => {
+                return self.is_none(left, op == CompareOp::Is);
+            }
+            CompareOp::Is | CompareOp::IsNot if self.f.op(left) == Op::Null && !self.f.ty(right).is_ref() => {
+                return self.is_none(right, op == CompareOp::Is);
+            }
             // Only the members of an enum can be compared like that without being on the heap.
             CompareOp::Is | CompareOp::IsNot if self.is_member(left) || self.is_member(right) => {
                 return self.equal_values(left, right, op == CompareOp::Is);
             }
             CompareOp::Is | CompareOp::IsNot if has_value => {
-                // The other side is `None`, or the type wouldn't be a plain value.
-                let value = if is_value(left) { left } else { right };
-                return self.is_none(value, op == CompareOp::Is);
+                let same = self.same_part(left, right);
+                return if op == CompareOp::Is { same } else { self.not(same) };
             }
             CompareOp::Eq | CompareOp::Ne if has_value => return self.equal_values(left, right, op == CompareOp::Eq),
-            // In code for several types, a number can be compared with `None` too.
-            CompareOp::Is | CompareOp::IsNot if self.f.op(right) == Op::Null && !self.f.ty(left).is_ref() => {
-                return self.is_none(left, op == CompareOp::Is);
-            }
             CompareOp::Is | CompareOp::IsNot if self.can_be_same_member(left, right) => {
                 let same = self.is_same_member(left, right);
                 return if op == CompareOp::Is { same } else { self.not(same) };

@@ -225,11 +225,7 @@ fn are_same_below(cx: &mut Context, a: Place, b: Place, deepest: usize) -> Optio
         // Python has its own ideas about NaN.
         (View::Float(a), View::Float(b)) => (!a.is_nan() && !b.is_nan()).then_some(a == b),
         (View::Object(a), View::Object(b)) if a.is_none() || b.is_none() => {
-            if a == b {
-                Some(true)
-            } else {
-                is_no_none(cx, if a.is_none() { b } else { a })
-            }
+            object_equals_none(cx, if a.is_none() { b } else { a })
         }
         (View::Object(a), View::Object(b)) if a.is_text() && b.is_text() => {
             Some(a == b || text::are_same(Text::of(a), Text::of(b)))
@@ -285,11 +281,7 @@ fn same_parts(cx: &mut Context, a: View, b: View, deepest: usize) -> Option<bool
         &Way::Maybe(part) if x.is_there() && y.is_there() => are_same_below(cx, x.part(part), y.part(part), deepest),
         &Way::Maybe(part) => match (x.is_there(), y.is_there()) {
             (false, false) => Some(true),
-            (is_there, _) => match (if is_there { x } else { y }).part(part).view() {
-                View::Object(object) if !object.is_none() => is_no_none(cx, object),
-                View::Fields(fields) => (!matches!(way(cx, fields.shape_number()), Way::Long)).then_some(false),
-                _ => Some(false),
-            },
+            (is_there, _) => equals_none(cx, (if is_there { x } else { y }).part(part)),
         },
         // Numbers of different types can be equal.
         Way::Either(members) if x.tag() == y.tag() => match members.iter().find(|member| member.0 == x.tag()) {
@@ -300,10 +292,29 @@ fn same_parts(cx: &mut Context, a: View, b: View, deepest: usize) -> Option<bool
     }
 }
 
-/// That an object isn't equal to `None`, or `None` if a method of the program has to say that.
-fn is_no_none(cx: &mut Context, object: Ref) -> Option<bool> {
-    let is_sure = object.is_text() || !matches!(way(cx, object.shape_number()), Way::Long);
-    is_sure.then_some(false)
+/// Whether a value is equal to `None`, or nothing if a method of the program has to say that.
+#[cold]
+fn equals_none(cx: &mut Context, value: Place) -> Option<bool> {
+    let Some(value) = value.sure(cx) else { return Some(true) };
+    let shape = match value.view() {
+        View::Object(object) if !object.is_text() => object.shape_number(),
+        View::Fields(fields) => fields.shape_number(),
+        _ => return Some(false),
+    };
+    (!matches!(way(cx, shape), Way::Long)).then_some(false)
+}
+
+/// The same for an object, which can have a union in it.
+#[inline(always)]
+fn object_equals_none(cx: &mut Context, object: Ref) -> Option<bool> {
+    if object.is_none() || object.is_text() {
+        return Some(object.is_none());
+    }
+    match way(cx, object.shape_number()) {
+        Way::Long => None,
+        Way::Maybe(_) | Way::Either(_) => equals_none(cx, Place::object(&object)),
+        _ => Some(false),
+    }
 }
 
 /// The same for two dictionaries, as long as their keys came in the same order.

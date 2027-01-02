@@ -157,7 +157,7 @@ impl Types {
             all.extend(self.dictionaries());
         }
         if let Ty::Type(class) = wanted {
-            all.extend(self.classes[class as usize].built_in.iter().map(|&builtin| Ty::BuiltIn(builtin)));
+            all.extend(&self.classes[class as usize].built_in);
         }
         all
     }

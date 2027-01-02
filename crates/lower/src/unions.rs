@@ -834,7 +834,7 @@ impl<'b> Builder<'b, '_, '_> {
     pub fn equal_unions(&mut self, op: CompareOp, left: Val, right: Val, inside: bool) -> Val {
         for (value, other) in [(left, right), (right, left)] {
             if self.f.op(value) == Op::Null {
-                return self.is_none(other, true);
+                return if op == CompareOp::Eq { self.equal_to_none(other) } else { self.is_none(other, true) };
             }
         }
         let is_first = self.is_union(left);
@@ -848,8 +848,19 @@ impl<'b> Builder<'b, '_, '_> {
         self.holds_for(value, self.f.ty(other), Constant::Bool(false), &mut |b, found| match found {
             Some(part) => {
                 let (left, right) = if is_first { (part, other) } else { (other, part) };
-                b.compare(op, left, right)
+                if inside && op == CompareOp::Eq && b.is_union(other) {
+                    return b.equal_unions(op, left, right, inside);
+                }
+                match b.program.equality_of([left, right].map(|v| b.f.ty(v))) {
+                    Some((special, sides)) if !inside && op == CompareOp::Eq => {
+                        let test = b.is_none(other, false);
+                        let ask = |b: &mut Self| b.operate(special, left, right, sides);
+                        b.either(test, ask, |b| b.compare(op, left, right))
+                    }
+                    _ => b.compare(op, left, right),
+                }
             }
+            None if op == CompareOp::Eq => b.equal_to_none(other),
             None => b.is_none(other, true),
         })
     }
@@ -887,14 +898,9 @@ impl<'b> Builder<'b, '_, '_> {
     }
 
     /// The same for two values with one type each, which can be the same object.
-    fn same_part(&mut self, part: Val, other: Val) -> Val {
-        if let Some(there) = self.is_maybe(self.f.ty(other)) {
-            let is_there = self.is_none(other, false);
-            let same = |b: &mut Self| {
-                let other = b.fit(other, there);
-                b.same_part(part, other)
-            };
-            return self.either(is_there, same, |b| b.constant(Constant::Bool(false)));
+    pub fn same_part(&mut self, part: Val, other: Val) -> Val {
+        if [part, other].iter().any(|&v| self.is_maybe(self.f.ty(v)).is_some()) {
+            return self.same_besides_none(part, other, |build, part, other| build.same_part(part, other));
         }
         let differs = match self.f.ty(part) {
             // There is one `True`, and one of each member of an enum.
@@ -939,10 +945,12 @@ impl<'b> Builder<'b, '_, '_> {
         no: Constant,
         each: &mut dyn FnMut(&mut Self, Val) -> Val,
     ) -> Val {
-        if let Some((is_other, tuple)) = self.other_tuple(value, item, 0) {
+        let sure = self.is_maybe(item).unwrap_or(item);
+        if let Some((is_other, tuple)) = self.other_tuple(value, sure, 0) {
             let is_there = self.is_none(tuple, false);
             let convert = |b: &mut Self| {
-                let same = b.unboxed(tuple, item);
+                let same = b.unboxed(tuple, sure);
+                let same = b.fit(same, item);
                 each(b, same)
             };
             let found = self.either(is_there, convert, |b| b.constant(no));
@@ -973,6 +981,12 @@ impl<'b> Builder<'b, '_, '_> {
             b.either(is_same, |b| each(b, same), |b| b.constant(no))
         };
         match (self.f.ty(part), item) {
+            (own, _) if let Some(sure) = self.is_maybe(item).filter(|_| own != item) => {
+                self.same_item(part, sure, no, &mut |b, same| {
+                    let same = b.fit(same, item);
+                    each(b, same)
+                })
+            }
             (own, Type::Float) if is_whole(own) => {
                 let same = self.float(part);
                 if_same(self, same)
@@ -1035,7 +1049,7 @@ impl<'b> Builder<'b, '_, '_> {
         self.holds_in((value, found), &places, other, no, each)
     }
 
-    fn holds_in(
+    pub fn holds_in(
         &mut self,
         (value, found): (Val, Val),
         places: &[usize],

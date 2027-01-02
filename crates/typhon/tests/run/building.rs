@@ -43,6 +43,16 @@ fn a_program_says_nothing_about_where_it_was_built() {
     assert!(cfg!(windows) || one == two);
 }
 
+/// Types that are learnt from places all over a program need an order that doesn't change.
+#[test]
+fn a_program_becomes_the_same_code_every_time() {
+    each(files("tests/programs/special_methods"), |file| {
+        let code = || run(typhon().args(["build", "--emit", "ir"]).arg(file)).out;
+        let first = code();
+        assert!(!first.is_empty() && first == code(), "{}", file.display());
+    });
+}
+
 /// Windows only starts programs with an ending.
 #[test]
 fn a_program_gets_the_ending_that_the_system_wants() {

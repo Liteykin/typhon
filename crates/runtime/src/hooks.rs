@@ -15,7 +15,7 @@ use alloc::{boxed::Box, vec, vec::Vec};
 use core::arch::naked_asm;
 use core::cmp::Ordering;
 use typhon_abi::layout::Equality;
-use typhon_abi::{Failure, Hook, Layout};
+use typhon_abi::{Failure, Hook, Layout, Shape, foreign, kind};
 
 /// For each shape, the functions that answer.
 pub type Hooks = Vec<[Option<Answerer>; Hook::ALL.len()]>;
@@ -106,6 +106,8 @@ unsafe extern "sysv64" fn call(context: *mut Context, object: usize, other: usiz
 #[derive(Clone, Copy)]
 struct Asked<'p> {
     fields: Fields<'p>,
+    /// The class that is above all objects that a method for it knows.
+    root: Shape,
     /// Whether it has no identity, so two equal ones can't be told apart.
     is_value: bool,
     /// Whether it has no header.
@@ -135,8 +137,8 @@ fn object_at<'p>(cx: &mut Context, place: Place<'p>) -> Option<Asked<'p>> {
         Value::Fields(fields) => (fields, true),
         _ => return None,
     };
-    let Layout::Class { equality, .. } = cx.shapes()[fields.shape_number()].layout else { return None };
-    Some(Asked { fields, is_value: equality == Equality::Copies, is_part })
+    let Layout::Class { equality, root, .. } = cx.shapes()[fields.shape_number()].layout else { return None };
+    Some(Asked { fields, root, is_value: equality == Equality::Copies, is_part })
 }
 
 impl Context {
@@ -164,8 +166,7 @@ impl Context {
 
 /// Whether a class has a say in the hash of its objects, or in what they are equal to.
 pub fn decides_about_keys(cx: &mut Context, shape: usize) -> bool {
-    let hooks = [Hook::Hash, Hook::Equal, Hook::Number, Hook::Plain, Hook::Real, Hook::Others];
-    hooks.into_iter().any(|hook| cx.hook(shape, hook).is_some())
+    Hook::KEYS.into_iter().any(|hook| cx.hook(shape, hook).is_some())
 }
 
 /// The text that an object's own method shows for it. The caller owns the text. It is empty if the
@@ -287,17 +288,69 @@ pub fn plain(cx: &mut Context, place: Place) -> Option<Plain> {
     Some(number)
 }
 
-/// Whether an object can be equal to something that isn't an object, if its class has a say in that.
-fn can_equal_others(cx: &mut Context, place: Place) -> Option<bool> {
-    let found = object_at(cx, place)?;
-    ask(cx, (found.shape(), Hook::Others), [Some(found), None]).map(|answer| answer & 1 != 0)
+/// The kinds of values that an object can be equal to, if its class has a say in that.
+fn kinds_of(cx: &mut Context, object: &Asked) -> Option<u8> {
+    ask(cx, (object.shape(), Hook::Others), [Some(*object), None]).map(|kinds| kinds as u8)
+}
+
+/// What a value without a class is for an object. `None` is of no kind.
+fn kind_at(cx: &mut Context, place: Place) -> u8 {
+    match place.value(cx) {
+        None => 0,
+        Some(Value::Bool(_)) => kind::BOOL,
+        Some(Value::Int(_)) => kind::INT,
+        Some(Value::Float(_)) => kind::FLOAT,
+        Some(Value::Text(_)) => kind::TEXT,
+        Some(Value::Object(_) | Value::Fields(_)) => kind::GROUP,
+    }
+}
+
+/// Asks an object about one that has nothing to do with it. The answer is one of [`foreign`].
+fn ask_foreign(cx: &mut Context, object: &Asked, other: &Asked) -> Result<u8, Failure> {
+    if cx.hook(object.shape(), Hook::Foreign).is_none() {
+        return Ok(foreign::UNKNOWN);
+    }
+    // Only the header of the other one says what it is.
+    let new = other.is_part.then(|| other.fields.copied(cx));
+    let fields = new.and_then(|new| Fields::of(cx, new)).unwrap_or(other.fields);
+    let other = Asked { fields, is_part: false, ..*other };
+    let answer = ask(cx, (object.shape(), Hook::Foreign), [Some(*object), Some(other)]);
+    new.into_iter().for_each(|new| objects::drop(cx, new));
+    cx.failure().map_or(Ok(answer.map_or(foreign::UNKNOWN, |answer| answer as u8)), Err)
+}
+
+/// The same for anything that has nothing to do with it. The answer is never that this is unknown.
+fn ask_about(cx: &mut Context, object: &Asked, (other, place): &(Option<Asked>, Place)) -> Result<u8, Failure> {
+    let kind = match other {
+        None => kind_at(cx, *place),
+        Some(other) => match ask_foreign(cx, object, other)? {
+            foreign::UNKNOWN => kind::OBJECT,
+            answer => return Ok(answer),
+        },
+    };
+    let kinds = if kind == 0 { kind::ASKED } else { kinds_of(cx, object).unwrap_or(kind::ASKED) };
+    if kinds & kind != 0 {
+        return Err(Failure::OtherEqual);
+    }
+    // The method gets `None` for something that it doesn't know, if it does the same with both.
+    if kinds & kind::ASKED != 0 {
+        let answer = ask(cx, (object.shape(), Hook::Equal), [Some(*object), None]);
+        if let Some(failure) = cx.failure() {
+            return Err(failure);
+        }
+        if answer.is_some_and(|answer| answer & 1 != 0) {
+            return Ok(foreign::YES);
+        }
+    }
+    Ok(if kinds & kind::FINAL != 0 { foreign::NO } else { foreign::OPEN })
 }
 
 /// Compares two values of which at least one stands for a number, a text or a tuple. Two objects of
 /// the same class don't need that.
 #[cold]
 pub fn compared_plain(cx: &mut Context, a: Place, b: Place, what: Wanted) -> Option<Result<Option<Ordering>, Failure>> {
-    let shapes = [a, b].map(|place| object_at(cx, place).map(|found| found.shape()));
+    let objects = [object_at(cx, a), object_at(cx, b)];
+    let shapes = [0, 1].map(|index: usize| objects[index].as_ref().map(Asked::shape));
     if shapes[0] == shapes[1] {
         return None;
     }
@@ -306,37 +359,77 @@ pub fn compared_plain(cx: &mut Context, a: Place, b: Place, what: Wanted) -> Opt
         plain.as_ref().is_some_and(|plain| shape == object_at(cx, plain.place()).map(|found| found.shape()))
     };
     let mut x = plain(cx, a);
-    let y = if is_like(cx, &x, shapes[1]) { None } else { plain(cx, b) };
+    let mut is_inside = is_like(cx, &x, shapes[1]);
+    let y = if is_inside { None } else { plain(cx, b) };
     if y.is_some() && is_like(cx, &y, shapes[0]) {
         x.take().into_iter().for_each(|plain| plain.drop(cx));
+        is_inside = true;
     }
-    if x.is_none() && y.is_none() {
+    let has_plain = [x.is_some(), y.is_some()];
+    if has_plain == [false; 2] {
         return None;
     }
-    // An `__eq__` that takes more than what its object stands for would have to say it.
-    let mut asks = [a, b].map(|place| if what == Wanted::Equality { can_equal_others(cx, place) } else { None });
-    if x.is_none() {
-        asks[0] = None;
-    }
-    if y.is_none() {
-        asks[1] = None;
-    }
-    if asks.iter().any(Option::is_some) {
-        [x, y].into_iter().flatten().for_each(|plain| plain.drop(cx));
-        // Below the same class, one of their methods takes the other object.
-        let [first, second] = shapes.map(|shape| Some(cx.hook(shape?, Hook::Equal)?.address));
-        if first.is_some() && first == second {
-            return None;
+    let is_alone = has_plain != [true; 2] && !is_inside;
+    let said = match what {
+        Wanted::Equality => said_by_methods(cx, &objects, has_plain, is_alone),
+        _ => Said::Nothing,
+    };
+    let answer = match said {
+        Said::Nothing => {
+            Some(compare(cx, x.as_ref().map_or(a, Plain::place), y.as_ref().map_or(b, Plain::place), what))
         }
-        let is_open = asks.contains(&Some(true)) && [a, b].iter().all(|place| place.sure(cx).is_some());
-        return Some(match is_open {
-            true => Err(Failure::OtherEqual),
-            false => Ok(None),
-        });
-    }
-    let order = compare(cx, x.as_ref().map_or(a, Plain::place), y.as_ref().map_or(b, Plain::place), what);
+        Said::Later => None,
+        Said::Is(is_equal) => Some(Ok(is_equal.then_some(Ordering::Equal))),
+        Said::Open if [a, b].iter().any(|place| place.sure(cx).is_none()) => Some(Ok(None)),
+        Said::Open => Some(Err(Failure::OtherEqual)),
+        Said::Fails(failure) => Some(Err(failure)),
+    };
     [x, y].into_iter().flatten().for_each(|plain| plain.drop(cx));
-    Some(order)
+    answer
+}
+
+/// What the methods of two objects say, of which at least one stands for something else.
+enum Said {
+    /// What they stand for decides.
+    Nothing,
+    /// One of the methods knows both objects.
+    Later,
+    Is(bool),
+    /// This version can't ask it about anything but `None`.
+    Open,
+    Fails(Failure),
+}
+
+fn said_by_methods(cx: &mut Context, objects: &[Option<Asked>; 2], has_plain: [bool; 2], is_alone: bool) -> Said {
+    let equal = [0, 1].map(|index: usize| Some(cx.hook(objects[index].as_ref()?.shape(), Hook::Equal)?.address));
+    let mut said = Said::Nothing;
+    if let [Some(first), Some(second)] = objects {
+        // The method of the one that stands for nothing can have a test for the class of the other one.
+        if is_alone && first.root == second.root && equal[has_plain[0] as usize].is_some() {
+            return Said::Later;
+        }
+        for (index, object, other) in [(0, first, second), (1, second, first)] {
+            match ask_foreign(cx, object, other) {
+                // Nobody asks it again about what the other one stands for.
+                Ok(foreign::OPEN) if !has_plain[index] => said = Said::Is(false),
+                Ok(foreign::OPEN | foreign::UNKNOWN) => {}
+                Ok(answer) => return Said::Is(answer == foreign::YES),
+                Err(failure) => return Said::Fails(failure),
+            }
+        }
+    }
+    // An `__eq__` that takes more than what its object stands for would have to say it.
+    for (object, _) in objects.iter().zip(has_plain).filter(|one| one.1) {
+        match object.as_ref().and_then(|object| kinds_of(cx, object)) {
+            None => {}
+            // Below the same class, one of their methods takes the other object.
+            Some(_) if equal[0].is_some() && equal[0] == equal[1] => return Said::Later,
+            Some(kinds) if kinds & kind::ALL != 0 => said = Said::Open,
+            Some(_) if matches!(said, Said::Open) => {}
+            Some(_) => said = Said::Is(false),
+        }
+    }
+    said
 }
 
 /// The answer about two values. `Nobody` means that no class has a method for the question.
@@ -378,34 +471,48 @@ pub fn compared(cx: &mut Context, a: Place, b: Place, by_identity: bool, what: W
         }
         return Answer::Is(Some(if holds == is_less { Ordering::Less } else { Ordering::Greater }));
     }
+    // A method knows all objects that have the same root, and none of the others.
+    let (Some(x), Some(y)) = (x, y) else { return compared_strangers(cx, [(x, a), (y, b)]) };
+    if x.root != y.root {
+        return compared_strangers(cx, [(Some(x), a), (Some(y), b)]);
+    }
     // If only some classes have a method for that, it can be that of the second value.
-    let shapes = [first.shape(), y.unwrap_or(first).shape()];
+    let shapes = [x.shape(), y.shape()];
     let Some(shape) = shapes.into_iter().find(|&shape| cx.hook(shape, Hook::Equal).is_some()) else {
         return Answer::Nobody;
     };
-    if let (Some(x), Some(y), true) = (x, y, by_identity)
-        && x.is(&y)
-    {
+    if by_identity && x.is(&y) {
         return Answer::Is(Some(Ordering::Equal));
     }
-    let other = if x.is_some() { y } else { None };
-    if other.is_none()
-        && let Some(can_be) = can_equal_others(cx, if x.is_some() { a } else { b })
-        && (if x.is_some() { b } else { a }).sure(cx).is_some()
-    {
-        return if can_be { Answer::Fails(Failure::OtherEqual) } else { Answer::Is(None) };
-    }
-    let is_equal = ask(cx, (shape, Hook::Equal), [Some(first), other]).is_some_and(|answer| answer & 1 != 0);
+    let is_equal = ask(cx, (shape, Hook::Equal), [Some(x), Some(y)]).is_some_and(|answer| answer & 1 != 0);
     if let Some(failure) = cx.failure() {
         return Answer::Fails(failure);
     }
     if is_equal {
         return Answer::Is(Some(Ordering::Equal));
     }
-    if let (true, true, Some(other)) = (by_identity, first.is_value, other)
-        && first.fields.is_same(cx, other.fields)
-    {
+    if by_identity && x.is_value && x.fields.is_same(cx, y.fields) {
         return Answer::Unclear;
     }
     Answer::Is(None)
+}
+
+/// Whether two values are equal that have nothing to do with each other. The first one is asked
+/// first.
+fn compared_strangers(cx: &mut Context, both: [(Option<Asked>, Place); 2]) -> Answer {
+    let mut is_asked = false;
+    for (object, other) in [(&both[0], &both[1]), (&both[1], &both[0])] {
+        let Some(object) = &object.0 else { continue };
+        if cx.hook(object.shape(), Hook::Equal).is_none() {
+            continue;
+        }
+        is_asked = true;
+        match ask_about(cx, object, other) {
+            Ok(foreign::YES) => return Answer::Is(Some(Ordering::Equal)),
+            Ok(foreign::NO) => break,
+            Ok(_) => {}
+            Err(failure) => return Answer::Fails(failure),
+        }
+    }
+    if is_asked { Answer::Is(None) } else { Answer::Nobody }
 }
