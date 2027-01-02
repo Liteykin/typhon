@@ -23,14 +23,6 @@ error[E0901]: this `boundary` is not supported yet
     |
 help: `STRICT`, `CONFORM` and `KEEP` work
 
-error[E0901]: `auto()` after a value that has to be computed is not supported yet
-   --> tests/errors/enums/flags.py:26:9
-    |
- 26 |     B = auto()
-    |         ^^^^^^
-    |
-help: write the value
-
 error[E0901]: a negative value next to one that has to be computed is not supported yet
    --> tests/errors/enums/flags.py:31:9
     |
@@ -61,4 +53,4 @@ error[E0901]: a flag with more than 63 bits is not supported yet
  48 |     B = auto()
     |         ^^^^^^
 
-9 errors in tests/errors/enums/flags.py
+8 errors in tests/errors/enums/flags.py

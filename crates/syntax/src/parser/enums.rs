@@ -698,9 +698,10 @@ impl<'a> Parser<'a> {
             Like::Int { .. } => vec![Looks::Is(Builtin::Int)],
             Like::Text { .. } => vec![Looks::Is(Builtin::Str)],
             Like::Float => vec![Looks::Is(Builtin::Float)],
+            Like::Nothing if members.boundary.is_some() => vec![Looks::Is(Builtin::Int)],
             Like::Nothing | Like::Tuple | Like::Dict => vec![],
         };
-        for member in members.all.iter().filter(|_| members.like == Like::Nothing) {
+        for member in members.all.iter().filter(|_| members.like == Like::Nothing && members.boundary.is_none()) {
             let looks = self.looks(member.value).expect("its own type was found the same way");
             if !all.contains(&looks) {
                 all.push(looks);
