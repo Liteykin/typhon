@@ -458,6 +458,9 @@ class socket:
             self._again()
 
     def recv(self, bufsize: int, flags: int = 0, /) -> bytes:
+        # A zero-length recv never checks the descriptor or consumes a datagram.
+        if bufsize == 0:
+            return b""
         return self._receive(bufsize, flags, "recv")
 
     def recvfrom(self, bufsize: int, flags: int = 0, /) -> tuple[bytes, Any]:
