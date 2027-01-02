@@ -811,7 +811,11 @@ impl<'g> Pass<'g> {
                 }
                 scaled.truncate(MOST_GUESSES);
             }
-            guesses.truncate(MOST_GUESSES);
+            if guesses.len() > MOST_GUESSES {
+                // Keep strict bounds (`a + gap <= b`, gap > 0) ahead of equalities when truncating.
+                guesses.sort_by_key(|g| g.1 <= 0);
+                guesses.truncate(MOST_GUESSES);
+            }
         } else {
             let brought = |v: Val| f.params(to.block).position(|p| p == v).map_or(v, |i| args[i]);
             let mut changed = false;
@@ -1360,12 +1364,13 @@ impl<'g> Pass<'g> {
     /// Whether `a + gap` is certainly at most `b`.
     fn is_below(&self, f: &Function, a: Val, gap: i64, b: Val) -> bool {
         self.fuel.set(100);
-        self.prove(f, a, gap as i128, b, 6)
+        self.prove(f, a, gap as i128, b, 6, [Val(0); 6], 0)
     }
 
     /// Proves `a + gap <= b` from the ranges, from tests on the way here, or from how the two are
     /// calculated.
-    fn prove(&self, f: &Function, a: Val, gap: i128, b: Val, depth: u32) -> bool {
+    #[allow(clippy::too_many_arguments)]
+    fn prove(&self, f: &Function, a: Val, gap: i128, b: Val, depth: u32, mut seen: [Val; 6], len: usize) -> bool {
         let (a, b) = (self.chosen(f, a), self.chosen(f, b));
         let is_known = |range: Range| !range.is_empty() && !(self.endless && !range.is_bounded());
         let (low, high) = (self.get(a), self.get(b));
@@ -1377,8 +1382,12 @@ impl<'g> Pass<'g> {
         }
         let (Some(depth), Some(fuel)) = (depth.checked_sub(1), self.fuel.get().checked_sub(1)) else { return false };
         self.fuel.set(fuel);
-        let from = |x: Val, gap: i128| self.prove(f, x, gap, b, depth);
-        let to = |x: Val, gap: i128| self.prove(f, a, gap, x, depth);
+        seen[len] = a;
+        let next = len + 1;
+        let from = |x: Val, gap: i128| {
+            !seen[..next].contains(&self.chosen(f, x)) && self.prove(f, x, gap, b, depth, seen, next)
+        };
+        let to = |x: Val, gap: i128| self.prove(f, a, gap, x, depth, seen, len);
         let least = |v: Val| Some(self.get(v).lo as i128).filter(|&lo| lo != i64::MIN as i128);
         let most = |v: Val| Some(self.get(v).hi as i128).filter(|&hi| hi != i64::MAX as i128);
         if self.below.iter().any(|&(x, more, y)| self.is_same(f, x, a) && from(y, gap - more as i128)) {
@@ -1400,7 +1409,7 @@ impl<'g> Pass<'g> {
         let by_middle = || {
             let Some((x, y)) = self.middle(f, a) else { return false };
             let from_larger = |x: Val, y: Val| {
-                let apart = [1, 0].into_iter().find(|&apart| self.prove(f, x, apart, y, depth));
+                let apart = [1, 0].into_iter().find(|&apart| self.prove(f, x, apart, y, depth, [Val(0); 6], 0));
                 apart.is_some_and(|apart| from(y, gap - apart))
             };
             from_larger(x, y) || from_larger(y, x)
@@ -1482,7 +1491,7 @@ impl<'g> Pass<'g> {
                     }
                     _ => self.lengths.get(&list).copied().filter(|_| is_known(list)),
                 };
-                length.is_some_and(|length| self.prove(f, a, gap, length, depth))
+                length.is_some_and(|length| self.prove(f, a, gap, length, depth, [Val(0); 6], 0))
             })
     }
 

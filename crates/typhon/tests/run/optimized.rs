@@ -206,3 +206,49 @@ print(sift_one(5, 3), sift_zero([1, 3, 2, 5, 4]))
     assert_eq!(zero.matches(" within ").count(), 1, "{zero}");
     assert!(!zero.contains("*!"), "{zero}");
 }
+
+#[cfg(unix)]
+#[test]
+fn wide_functions_share_word_helpers() {
+    let program = "\
+import sys
+
+def work(n: int) -> int:
+    total = 0
+    for i in range(n):
+        total = total + i * 3 - 1
+    return total
+
+print(work(len(sys.argv) + 10))
+";
+    let file = Temporary::new("optimized-wide-words.py");
+    file.write(program);
+    let text = text_for_clang(&file.0);
+    assert!(text.contains("define internal fastcc i64 @word_WordAdd("), "{text}");
+    let wide: String = text
+        .split("\ndefine ")
+        .filter(|part| part.lines().next().is_some_and(|line| line.contains(" @w") && !line.contains(" @word_")))
+        .collect();
+    assert!(wide.contains("@word_WordAdd("), "{wide}");
+    assert!(!wide.contains("@typhon_WordAdd("), "{wide}");
+}
+
+#[test]
+fn equality_chain_does_not_exhaust_bounds_proof() {
+    let program = "\
+def sum_four(a: list[int], b: list[int], c: list[int], d: list[int]) -> int:
+    n = len(a)
+    if len(b) != n or len(c) != n or len(d) != n:
+        return 0
+    if len(b) != len(c) or len(c) != len(d) or len(d) != len(a):
+        return 0
+    total = 0
+    for i in range(n):
+        total += a[i] + b[i] + c[i] + d[i]
+    return total
+
+print(sum_four([1, 2], [3, 4], [5, 6], [7, 8]))
+";
+    let ir = compiled(program, "sum_four");
+    assert!(!ir.contains(" within "), "{ir}");
+}
