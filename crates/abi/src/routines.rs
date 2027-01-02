@@ -712,7 +712,7 @@ routines! {
     SocketAddress(Int, Int, Object) -> Object Acts;
     SocketOption(Int, Int, Int, Object, Int) -> Object Acts;
     SocketSend(Int, Object, Int, Int, Object) -> Int Acts;
-    SocketReceive(Int, Int, Int) -> Object Acts;
+    SocketReceive(Int, Int, Int, Int) -> Object Acts;
     SocketLookup(Int, Text, Text, Text) -> Text Acts;
     /// Starts another program.
     ProcessStart(Text, Text, Text, Text, Text) -> Int Acts;

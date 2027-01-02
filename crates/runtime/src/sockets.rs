@@ -83,22 +83,32 @@ pub fn send(cx: &mut Context, file: i64, data: List, start: i64, flags: i64, to:
     noted(wait_until_signal(|| sockets::send_to(file as c_int, data, flags as c_int, to)) as i64)
 }
 
-/// Gets at most `size` bytes. In front of them are the size of the address of who sent them, and
-/// that address.
-pub fn receive(cx: &mut Context, file: i64, size: i64, flags: i64) -> Ref {
-    let mut data = vec![0; size as usize];
+/// Only recvfrom needs the length and bytes of the address in front of the answer.
+pub fn receive(cx: &mut Context, file: i64, size: i64, flags: i64, address: i64) -> Ref {
+    let mut data = Vec::new();
+    if data.try_reserve_exact(size as usize).is_err() {
+        return crate::lists::no_memory(cx);
+    }
+    data.resize(size as usize, 0);
     let mut from = Address::new();
     clear_failure();
     let count = wait_until_signal(|| sockets::receive_from(file as c_int, &mut data, flags as c_int, &mut from));
     if noted(count as i64) < 0 {
         return bytes::new(cx, 0, |_| ());
     }
-    let (count, from) = (count as usize, from.bytes());
-    bytes::new(cx, 1 + from.len() + count, |to| {
-        to[0] = from.len() as u8;
-        to[1..=from.len()].copy_from_slice(from);
-        to[1 + from.len()..].copy_from_slice(&data[..count]);
+    // A truncated datagram can report more than fits in the buffer.
+    data.truncate(count as usize);
+    let from = from.bytes();
+    let prefix = if address == 0 { 0 } else { 1 + from.len() };
+    bytes::fill(cx, prefix + data.len(), |room| {
+        if prefix != 0 {
+            room.push(&[from.len() as u8]);
+            room.push(from);
+        }
+        room.push(&data);
+        true
     })
+    .expect("the address and data fill the answer")
 }
 
 /// Looks something up. The first line of the result is the number of a failure and its text.

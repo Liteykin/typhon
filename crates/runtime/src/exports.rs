@@ -577,7 +577,7 @@ exports! {
         SocketAddress = sockets::address(what: i64, file: i64, data: List) -> Ref;
         SocketOption = sockets::option(file: i64, level: i64, option: i64, data: List, size: i64) -> Ref;
         SocketSend = sockets::send(file: i64, data: List, start: i64, flags: i64, to: List) -> i64;
-        SocketReceive = sockets::receive(file: i64, size: i64, flags: i64) -> Ref;
+        SocketReceive = sockets::receive(file: i64, size: i64, flags: i64, address: i64) -> Ref;
         SocketLookup = sockets::look_up(what: i64, host: Text, service: Text, numbers: Text) -> Ref;
     }
 }

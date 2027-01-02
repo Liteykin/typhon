@@ -19,7 +19,7 @@ def SocketCall(what: int, first: int, second: int, third: int) -> int: ...
 def SocketAddress(what: int, file: int, data: bytes) -> bytes: ...
 def SocketOption(file: int, level: int, option: int, data: bytes, size: int) -> bytes: ...
 def SocketSend(file: int, data: bytes, start: int, flags: int, address: bytes) -> int: ...
-def SocketReceive(file: int, size: int, flags: int) -> bytes: ...
+def SocketReceive(file: int, size: int, flags: int, address: int) -> bytes: ...
 def SocketLookup(what: int, host: str, service: str, numbers: str) -> str: ...
 
 _IS_MAC = sys.platform == "darwin"
@@ -445,21 +445,20 @@ class socket:
 
     # ---- Data ----
 
-    # The size of the address in front, the address and the data.
+    # Only recvfrom needs an address in front of the data. A successful read may be empty.
     def _receive(self, size: int, flags: int, who: str) -> bytes:
         if size < 0:
             raise ValueError(f"negative buffersize in {who}")
         end = self._until()
         while True:
             self._wait(1, end)
-            found = SocketReceive(self._handle, size, flags)
-            if found:
+            found = SocketReceive(self._handle, size, flags, int(who == "recvfrom"))
+            if found or LastFailure() == 0:
                 return found
             self._again()
 
     def recv(self, bufsize: int, flags: int = 0, /) -> bytes:
-        found = self._receive(bufsize, flags, "recv")
-        return found[1 + found[0]:]
+        return self._receive(bufsize, flags, "recv")
 
     def recvfrom(self, bufsize: int, flags: int = 0, /) -> tuple[bytes, Any]:
         found = self._receive(bufsize, flags, "recvfrom")
